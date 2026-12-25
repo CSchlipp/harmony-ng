@@ -40,7 +40,13 @@
 #define OTA_WIN_GAP_US      3000
 #define OTA_WIN_IN_FLIGHT   64
 #define OTA_WIN_RADIO_QUEUE 6
-#define OTA_WIN_PAIR_QUEUE  24 /* of the 32 of a radio that takes two frames per report */
+/* A radio that takes two frames per report (nRF52840 dongle) sends about 1650 frames/s. Every ACK
+ * costs the remote's radio several polls, so they are rarer. The window stays below the 128 frames the
+ * remote's driver holds: a write to flash can stop its reader for longer than 128 frames take, and a
+ * larger window (192, 512) lost frames there and came down to a tenth of the speed. */
+#define OTA_WIN_PAIR_ACK_EVERY 48
+#define OTA_WIN_PAIR_IN_FLIGHT 112
+#define OTA_WIN_PAIR_QUEUE  16 /* of its 32 */
 #define OTA_WIN_REPORT_MS   100
 #define OTA_WIN_REWIND_MS   300
 #define OTA_WIN_STALL_MS    20000
@@ -59,7 +65,7 @@ void ota_note_chunk_ack(uint8_t slot, const uint8_t *payload) {
 }
 
 static bool win_want_ack(uint32_t idx, uint32_t tot_chunks) {
-    return idx + 1 == tot_chunks || idx % OTA_WIN_ACK_EVERY == 0;
+    return idx + 1 == tot_chunks || idx % (rf_radio_pairs() ? OTA_WIN_PAIR_ACK_EVERY : OTA_WIN_ACK_EVERY) == 0;
 }
 
 /* The windowed sender, shared by the OTA and the remote plugin blobs (rf_plugin.c). Returns true
@@ -126,7 +132,8 @@ bool rf_send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t tot
         }
 
         unsigned radio_queue = rf_radio_pairs() ? OTA_WIN_PAIR_QUEUE : OTA_WIN_RADIO_QUEUE;
-        if (next < tot_chunks && next - contig < OTA_WIN_IN_FLIGHT && (fixed_pace || queued < radio_queue)) {
+        unsigned window = rf_radio_pairs() ? OTA_WIN_PAIR_IN_FLIGHT : OTA_WIN_IN_FLIGHT;
+        if (next < tot_chunks && next - contig < window && (fixed_pace || queued < radio_queue)) {
             uint8_t chunk_data[2 * RF_OTA_DATA_BYTES];
             bool pair = rf_radio_pairs() && !fixed_pace && next + 1 < tot_chunks;
             fseek(f, (long)next * RF_OTA_DATA_BYTES, SEEK_SET);
