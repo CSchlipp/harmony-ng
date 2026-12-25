@@ -84,6 +84,10 @@ RESCUE_SCRIPTS = ("rc.sh", "udhcpc.sh", "modprobe.sh", "usb_gadget.sh")
 STOCK_FIRMWARE = ("csr8811-a06.psr", "csr8811-a08.psr", "csr8811-a08-pb1.psr")
 # boot flags that survive the switch to one data partition (build/kernel6/init.c, rc.sh)
 KEEP_FLAGS = ("usb-storage", "serial-console")
+# The front light while the tool works (docs/HUB_LED.md; payload/source/hub_led.h): red and green
+# alternating slowly while it prepares with the services stopped, fast while it writes flash
+# (do not unplug), red flashing slowly when it stopped with nothing written
+LED_WORKING, LED_WRITING, LED_FAILED = 15, 10, 3
 # Harmony-NG files a deploy puts back: always (stock-era builds, wrong C library for 6.18) ...
 STOCK_ERA = ("/data/harmony/lib", "/data/codex", "/data/test_hub_tx", "/data/rf_pair_test")
 # ... and the stock-era binaries in /data/harmony/bin except the SSH server (dropbearmulti and its
@@ -148,11 +152,10 @@ def complete_backup(d: pathlib.Path) -> bool:
     return all((d / f"{p}.bin").is_file() for p in BACKUP_PARTS)
 
 
-def size_walk_cmd(paths: tuple[str, ...], stock_copies: tuple[str, ...] = ()) -> str:
-    """Shell command that prints the KB of the regular files under paths (sizes from "ls -ld",
-    links not followed, dropbear*, scp and ssh left out). Shell builtins, ls and awk only: it runs
-    on the stock BusyBox 1.13.4. stock_copies: counted only where they are copies
-    (STOCK_COPIES_TEST)."""
+def file_walk_cmd(paths: tuple[str, ...], stock_copies: tuple[str, ...] = ()) -> str:
+    """Shell command that prints an "ls -ld" line for each regular file under paths (links not
+    followed, dropbear*, scp and ssh left out). Shell builtins and ls only: it runs on the stock
+    BusyBox 1.13.4. stock_copies: only where they are copies (STOCK_COPIES_TEST)."""
     copies = ""
     if stock_copies:
         merged = " ".join(f"'{p}'" for p in stock_copies)
@@ -163,7 +166,12 @@ def size_walk_cmd(paths: tuple[str, ...], stock_copies: tuple[str, ...] = ()) ->
             'elif [ -d "$f" ]; then walk "$f"; fi; done; }; '
             '{ for p in ' + " ".join(f"'{p}'" for p in paths) + '; do '
             'if [ -L "$p" ]; then :; elif [ -f "$p" ]; then ls -ld "$p"; elif [ -d "$p" ]; then walk "$p"; fi; '
-            f"done; {copies}}} 2>/dev/null | awk '{{ s += $5 }} END {{ print int(s / 1024) }}'")
+            f"done; {copies}}} 2>/dev/null")
+
+
+def size_walk_cmd(paths: tuple[str, ...], stock_copies: tuple[str, ...] = ()) -> str:
+    """Shell command that prints the KB the files of file_walk_cmd add up to"""
+    return file_walk_cmd(paths, stock_copies) + " | awk '{ s += $5 } END { print int(s / 1024) }'"
 
 
 def detect_mode(uname_r: str, proc_mtd: str) -> str:
@@ -295,6 +303,14 @@ class Hub:
             ssh_hostkeys.report_failure(r.stderr, self.host)
             raise SystemExit(f"Error: on the {self.name}: {remote.splitlines()[0][:80]}\n{r.stderr.strip()}")
         return r.stdout
+
+    def led(self, value: int) -> None:
+        """The Hub's front light (docs/HUB_LED.md, payload/source/hub_led.h), on the stock kernel as
+        on 6.18 (the same driver file); best effort: a light that does not change stops nothing."""
+        try:
+            self.run(f"echo {int(value)} > /sys/class/input/input0/led 2>/dev/null; true", check=False, timeout=20)
+        except (subprocess.TimeoutExpired, SystemExit):
+            pass
 
     def check_link(self) -> None:
         """Before a backup over USB: the link's speed, and what to try when it is slow (tools/link_speed.py)"""
@@ -526,6 +542,7 @@ class Installer:
         # where write_kernel copies the kernel image: RAM, or /cache when the switch from stock emptied it
         self.kernel_path = "/tmp/k6_flash.uImage"
         self.unsafe = contextlib.ExitStack()   # the part a stop must not cut (stop_services)
+        self.services_down = False   # stopped by this run, and the kernel not touched yet: failed_light()
 
     def same_as_hub(self) -> tuple[bool, bool]:
         """(the kernel partitions hold this kernel and no failed write is marked, the root partition
@@ -549,10 +566,12 @@ class Installer:
         nothing stops the run (uncut.section, closed by main()): a cut would leave the Hub without
         services, half emptied or with a half-written kernel."""
         self.unsafe.enter_context(uncut.section("installing the Linux 6.18 system, then restarting the Hub on it"))
+        self.services_down = True
         # hub_rf first, gracefully: the CC2544 shares the SPI bus with the flash (AGENTS.md)
         self.hub.run("touch /tmp/harmony_stop; for p in $(cat /tmp/harmony_supervisors.pid 2>/dev/null); "
                      "do kill -9 $p; done; killall -15 hub_rf 2>/dev/null; sleep 1; "
                      "killall -9 hub_rf hub_btstack hub_daemon hal luaworks 2>/dev/null; sleep 2; true")
+        self.hub.led(LED_WORKING)
 
     def prepare_staged(self, kernel6_dir: str) -> None:
         """What an earlier run of this tool left in kernel6_dir (one that stopped at the kernel
@@ -588,6 +607,18 @@ class Installer:
     def start_services(self) -> None:
         """After a refusal on a 6.18 Hub: Harmony-NG back (best effort)."""
         self.hub.run("rm -f /tmp/harmony_stop; (/data/harmony/init.sh start >/dev/null 2>&1 &); true", check=False)
+        self.services_down = False
+
+    @contextlib.contextmanager
+    def failed_light(self):
+        """A run that ends with an error between stop_services() and the kernel write, without the
+        services started again: the light says so, not "busy" or "writing" until the restart."""
+        try:
+            yield
+        except BaseException:
+            if self.services_down:
+                self.hub.led(LED_FAILED)
+            raise
 
     def free_kb(self, path: str) -> int:
         # the stock BusyBox has no df: Harmony-NG's own in /cache/bin, else (a freshly rooted stock
@@ -609,6 +640,15 @@ class Installer:
         the Hub gives no number."""
         out = self.hub.run(size_walk_cmd(paths, stock_copies)).strip()
         return int(out) if out.isdigit() else -1
+
+    def largest_files(self, but: tuple[str, ...], count: int = 5) -> str:
+        """The largest files in /data outside of but, a line each, for the refusal for lack of room"""
+        files = []
+        for line in self.hub.run(file_walk_cmd(("/data",)) + "; true", check=False).splitlines():
+            f = line.split(None, 8)   # mode, links, owner, group, size, date (3), path
+            if len(f) == 9 and f[4].isdigit() and not any(f[8] == p or f[8].startswith(p + "/") for p in but):
+                files.append((int(f[4]), f[8]))
+        return "".join(f"  {(size + 1023) // 1024:5} KB  {path}\n" for size, path in sorted(files, reverse=True)[:count])
 
     def need_kb(self) -> int:
         """Room the root file system image needs, with a margin. The rescue BusyBox comes after it,
@@ -658,6 +698,7 @@ class Installer:
         """The root file system image and the rescue scripts to kernel6_dir on the Hub, then the
         rescue BusyBox when the data partition (data_top) still has room for it. Else it waits for
         the first boot of the 6.18 system (one data partition, about 10 MB; push_rescue_busybox)."""
+        self.hub.led(LED_WRITING)
         stale = " ".join(f"'{p}'" for p in self.stale)
         self.hub.run(f"mkdir -p '{kernel6_dir}'; rm -f '{kernel6_dir}/rootfs.sqfs.failed' {stale}; true")
         for s in RESCUE_SCRIPTS:
@@ -807,6 +848,8 @@ class Installer:
             self.hub.push(self.flash, self.kernel_path)
         kernel_path = self.kernel_path
         k, k2 = self.hub.mtd("kernel"), self.hub.mtd("kernel2")
+        self.hub.led(LED_WRITING)
+        self.services_down = False   # from here on the result below says what the light shows
         try:
             out = self.hub.run(f"chmod 755 /tmp/k6_hub_util; killall -9 hub_rf hub_btstack 2>/dev/null; sleep 1; "
                                f"/tmp/k6_hub_util flash-image {kernel_path} {k} {k2} 2>&1; echo \"rc=$?\"",
@@ -830,6 +873,7 @@ class Installer:
                 raise SystemExit(f"Error: flash-image wrote nothing (exit {rc}): the old kernel is whole, the staged "
                                  "root file system image was removed again and Harmony-NG started again. Run this "
                                  "tool again.")
+            self.hub.led(LED_FAILED)
             keep = (f" The backup for tools/rollback_kernel6.py is {self.backup_dir}: keep it (a run after a "
                     "restart backs up the Hub as it is now)." if self.backup_dir else "")
             raise SystemExit(f"Error: flash-image wrote nothing (exit {rc}): the old kernel is whole.{keep} The Hub "
@@ -842,6 +886,7 @@ class Installer:
                          "harmony-hub-recovery.uImage (see docs/OFFLINE_UNBRICK_AND_ROOT_GUIDE.md).")
 
     def restart(self) -> None:
+        self.services_down = False   # an error after this is no failed copy: the restarted Hub sets its light
         self.hub.run("(/data/harmony/bin/hub_sync || /cache/bin/busybox sync || sync) 2>/dev/null || true; sleep 2; "
                      "for m in $(awk '$3 == \"jffs2\" { print $2 }' /proc/mounts); do mount -o remount,ro $m 2>/dev/null; done; "
                      "/bin/sh -c true && (sleep 1; echo b > /proc/sysrq-trigger 2>/dev/null; reboot -f) >/dev/null 2>&1 &",
@@ -968,13 +1013,19 @@ class Installer:
         free = self.room_kb("/data")
         if free < 0:
             raise SystemExit("Error: the free space of the data partition could not be measured: nothing was changed.")
-        files = self.size_kb(STOCK_ERA + ("/data/harmony/bin",) + REDEPLOYABLE, STOCK_COPIES)
+        removable = STOCK_ERA + ("/data/harmony/bin",) + REDEPLOYABLE
+        files = self.size_kb(removable, STOCK_COPIES)
         if files < 0:
             raise SystemExit("Error: the files in the data partition could not be counted: nothing was changed.")
         if free + files // 2 < need:
-            raise SystemExit(f"Error: the data partition has {free} KB free and not enough files a deploy puts "
-                             f"back to reach the {need} KB the 6.18 system needs. Nothing was changed. Remove "
-                             "plugins or custom icons (or move them to a USB stick) and run this again.")
+            # (a USB stick, as make_room says, needs the 6.18 system)
+            largest = self.largest_files(removable)
+            raise SystemExit(f"Error: the 6.18 system needs {need} KB in the data partition and {free} KB are free. "
+                             f"The files the switch can remove ({files} KB) free about {files // 2} KB more, since "
+                             f"they are stored compressed: {need - free - files // 2} KB are missing. Nothing was "
+                             "changed.\n"
+                             + (f"The largest other files in /data:\n{largest}" if largest else "")
+                             + "Remove plugins or custom icons and run this again.")
         return need
 
     def from_stock(self) -> None:
@@ -1022,6 +1073,8 @@ class Installer:
         self.hub.run('for p in /cache/* /cache/.[!.]*; do [ "$p" = /cache/bin ] || rm -rf "$p"; done; true',
                      check=False)
         self.stage("/cache-import/kernel6", "/data")
+        # the first 6.18 start has no Harmony-NG yet (the deploy follows): rc.sh shows "busy", not "failed"
+        h.run("touch /cache-import/kernel6/installing; true", check=False)
         h.run("mkdir -p /kernel6/firmware && cp " + " ".join(f"/lib/firmware/{n}" for n in STOCK_FIRMWARE)
               + " /kernel6/firmware/")
         print("=== Writing the 6.18 kernel ===")
@@ -1181,7 +1234,7 @@ def main() -> None:
                                 OLD_LAYOUT: "6.18 system, old flash layout: switch to one data partition",
                                 CURRENT: "6.18 system: update"}[mode] + " ===")
     inst.refuse_during_update()
-    with inst.unsafe:
+    with inst.unsafe, inst.failed_light():
         if mode == CURRENT:
             changed = inst.update(confirm=None if a.yes else lambda: confirm_install(CURRENT))
         else:

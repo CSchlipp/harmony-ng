@@ -16,6 +16,15 @@ build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_plugin
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_push_stream" "$SCRIPT_DIR/test_rf_push_stream.c" \
     "$REPO_ROOT/payload/source/rf_push_queue.c" -lpthread && "$BUILD_DIR/test_rf_push_stream"
 
+# What changed since the last push (sync_pending_changes): one per thing, gone only once pushed, kept over a restart
+build_test -Wall -O2 -fsanitize=address -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_pending" "$SCRIPT_DIR/test_rf_pending.c" \
+    $RF50_SRCS "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm
+RF50_ASAN=$(ldd "$BUILD_DIR/test_rf_pending" 2>/dev/null | grep libasan | awk '{print $3}' || true)
+mkdir -p "$RF50_MOCK/pending/data/harmony/config"
+for run in "" restart format; do
+    HARMONY_MOCK_DIR="$RF50_MOCK/pending" LD_PRELOAD="${RF50_ASAN:+$RF50_ASAN:}$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_pending" $run
+done
+
 # Frame fields: DEVICE_CMD_REQUEST layouts, escaped request bodies, slots above 6, slot name, update source
 build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_frame_fields" "$SCRIPT_DIR/test_rf_frame_fields.c" \
     -Wl,--wrap=enqueue_remote_device_cmd_slot -Wl,--wrap=handle_companion_packet -Wl,--wrap=http_post_local \
@@ -46,6 +55,12 @@ build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$
 build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -DRF_API_PORT=9185 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_pairing_window" "$SCRIPT_DIR/test_rf_pairing_window.c" \
     -Wl,--wrap=sleep -Wl,--wrap=pthread_create $RF50_SRCS "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && \
     HARMONY_MOCK_DIR="$RF50_MOCK/pairing_window" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_pairing_window"
+
+# RF_MSG_IR_PLAY names the code the asked remote holds, also when the command list changed
+mkdir -p "$RF50_MOCK/ir_push/data/harmony/config"
+build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_ir_push" "$SCRIPT_DIR/test_rf_ir_push.c" \
+    -Wl,--wrap=rf_blob_send_buf -Wl,--wrap=rf_send_frame_acked -Wl,--wrap=rf_get_activities_cache $RF50_SRCS "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && \
+    HARMONY_MOCK_DIR="$RF50_MOCK/ir_push" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_ir_push"
 
 # #935: the CC2544's reports for a pipe it took out do not bring the slot back as an empty remote
 build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_released_slot" "$SCRIPT_DIR/test_rf_released_slot.c" \

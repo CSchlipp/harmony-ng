@@ -12,6 +12,7 @@
 #include "rf_receiver.h"
 #include "rf_ha.h"
 #include "rf_fix.h"
+#include "rf_pending.h"
 #include "rf_push_queue.h"
 #include "rf_ir_push.h"
 #include "rf_blob.h"
@@ -434,7 +435,8 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                before: its pairing pushes anyway. */
             bool caps_changed = (g_remote_versions[idx].caps != caps ||
                                  ((g_remote_versions[idx].caps9 ^ caps9) &
-                                  (RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER))) &&
+                                  (RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER |
+                                   RF_CAP9_HA_CLIMATE))) &&
                                 strcmp(g_remote_versions[idx].sw_version, "unknown") != 0;
             snprintf(g_remote_versions[idx].sw_version, sizeof(g_remote_versions[idx].sw_version), "%s", new_ver);
             /* the version the last RF update sent counts while the report matches its first three
@@ -652,6 +654,7 @@ int main(int argc, char **argv) {
     /* The old Physical Button Nav switch of the remote settings becomes navigation keys per
      * activity in the remote map; a new config version gives the remotes the keys */
     rf_nav_migrate_at_start();
+    rf_pending_start();
 
     /* Load last known remote software and config versions (and unit id) from disk */
     for (int slot = 1; slot <= MAX_PAIRED_REMOTES; slot++) {
@@ -680,6 +683,9 @@ int main(int argc, char **argv) {
     rf_write_cmd(pkt_power, sizeof(pkt_power));
     usleep(50000);
 
+    /* Before the first frame is read: it names a pipe, and without the table another slot takes it */
+    rf_slot_map_load();
+
     pthread_t rx_th;
     if (rf_create_thread(&rx_th, 64 * 1024, rx_worker, NULL) != 0) {
         perror("pthread_create rx_worker");
@@ -706,8 +712,8 @@ int main(int argc, char **argv) {
     rf_query_fw_version();
     usleep(50000);
 
-    rf_slot_map_load();
     g_rf_push_starter = rf_request_config_push; /* a pipe moved to a chosen slot pushes again */
+    g_rf_pending_settle = rf_pending_settle;
     query_paired_devices();
 
     /* Start local REST API thread and Hub button listener */
@@ -753,6 +759,12 @@ int main(int argc, char **argv) {
         if (g_fw_version == 0 && fw_retries < 5) {
             rf_query_fw_version();
             fw_retries++;
+        } else if (g_radio_silent == g_radio_heard) {
+            /* seen after a short power cut: /dev/rfspi opens and takes writes, but nothing comes */
+            g_radio_silent = !g_radio_heard;
+            printf(g_radio_silent ? "[-] The CC2544 radio does not answer: no remote can reach the Hub. "
+                                    "Unplug the Hub for a minute (a restart does not help)\n"
+                                  : "[+] The CC2544 radio answers now\n");
         }
         if (rf_restart_due()) {
             /* the same way out as SIGTERM: /dev/rfspi is closed below, init.sh starts hub_rf again */
@@ -764,10 +776,10 @@ int main(int argc, char **argv) {
         rf_config_push_retry_skipped();
         rf_ha_tick();
         rf_battery_fix_times(); /* a report from before the clock was set gets its reported_at */
-        char key[8192]; /* 6 slots */
+        char key[RF_STATUS_JSON_MAX];
         if (rf_build_status_json(key, sizeof(key), RF_STATUS_STABLE_ONLY) < 0) continue;
         if (last_key && strcmp(last_key, key) == 0) continue;
-        char body[8192];
+        char body[RF_STATUS_JSON_MAX];
         int blen = rf_build_status_json(body, sizeof(body), 0);
         if (blen <= 0) continue;
         char resp[128];

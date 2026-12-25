@@ -11,6 +11,8 @@ on:
       - 'app/Cargo.lock'
       - 'app/core/**'
       - 'app/cli/**'
+      - 'app/hub-account/**'
+      - 'app/plugins/**'
       - 'app/remotes/**'
       # the release keys, which the release module's test compares with its own
       - 'payload/source/ota_keys.h'
@@ -24,6 +26,8 @@ on:
       - 'app/Cargo.lock'
       - 'app/core/**'
       - 'app/cli/**'
+      - 'app/hub-account/**'
+      - 'app/plugins/**'
       - 'app/remotes/**'
       # the release keys, which the release module's test compares with its own
       - 'payload/source/ota_keys.h'
