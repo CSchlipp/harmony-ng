@@ -40,6 +40,7 @@
 #define OTA_WIN_GAP_US      3000
 #define OTA_WIN_IN_FLIGHT   64
 #define OTA_WIN_RADIO_QUEUE 6
+#define OTA_WIN_PAIR_QUEUE  24 /* of the 32 of a radio that takes two frames per report */
 #define OTA_WIN_REPORT_MS   100
 #define OTA_WIN_REWIND_MS   300
 #define OTA_WIN_STALL_MS    20000
@@ -55,6 +56,10 @@ void ota_note_chunk_ack(uint8_t slot, const uint8_t *payload) {
     if (!s_win_slot || (slot & 0x0F) != s_win_slot) return; /* another remote's ACK */
     uint32_t c = rf_get_contig(payload);
     if (c > s_win_contig) s_win_contig = c; /* ACKs can arrive out of order */
+}
+
+static bool win_want_ack(uint32_t idx, uint32_t tot_chunks) {
+    return idx + 1 == tot_chunks || idx % OTA_WIN_ACK_EVERY == 0;
 }
 
 /* The windowed sender, shared by the OTA and the remote plugin blobs (rf_plugin.c). Returns true
@@ -120,17 +125,24 @@ bool rf_send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t tot
             queued = 0;
         }
 
-        if (next < tot_chunks && next - contig < OTA_WIN_IN_FLIGHT && (fixed_pace || queued < OTA_WIN_RADIO_QUEUE)) {
-            uint8_t chunk_data[RF_OTA_DATA_BYTES];
+        unsigned radio_queue = rf_radio_pairs() ? OTA_WIN_PAIR_QUEUE : OTA_WIN_RADIO_QUEUE;
+        if (next < tot_chunks && next - contig < OTA_WIN_IN_FLIGHT && (fixed_pace || queued < radio_queue)) {
+            uint8_t chunk_data[2 * RF_OTA_DATA_BYTES];
+            bool pair = rf_radio_pairs() && !fixed_pace && next + 1 < tot_chunks;
             fseek(f, (long)next * RF_OTA_DATA_BYTES, SEEK_SET);
-            size_t rd = fread(chunk_data, 1, sizeof(chunk_data), f);
+            size_t rd = fread(chunk_data, 1, pair ? 2 * RF_OTA_DATA_BYTES : RF_OTA_DATA_BYTES, f);
             if (rd == 0) {
                 s_win_slot = 0;
                 snprintf(err, err_sz, "%s image read error", label);
                 return false;
             }
-            bool want_ack = (next + 1 == tot_chunks) || (next % OTA_WIN_ACK_EVERY == 0);
-            rf_send_ota_data(target_slot, next, want_ack, chunk_data, rd);
+            if (rd > RF_OTA_DATA_BYTES) {
+                rf_send_ota_data_pair(target_slot, next, win_want_ack(next, tot_chunks),
+                                      win_want_ack(next + 1, tot_chunks), chunk_data, rd);
+                next++;
+            } else {
+                rf_send_ota_data(target_slot, next, win_want_ack(next, tot_chunks), chunk_data, rd);
+            }
             next++;
             if (fixed_pace) usleep(OTA_WIN_GAP_US);
         } else {

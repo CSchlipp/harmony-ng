@@ -11,6 +11,8 @@
 #include <pthread.h>
 #include "mono_cond.h"
 #include <poll.h>
+#include <sys/ioctl.h>
+#include <linux/hidraw.h>
 #include <sys/time.h>
 #include <time.h>
 
@@ -46,12 +48,34 @@ static int g_nak_count = 0;
 /* Per pipe, so a frame and its report meet whatever the slot map does in between */
 static uint32_t s_radio_sent[16], s_radio_done[16];
 
-static void radio_note_done(uint8_t pipe) {
+static void radio_note_done(uint8_t pipe, uint32_t count) {
     pipe &= 0x0F;
     uint32_t done = __atomic_load_n(&s_radio_done[pipe], __ATOMIC_RELAXED);
     /* a report for a frame forgotten by rf_radio_queue_reset() must not open a second place */
-    if (done != __atomic_load_n(&s_radio_sent[pipe], __ATOMIC_RELAXED))
-        __atomic_store_n(&s_radio_done[pipe], done + 1, __ATOMIC_RELAXED);
+    uint32_t open = __atomic_load_n(&s_radio_sent[pipe], __ATOMIC_RELAXED) - done;
+    __atomic_store_n(&s_radio_done[pipe], done + (count < open ? count : open), __ATOMIC_RELAXED);
+}
+
+/* The nRF52840 dongle's firmware with report 0x13: two data frames in one report (USB takes one
+ * report per millisecond), a queue of 32 frames, and one 0x42 report for several frames */
+static bool s_radio_pairs = false;
+
+bool rf_radio_pairs(void) {
+    return s_radio_pairs;
+}
+
+static void radio_detect_pairs(void) {
+    struct hidraw_report_descriptor d;
+    int size = 0;
+    s_radio_pairs = false;
+    if (ioctl(g_rf_fd, HIDIOCGRDESCSIZE, &size) < 0 || size <= 0 || size > (int)sizeof(d.value)) return;
+    memset(&d, 0, sizeof(d));
+    d.size = (uint32_t)size;
+    if (ioctl(g_rf_fd, HIDIOCGRDESC, &d) < 0) return;
+    static const uint8_t report[] = { 0x85, 0x13, 0x09, 0x13 };
+    for (int i = 0; i + (int)sizeof(report) <= size; i++)
+        if (memcmp(&d.value[i], report, sizeof(report)) == 0) s_radio_pairs = true;
+    if (s_radio_pairs) printf("[*] RF radio takes two frames per report\n");
 }
 
 unsigned rf_radio_queued(uint8_t slot, uint32_t *reports) {
@@ -72,7 +96,8 @@ int rf_write_cmd(const uint8_t *cmd, size_t len) {
     if (g_rf_fd < 0) return -1;
     pthread_mutex_lock(&g_rf_mutex);
     /* before the write: the report can arrive before write() returns */
-    if (len >= 2 && cmd[0] == 0x12) __atomic_add_fetch(&s_radio_sent[cmd[1] & 0x0F], 1, __ATOMIC_RELAXED);
+    if (len >= 2 && (cmd[0] == 0x12 || cmd[0] == 0x13))
+        __atomic_add_fetch(&s_radio_sent[cmd[1] & 0x0F], cmd[0] == 0x13 ? 2 : 1, __ATOMIC_RELAXED);
     ssize_t w = write(g_rf_fd, cmd, len);
     pthread_mutex_unlock(&g_rf_mutex);
     /* Only a negative result is an error: the CC2544 driver (/dev/rfspi) returns 0 for a
@@ -102,15 +127,34 @@ int rf_send_frame(rf_frame_t *frame) {
     return rf_write_cmd(out, sizeof(out));
 }
 
+/* a data frame without its slot: 28 bytes */
+static void ota_data_frame(uint8_t *out, uint32_t idx, bool ack_req, const uint8_t *data, size_t len) {
+    out[0] = (uint8_t)(RF_OTA_HDR_DATA | (idx & 0x0F) | (ack_req ? RF_OTA_HDR_ACK : 0));
+    out[1] = (uint8_t)((idx >> 4) & 0xFF);
+    if (len > RF_OTA_DATA_BYTES) len = RF_OTA_DATA_BYTES;
+    if (data && len) memcpy(&out[2], data, len);
+}
+
+static uint8_t ota_data_pipe(uint8_t slot) {
+    return rf_slot_to_pipe(slot ? (slot & 0x0F) : (g_remote_slot ? (g_remote_slot & 0x0F) : 0x01));
+}
+
 int rf_send_ota_data(uint8_t slot, uint32_t idx, bool ack_req, const uint8_t *data, size_t len) {
     uint8_t out[30];
     memset(out, 0, sizeof(out));
     out[0] = 0x12;
-    out[1] = rf_slot_to_pipe(slot ? (slot & 0x0F) : (g_remote_slot ? (g_remote_slot & 0x0F) : 0x01));
-    out[2] = (uint8_t)(RF_OTA_HDR_DATA | (idx & 0x0F) | (ack_req ? RF_OTA_HDR_ACK : 0));
-    out[3] = (uint8_t)((idx >> 4) & 0xFF);
-    if (len > RF_OTA_DATA_BYTES) len = RF_OTA_DATA_BYTES;
-    if (data && len) memcpy(&out[4], data, len);
+    out[1] = ota_data_pipe(slot);
+    ota_data_frame(&out[2], idx, ack_req, data, len);
+    return rf_write_cmd(out, sizeof(out));
+}
+
+int rf_send_ota_data_pair(uint8_t slot, uint32_t idx, bool ack_req, bool ack_req2, const uint8_t *data, size_t len) {
+    uint8_t out[58];
+    memset(out, 0, sizeof(out));
+    out[0] = 0x13;
+    out[1] = ota_data_pipe(slot);
+    ota_data_frame(&out[2], idx, ack_req, data, RF_OTA_DATA_BYTES);
+    ota_data_frame(&out[30], idx + 1, ack_req2, data + RF_OTA_DATA_BYTES, len - RF_OTA_DATA_BYTES);
     return rf_write_cmd(out, sizeof(out));
 }
 
@@ -444,7 +488,7 @@ static void handle_rf_packet(const uint8_t *raw, size_t len) {
        so a frame counts as delivered only when the remote sends RF_MSG_ACK. */
     if (len >= 4 && pkt[0] == 0x20 && pkt[2] == 0x42) {
         uint8_t status = pkt[3];
-        radio_note_done(raw[1]);
+        radio_note_done(raw[1], s_radio_pairs && raw[4] > 1 ? raw[4] : 1);
         if (status == 0x00) {
             if (g_debug_logging)
                 printf("[+] CC2544 hardware TX OK (0x42) for seq=%d\n", g_pending_ack_seq);
@@ -525,7 +569,7 @@ static void handle_rf_packet(const uint8_t *raw, size_t len) {
         /* 0x8F: Error / NAK */
         if (sub_id == 0x8F) {
             /* 10 <slot> 8F <report of the refused send> ... */
-            if (pkt[3] == 0x12) radio_note_done(raw[1]);
+            if (pkt[3] == 0x12) radio_note_done(raw[1], 1);
             if (link_idx(pkt[1]) >= 0) g_remote_link[link_idx(pkt[1])].naks++;
             g_nak_count++;
             if (g_debug_logging || g_nak_count <= 5)
@@ -684,6 +728,7 @@ int rf_spi_open(void) {
         return -1;
     }
     fcntl(g_rf_fd, F_SETFD, FD_CLOEXEC); /* one user of /dev/rfspi: no helper may keep it */
+    radio_detect_pairs();
     return 0;
 }
 
