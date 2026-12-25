@@ -510,6 +510,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             if (get_monotonic_ms() - g_remote_versions[slot - 1].last_report_ms > 5000) {
                 rf_ha_states_lost(slot); /* it was: remote_ui may have started */
                 rf_ha_heard(slot);
+                rf_receiver_remote_heard(slot, 1);
             }
             rf_frame_t ack;
             rf_build_ack(&ack, slot, f->seq, 0x00);
