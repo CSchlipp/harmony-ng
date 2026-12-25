@@ -1939,6 +1939,13 @@ class HubDeployer:
 
         if not self.dry_run:
             self.run_ssh(f"chmod 755 {www_dir_paths()} 2>/dev/null || true")
+        if not self.dry_run and not self.webui_only:
+            # If the deploy ended an update trial (END_TRIAL) without pushing an icon archive,
+            # put back any copy left in RAM before a reboot loses it.
+            self.run_ssh(
+                "[ -f /tmp/ota_icons.tar.gz ] && grep -q '^  icons-back)' /data/harmony/update.sh 2>/dev/null && "
+                "sh /data/harmony/update.sh icons-back >/dev/null 2>&1 || true"
+            )
 
         # 5. Reboot, hot restart, or nothing to restart (web UI only)
         if not self.finish_services():

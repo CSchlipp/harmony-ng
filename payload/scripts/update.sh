@@ -48,6 +48,8 @@ elif [ "$CMD" = "kpkg-install" ] || [ "$CMD" = "kpkg-remove" ]; then
   KPKG_ARG="${2:-}"
   REPO_ARG="${3:-}"
   TOKEN_ARG="${4:-}"
+elif [ "$CMD" = "icons-back" ]; then
+  ICONS_ARG="${2:-}"
 else
   REPO_ARG="${2:-}"
   TOKEN_ARG="${3:-}"
@@ -768,9 +770,9 @@ plugins_back() {
   return 0
 }
 
-# icons_back_or_gone: the last try. What does not fit now is gone, and the log says so.
+# icons_back_or_gone [undo]: the last try. What does not fit now is gone, and the log says so.
 icons_back_or_gone() {
-  icons_back && return 0
+  icons_back "$1" && return 0
   icons_gone_note
   rm -f "$ICON_RAM" "$ICON_RAM.link" 2>/dev/null
 }
@@ -869,8 +871,9 @@ icons_to_ram() {
 }
 
 # icons_back [undo]: the archive in RAM goes back on flash when it fits there with the reserve (undo,
-# after a failed update: without it, as the archive was there before). 1, with the copy still in RAM,
-# when it does not. An archive that is there meanwhile (the package's) stays.
+# after a failed update or going back from a trial: without it when no trial is still kept, as the
+# archive was there before). 1, with the copy still in RAM, when it does not. An archive that is
+# there meanwhile (the package's) stays.
 icons_back() {
   [ -f "$ICON_RAM" ] || return 0
   _ib_d=$(icons_dest)
@@ -878,7 +881,7 @@ icons_back() {
     _ib_kb=$(wc -c < "$ICON_RAM" 2>/dev/null)
     _ib_free=$(flash_free_kb "${_ib_d%/*}")
     _ib_res=0
-    [ "$1" = undo ] || _ib_res=$(flash_reserve_kb)
+    { [ "$1" = undo ] && [ ! -f "$TRIAL_PREV/list" ]; } || _ib_res=$(flash_reserve_kb)
     case "$_ib_kb" in ''|*[!0-9]*) return 1 ;; esac
     case "$_ib_free" in ''|*[!0-9]*) return 1 ;; esac
     case "$_ib_res" in ''|*[!0-9]*) return 1 ;; esac
@@ -1729,7 +1732,8 @@ flash_holds() {
 
 # kernel6_same: 0 when the flash holds the release's kernel and root file system already, so there is
 # nothing to download, stage or write. A release carries the image of the one before when neither the
-# system's sources nor this script changed (build/build_rootfs6.sh). Not while
+# system's sources, the sources of hub_util (http_util.c, wifi_config.c and the others) nor this
+# script changed (build/build_rootfs6.sh). Not while
 # another root file system or staged programs wait for the next boot (the whole path replaces them),
 # nor after a kernel write that did not end.
 kernel6_same() {
@@ -2903,8 +2907,11 @@ apply_locked() {
     # died inside the kernel step: the lock stays until a running writer ended
     [ -e /tmp/harmony_kernel_step ] && kernel6_killed
     # the EXIT trap (apply_exit) recorded the failure, unless it was skipped (kill -9) or left it
-    # for after the kernel step: the state first, then the flag (never "idle" in between)
+    # for after the kernel step: put the archive back before the state says failed (a retry can
+    # start from then on), then the state first, then the flag (never "idle" in between)
     if ! grep -q '^state=failed' "$UPDATE_STATE" 2>/dev/null; then
+      rm -f /cache/kernel6/rootfs.sqfs.new 2>/dev/null
+      icons_back undo
       echo "[-] The software update ended with exit code $_rc."
       set_update_state failed
     fi
@@ -2922,8 +2929,14 @@ apply_locked() {
     else
       stage_drop
     fi
-    # the staged copies are gone: the icon archive fits again (if not, the next run tries again)
-    icons_back undo || echo "[!] The icon archive waits in RAM until the next update run; a restart of the Hub loses it."
+    # the staged copies are gone: the icon archive fits again (if not, the trial or next run tries again)
+    if ! icons_back undo; then
+      if [ -f "$TRIAL_PREV/list" ]; then
+        echo "[!] The icon archive waits in RAM until the trial ends or the next update run; a restart of the Hub loses it."
+      else
+        echo "[!] The icon archive waits in RAM until the next update run; a restart of the Hub loses it."
+      fi
+    fi
   fi
   rm -rf "$APPLY_LOCK" 2>/dev/null
   return $_rc
@@ -3661,8 +3674,16 @@ case "$CMD" in
     exit $_rc
     ;;
   icons-back)
-    # the end of a trial (update_trial.sh). An update that runs puts the archive back itself
-    [ -d "$APPLY_LOCK" ] || icons_back_or_gone
+    # the end of a trial (update_trial.sh). An update that runs puts the archive back itself;
+    # do not take the lock (an update request during the copy would see it and stay "updating").
+    if ! apply_lock_owner_runs; then
+      _ib_arg=""
+      [ "$ICONS_ARG" = undo ] && _ib_arg=undo
+      if ! icons_back "$_ib_arg" && ! apply_lock_owner_runs; then
+        icons_gone_note
+        rm -f "$ICON_RAM" "$ICON_RAM.link" 2>/dev/null
+      fi
+    fi
     ;;
   elite|remote)
     do_remote_ota "$SLOT_ARG"

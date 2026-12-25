@@ -255,6 +255,16 @@ class DeploySwitch(unittest.TestCase):
         stop = next(i for i, c in enumerate(self.ssh) if "init.sh stop" in c)
         self.assertEqual(self.ssh[stop + 1], deploy_hub.END_TRIAL)
 
+    def test_icons_back_runs_before_services_finish(self):
+        """After a full deploy ends any trial, any icon archive waiting in RAM goes back before restart/reboot"""
+        ok, _ = self.deploy()
+        self.assertTrue(ok)
+        ib = next((i for i, c in enumerate(self.ssh) if "update.sh icons-back" in c), None)
+        restart = next((i for i, c in enumerate(self.ssh) if "init.sh restart" in c), None)
+        self.assertIsNotNone(ib, "deploy did not run update.sh icons-back")
+        self.assertIsNotNone(restart)
+        self.assertLess(ib, restart)
+
     @on_each_hub
     def test_upload_cut(self, older):
         for n in (1, len(self.new) // 2, len(self.new)):   # the first, a middle and the last file

@@ -947,7 +947,8 @@ Returns running version, commit hash, build date, architecture, and whether an u
   (their sizes and SHA-256 in the signed manifest, compared with the `kernel`, `kernel2` and `root`
   partitions), neither is downloaded, staged or written, and the update ends with the services
   restart instead of a reboot. A release has the image of the one before when neither the Hub
-  system's sources nor `update.sh` changed. The installed version's script updates the Hub, so this
+  system's sources, the sources of `hub_util` (`http_util.c`, `wifi_config.c` and the others) nor
+  `update.sh` changed. The installed version's script updates the Hub, so this
   and the copy of the icon archive in RAM (below) work from the update after the one that brings them.
   **Room**: every room check keeps four erase blocks of the flash free beyond its estimate (256 KB
   on the Hub): JFFS2 needs them for its garbage collection, and a write into them fails although

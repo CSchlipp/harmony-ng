@@ -670,7 +670,7 @@ class IconArchive(unittest.TestCase):
             f.chmod(0o755)
         text = SCRIPT.read_text()
         self.spare = int(re.search(r"^PLUGIN_RAM_SPARE_KB=(\d+)$", text, re.M).group(1))
-        func = f"PLUGIN_RAM_SPARE_KB={self.spare}\nICON_RAM=/tmp/ota_icons.tar.gz\n" + "".join(function_text(n) for n in (
+        func = f"PLUGIN_RAM_SPARE_KB={self.spare}\nICON_RAM=/tmp/ota_icons.tar.gz\nTRIAL_PREV=/data/harmony/update_prev\n" + "".join(function_text(n) for n in (
             "flash_reserve_kb", "flash_free_kb", "flash_bytes", "icons_dest", "ram_free_kb", "drop_icons",
             "icons_gone_note", "icons_to_ram", "icons_back", "icons_back_or_gone"))
         self.func = re.sub(r"(?<![\w/.-])/(proc|cache|tmp|data)/", lambda m: f"{r}{m.group(0)}", func)
@@ -726,6 +726,24 @@ class IconArchive(unittest.TestCase):
         self.assertIn("rc=0", self.run_it("icons_back"))
         self.assertEqual(self.icons.read_bytes(), b"the package's")
         self.assertFalse(self.ram.exists())
+
+    def test_undo_keeps_the_reserve_during_a_trial(self):
+        """A refused update during a trial calls icons_back undo while update_prev/list still exists:
+        the 256 KB reserve stays free until the trial ends"""
+        self.icons.replace(self.ram)
+        need = 300 + 1
+        prev_list = self.root / "data/harmony/update_prev/list"
+        prev_list.parent.mkdir(parents=True, exist_ok=True)
+        prev_list.write_text("end\n")
+        self.assertIn("rc=1", self.run_it("icons_back undo", free=need + 255))
+        self.assertFalse(self.icons.exists())
+        self.assertTrue(self.ram.exists())
+        self.assertIn("rc=0", self.run_it("icons_back undo", free=need + 256))
+        self.assertEqual(self.icons.read_bytes(), self.old)
+        self.icons.replace(self.ram)
+        prev_list.unlink()
+        self.assertIn("rc=0", self.run_it("icons_back undo", free=need))
+        self.assertEqual(self.icons.read_bytes(), self.old)
 
 
 # the package's hub_util: ota-verify as in test_update_apply.py; flash-image fails while
@@ -1282,6 +1300,202 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertNotEqual(self.fail_twice().returncode, 0)
         self.assertEqual((r / "state_seen").read_text(), "state=running\n")
         self.assertIn("state=failed", (r / "tmp/hub_update.state").read_text())
+
+    def test_apply_exit_removes_staged_root_before_putting_archive_back(self):
+        """With only room for the archive once rootfs.sqfs.new is gone, apply_exit must remove
+        rootfs.sqfs.new before calling icons_back undo so the archive returns while state=running"""
+        icons = self.icon_budget(1000)
+        self.ram()
+        r = self.root
+        cp = (r / "fakebin/cp").read_text()
+        self.u.write(r / "fakebin/cp", cp.replace("#!/bin/sh\n", "#!/bin/sh\n"
+                     'for _last; do :; done\n'
+                     'case "$_last" in */hub_rf.new) echo "cp: simulated failure" >&2; exit 1 ;; esac\n'
+                     f'case "$1" in */tmp/ota_icons.tar.gz) head -n 1 {r}/tmp/hub_update.state > {r}/state_seen ;; esac\n', 1), 0o755)
+        a = self.apply()
+        self.assertNotEqual(a.returncode, 0)
+        self.assertEqual((r / "state_seen").read_text(), "state=running\n")
+        self.assertEqual(icons.read_bytes(), self.old_icons)
+        self.assertFalse((r / "cache/kernel6/rootfs.sqfs.new").exists())
+
+    def test_kill_9_puts_archive_back_before_recording_failure(self):
+        """A kill -9 skips apply_exit: apply_locked must remove rootfs.sqfs.new and put the archive
+        back before writing state=failed or removing hub_updating.flag"""
+        icons = self.icon_budget(1000)
+        self.ram()
+        r = self.root
+        cp = (r / "fakebin/cp").read_text()
+        self.u.write(r / "fakebin/cp", cp.replace("#!/bin/sh\n", "#!/bin/sh\n"
+                     'for _last; do :; done\n'
+                     'case "$_last" in */hub_rf.new) kill -9 $PPID; exit 1 ;; esac\n'
+                     f'case "$1" in */tmp/ota_icons.tar.gz) head -n 1 {r}/tmp/hub_update.state > {r}/state_seen; '
+                     f'[ -e {r}/tmp/hub_updating.flag ] && echo 1 > {r}/flag_seen || echo 0 > {r}/flag_seen ;; esac\n', 1), 0o755)
+        a = self.apply()
+        self.assertNotEqual(a.returncode, 0)
+        self.assertEqual((r / "state_seen").read_text(), "state=running\n")
+        self.assertEqual((r / "flag_seen").read_text(), "1\n")
+        self.assertEqual(icons.read_bytes(), self.old_icons)
+        self.assertFalse((r / "tmp/ota_icons.tar.gz").exists())
+        self.assertFalse((r / "cache/kernel6/rootfs.sqfs.new").exists())
+        self.assertIn("state=failed", (r / "tmp/hub_update.state").read_text())
+        self.assertFalse((r / "tmp/hub_updating.flag").exists())
+
+    def test_trial_that_cannot_begin_puts_archive_back(self):
+        """If update_trial.sh start drops the trial instead of keeping it, do_apply puts the archive
+        back right after restart_services"""
+        r = self.root
+        icons = self.same_image_short_of_flash()
+        ut = (self.u.data / "update_trial.sh").read_text()
+        ut = ut.replace("  if ! save_settings; then\n",
+                        f"  echo $(( $(cat {r}/budget) + 524288 )) > {r}/budget\n  if true; then\n", 1)
+        self.u.write(self.u.data / "update_trial.sh", ut, 0o755)
+        self.u.new_files["scripts/update_trial.sh"] = ut + "# new\n"
+        self.u.serve_bundle()
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertFalse((r / "data/harmony/update_prev/list").exists())
+        self.assertEqual(icons.read_bytes(), self.old_icons)
+        self.assertFalse((r / "tmp/ota_icons.tar.gz").exists())
+
+    def test_rollback_with_tight_flash_puts_archive_back_without_reserve(self):
+        """A Hub with < 256 KB free before the update has no reserve left after go_back: undo puts
+        the archive back anyway"""
+        old = (self.u.data / "VERSION").read_text()
+        r = self.root
+        (self.u.data / "bin/hub_daemon").write_bytes(os.urandom(600 * 1024))
+        self.u.new_files["bin/hub_daemon"] = os.urandom(600 * 1024)
+        self.trial()
+        self.old_icons = os.urandom(2000 * 1024)
+        self.budget(150, icons=None, installed_icons=self.old_icons)
+        icons = r / "cache/icons.tar.gz"
+        self.ram()
+        self.flash()
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertFalse(icons.exists())
+        self.assertEqual((r / "tmp/ota_icons.tar.gz").read_bytes(), self.old_icons)
+        self.end_trial(works=False)
+        self.assertEqual(self.u.version() + "\n", old)
+        self.assertEqual(icons.read_bytes(), self.old_icons)
+        self.assertFalse((r / "tmp/ota_icons.tar.gz").exists())
+
+    def test_rollback_impossible_still_puts_archive_back(self):
+        """When go_back finds what was kept damaged and drops the trial, it still calls icons_back"""
+        r = self.root
+        icons = self.same_image_short_of_flash()
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertFalse(icons.exists())
+        # Damage the kept copy so put_back returns 1 ("what was kept is damaged")
+        kept = r / "data/harmony/update_prev/files"
+        for p in kept.rglob("*"):
+            if p.is_file():
+                p.write_bytes(b"damaged")
+                break
+        # Give enough flash room (with reserve) for v_bad to keep the archive after drop
+        (r / "budget").write_text(str(int((r / "budget").read_text()) + 1024 * 1024))
+        self.end_trial(works=False)
+        self.assertEqual(self.u.version(), tua.NEW_VER)
+        self.assertEqual(icons.read_bytes(), self.old_icons)
+        self.assertFalse((r / "tmp/ota_icons.tar.gz").exists())
+
+    def _live_lock(self):
+        """Create $APPLY_LOCK owned by this Python process so apply_lock_owner_runs sees it alive"""
+        r = self.root
+        pid = os.getpid()
+        lock = r / "tmp/ota_update.lock"
+        lock.mkdir(parents=True, exist_ok=True)
+        (lock / "pid").write_text(f"{pid}\n")
+        stat_txt = pathlib.Path(f"/proc/{pid}/stat").read_text()
+        (r / f"proc/{pid}").mkdir(parents=True, exist_ok=True)
+        (r / f"proc/{pid}/stat").write_text(stat_txt)
+        start = stat_txt.split(") ", 1)[1].split()[19]
+        (lock / "start").write_text(f"{start}\n")
+        return lock
+
+    def test_icons_back_skips_live_update_and_runs_after_stale_lock(self):
+        """icons-back does nothing while an update runs, and runs when a killed update left a stale lock"""
+        r = self.root
+        icons = r / "cache/icons.tar.gz"
+        ram = r / "tmp/ota_icons.tar.gz"
+        icons.unlink(missing_ok=True)
+        data = os.urandom(300 * 1024)
+        ram.write_bytes(data)
+        env = {"PATH": f"{r}/fakebin:/usr/bin:/bin"}
+        lock = self._live_lock()
+        subprocess.run(["sh", str(self.u.script), "icons-back"], env=env, capture_output=True, text=True, timeout=30)
+        self.assertFalse(icons.exists(), "icons-back ran while an update was alive")
+        self.assertTrue(ram.exists())
+        # Dead PID: stale lock left behind by a killed update.sh
+        (lock / "pid").write_text("999999\n")
+        (lock / "start").write_text("12345\n")
+        subprocess.run(["sh", str(self.u.script), "icons-back"], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(icons.read_bytes(), data, "icons-back skipped a stale lock")
+        self.assertFalse(ram.exists())
+
+    def test_icons_back_keeps_copy_if_update_starts_during_copy(self):
+        """If an update begins while icons-back copies and the copy fails, keep the RAM copy"""
+        r = self.root
+        icons = r / "cache/icons.tar.gz"
+        ram = r / "tmp/ota_icons.tar.gz"
+        icons.unlink(missing_ok=True)
+        data = os.urandom(300 * 1024)
+        ram.write_bytes(data)
+        pid = os.getpid()
+        stat_txt = pathlib.Path(f"/proc/{pid}/stat").read_text()
+        (r / f"proc/{pid}").mkdir(parents=True, exist_ok=True)
+        (r / f"proc/{pid}/stat").write_text(stat_txt)
+        start = stat_txt.split(") ", 1)[1].split()[19]
+        self.u.write(r / "fakebin/cp",
+                     f'#!/bin/sh\ncase "$1" in */tmp/ota_icons.tar.gz) '
+                     f'mkdir -p "{r}/tmp/ota_update.lock"; echo {pid} > "{r}/tmp/ota_update.lock/pid"; '
+                     f'echo {start} > "{r}/tmp/ota_update.lock/start"; exit 1 ;; esac\nexec /bin/cp "$@"\n', 0o755)
+        env = {"PATH": f"{r}/fakebin:/usr/bin:/bin"}
+        res = subprocess.run(["sh", str(self.u.script), "icons-back"], env=env, capture_output=True, text=True, timeout=30)
+        self.assertTrue(ram.exists(), "RAM copy was dropped even though a live update started")
+        self.assertNotIn("deploy_hub.py", res.stdout + res.stderr)
+
+    def test_refused_update_during_trial_keeps_reserve_and_logs_trial(self):
+        """A second update refused during a trial leaves the reserve free and notes the trial in the log"""
+        r = self.root
+        icons = self.same_image_short_of_flash()
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertFalse(icons.exists())
+        self.assertTrue((r / "data/harmony/update_prev/list").exists())
+        # Free space fits the 900 KB archive without reserve, not with the 256 KB reserve
+        seen = {}
+        for d in ("data", "cache", "held"):
+            p = r / d
+            if not p.exists():
+                continue
+            for f in p.rglob("*"):
+                if f.is_file():
+                    st = f.stat()
+                    seen[(st.st_dev, st.st_ino)] = st.st_size
+        used = sum(seen.values())
+        (r / "budget").write_text(str(used + 950 * 1024))
+        b = self.apply()
+        self.assertNotEqual(b.returncode, 0, b.stdout)
+        self.assertFalse(icons.exists(), "refused update during trial filled below the reserve")
+        self.assertTrue((r / "tmp/ota_icons.tar.gz").exists())
+        self.assertIn("until the trial ends or the next update run", b.stdout)
+
+    def test_build_util_uses_util_date_matching_build_rootfs6(self):
+        """build_util uses UTIL_DATE whose commit-path list matches build_rootfs6.sh SOURCE_DATE_EPOCH"""
+        compile_sh = (SCRIPT.parents[2] / "build/compile_all.sh").read_text()
+        rootfs_sh = (SCRIPT.parents[2] / "build/build_rootfs6.sh").read_text()
+        m_util = re.search(r"(?ms)^build_util\(\) \{.*?^\}", compile_sh)
+        self.assertIsNotNone(m_util)
+        self.assertIn("-UHUB_BUILD_DATE_UTC -DHUB_BUILD_DATE_UTC=$UTIL_DATE", m_util.group(0))
+        self.assertIn('date -u -d "@$UTIL_EPOCH"', compile_sh)
+        m_c = re.search(r'UTIL_EPOCH=.*?\$\(git\b.*?-- ([^)]+?)\s*2>/dev/null', compile_sh, re.S)
+        m_r = re.search(r'SOURCE_DATE_EPOCH=.*?\$\(git\b.*?-- ([^)]+?)\s*2>/dev/null', rootfs_sh, re.S)
+        self.assertIsNotNone(m_c)
+        self.assertIsNotNone(m_r)
+        c_paths = re.sub(r"\\\s*", " ", m_c.group(1)).split()
+        r_paths = re.sub(r"\\\s*", " ", m_r.group(1)).split()
+        self.assertEqual(c_paths, r_paths)
 
     def test_icon_archive_that_cannot_come_back_is_reported(self):
         """The new root file system waits on flash where the archive was: the log says it is gone"""
