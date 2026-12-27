@@ -375,6 +375,11 @@ typedef enum {
     STR_HA_NO_AREA,
     STR_HA_ROOM,
 
+    /* Settings > Preferences > Activity Pages, and the two pages */
+    STR_ACTIVITY_PAGES,
+    STR_PAGE_WATCH,
+    STR_PAGE_MUSIC,
+
     /* Notices & remaining hardcoded UI strings */
     STR_NOTICE_ALREADY_ACTIVE,
     STR_NOTICE_NOT_PAIRED_FIRST,

@@ -200,6 +200,16 @@ const nn: Catalog = {
       'Eit tal frå {low} til {high}. Til då blir han lagra utan verdi, og Huben sender ingenting.',
     not_an_option:
       '{value} er ikkje tilboden no. Verdien blir lagra, og Huben sender ingenting før eininga tilbyr han igjen.',
+    way: 'Kva eit trykk gjer',
+    set: 'Set til',
+    increase: 'Auk med',
+    decrease: 'Reduser med',
+    amount: 'Mengd ({unit})',
+    amount_hint: 'I steg på {step}, opptil {max} {unit}, frå verdien eininga har då.',
+    by_range:
+      'Eit tal opptil {max} {unit}, større enn 0. Til då blir han lagra utan verdi, og Huben sender ingenting.',
+    no_by:
+      'Home Assistant tilbyr ikkje steg for denne kommandoen no. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til eining',
@@ -389,6 +399,8 @@ const nn: Catalog = {
     install: 'Installer',
     remove: 'Fjern',
     update: 'Oppdater huben',
+    usb_bluetooth: 'USB Bluetooth-adapter',
+    needed_bt: 'Ein USB Bluetooth-adapter er sett opp: installer drivarane',
   },
   session: {
     title: 'Logg på',
@@ -1039,7 +1051,6 @@ const nn: Catalog = {
     changed_elsewhere:
       'Tastetilordninga er endra på huben. Last ho inn på nytt for å sjå endringa; endringane du ikkje har lagra, går då tapt.',
     reload: 'Last inn på nytt',
-    copy: 'Kopier frå ein plass',
     copy_title: 'Kopier til plass {slot}',
     copy_message:
       'Huben erstattar den lagra tastetilordninga for denne plassen med den frå den andre plassen.',
@@ -1060,6 +1071,27 @@ const nn: Catalog = {
     copy_empty:
       'Ingenting vart kopiert. Kjelda har ingen knappetildelingar som denne fjernkontrollen kan bruke.',
     copy_failed: 'Huben kopierte ikkje plassen: {error}',
+    copy_web: 'Nettfjernkontroll · {activity}',
+    copy_web_title: 'Kopier til nettfjernkontrollen',
+    copy_keys_message:
+      'Kopierer einingskommandoane til tastane som begge fjernkontrollane har, berre i denne aktiviteten. Ingenting blir sendt til huben før du lagrar.',
+    copy_keys_none: 'Ingenting å kopiere: ingen tastar ville blitt endra.',
+    copy_keys_changed: {
+      one: '{count} tast blir endra: {keys}',
+      other: '{count} tastar blir endra: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} tast sender allereie det same: {keys}',
+      other: '{count} tastar sender allereie det same: {keys}',
+    },
+    copy_skipped_source: 'Hoppa over, ingen einingskommando i kjelda: {keys}',
+    copy_skipped_kept: 'Hoppa over, brukt til noko anna på denne fjernkontrollen: {keys}',
+    copy_skipped_absent: 'Hoppa over, ikkje vist på nettfjernkontrollen: {keys}',
+    keys_copied: {
+      one: '{count} tast kopiert. Lagre for å behalde han.',
+      other: '{count} tastar kopierte. Lagre for å behalde dei.',
+    },
+    copy_web_failed: 'Nettfjernkontrollen kunne ikkje lesast: {error}',
     picture_label: 'Tastar på fjernkontrollen',
     live_hint: 'Trykk på ein tast på fjernkontrollen for å finne han her.',
     live_last: 'Sist trykt på fjernkontrollen: {key}',
@@ -2684,6 +2716,8 @@ const nn: Catalog = {
       '{sequence}, steg {step}: eininga finst ikkje lenger på huben ({command}).',
     problem_step_command_missing: '{sequence}, steg {step}: vel ein kommando.',
     problem_step_command_unknown: '{sequence}, steg {step}: {device} har ingen kommando {command}.',
+    problem_step_value_missing:
+      '{sequence}, steg {step}: {command} på {device} har ingen verdi enno, så huben sender ingenting. Vel ein i steget.',
     problem_step_device_outside:
       '{sequence}, steg {step}: {device} er ikkje ei av einingane i aktiviteten, så huben slår ho ikkje på.',
     problem_step_unconfirmed:
@@ -3374,6 +3408,40 @@ const nn: Catalog = {
     theme_dark: 'Mørkt',
     theme_light: 'Lyst',
   },
+  bt_adapters: {
+    title: 'Bluetooth-adapterar',
+    intro:
+      'Med ein ekstra adapter (ein USB-dongle) kan kvar oppgåve bruke sin eigen radio. Lagring startar Bluetooth på nytt.',
+    running: 'Køyrer',
+    stopped: 'Køyrer ikkje',
+    default_label: 'Innebygd',
+    label: 'Namn',
+    found: 'Kopla til: {hci} ({bus})',
+    add: 'Legg til',
+    remove: 'Fjern',
+    roles: 'Oppgåver',
+    role_ble_remote: 'Bluetooth-fjernkontroll',
+    role_hid_host: 'Tastatur og mus for vertar',
+    role_page: 'Vekk konsollen',
+    role_adv: 'Annonsering for programtillegg',
+    page_unsupported:
+      'Denne adapteren kan ikkje endre adressa si: vekking av konsollen verkar ikkje med han.',
+    save: 'Lagre adapterar',
+    saved: 'Adapterar lagra: Bluetooth startar på nytt.',
+    failed: 'Adapterar ikkje lagra: {error}',
+    device_adapter: 'Bluetooth-adapter',
+    device_adapter_default: 'Standard ({name})',
+    device_adapter_hint: 'Ein para vert som blir flytta til ein annan adapter, må parast på nytt.',
+    repair: 'Lagra. Denne eininga brukar no ein annan Bluetooth-adapter: par verten på nytt.',
+    usb: 'USB Bluetooth-adapter',
+    usb_hint: 'Set opp ein USB-dongle ved sida av den innebygde radioen',
+    waiting: 'Ventar på USB-adapteren',
+    waiting_help:
+      'Lagre, la drivarane bli installerte, start så huben på nytt med adapteren tilkopla og legg han til her. Frå den omstarten blir USB-porten i vertsmodus: inga USB-tilkopling til ei datamaskin.',
+    hid_host_moved: 'Para vertar utan eigen adapter blir òg flytta: par dei på nytt.',
+    saved_restart:
+      'Adapterar lagra. Start huben på nytt når drivarane er installerte: deretter verkar USB-adapteren.',
+  },
   bt: {
     status: 'Status',
     service: 'Bluetooth-teneste',
@@ -3839,12 +3907,32 @@ const nn: Catalog = {
     source_picons: 'Picons',
     search_placeholder: 'Søk etter merke eller kanalar…',
     country_all: 'Alle land',
-    online_notice:
-      'Søk etter ikon på nett kontaktar Harmony-NG/icon-catalog og eksterne vertar over internett. Logoar høyrer til sine respektive varemerkeeigarar.',
     online_enable: 'Søk etter ikon på nett',
     online_loading: 'Lastar ikonkatalog…',
     online_empty: 'Ingen ikon passar til søket.',
     online_error: 'Kunne ikkje laste ikonkatalog: {error}',
+    match_open: 'Ikon frå katalogen',
+    match_subtitle: 'Bilete for element utan eige bilete',
+    match_title: 'Ikon frå katalogen',
+    match_intro:
+      'Bileta frå den nettbaserte ikonkatalogen for element utan eige bilete. Kvart avkryssa bilete blir lasta opp til huben og vist i appen og på fjernkontrollane.',
+    match_none: 'Katalogen har ikkje noko bilete for elementa utan eige bilete.',
+    match_unreadable: '{name}: kunne ikkje lesast',
+    match_apply: {
+      one: 'Bruk {count} bilete',
+      other: 'Bruk {count} bilete',
+    },
+    match_failed: {
+      one: '{count} bilete vart ikkje sett: {error}',
+      other: '{count} bilete vart ikkje sette: {error}',
+    },
+    archive_title: 'Logitech-ikonarkiv',
+    archive_installed: 'På huben ({size} MB).',
+    archive_absent:
+      'Ikkje på huben: ikona i bruk er tekne vare på som filer, og nye ikon kjem frå den nettbaserte katalogen.',
+    archive_keep: 'Behald arkivet',
+    archive_keep_hint:
+      'Av: huben tek vare på ikona i bruk som filer og fjernar arkivet for å frigjere flashminne. For å leggje det tilbake, installer frå ein PC med deploy_hub.py --icon-archive.',
     upload_file: 'Vel biletefil',
     upload_url_label: 'Bilete-URL',
     upload_url_placeholder: 'https://…',

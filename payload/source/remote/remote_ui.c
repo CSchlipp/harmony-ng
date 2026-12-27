@@ -22,12 +22,17 @@
  * The input loop arms it on SYN, after both coordinates and wake suppression.
  * It shows only once the finger has stayed put for UI_PRESS_DELAY_MS, as phones do: a swipe
  * or a scroll moves on before that, so the row it starts on never looks pressed. A tap that
- * lifts sooner shows it at the lift (ui_press_show_for_tap), and the release ink fades it. */
+ * lifts sooner is acted on first, with no frame in front of its command: the next frame draws
+ * its press (ui_press_show_for_tap), if that page is still shown, and the release ink fades it. */
 static bool s_press;
 static bool s_press_shown;
 static uint64_t s_press_since_ms;
 static bool s_press_drawn;
 static ui_view_t s_press_view;
+static bool s_tap;                 /* a quick tap's press, waiting for the frame after its action */
+static bool s_tap_now;             /* this frame draws it */
+static screen_place_t s_tap_place; /* the page it was tapped on */
+static uint64_t s_tap_ms;
 static bool s_local_keys;
 
 bool ui_key_focus(void) {
@@ -43,6 +48,7 @@ void ui_press_begin(void) {
     s_local_keys = false;
     s_press = true;
     s_press_shown = false;
+    s_tap = false;
     s_press_since_ms = get_monotonic_ms();
     s_press_view = g_current_view;
 }
@@ -65,9 +71,16 @@ void ui_press_tick(uint64_t now_ms) {
     g_screen_dirty = true;
 }
 
+void ui_press_drop_tap(void) {
+    s_tap = false;
+}
+
 bool ui_press_show_for_tap(void) {
     if (!s_press || s_press_shown) return false;
     s_press_shown = true;
+    s_tap = true;
+    s_tap_place = screen_place();
+    s_tap_ms = get_monotonic_ms();
     g_screen_dirty = true;
     return true;
 }
@@ -75,14 +88,16 @@ bool ui_press_show_for_tap(void) {
 bool ui_press_was_drawn(void) { return s_press_drawn; }
 
 bool ui_panel_pressed(int x, int y, int w, int h) {
-    bool hit = s_press && s_press_shown && g_touch_is_down && g_screen_on && s_press_view == g_current_view &&
+    bool held = s_press && s_press_shown && g_touch_is_down && s_press_view == g_current_view;
+    bool hit = (held || (s_tap_now && !g_touch_is_down)) && g_screen_on &&
            g_touch_down_x >= x && g_touch_down_x < x + w && g_touch_down_y >= y && g_touch_down_y < y + h;
     if (hit) s_press_drawn = true;
+    if (hit && s_tap_now) g_screen_dirty = true; /* the next frame fades it */
     return hit;
 }
 
 bool ui_pressed(int x, int y, int w, int h) {
-    return s_press && !ui_scroll_active() &&
+    return (s_press || s_tap_now) && !ui_scroll_active() &&
            !g_menu_open && !g_link_panel_open && !g_key_hint_pending &&
            !ui_help_active() && !ui_sleep_active() &&
            ui_panel_pressed(x, y, w, h);
@@ -387,10 +402,14 @@ void stock_label(int x,int y,int w,int h,const char *label,uint16_t color) {
     fb_draw_text_aa(x,top,first,color,f);fb_draw_text_aa(x,top+f->height+2,second,color,f);
 }
 
+static const char *home_title(ui_view_t page) {
+    return tr(!home_has_pages() ? STR_ACTIVITIES : page == VIEW_MUSIC ? STR_PAGE_MUSIC : STR_PAGE_WATCH);
+}
+
 static void render_footer_title(const header_layout_t *l) {
     const font_aa_t *font = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
     char title[64], fit[64];
-    snprintf(title,sizeof(title),"%s",tr(STR_ACTIVITIES));
+    snprintf(title,sizeof(title),"%s",home_title(ui_current_page()));
     if (g_current_view == VIEW_DEVICES) {
         for (int i=0; i<g_activity_count; i++)
             if (!strcmp(g_activities[i].id, g_active_activity_id)) snprintf(title,sizeof(title),"%s",g_activities[i].name);
@@ -643,7 +662,7 @@ static void draw_header(ui_view_t page, bool live) {
 }
 
 void render_header(void) {
-    draw_header(g_current_view, true);
+    draw_header(ui_current_page(), true);
 }
 
 /* Pixels the Row Height setting adds to every list row and screen button */
@@ -709,6 +728,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         bool has_acts = has_configured_activities();
         bool running = remote_activity_running();
         if (has_acts) list[n++] = VIEW_ACTIVITIES;
+        if (home_has_pages()) list[n++] = VIEW_MUSIC;
         if (running) {
             list[n++] = VIEW_DEVICES;
             if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
@@ -720,7 +740,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         for (int i = 0; i < n && i < max; i++) out[i] = list[i];
     }
     if (cur_idx) {
-        ui_view_t target = g_current_view;
+        ui_view_t target = ui_current_page();
         if (target == VIEW_PAIRING) target = VIEW_SETTINGS;
         else if (target == VIEW_GESTURES) target = VIEW_DEVICES;
         *cur_idx = -1;
@@ -777,7 +797,8 @@ static const char *page_title(ui_view_t page) {
     if (page == VIEW_PAIRING || page == VIEW_NOT_PAIRED) return tr(STR_RF_PAIRING_LINK);
     if (ui_help_active() || ui_sleep_active()) return NULL;
     switch (page) {
-        case VIEW_ACTIVITIES:     return tr(STR_ACTIVITIES);
+        case VIEW_ACTIVITIES:
+        case VIEW_MUSIC:          return home_title(page);
         case VIEW_DEVICE_BROWSER: return tr(STR_DEVICES);
         case VIEW_SETTINGS:       return tr(STR_SETTINGS);
         case VIEW_DEVICES:
@@ -796,7 +817,7 @@ static const char *page_title(ui_view_t page) {
 }
 
 const char *ui_page_title(void) {
-    return page_title(g_current_view);
+    return page_title(ui_current_page());
 }
 
 ui_heading_t ui_heading(void) { return s_heading; }
@@ -894,7 +915,7 @@ void ui_blend_heading(const uint16_t *from, const uint16_t *to, ui_heading_t a, 
 static void draw_page_title(const header_layout_t *l, ui_view_t page) {
     int cur = 0;
     int pages = activity_pages(&cur);
-    if (page != g_current_view && page != VIEW_GESTURES) {
+    if (page != ui_current_page() && page != VIEW_GESTURES) {
         ui_view_t views[8];
         pages = ui_top_nav_pages(views, 8, NULL);
         for (int i = 0; i < pages; i++) if (views[i] == page) cur = i;
@@ -1205,7 +1226,8 @@ void render_adjacent_page(ui_view_t page) {
     fb_background();
     draw_header(page, false);
     switch (page) {
-        case VIEW_ACTIVITIES:     render_activities_screen(); break;
+        case VIEW_ACTIVITIES:
+        case VIEW_MUSIC:          render_activities_page(page); break;
         case VIEW_DEVICES:        render_devices_screen(); break;
         case VIEW_GESTURES:       render_gestures_screen(); break;
         case VIEW_NUMPAD:         render_numpad_screen(); break;
@@ -1233,6 +1255,10 @@ __attribute__((weak)) void ui_apps_open(void) {}
 void render_frame(void) {
     theme_select_fonts(g_current_view, g_browse_dev >= 0);
     s_press_drawn = false;
+    /* Only straight after the action: a screen that was off meanwhile shows no old press */
+    s_tap_now = s_tap && get_monotonic_ms() - s_tap_ms < UI_TAP_PRESS_MS &&
+                screen_place_same(s_tap_place, screen_place());
+    s_tap = false;
     s_heading = (ui_heading_t){0};
     s_dot.valid = false;
     s_dot.absent = true;

@@ -200,6 +200,17 @@ const nl: Catalog = {
       'Een getal van {low} tot {high}. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
     not_an_option:
       '{value} wordt nu niet aangeboden. De waarde blijft bewaard en de Hub verstuurt niets tot het apparaat haar weer aanbiedt.',
+    way: 'Wat een druk doet',
+    set: 'Instellen op',
+    increase: 'Verhogen met',
+    decrease: 'Verlagen met',
+    amount: 'Hoeveelheid ({unit})',
+    amount_hint:
+      'In stappen van {step}, tot {max} {unit}, vanaf de waarde die het apparaat dan heeft.',
+    by_range:
+      'Een getal tot {max} {unit}, groter dan 0. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
+    no_by:
+      'Home Assistant biedt nu geen stappen aan voor deze opdracht. De Hub verstuurt niets tot dat wel zo is.',
   },
   device_new: {
     add: 'Apparaat toevoegen',
@@ -386,6 +397,8 @@ const nl: Catalog = {
     install: 'Installeren',
     remove: 'Verwijderen',
     update: 'Hub bijwerken',
+    usb_bluetooth: 'USB-Bluetooth-adapter',
+    needed_bt: "Er is een USB-Bluetooth-adapter ingesteld: installeer de stuurprogramma's",
   },
   session: {
     title: 'Aanmelden',
@@ -1038,7 +1051,6 @@ const nl: Catalog = {
     changed_elsewhere:
       'De toetsindeling is op de Hub gewijzigd. Laad haar opnieuw om de wijziging te zien; je niet-opgeslagen wijzigingen gaan dan verloren.',
     reload: 'Opnieuw laden',
-    copy: 'Kopiëren van een plek',
     copy_title: 'Kopiëren naar plek {slot}',
     copy_message:
       'De Hub vervangt de opgeslagen toetsindeling van deze plek door die van de andere.',
@@ -1059,6 +1071,27 @@ const nl: Catalog = {
     copy_empty:
       'Niets gekopieerd. De bron heeft geen knoptoewijzingen die deze afstandsbediening kan gebruiken.',
     copy_failed: 'De Hub heeft de plek niet gekopieerd: {error}',
+    copy_web: 'Webafstandsbediening · {activity}',
+    copy_web_title: 'Kopiëren naar de webafstandsbediening',
+    copy_keys_message:
+      'Kopieert de apparaatopdrachten van de toetsen die beide afstandsbedieningen hebben, alleen in deze activiteit. Er gaat niets naar de Hub voordat u opslaat.',
+    copy_keys_none: 'Niets te kopiëren: er zou geen toets veranderen.',
+    copy_keys_changed: {
+      one: '{count} toets verandert: {keys}',
+      other: '{count} toetsen veranderen: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} toets verstuurt al hetzelfde: {keys}',
+      other: '{count} toetsen versturen al hetzelfde: {keys}',
+    },
+    copy_skipped_source: 'Overgeslagen, geen apparaatopdracht in de bron: {keys}',
+    copy_skipped_kept: 'Overgeslagen, op deze afstandsbediening voor iets anders gebruikt: {keys}',
+    copy_skipped_absent: 'Overgeslagen, niet getoond op de webafstandsbediening: {keys}',
+    keys_copied: {
+      one: '{count} toets gekopieerd. Sla op om hem te bewaren.',
+      other: '{count} toetsen gekopieerd. Sla op om ze te bewaren.',
+    },
+    copy_web_failed: 'De webafstandsbediening kon niet worden gelezen: {error}',
     picture_label: 'Toetsen van de afstandsbediening',
     live_hint: 'Druk op een toets van de afstandsbediening om hem hier te vinden.',
     live_last: 'Laatst ingedrukt op de afstandsbediening: {key}',
@@ -2714,6 +2747,8 @@ const nl: Catalog = {
     problem_step_command_missing: '{sequence}, stap {step}: kies een commando.',
     problem_step_command_unknown:
       '{sequence}, stap {step}: {device} heeft geen commando {command}.',
+    problem_step_value_missing:
+      '{sequence}, stap {step}: {command} van {device} heeft nog geen waarde, dus de Hub verstuurt niets. Kies er een in de stap.',
     problem_step_device_outside:
       '{sequence}, stap {step}: {device} hoort niet bij de apparaten van de activiteit, dus de Hub zet het niet aan.',
     problem_step_unconfirmed:
@@ -3413,6 +3448,42 @@ const nl: Catalog = {
     theme_dark: 'Donker',
     theme_light: 'Licht',
   },
+  bt_adapters: {
+    title: 'Bluetooth-adapters',
+    intro:
+      'Met een tweede adapter (een USB-dongle) kan elke taak een eigen radio gebruiken. Opslaan herstart Bluetooth.',
+    running: 'Actief',
+    stopped: 'Niet actief',
+    default_label: 'Ingebouwd',
+    label: 'Naam',
+    found: 'Aangesloten: {hci} ({bus})',
+    add: 'Toevoegen',
+    remove: 'Verwijderen',
+    roles: 'Taken',
+    role_ble_remote: 'Bluetooth-afstandsbediening',
+    role_hid_host: 'Toetsenbord en muis voor hosts',
+    role_page: 'Console wekken',
+    role_adv: 'Advertenties voor plugins',
+    page_unsupported:
+      'Deze adapter kan zijn adres niet wijzigen: console wekken werkt er niet mee.',
+    save: 'Adapters opslaan',
+    saved: 'Adapters opgeslagen: Bluetooth herstart.',
+    failed: 'Adapters niet opgeslagen: {error}',
+    device_adapter: 'Bluetooth-adapter',
+    device_adapter_default: 'Standaard ({name})',
+    device_adapter_hint:
+      'Een gekoppelde host die naar een andere adapter gaat, moet opnieuw gekoppeld worden.',
+    repair:
+      'Opgeslagen. Dit apparaat gebruikt nu een andere Bluetooth-adapter: koppel de host opnieuw.',
+    usb: 'USB-Bluetooth-adapter',
+    usb_hint: 'Stel een USB-dongle in naast de ingebouwde radio',
+    waiting: 'Wacht op de USB-adapter',
+    waiting_help:
+      "Sla op, laat de stuurprogramma's installeren, herstart daarna de Hub met de adapter aangesloten en voeg hem hier toe. Vanaf die herstart blijft de USB-poort in hostmodus: geen USB-verbinding met een computer.",
+    hid_host_moved: 'Gekoppelde hosts zonder eigen adapter gaan mee: koppel ze opnieuw.',
+    saved_restart:
+      "Adapters opgeslagen. Herstart de Hub als de stuurprogramma's geïnstalleerd zijn: daarna werkt de USB-adapter.",
+  },
   bt: {
     status: 'Status',
     service: 'Bluetooth-dienst',
@@ -3880,12 +3951,32 @@ const nl: Catalog = {
     source_picons: 'Picons',
     search_placeholder: 'Zoek merken of zenders…',
     country_all: 'Alle landen',
-    online_notice:
-      'Online pictogrammen zoeken maakt verbinding met Harmony-NG/icon-catalog en externe servers. Logo’s zijn eigendom van hun respectieve merkhouders.',
     online_enable: 'Online pictogrammen zoeken',
     online_loading: 'Pictogramcatalogus laden…',
     online_empty: 'Geen pictogrammen gevonden.',
     online_error: 'Kon catalogus niet laden: {error}',
+    match_open: 'Pictogrammen uit de catalogus',
+    match_subtitle: 'Afbeeldingen voor items zonder eigen afbeelding',
+    match_title: 'Pictogrammen uit de catalogus',
+    match_intro:
+      'De afbeeldingen uit de online pictogramcatalogus voor de items zonder eigen afbeelding. Elke aangevinkte wordt naar de Hub geüpload en in de app en op de afstandsbedieningen getoond.',
+    match_none: 'De catalogus heeft geen afbeelding voor de items zonder eigen afbeelding.',
+    match_unreadable: '{name}: kon niet worden gelezen',
+    match_apply: {
+      one: '{count} afbeelding gebruiken',
+      other: '{count} afbeeldingen gebruiken',
+    },
+    match_failed: {
+      one: '{count} afbeelding is niet ingesteld: {error}',
+      other: '{count} afbeeldingen zijn niet ingesteld: {error}',
+    },
+    archive_title: 'Logitech-pictogramarchief',
+    archive_installed: 'Op de Hub ({size} MB).',
+    archive_absent:
+      'Niet op de Hub: de gebruikte pictogrammen zijn als bestanden bewaard, en nieuwe pictogrammen komen uit de online catalogus.',
+    archive_keep: 'Archief bewaren',
+    archive_keep_hint:
+      'Uit: de Hub bewaart de gebruikte pictogrammen als bestanden en verwijdert het archief om flashgeheugen vrij te maken. Terugzetten kan vanaf een pc met deploy_hub.py --icon-archive.',
     upload_file: 'Afbeeldingsbestand kiezen',
     upload_url_label: 'Afbeeldings-URL',
     upload_url_placeholder: 'https://…',
