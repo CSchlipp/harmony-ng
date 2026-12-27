@@ -91,7 +91,8 @@ export function setLabel(config: BtAdaptersConfig, id: string, label: string): B
     ...config,
     adapters: config.adapters.map((each) => {
       if (each.id !== id) return each;
-      const { label: _old, ...rest } = each;
+      const rest = { ...each };
+      delete rest.label;
       return label.trim() ? { ...rest, label: label.trim() } : rest;
     }),
   };

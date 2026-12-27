@@ -131,7 +131,7 @@
   async function save(): Promise<void> {
     if (!base || !dirty || problem) return;
     saving = true;
-    let repair = false;
+    let repair: boolean;
     try {
       repair = (await saveDevice(http, base.id, changes)).repair;
     } catch (error) {
