@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "plugin_mgr.h"
 #include "plugin_stage.h"
+#include "plugin_defs.h"
 #include "atomic_file.h"
 #include "http_util.h"
 #include "config_store.h"
@@ -11,6 +12,7 @@
 #include "cJSON.h"
 #include "sha256.h"
 #include "harmony_version.h"
+#include "mono_cond.h"
 #include "ota_source.h"
 #include "platform.h"
 #include "ota_verify.h"
@@ -28,6 +30,8 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/statvfs.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <time.h>
 #include <ctype.h>
 #include <pthread.h>
@@ -230,8 +234,28 @@ static struct {
     char id[64];
     pid_t pid;
     time_t started;
+    time_t started_mono;
+    int on_demand;
+    unsigned events; /* 1 << PLUGIN_EV_*: the manifest's "events", read at the start */
+    unsigned all;    /* those of them with ":all" */
 } s_kids[MAX_CHILDREN];
+static unsigned s_events_wanted; /* the events of all running plugins (atomic) */
 static pthread_mutex_t s_kids_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* In-memory plugin metadata cache so key-path lookups (on_demand, enabled) never read flash.
+ * Refreshed on init, install/update, enable/disable, and uninstall. Leaf lock only. */
+#ifndef MAX_PLUGIN_META
+#define MAX_PLUGIN_META 64
+#endif
+typedef struct {
+    char id[64];
+    int on_demand;
+    int enabled;
+    int runnable; /* built for this Hub, and its program is there */
+} plugin_meta_t;
+static plugin_meta_t s_meta[MAX_PLUGIN_META];
+static int s_meta_ready = 0;
+static pthread_mutex_t s_meta_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* Plugins with a start or stop under way: a second one for the same id answers busy. Two
  * restarts at once removed the socket the newer instance had just bound. Its own lock:
@@ -508,6 +532,32 @@ static int kid_find_locked(const char *id) {
     return -1;
 }
 
+/* After every change of a slot of s_kids */
+static void events_wanted_locked(void) {
+    unsigned any = 0;
+    for (int i = 0; i < MAX_CHILDREN; i++)
+        if (s_kids[i].pid > 0) any |= s_kids[i].events;
+    __atomic_store_n(&s_events_wanted, any, __ATOMIC_RELEASE);
+}
+
+int plugin_mgr_event_wanted(plugin_event_t ev) {
+    return (__atomic_load_n(&s_events_wanted, __ATOMIC_ACQUIRE) >> ev) & 1u;
+}
+
+_Static_assert(PLUGIN_TAKERS_MAX == MAX_CHILDREN, "plugin_mgr_event_takers() has room for every plugin");
+int plugin_mgr_event_takers(plugin_event_t ev, plugin_taker_t *out) {
+    int n = 0;
+    if (!plugin_mgr_event_wanted(ev)) return 0;
+    pthread_mutex_lock(&s_kids_lock);
+    for (int i = 0; i < MAX_CHILDREN; i++) {
+        if (s_kids[i].pid <= 0 || !((s_kids[i].events >> ev) & 1u)) continue;
+        memcpy(out[n].id, s_kids[i].id, sizeof(out[n].id));
+        out[n++].all = (s_kids[i].all >> ev) & 1u;
+    }
+    pthread_mutex_unlock(&s_kids_lock);
+    return n;
+}
+
 /* 1 while the child of slot i runs; reaps it and frees the slot once it has exited */
 static int kid_alive_locked(int i) {
     int status = 0;
@@ -518,13 +568,18 @@ static int kid_alive_locked(int i) {
     if (r < 0 && errno == ECHILD && kill(s_kids[i].pid, 0) == 0) return 1;
     if (r == s_kids[i].pid) {
         if (WIFEXITED(status)) {
-            printf("[!] Plugin '%s' (pid %d) exited with status %d\n", s_kids[i].id, (int)r, WEXITSTATUS(status));
+            if (!s_kids[i].on_demand || WEXITSTATUS(status) != 0) {
+                printf("[!] Plugin '%s' (pid %d) exited with status %d\n", s_kids[i].id, (int)r, WEXITSTATUS(status));
+            }
         } else if (WIFSIGNALED(status)) {
             printf("[!] Plugin '%s' (pid %d) killed by signal %d\n", s_kids[i].id, (int)r, WTERMSIG(status));
         }
     }
     s_kids[i].pid = 0;
     s_kids[i].id[0] = '\0';
+    s_kids[i].on_demand = 0;
+    s_kids[i].started_mono = 0;
+    events_wanted_locked();
     return 0;
 }
 
@@ -537,9 +592,125 @@ static pid_t running_pid(const char *plugin_id) {
     return pid;
 }
 
+/* A remote plugin is data only: a report decoder the Hub publishes, never a process.
+ * Identified only by remote_definition (never by "kind": "remote" alone, so older executable
+ * plugins carrying that label keep running as processes). */
+static int is_remote_manifest(const cJSON *m) {
+    return cJSON_GetObjectItemCaseSensitive(m, "remote_definition") != NULL;
+}
+
+static cJSON *installed_manifest(const char *plugin_id) {
+    char path[256];
+    snprintf(path, sizeof(path), "%s/%s/manifest.json", HARMONY_PLUGINS_DIR, plugin_id);
+    size_t len = 0;
+    char *text = read_file_text_alloc(path, 32768, &len);
+    cJSON *m = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    return m;
+}
+
+static int installed_remote(const char *plugin_id) {
+    cJSON *m = installed_manifest(plugin_id);
+    int remote = m && is_remote_manifest(m);
+    cJSON_Delete(m);
+    return remote;
+}
+
+static int is_plugin_enabled(const char *plugin_id);
+static int is_stopped_by_request(const char *plugin_id);
+static int is_official_repo_url(const char *url);
+
+/* An output plugin is data only too: a device the Hub drives on its own transport (plugin_defs.h) */
+static int is_output_manifest(const cJSON *m) {
+    return cJSON_GetObjectItemCaseSensitive(m, "output_definition") != NULL;
+}
+
+static int installed_output(const char *plugin_id) {
+    cJSON *m = installed_manifest(plugin_id);
+    int output = m && is_output_manifest(m);
+    cJSON_Delete(m);
+    return output;
+}
+
+/* An app theme is data only too: the colours of the web and mobile app (plugin_defs.h) */
+static int is_app_theme_manifest(const cJSON *m) {
+    return cJSON_GetObjectItemCaseSensitive(m, "app_theme") != NULL;
+}
+
+static int installed_app_theme(const char *plugin_id) {
+    cJSON *m = installed_manifest(plugin_id);
+    int theme = m && is_app_theme_manifest(m);
+    cJSON_Delete(m);
+    return theme;
+}
+
+/* The installed output plugins, for the key path: a key must not read a manifest. Every change of
+ * a plugin folder ends in output_ids_refresh(). */
+static pthread_mutex_t s_output_lock = PTHREAD_MUTEX_INITIALIZER;
+static char (*s_output_ids)[64];
+static int s_output_n;
+
+static int output_id_index_locked(const char *plugin_id) {
+    for (int i = 0; i < s_output_n; i++) {
+        if (strcmp(s_output_ids[i], plugin_id) == 0) return i;
+    }
+    return -1;
+}
+
+static void output_ids_refresh(const char *plugin_id) {
+    int output = installed_output(plugin_id);
+    pthread_mutex_lock(&s_output_lock);
+    int i = output_id_index_locked(plugin_id);
+    if (output && i < 0) {
+        char (*grown)[64] = realloc(s_output_ids, (size_t)(s_output_n + 1) * sizeof(*s_output_ids));
+        if (grown) {
+            s_output_ids = grown;
+            snprintf(s_output_ids[s_output_n++], sizeof(*s_output_ids), "%s", plugin_id);
+        }
+    } else if (!output && i >= 0) {
+        if (i != --s_output_n) memcpy(s_output_ids[i], s_output_ids[s_output_n], sizeof(*s_output_ids));
+    }
+    pthread_mutex_unlock(&s_output_lock);
+}
+
+/* The plugin whose decoder holds the Hub's one Classic HID input channel, "" when none does */
+static pthread_mutex_t s_classic_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void classic_owner(char *id, size_t cap) {
+    id[0] = '\0';
+    if (access(CLASSIC_INPUT_PATH, R_OK) != 0) return;
+    size_t len = 0;
+    char *text = read_file_text_alloc(CLASSIC_OWNER_PATH, 64, &len);
+    if (text && len < cap && is_safe_plugin_id(text)) memcpy(id, text, len + 1);
+    free(text);
+}
+
+static int classic_owned_by(const char *plugin_id) {
+    char owner[64];
+    classic_owner(owner, sizeof(owner));
+    return !strcmp(owner, plugin_id);
+}
+
 int plugin_mgr_is_running(const char *plugin_id) {
     if (!is_safe_plugin_id(plugin_id)) return 0;
+    if (installed_remote(plugin_id)) return classic_owned_by(plugin_id);
+    if (installed_output(plugin_id) || installed_app_theme(plugin_id))
+        return is_plugin_enabled(plugin_id) && !is_stopped_by_request(plugin_id);
     return running_pid(plugin_id) > 0;
+}
+
+int plugin_mgr_output_plugin_state(const char *plugin_id) {
+    if (!is_safe_plugin_id(plugin_id)) return 0;
+    pthread_mutex_lock(&s_output_lock);
+    int output = output_id_index_locked(plugin_id) >= 0;
+    pthread_mutex_unlock(&s_output_lock);
+    if (!output) return 0;
+    return (is_plugin_enabled(plugin_id) && !is_stopped_by_request(plugin_id)) ? 1 : -1;
+}
+
+int plugin_mgr_classic_input(char *id, size_t cap) {
+    classic_owner(id, cap);
+    return id[0] != '\0';
 }
 
 static int is_plugin_enabled(const char *plugin_id) {
@@ -547,6 +718,468 @@ static int is_plugin_enabled(const char *plugin_id) {
     char dis_path[256];
     snprintf(dis_path, sizeof(dis_path), "%s/%s/disabled", HARMONY_PLUGINS_DIR, plugin_id);
     return (access(dis_path, F_OK) != 0);
+}
+
+/* Read manifest launch fields ("entrypoint", optional "on_demand") in one parse. */
+static int read_manifest_launch(const char *plug_dir, char *entry_out, size_t entry_sz, int *on_demand_out) {
+    if (entry_out && entry_sz) entry_out[0] = '\0';
+    if (on_demand_out) *on_demand_out = 0;
+    char mpath[300];
+    snprintf(mpath, sizeof(mpath), "%s/manifest.json", plug_dir);
+    size_t flen = 0;
+    char *mtxt = read_file_text_alloc(mpath, 32768, &flen);
+    if (!mtxt) return -1;
+    cJSON *root = cJSON_Parse(mtxt);
+    free(mtxt);
+    if (!root) return -1;
+    const cJSON *j_ep = cJSON_GetObjectItemCaseSensitive(root, "entrypoint");
+    const cJSON *j_od = cJSON_GetObjectItemCaseSensitive(root, "on_demand");
+    int ok = cJSON_IsString(j_ep) && is_safe_rel_path(j_ep->valuestring);
+    if (ok && entry_out && entry_sz) snprintf(entry_out, entry_sz, "%s", j_ep->valuestring);
+    if (on_demand_out) *on_demand_out = cJSON_IsTrue(j_od) ? 1 : 0;
+    cJSON_Delete(root);
+    return ok ? 0 : -1;
+}
+
+static const char *manifest_platform(const cJSON *m);
+static int platform_ok(const char *p);
+
+/* What the cache holds for an installed plugin, from its folder; -1 without a readable manifest */
+static int meta_read_disk(const char *id, plugin_meta_t *m) {
+    memset(m, 0, sizeof(*m));
+    if (!is_safe_plugin_id(id)) return -1;
+    cJSON *root = installed_manifest(id);
+    if (!root) return -1;
+    snprintf(m->id, sizeof(m->id), "%s", id);
+    m->enabled = is_plugin_enabled(id);
+    const char *ep = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "entrypoint"));
+    if (ep && is_safe_rel_path(ep)) {
+        char exe[512];
+        snprintf(exe, sizeof(exe), "%s/%s/%s", HARMONY_PLUGINS_DIR, id, ep);
+        m->on_demand = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "on_demand")) ? 1 : 0;
+        m->runnable = platform_ok(manifest_platform(root)) && access(exe, X_OK) == 0;
+    }
+    cJSON_Delete(root);
+    return 0;
+}
+
+static int is_plugin_on_demand_disk(const char *plugin_id) {
+    plugin_meta_t m;
+    return meta_read_disk(plugin_id, &m) == 0 && m.on_demand;
+}
+
+/* Reads an installed plugin into the cache, after every change of its folder */
+static void meta_load(const char *id) {
+    plugin_meta_t m;
+    if (meta_read_disk(id, &m) != 0) return;
+    pthread_mutex_lock(&s_meta_lock);
+    int slot = -1;
+    for (int i = 0; i < MAX_PLUGIN_META; i++) {
+        if (strcmp(s_meta[i].id, id) == 0) {
+            slot = i;
+            break;
+        }
+        if (!s_meta[i].id[0] && slot < 0) slot = i;
+    }
+    int full = slot < 0 && s_meta_ready;
+    if (slot >= 0) s_meta[slot] = m;
+    else s_meta_ready = 0; /* what is not in the cache is read from its folder */
+    pthread_mutex_unlock(&s_meta_lock);
+    if (full) printf("[!] More than %d plugins: the manifests of the others are read at each use\n", MAX_PLUGIN_META);
+}
+
+static void meta_remove(const char *id) {
+    pthread_mutex_lock(&s_meta_lock);
+    for (int i = 0; i < MAX_PLUGIN_META; i++) {
+        if (strcmp(s_meta[i].id, id) == 0) {
+            memset(&s_meta[i], 0, sizeof(s_meta[i]));
+            break;
+        }
+    }
+    pthread_mutex_unlock(&s_meta_lock);
+}
+
+static void meta_refresh_all(void) {
+    pthread_mutex_lock(&s_meta_lock);
+    memset(s_meta, 0, sizeof(s_meta));
+    s_meta_ready = 1;
+    pthread_mutex_unlock(&s_meta_lock);
+
+    DIR *d = opendir(HARMONY_PLUGINS_DIR);
+    if (!d) return;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (de->d_name[0] != '.') meta_load(de->d_name);
+    }
+    closedir(d);
+}
+
+/* 1 with the plugin's entry in *m; 0 when it is not known */
+static int meta_get(const char *id, plugin_meta_t *m) {
+    if (!is_safe_plugin_id(id)) return 0;
+    int found = 0;
+    pthread_mutex_lock(&s_meta_lock);
+    int ready = s_meta_ready;
+    for (int i = 0; i < MAX_PLUGIN_META && !found; i++) {
+        if (strcmp(s_meta[i].id, id) != 0) continue;
+        *m = s_meta[i];
+        found = 1;
+    }
+    pthread_mutex_unlock(&s_meta_lock);
+    return found || (!ready && meta_read_disk(id, m) == 0);
+}
+
+int plugin_mgr_is_on_demand(const char *plugin_id) {
+    plugin_meta_t m;
+    return meta_get(plugin_id, &m) && m.on_demand;
+}
+
+static int meta_is_enabled(const char *plugin_id) {
+    plugin_meta_t m;
+    return meta_get(plugin_id, &m) && m.enabled;
+}
+
+/* On-demand async command dispatcher: one worker thread handles all queued commands
+ * without blocking the caller's send lock, serializing invocations per plugin_id so
+ * back-to-back commands wait for the previous instance to exit before spawning the next. */
+#define OD_QUEUE_LEN 16
+/* how long a command waits behind a running instance: less than the 5 s a step waits for its
+ * reply, so a drop reaches the one who waits. A pairing step waits longer (the pair route's 18 s). */
+#ifndef OD_QUEUE_MAX_AGE_MS /* shorter in host tests */
+#define OD_QUEUE_MAX_AGE_MS 4500
+#endif
+#ifndef OD_PAIR_MAX_AGE_MS
+#define OD_PAIR_MAX_AGE_MS 10000
+#endif
+#define OD_START_TIMEOUT_MS 3000
+
+typedef enum { OD_IDLE = 0, OD_STARTING, OD_RUNNING } od_state_t;
+
+typedef struct {
+    char id[64];
+    char *json;
+    uint64_t queued_ms;
+    plugin_drop_fn drop; /* told when it never reaches the plugin, NULL: nobody */
+    char req_id[32];
+    unsigned seq;
+    int *done; /* plugin_mgr_send_on_demand_wait(): 1 delivered, -1 dropped (s_od_lock) */
+    uint64_t max_age_ms; /* OD_QUEUE_MAX_AGE_MS, a pairing step OD_PAIR_MAX_AGE_MS */
+    int pair;            /* a pairing step: the instance that takes it is noted (s_od_pair) */
+} od_job_t;
+
+static pthread_mutex_t s_od_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t s_od_cond;
+static int s_od_cond_inited = 0;
+static int s_od_thread_up = 0;
+static int s_od_stop = 0;
+static pthread_t s_od_thread;
+static od_job_t s_od_queue[OD_QUEUE_LEN];
+static int s_od_head = 0, s_od_count = 0;
+/* the instances that took a pairing step (s_od_lock): plugin_mgr_end_pairing() */
+static struct { char id[64]; pid_t pid; } s_od_pair[MAX_CHILDREN];
+
+static uint64_t od_mono_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)ts.tv_nsec / 1000000ULL;
+}
+
+/* Takes the queued jobs of a plugin (NULL: of all) into out (OD_QUEUE_LEN), with expired_only
+ * those older than their max_age_ms at now_ms; the others keep their order. s_od_lock held; the
+ * caller ends them without it. */
+static int od_take_locked(const char *plugin_id, uint64_t now_ms, int expired_only, od_job_t *out) {
+    int keep = 0, n = 0;
+    for (int i = 0; i < s_od_count; i++) {
+        od_job_t *job = &s_od_queue[(s_od_head + i) % OD_QUEUE_LEN];
+        if ((!plugin_id || strcmp(job->id, plugin_id) == 0) && (!expired_only || now_ms >= job->queued_ms + job->max_age_ms)) {
+            out[n++] = *job;
+        } else {
+            if (keep != i) s_od_queue[(s_od_head + keep) % OD_QUEUE_LEN] = *job;
+            keep++;
+        }
+    }
+    s_od_count = keep;
+    if (keep == 0) s_od_head = 0;
+    return n;
+}
+
+/* A job is over: reason NULL when the plugin has it, else why it never will. Without s_od_lock:
+ * the sender's drop function takes locks of its own. */
+static void od_job_end(od_job_t *job, const char *reason) {
+    free(job->json);
+    job->json = NULL;
+    if (reason) {
+        printf("[-] On-demand plugin '%s': command dropped: %s\n", job->id, reason);
+        if (job->drop) job->drop(job->req_id, job->seq, reason);
+    }
+    if (job->done) {
+        pthread_mutex_lock(&s_od_lock);
+        *job->done = reason ? -1 : 1;
+        pthread_cond_broadcast(&s_od_cond);
+        pthread_mutex_unlock(&s_od_lock);
+        job->done = NULL;
+    }
+}
+
+static void od_purge_id(const char *plugin_id, const char *reason) {
+    od_job_t gone[OD_QUEUE_LEN];
+    pthread_mutex_lock(&s_od_lock);
+    int n = od_take_locked(plugin_id, 0, 0, gone);
+    pthread_mutex_unlock(&s_od_lock);
+    for (int i = 0; i < n; i++) od_job_end(&gone[i], reason);
+}
+
+/* pid took a pairing step of plugin_id (0: forget the plugin's) */
+static void od_pair_note(const char *plugin_id, pid_t pid) {
+    pthread_mutex_lock(&s_od_lock);
+    int free_i = -1, i;
+    for (i = 0; i < MAX_CHILDREN; i++) {
+        if (s_od_pair[i].id[0] && strcmp(s_od_pair[i].id, plugin_id) == 0) break;
+        if (!s_od_pair[i].id[0] && free_i < 0) free_i = i;
+    }
+    if (i == MAX_CHILDREN) i = free_i;
+    if (i >= 0) {
+        if (pid > 0) snprintf(s_od_pair[i].id, sizeof(s_od_pair[i].id), "%s", plugin_id);
+        else s_od_pair[i].id[0] = '\0';
+        s_od_pair[i].pid = pid;
+    }
+    pthread_mutex_unlock(&s_od_lock);
+}
+
+static int od_try_sendto(const char *plugin_id, const char *json) {
+    char sock_path[128];
+    snprintf(sock_path, sizeof(sock_path), "%s/%s.sock", HARMONY_PLUGINS_RUN_DIR, plugin_id);
+    int s = socket(AF_UNIX, SOCK_DGRAM, 0);
+    if (s < 0) return -1;
+    struct sockaddr_un sun;
+    memset(&sun, 0, sizeof(sun));
+    sun.sun_family = AF_UNIX;
+    snprintf(sun.sun_path, sizeof(sun.sun_path), "%s", sock_path);
+    ssize_t sent = sendto(s, json, strlen(json), MSG_DONTWAIT, (struct sockaddr *)&sun, sizeof(sun));
+    close(s);
+    return sent > 0 ? 0 : -1;
+}
+
+#ifdef PLUGIN_UPDATE_TESTS
+/* host tests: a job taken by the worker waits to start, as behind a busy plugin */
+volatile int g_od_test_hold_start;
+#endif
+
+static void *od_worker_thread(void *arg) {
+    (void)arg;
+    struct {
+        od_job_t job;
+        od_state_t state;
+        int need_start;
+        pid_t pid; /* OD_RUNNING: the instance that got the command */
+        uint64_t deadline_ms;
+    } slots[MAX_CHILDREN];
+    memset(slots, 0, sizeof(slots));
+
+    for (;;) {
+        uint64_t now = od_mono_ms();
+
+        /* 1. Advance active per-plugin slots (without s_od_lock). running_pid(), not
+         * plugin_mgr_is_running(): that one reads the manifest, and this runs every 20 ms */
+        int active = 0;
+        for (int i = 0; i < MAX_CHILDREN; i++) {
+            const char *id = slots[i].job.id;
+            if (slots[i].state == OD_STARTING) {
+                const char *why = NULL;
+                if (slots[i].need_start) {
+                    int rc;
+#ifdef PLUGIN_UPDATE_TESTS
+                    if (g_od_test_hold_start) rc = PLUGIN_ERR_BUSY; else
+#endif
+                    rc = meta_is_enabled(id) ? plugin_mgr_start(id) : -1;
+                    if (rc == 0) slots[i].need_start = 0;
+                    else if (rc != PLUGIN_ERR_BUSY) why = "the plugin could not start";
+                }
+                if (!why && !slots[i].need_start) {
+                    pid_t pid = running_pid(id);
+                    if (od_try_sendto(id, slots[i].job.json) == 0) {
+                        slots[i].pid = pid;
+                        slots[i].state = OD_RUNNING;
+                        if (slots[i].job.pair) od_pair_note(id, pid);
+                        od_job_end(&slots[i].job, NULL);
+                    } else if (pid <= 0) {
+                        why = "the plugin exited before it took the command";
+                    }
+                }
+                if (!why && slots[i].state == OD_STARTING && now >= slots[i].deadline_ms)
+                    why = "the plugin did not take the command in time";
+                if (why) {
+                    slots[i].pid = running_pid(id);
+                    slots[i].state = slots[i].pid > 0 ? OD_RUNNING : OD_IDLE;
+                    od_job_end(&slots[i].job, why);
+                }
+            }
+            /* another pid: that instance is gone, somebody restarted the plugin */
+            if (slots[i].state == OD_RUNNING && (slots[i].pid <= 0 || running_pid(id) != slots[i].pid))
+                slots[i].state = OD_IDLE;
+            if (slots[i].state != OD_IDLE) active++;
+        }
+
+        /* 2. Pop up to one ready job from s_od_queue whose plugin_id is currently OD_IDLE */
+        od_job_t gone[OD_QUEUE_LEN];
+        pthread_mutex_lock(&s_od_lock);
+        if (s_od_stop) {
+            pthread_mutex_unlock(&s_od_lock);
+            break;
+        }
+        int expired = od_take_locked(NULL, now, 1, gone);
+        if (expired) {
+            pthread_mutex_unlock(&s_od_lock);
+            for (int i = 0; i < expired; i++) od_job_end(&gone[i], "the plugin was busy with another command");
+            continue;
+        }
+
+        int popped = 0;
+        for (int i = 0; i < s_od_count; i++) {
+            int idx = (s_od_head + i) % OD_QUEUE_LEN;
+            int busy_slot = 0, free_slot = -1;
+            for (int k = 0; k < MAX_CHILDREN; k++) {
+                if (slots[k].state != OD_IDLE && strcmp(slots[k].job.id, s_od_queue[idx].id) == 0) {
+                    busy_slot = 1;
+                    break;
+                }
+                if (slots[k].state == OD_IDLE && free_slot < 0) free_slot = k;
+            }
+            if (busy_slot || free_slot < 0) continue;
+
+            slots[free_slot].job = s_od_queue[idx];
+            slots[free_slot].state = OD_STARTING;
+            slots[free_slot].need_start = 1;
+            slots[free_slot].pid = 0;
+            slots[free_slot].deadline_ms = now + OD_START_TIMEOUT_MS;
+            /* Remove idx from ring buffer preserving order */
+            for (int m = i; m + 1 < s_od_count; m++) {
+                s_od_queue[(s_od_head + m) % OD_QUEUE_LEN] = s_od_queue[(s_od_head + m + 1) % OD_QUEUE_LEN];
+            }
+            s_od_count--;
+            if (s_od_count == 0) s_od_head = 0;
+            popped = 1;
+            break;
+        }
+        if (popped) {
+            pthread_mutex_unlock(&s_od_lock);
+            continue;
+        }
+        if (active > 0 || s_od_count > 0) {
+            struct timespec dl = mono_deadline(20);
+            pthread_cond_timedwait(&s_od_cond, &s_od_lock, &dl);
+        } else {
+            pthread_cond_wait(&s_od_cond, &s_od_lock);
+        }
+        pthread_mutex_unlock(&s_od_lock);
+    }
+
+    for (int i = 0; i < MAX_CHILDREN; i++) {
+        if (slots[i].state == OD_STARTING) od_job_end(&slots[i].job, "hub shutting down");
+    }
+    return NULL;
+}
+
+/* Queues a job; done: where od_job_end() leaves the outcome, NULL; pair: a pairing step */
+static int od_queue(const char *plugin_id, const char *json_payload, plugin_drop_fn drop,
+                    const char *req_id, unsigned seq, int *done, int pair) {
+    plugin_meta_t m;
+    if (!json_payload || !json_payload[0] || !meta_get(plugin_id, &m) || !m.enabled) return -1;
+    if (!m.runnable) return PLUGIN_ERR_CANNOT_RUN;
+    char *copy = strdup(json_payload);
+    if (!copy) return -1;
+
+    int rc = -1, full = 0;
+    pthread_mutex_lock(&s_od_lock);
+    if (!s_od_thread_up && !s_od_stop) {
+        if (!s_od_cond_inited) {
+            mono_cond_init(&s_od_cond);
+            s_od_cond_inited = 1;
+        }
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 128 * 1024);
+        if (pthread_create(&s_od_thread, &attr, od_worker_thread, NULL) == 0) s_od_thread_up = 1;
+        pthread_attr_destroy(&attr);
+    }
+    if (s_od_thread_up && !s_od_stop) {
+        full = s_od_count >= OD_QUEUE_LEN;
+        if (full) {
+            rc = PLUGIN_ERR_BUSY;
+        } else {
+            od_job_t *job = &s_od_queue[(s_od_head + s_od_count) % OD_QUEUE_LEN];
+            memset(job, 0, sizeof(*job));
+            snprintf(job->id, sizeof(job->id), "%s", plugin_id);
+            snprintf(job->req_id, sizeof(job->req_id), "%s", req_id ? req_id : "");
+            job->json = copy;
+            job->queued_ms = od_mono_ms();
+            job->drop = drop;
+            job->seq = seq;
+            job->done = done;
+            job->pair = pair;
+            job->max_age_ms = pair ? OD_PAIR_MAX_AGE_MS : OD_QUEUE_MAX_AGE_MS;
+            s_od_count++;
+            pthread_cond_broadcast(&s_od_cond);
+            rc = 0;
+        }
+    }
+    pthread_mutex_unlock(&s_od_lock);
+    if (rc != 0) free(copy);
+    if (full) printf("[!] On-demand queue full: '%s' dropped\n", plugin_id);
+    return rc;
+}
+
+int plugin_mgr_send_on_demand(const char *plugin_id, const char *json_payload, plugin_drop_fn drop,
+                              const char *req_id, unsigned seq) {
+    return od_queue(plugin_id, json_payload, drop, req_id, seq, NULL, 0);
+}
+
+int plugin_mgr_end_pairing(const char *plugin_id) {
+    pid_t noted = 0;
+    pthread_mutex_lock(&s_od_lock);
+    for (int i = 0; i < MAX_CHILDREN; i++)
+        if (s_od_pair[i].id[0] && strcmp(s_od_pair[i].id, plugin_id) == 0) noted = s_od_pair[i].pid;
+    pthread_mutex_unlock(&s_od_lock);
+    if (noted <= 0) return 0;
+    od_pair_note(plugin_id, 0);
+    /* another instance runs now (a command's): it is left alone */
+    if (running_pid(plugin_id) != noted) return 0;
+    printf("[*] On-demand plugin '%s': the earlier pairing ends for the new one\n", plugin_id);
+    plugin_mgr_stop(plugin_id);
+    return 1;
+}
+
+int plugin_mgr_send_on_demand_wait(const char *plugin_id, const char *json_payload) {
+    int done = 0;
+    int rc = od_queue(plugin_id, json_payload, NULL, NULL, 0, &done, 1);
+    if (rc != 0) return rc;
+    /* every job ends: delivered, too old, purged or at the shutdown */
+    pthread_mutex_lock(&s_od_lock);
+    while (!done) pthread_cond_wait(&s_od_cond, &s_od_lock);
+    pthread_mutex_unlock(&s_od_lock);
+    return done > 0 ? 0 : -1;
+}
+
+/* s_od_stop stays set until plugin_mgr_init(): the HTTP server and the activity thread stop after
+ * this, and a command of theirs would start a plugin that nobody stops */
+static void od_shutdown(void) {
+    pthread_t th;
+    int join = 0;
+    pthread_mutex_lock(&s_od_lock);
+    s_od_stop = 1;
+    if (s_od_thread_up) {
+        th = s_od_thread;
+        join = 1;
+        pthread_cond_broadcast(&s_od_cond);
+    }
+    pthread_mutex_unlock(&s_od_lock);
+
+    if (join) pthread_join(th, NULL);
+    od_purge_id(NULL, "hub shutting down");
+
+    pthread_mutex_lock(&s_od_lock);
+    s_od_thread_up = 0;
+    pthread_mutex_unlock(&s_od_lock);
 }
 
 static int do_start(const char *plugin_id);
@@ -562,13 +1195,24 @@ int plugin_mgr_set_enabled(const char *plugin_id, int enabled) {
     /* busy first: a disable during a restart wrote the marker, answered busy and left the
      * plugin running, then not started after the next boot */
     if (!busy_take(plugin_id)) return PLUGIN_ERR_BUSY;
+    int on_demand = is_plugin_on_demand_disk(plugin_id);
     int rc;
     if (enabled) {
-        unlink(dis_path);
-        rc = do_start(plugin_id);
+        if (unlink(dis_path) != 0 && errno != ENOENT) {
+            busy_drop(plugin_id);
+            return -1;
+        }
+        meta_load(plugin_id);
+        rc = on_demand ? 0 : do_start(plugin_id);
     } else {
         int fd = open(dis_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0) close(fd);
+        if (fd < 0) {
+            busy_drop(plugin_id);
+            return -1;
+        }
+        close(fd);
+        meta_load(plugin_id);
+        od_purge_id(plugin_id, "the plugin was disabled");
         rc = do_stop(plugin_id);
         ipv6_marker_refresh();
     }
@@ -598,6 +1242,17 @@ int plugin_mgr_platform_ok(const cJSON *entry, char *err_msg, size_t err_msg_sz)
     return -1;
 }
 
+/* Whether the store lists an entry here: one this box can run, or one built for another platform
+ * of the same kind ("v4" and "v4-time64" are Hubs, "linux-arm64" and "linux-x86_64" are Linux
+ * boxes; the part before the first '-'), which it lists as not installable. An entry for another
+ * kind of box (hdmi-cec, Linux only, on a Hub) is left out (harmony-ng-plugins#80). */
+int plugin_mgr_platform_listed(const cJSON *entry) {
+    const char *p = manifest_platform(entry);
+    if (platform_ok(p)) return 1;
+    size_t n = strcspn(p, "-");
+    return n == strcspn(PLATFORM_PLUGIN_ABI, "-") && strncmp(p, PLATFORM_PLUGIN_ABI, n) == 0;
+}
+
 /* The platform a plugin directory's manifest declares, read from disk; v4 when absent. */
 static void plugin_dir_platform(const char *plug_dir, char *out, size_t out_sz) {
     snprintf(out, out_sz, "v4");
@@ -613,23 +1268,6 @@ static void plugin_dir_platform(const char *plug_dir, char *out, size_t out_sz) 
     cJSON_Delete(root);
 }
 
-/* The manifest's entrypoint, checked: a relative path inside the plugin directory */
-static int read_entrypoint(const char *plug_dir, char *out, size_t out_sz) {
-    char mpath[300];
-    snprintf(mpath, sizeof(mpath), "%s/manifest.json", plug_dir);
-    size_t flen = 0;
-    char *mtxt = read_file_text_alloc(mpath, 32768, &flen);
-    if (!mtxt) return -1;
-    cJSON *root = cJSON_Parse(mtxt);
-    free(mtxt);
-    if (!root) return -1;
-    const cJSON *j_ep = cJSON_GetObjectItemCaseSensitive(root, "entrypoint");
-    int ok = cJSON_IsString(j_ep) && is_safe_rel_path(j_ep->valuestring);
-    if (ok) snprintf(out, out_sz, "%s", j_ep->valuestring);
-    cJSON_Delete(root);
-    return ok ? 0 : -1;
-}
-
 /* What a manifest's "needs" may name: parts of the system that stay off until a plugin needs
  * them. Anything else is refused at install (validate_manifest): the plugin would not work. */
 static const char *const s_known_needs[] = { "ipv6", NULL };
@@ -640,15 +1278,62 @@ static int is_known_need(const char *what) {
     return 0;
 }
 
-/* Whether the manifest in a plugin directory "needs" `what` */
-static int dir_needs(const char *plug_dir, const char *what) {
+/* The manifest in a plugin directory, NULL when it cannot be read; the caller deletes it */
+static cJSON *dir_manifest(const char *plug_dir) {
     char mpath[300];
     snprintf(mpath, sizeof(mpath), "%s/manifest.json", plug_dir);
     size_t flen = 0;
     char *mtxt = read_file_text_alloc(mpath, 32768, &flen);
-    if (!mtxt) return 0;
-    cJSON *root = cJSON_Parse(mtxt);
+    cJSON *root = mtxt ? cJSON_Parse(mtxt) : NULL;
     free(mtxt);
+    return root;
+}
+
+static const char *const s_event_names[PLUGIN_EV_COUNT] = {
+    [PLUGIN_EV_CONFIG_CHANGED] = "config_changed",
+    [PLUGIN_EV_ACTIVITY_STATE] = "activity_state",
+    [PLUGIN_EV_DEVICE_STATE] = "device_state",
+    [PLUGIN_EV_COMMAND_SENT] = "command_sent",
+};
+
+const char *plugin_mgr_event_name(plugin_event_t ev) {
+    return s_event_names[ev];
+}
+
+/* The events a starting plugin asks for: the masks of s_kids, and text for HARMONY_EVENTS (each name once,
+ * as the manifest writes it). One this Hub does not know is left out and logged: the plugin was made
+ * for a newer one, and sees in HARMONY_EVENTS that it has to go without. */
+static void dir_events(const char *plug_dir, const char *plugin_id, unsigned *events, unsigned *all, char *text, size_t text_sz) {
+    cJSON *root = dir_manifest(plug_dir);
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(root, "events"), *e = NULL;
+    unsigned bare = 0;
+    size_t len = 0;
+    *events = *all = 0;
+    text[0] = '\0';
+    if (!cJSON_IsArray(list)) list = NULL;
+    cJSON_ArrayForEach(e, list) {
+        const char *name = cJSON_GetStringValue(e);
+        if (!name) continue;
+        const char *colon = strchr(name, ':');
+        size_t n = colon ? (size_t)(colon - name) : strlen(name);
+        int ev = 0;
+        while (ev < PLUGIN_EV_COUNT && (strlen(s_event_names[ev]) != n || strncmp(s_event_names[ev], name, n) != 0)) ev++;
+        if (ev == PLUGIN_EV_COUNT || (colon && strcmp(colon, ":all") != 0)) {
+            printf("[!] Plugin '%s': this Hub has no event \"%.63s\"\n", plugin_id, name);
+            continue;
+        }
+        unsigned *seen = colon ? all : &bare;
+        if (*seen & (1u << ev)) continue;
+        *seen |= 1u << ev;
+        *events |= 1u << ev;
+        len += (size_t)snprintf(text + len, text_sz - len, "%s%s", len ? "," : "", name);
+    }
+    cJSON_Delete(root);
+}
+
+/* Whether the manifest in a plugin directory "needs" `what` */
+static int dir_needs(const char *plug_dir, const char *what) {
+    cJSON *root = dir_manifest(plug_dir);
     if (!root) return 0;
     int found = 0;
     const cJSON *needs = cJSON_GetObjectItemCaseSensitive(root, "needs"), *n = NULL;
@@ -802,6 +1487,50 @@ static int launch_confirmed(pid_t pid, int fd) {
     return 0;
 }
 
+/* The profile is the plugin. Never fork, even for a damaged on-disk manifest. One remote
+ * plugin holds the BD channel at a time. Another valid one is queued, not failed: its start
+ * succeeds without the channel (an install or update keeps it), it reports running false, and
+ * the watchdog gives it the channel once the holder stops. */
+static int start_classic_input(const char *plugin_id) {
+    if (!is_plugin_enabled(plugin_id)) return -1;
+    cJSON *m = installed_manifest(plugin_id);
+    remote_input_t profile;
+    int ok = m && plugin_mgr_platform_ok(m, NULL, 0) == 0 &&
+             plugin_mgr_version_ok(m, NULL, 0) == 0 && remote_input_parse(m, &profile);
+    cJSON_Delete(m);
+    if (!ok) return -1;
+    pthread_mutex_lock(&s_classic_lock);
+    char owner[64];
+    classic_owner(owner, sizeof(owner));
+    char marker[256];
+    stopped_marker_path(plugin_id, marker, sizeof(marker));
+    if (owner[0] && strcmp(owner, plugin_id)) {
+        pthread_mutex_unlock(&s_classic_lock);
+        unlink(marker);
+        printf("[*] Remote plugin '%s' waits: '%s' uses the Classic HID input channel\n",
+               plugin_id, owner);
+        return 0;
+    }
+    int rc = atomic_file_write(CLASSIC_INPUT_PATH, &profile, sizeof(profile)) == 0 &&
+             atomic_file_write(CLASSIC_OWNER_PATH, plugin_id, strlen(plugin_id)) == 0 ? 0 : -1;
+    if (rc) unlink(CLASSIC_INPUT_PATH);
+    pthread_mutex_unlock(&s_classic_lock);
+    if (rc) return -1;
+    unlink(marker);
+    return 0;
+}
+
+static int stop_classic_input(const char *plugin_id) {
+    int rc = 0;
+    pthread_mutex_lock(&s_classic_lock);
+    if (classic_owned_by(plugin_id)) {
+        rc = unlink(CLASSIC_INPUT_PATH) == 0 || errno == ENOENT ? 0 : -1;
+        unlink(CLASSIC_OWNER_PATH);
+    }
+    pthread_mutex_unlock(&s_classic_lock);
+    return rc;
+}
+
 /* Start and stop with the plugin's busy flag held by the caller */
 static int do_start(const char *plugin_id) {
     char plug_dir[256];
@@ -816,6 +1545,17 @@ static int do_start(const char *plugin_id) {
                    plugin_id);
         }
         return -1;
+    }
+    if (installed_remote(plugin_id)) {
+        mkdir(HARMONY_PLUGINS_RUN_DIR, 0755);
+        return start_classic_input(plugin_id);
+    }
+    if (installed_output(plugin_id) || installed_app_theme(plugin_id)) {
+        if (!is_plugin_enabled(plugin_id)) return -1;
+        char marker[256];
+        stopped_marker_path(plugin_id, marker, sizeof(marker));
+        unlink(marker);
+        return 0;
     }
     if (running_pid(plugin_id) > 0) return 0;
     /* what an earlier instance left: else each restart of a plugin that forks added a copy */
@@ -834,7 +1574,8 @@ static int do_start(const char *plugin_id) {
     mkdir(data_dir, 0700);
 
     char entry[208];
-    if (read_entrypoint(plug_dir, entry, sizeof(entry)) != 0) return -1;
+    int on_demand = 0;
+    if (read_manifest_launch(plug_dir, entry, sizeof(entry), &on_demand) != 0) return -1;
 
     /* Never run a plugin built for another platform than the Hub's: an OTA that switched the
      * platform leaves the plugins installed before it, and starting one crashes or corrupts it
@@ -863,11 +1604,15 @@ static int do_start(const char *plugin_id) {
     snprintf(e_sock, sizeof(e_sock), "HARMONY_SOCKET=%s", sock_path);
     snprintf(e_hub_sock, sizeof(e_hub_sock), "HARMONY_HUB_SOCKET=%s/hub.sock", HARMONY_PLUGINS_RUN_DIR);
     snprintf(e_data, sizeof(e_data), "HARMONY_PLUGIN_DATA=%s", data_dir);
+    unsigned events, all;
+    char ev_names[192], e_events[sizeof(ev_names) + 16]; /* 8 names of at most 18 characters */
+    dir_events(plug_dir, plugin_id, &events, &all, ev_names, sizeof(ev_names));
+    snprintf(e_events, sizeof(e_events), "HARMONY_EVENTS=%s", ev_names);
     snapshot_env();
     if (!s_env_path || !s_env_ldpath) return -1;
     size_t n_env = 0;
     while (s_base_env && s_base_env[n_env]) n_env++;
-    char **envp = calloc(n_env + 7, sizeof(char *));
+    char **envp = calloc(n_env + 9, sizeof(char *));
     if (!envp) return -1;
     size_t k = 0;
     for (size_t i = 0; i < n_env; i++) envp[k++] = s_base_env[i];
@@ -877,6 +1622,8 @@ static int do_start(const char *plugin_id) {
     envp[k++] = e_sock;
     envp[k++] = e_hub_sock;
     envp[k++] = e_data;
+    if (on_demand) envp[k++] = (char *)"HARMONY_ON_DEMAND=1";
+    if (events) envp[k++] = e_events;
     envp[k] = NULL;
     char *argv[] = { exe, sock_path, NULL };
     /* hub_daemon ignores SIGPIPE: a plugin inherited that, and a shell plugin whose pipe
@@ -928,6 +1675,11 @@ static int do_start(const char *plugin_id) {
             snprintf(s_kids[slot].id, sizeof(s_kids[slot].id), "%s", plugin_id);
             s_kids[slot].pid = pid;
             s_kids[slot].started = time(NULL);
+            s_kids[slot].started_mono = mono_s();
+            s_kids[slot].on_demand = on_demand;
+            s_kids[slot].events = events;
+            s_kids[slot].all = all;
+            events_wanted_locked();
         }
     }
     pthread_mutex_unlock(&s_kids_lock);
@@ -979,6 +1731,7 @@ static pid_t take_kid(const char *plugin_id) {
         pid = s_kids[i].pid;
         s_kids[i].pid = 0;
         s_kids[i].id[0] = '\0';
+        events_wanted_locked();
     }
     pthread_mutex_unlock(&s_kids_lock);
     return pid;
@@ -991,6 +1744,8 @@ static int do_stop(const char *plugin_id) {
     /* not installed: nothing to stop, and no marker left in /tmp for any id a client names */
     if (pid <= 0 && access(plug_dir, F_OK) != 0) return PLUGIN_ERR_NOT_FOUND;
     write_stopped_marker(plugin_id);
+    if (installed_remote(plugin_id)) return stop_classic_input(plugin_id);
+    if (installed_output(plugin_id) || installed_app_theme(plugin_id)) return 0;
 
     char sock_path[128];
     snprintf(sock_path, sizeof(sock_path), "%s/%s.sock", HARMONY_PLUGINS_RUN_DIR, plugin_id);
@@ -1107,7 +1862,12 @@ int plugin_mgr_uninstall(const char *plugin_id) {
         return PLUGIN_ERR_BUSY;
     }
 
-    do_stop(plugin_id);
+    od_purge_id(plugin_id, "the plugin was uninstalled");
+    if (do_stop(plugin_id) != 0) {
+        busy_drop(plugin_id);
+        pthread_mutex_unlock(&s_install_lock);
+        return -1;
+    }
     {
         char leftover[300];
         snprintf(leftover, sizeof(leftover), "%s/.%s.new", HARMONY_PLUGINS_DIR, plugin_id);
@@ -1116,6 +1876,8 @@ int plugin_mgr_uninstall(const char *plugin_id) {
         delete_dir_recursive(leftover);
     }
     delete_dir_recursive(plug_dir);
+    meta_remove(plugin_id);
+    output_ids_refresh(plugin_id);
     busy_drop(plugin_id);
     ipv6_marker_refresh();
 
@@ -1194,6 +1956,7 @@ static int replace_plugin_dir(const char *plug_id, const char *src_dir, const ch
     int rc = -1;
     int was_disabled = had_old && !is_plugin_enabled(plug_id);
     int start = !was_disabled && !(had_old && is_stopped_by_request(plug_id));
+    int on_demand = 0;
     struct plugin_stage stage;
     if (plugin_space(0, err_msg, err_msg_sz)) goto done;
     if (stage_plan(&stage, src_dir, new_dir, had_old ? dest_dir : NULL) ||
@@ -1236,7 +1999,8 @@ static int replace_plugin_dir(const char *plug_id, const char *src_dir, const ch
         goto restore_old;
     }
     atomic_file_sync_dir(dest_dir);
-    if (start && do_start(plug_id) != 0) {
+    on_demand = is_plugin_on_demand_disk(plug_id);
+    if (start && !on_demand && do_start(plug_id) != 0) {
         /* A first install stays installed and not running; the watchdog tries again, as before.
          * An update goes back to the installed version; the mark tells recovery which tree did
          * not start. */
@@ -1254,14 +2018,18 @@ static int replace_plugin_dir(const char *plug_id, const char *src_dir, const ch
         }
     }
     if (had_old) delete_dir_recursive(old_dir);
+    meta_load(plug_id);
     rc = 0;
     goto done;
 
 restore_old:
     if (had_old && rename(old_dir, dest_dir)) goto recovery;
 restart_old:
-    if (had_old && start && do_start(plug_id) != 0 && err_msg)
-        snprintf(err_msg, err_msg_sz, "Update failed and the previous plugin could not start");
+    if (had_old) {
+        meta_load(plug_id);
+        if (start && !is_plugin_on_demand_disk(plug_id) && do_start(plug_id) != 0 && err_msg)
+            snprintf(err_msg, err_msg_sz, "Update failed and the previous plugin could not start");
+    }
     goto done;
 recovery:
     if (err_msg) snprintf(err_msg, err_msg_sz, "Plugin switch failed; previous files kept for recovery");
@@ -1270,6 +2038,7 @@ write_failed:
     if (err_msg) snprintf(err_msg, err_msg_sz, "Failed to stage the plugin files; the installed version is unchanged");
 done:
     if (rc != 0) delete_dir_recursive(new_dir);
+    output_ids_refresh(plug_id);
     busy_drop(plug_id);
     ipv6_marker_refresh();
     return rc;
@@ -1347,12 +2116,18 @@ int plugin_mgr_init(void) {
     mkdir(HARMONY_PLUGIN_ROOT, 0755);
     mkdir(HARMONY_PLUGINS_DIR, 0755);
     snapshot_env();
+    pthread_mutex_lock(&s_od_lock);
+    s_od_stop = 0;
+    pthread_mutex_unlock(&s_od_lock);
     /* the plugins of a hub_daemon that was killed (kill -9, crash) are no child of this one:
      * SIGTERM now, SIGKILL from plugin_mgr_tick() after the grace. No wait: this runs after
      * the sockets listen, and a helper's EXIT trap held the first answer up to 8 s. The new
      * copies start meanwhile, as at a watchdog restart. */
     sweep_leftovers(NULL, 0);
     recover_replaced_dirs();
+    meta_refresh_all();
+    unlink(CLASSIC_INPUT_PATH);
+    unlink(CLASSIC_OWNER_PATH);
 
     DIR *d = opendir(HARMONY_PLUGINS_DIR);
     if (!d) return 0;
@@ -1361,7 +2136,9 @@ int plugin_mgr_init(void) {
     while ((de = readdir(d)) != NULL) {
         if (de->d_name[0] == '.') continue;
         if (!is_safe_plugin_id(de->d_name)) continue;
-        if (is_plugin_enabled(de->d_name)) {
+        output_ids_refresh(de->d_name);
+        if (is_plugin_enabled(de->d_name) && !is_plugin_on_demand_disk(de->d_name) &&
+            !plugin_mgr_is_running(de->d_name)) {
             plugin_mgr_start(de->d_name);
         }
     }
@@ -1370,6 +2147,9 @@ int plugin_mgr_init(void) {
 }
 
 void plugin_mgr_shutdown(void) {
+    od_shutdown();
+    unlink(CLASSIC_INPUT_PATH);
+    unlink(CLASSIC_OWNER_PATH);
     char ids[MAX_CHILDREN][64];
     pid_t pids[MAX_CHILDREN];
     int n = 0;
@@ -1381,6 +2161,7 @@ void plugin_mgr_shutdown(void) {
         s_kids[i].pid = 0;
         s_kids[i].id[0] = '\0';
     }
+    events_wanted_locked();
     pthread_mutex_unlock(&s_kids_lock);
     for (int i = 0; i < n; i++) write_stopped_marker(ids[i]);
     stop_pids(pids, n);
@@ -1452,21 +2233,57 @@ void plugin_mgr_tick(void) {
     closedir(d);
 }
 
+/* Safety runtime cap for on-demand plugins (overridden in host tests) */
+#ifndef PLUGIN_ON_DEMAND_MAX_RUN_S
+#define PLUGIN_ON_DEMAND_MAX_RUN_S 120
+#endif
+
 void plugin_mgr_watchdog_tick(void) {
     DIR *d = opendir(HARMONY_PLUGINS_DIR);
     if (!d) return;
 
     time_t now = time(NULL);
+    time_t now_mono = mono_s();
     struct dirent *de;
     while ((de = readdir(d)) != NULL) {
         if (de->d_name[0] == '.') continue;
         if (!is_safe_plugin_id(de->d_name)) continue;
+        plugin_meta_t meta;
+        if (!meta_get(de->d_name, &meta)) meta_load(de->d_name); /* a folder put there by hand */
+        if (plugin_mgr_is_on_demand(de->d_name)) {
+            if (running_pid(de->d_name) > 0) { /* also reaps exited child */
+                time_t started_mono = 0;
+                pthread_mutex_lock(&s_kids_lock);
+                int idx = kid_find_locked(de->d_name);
+                if (idx >= 0) started_mono = s_kids[idx].started_mono;
+                pthread_mutex_unlock(&s_kids_lock);
+                if (started_mono > 0 && now_mono - started_mono >= PLUGIN_ON_DEMAND_MAX_RUN_S) {
+                    printf("[!] On-demand plugin '%s' ran over %d s: stopping\n",
+                           de->d_name, PLUGIN_ON_DEMAND_MAX_RUN_S);
+                    /* no stop on request: "stopped" of GET /api/plugins stays false */
+                    if (plugin_mgr_stop(de->d_name) == 0) {
+                        char marker[256];
+                        stopped_marker_path(de->d_name, marker, sizeof(marker));
+                        unlink(marker);
+                    }
+                }
+            }
+            continue;
+        }
         if (!is_plugin_enabled(de->d_name) || is_stopped_by_request(de->d_name)) continue;
         if (plugin_mgr_id_reserved(de->d_name)) continue; /* never started (do_start): no restart line */
         char pdir[256], pf[32];
         snprintf(pdir, sizeof(pdir), "%s/%s", HARMONY_PLUGINS_DIR, de->d_name);
         plugin_dir_platform(pdir, pf, sizeof(pf));
         if (!platform_ok(pf)) continue; /* needs an update; the installed list says so */
+        if (installed_remote(de->d_name)) {
+            /* data only: nothing crashes, and a second remote waits for the channel quietly */
+            char owner[64];
+            classic_owner(owner, sizeof(owner));
+            if (!owner[0]) plugin_mgr_start(de->d_name);
+            continue;
+        }
+        if (installed_output(de->d_name) || installed_app_theme(de->d_name)) continue;
         int slot = wd_slot(de->d_name);
         if (plugin_mgr_is_running(de->d_name)) {
             /* ran a whole watchdog period: no longer counted as crashing */
@@ -1526,15 +2343,21 @@ cJSON *plugin_mgr_get_installed_json(void) {
         cJSON_AddBoolToObject(p_obj, "enabled", enabled);
 
         pid_t pid = running_pid(de->d_name);
-        int running = (pid > 0);
+        int input = is_remote_manifest(manifest);
+        int output = is_output_manifest(manifest);
+        int theme = is_app_theme_manifest(manifest);
+        int running = input ? classic_owned_by(de->d_name)
+                    : (output || theme) ? (enabled && !is_stopped_by_request(de->d_name)) : (pid > 0);
+        cJSON_AddStringToObject(p_obj, "kind", input ? "remote" : theme ? "app-theme" : "device");
         cJSON_AddBoolToObject(p_obj, "running", running);
+        cJSON_AddBoolToObject(p_obj, "on_demand", cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(manifest, "on_demand")));
         cJSON_AddBoolToObject(p_obj, "stopped", is_stopped_by_request(de->d_name));
         cJSON_AddNumberToObject(p_obj, "restarts", wd_restarts(de->d_name));
         char why[128];
         int compatible = plugin_mgr_platform_ok(manifest, why, sizeof(why)) == 0;
         cJSON_AddBoolToObject(p_obj, "compatible", compatible);   /* false: not started, update it */
         if (!compatible) cJSON_AddStringToObject(p_obj, "incompatible_reason", why);
-        if (running) cJSON_AddNumberToObject(p_obj, "pid", (double)pid);
+        if (pid > 0) cJSON_AddNumberToObject(p_obj, "pid", (double)pid);
 
         cJSON *dev_def = cJSON_GetObjectItemCaseSensitive(manifest, "device_definition");
         if (dev_def) {
@@ -1551,6 +2374,38 @@ cJSON *plugin_mgr_get_installed_json(void) {
         cJSON_AddStringToObject(p_obj, "size_formatted", sz_fmt);
 
         cJSON_AddItemToArray(arr, p_obj);
+    }
+    closedir(d);
+    return arr;
+}
+
+cJSON *plugin_mgr_app_themes_json(void) {
+    cJSON *arr = cJSON_CreateArray();
+    DIR *d = opendir(HARMONY_PLUGINS_DIR);
+    if (!d) return arr;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.' || !is_safe_plugin_id(de->d_name)) continue;
+        if (!is_plugin_enabled(de->d_name) || is_stopped_by_request(de->d_name)) continue;
+        cJSON *m = installed_manifest(de->d_name);
+        const char *why = NULL;
+        /* checked again: a theme from a file changed by hand never reaches the app */
+        if (!m || !is_app_theme_manifest(m) || !app_theme_definition_ok(m, &why) ||
+            plugin_mgr_platform_ok(m, NULL, 0) != 0) {
+            cJSON_Delete(m);
+            continue;
+        }
+        const cJSON *t = cJSON_GetObjectItemCaseSensitive(m, "app_theme");
+        const cJSON *name = cJSON_GetObjectItemCaseSensitive(m, "name");
+        const cJSON *ver = cJSON_GetObjectItemCaseSensitive(m, "version");
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "id", de->d_name);
+        cJSON_AddStringToObject(o, "name", cJSON_IsString(name) ? name->valuestring : de->d_name);
+        cJSON_AddStringToObject(o, "version", cJSON_IsString(ver) ? ver->valuestring : "");
+        cJSON_AddStringToObject(o, "base", cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(t, "base")));
+        cJSON_AddItemToObject(o, "tokens", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(t, "tokens"), 1));
+        cJSON_AddItemToArray(arr, o);
+        cJSON_Delete(m);
     }
     closedir(d);
     return arr;
@@ -1685,6 +2540,12 @@ static int validate_manifest(const cJSON *m, const char *src_dir, char *err_msg,
         if (err_msg) snprintf(err_msg, err_msg_sz, "Plugin id '%s' is reserved for the Hub", j_id->valuestring);
         return -1;
     }
+    /* a package for the screen remotes (docs/REMOTE_PLUGINS.md) goes through /api/remote-plugins */
+    const cJSON *j_target = cJSON_GetObjectItemCaseSensitive(m, "target");
+    if (j_target && !(cJSON_IsString(j_target) && strcmp(j_target->valuestring, "hub") == 0)) {
+        if (err_msg) snprintf(err_msg, err_msg_sz, "This package is for the screen remotes: install it under Remote plugins");
+        return -1;
+    }
     const cJSON *j_ver = cJSON_GetObjectItemCaseSensitive(m, "version");
     if (!cJSON_IsString(j_ver) || !j_ver->valuestring[0]) {
         if (err_msg) snprintf(err_msg, err_msg_sz, "Manifest missing version");
@@ -1693,10 +2554,105 @@ static int validate_manifest(const cJSON *m, const char *src_dir, char *err_msg,
     if (plugin_mgr_version_ok(m, err_msg, err_msg_sz) != 0) return -1;
     /* The plugin's binaries must match the Hub's platform (see manifest_platform) */
     if (plugin_mgr_platform_ok(m, err_msg, err_msg_sz) != 0) return -1;
+    if (is_remote_manifest(m)) {
+        remote_input_t profile;
+        if (!remote_input_parse(m, &profile)) {
+            if (err_msg) snprintf(err_msg, err_msg_sz, "Invalid or unsupported remote input profile");
+            return -1;
+        }
+        const cJSON *def = cJSON_GetObjectItemCaseSensitive(m, "remote_definition");
+        const cJSON *mapper = cJSON_GetObjectItemCaseSensitive(def, "mapper");
+        if (mapper) {
+            uint8_t version = 0;
+            const cJSON *j_img = cJSON_GetObjectItemCaseSensitive(mapper, "image");
+            if (!cJSON_IsObject(mapper) || !input_byte(mapper, "version", &version) || version != 1) {
+                if (err_msg) snprintf(err_msg, err_msg_sz, "Missing or invalid remote image");
+                return -1;
+            }
+            if (j_img) {
+                const char *image = cJSON_GetStringValue(j_img);
+                if (!image || strlen(image) != 64 || strspn(image, "0123456789abcdef") != 64) {
+                    if (err_msg) snprintf(err_msg, err_msg_sz, "Missing or invalid remote image");
+                    return -1;
+                }
+            }
+        }
+        if (src_dir) {
+            DIR *dir = opendir(src_dir);
+            if (!dir) return -1;
+            struct dirent *de;
+            int extra = 0;
+            while ((de = readdir(dir))) {
+                if (strcmp(de->d_name, ".") && strcmp(de->d_name, "..") &&
+                    strcmp(de->d_name, "manifest.json")) extra = 1;
+            }
+            closedir(dir);
+            if (extra) {
+                if (err_msg) snprintf(err_msg, err_msg_sz, "Remote input plugins contain only manifest.json");
+                return -1;
+            }
+        }
+        return 0;
+    }
+    if (is_app_theme_manifest(m)) {
+        const char *why = NULL;
+        if (!app_theme_definition_ok(m, &why)) {
+            if (err_msg) snprintf(err_msg, err_msg_sz, "%s", why);
+            return -1;
+        }
+        if (src_dir) {
+            DIR *dir = opendir(src_dir);
+            if (!dir) return -1;
+            struct dirent *de;
+            int extra = 0;
+            while ((de = readdir(dir))) {
+                if (strcmp(de->d_name, ".") && strcmp(de->d_name, "..") &&
+                    strcmp(de->d_name, "manifest.json")) extra = 1;
+            }
+            closedir(dir);
+            if (extra) {
+                if (err_msg) snprintf(err_msg, err_msg_sz, "App themes contain only manifest.json");
+                return -1;
+            }
+        }
+        return 0;
+    }
+    if (is_output_manifest(m)) {
+        const char *why = NULL;
+        if (!output_definition_ok(m, &why)) {
+            if (err_msg) snprintf(err_msg, err_msg_sz, "%s", why);
+            return -1;
+        }
+        if (src_dir) {
+            DIR *dir = opendir(src_dir);
+            if (!dir) return -1;
+            struct dirent *de;
+            int extra = 0;
+            while ((de = readdir(dir))) {
+                if (strcmp(de->d_name, ".") && strcmp(de->d_name, "..") &&
+                    strcmp(de->d_name, "manifest.json")) extra = 1;
+            }
+            closedir(dir);
+            if (extra) {
+                if (err_msg) snprintf(err_msg, err_msg_sz, "Output plugins contain only manifest.json");
+                return -1;
+            }
+        }
+        return 0;
+    }
     const cJSON *j_ep = cJSON_GetObjectItemCaseSensitive(m, "entrypoint");
     if (!cJSON_IsString(j_ep) || !is_safe_rel_path(j_ep->valuestring) ||
         !strcmp(j_ep->valuestring, "disabled") || !strncmp(j_ep->valuestring, "disabled/", 9)) {
         if (err_msg) snprintf(err_msg, err_msg_sz, "Manifest missing a valid entrypoint (relative path)");
+        return -1;
+    }
+    const cJSON *j_od = cJSON_GetObjectItemCaseSensitive(m, "on_demand");
+    if (j_od && !cJSON_IsBool(j_od)) {
+        if (err_msg) snprintf(err_msg, err_msg_sz, "Manifest on_demand must be a boolean");
+        return -1;
+    }
+    if (cJSON_IsTrue(j_od) && cJSON_GetObjectItemCaseSensitive(m, "events")) {
+        if (err_msg) snprintf(err_msg, err_msg_sz, "An on_demand plugin cannot have events: it does not run when they come");
         return -1;
     }
     if (src_dir) {
@@ -1751,6 +2707,21 @@ static int validate_manifest(const cJSON *m, const char *src_dir, char *err_msg,
                                       n->valuestring);
                 return -1;
             }
+        }
+    }
+    /* Events from the Hub: a name this Hub does not know is no error, the plugin runs without it */
+    const cJSON *events = cJSON_GetObjectItemCaseSensitive(m, "events");
+    if (events) {
+        const cJSON *e = NULL;
+        int n = cJSON_IsArray(events) ? cJSON_GetArraySize(events) : 0, ok = n >= 1 && n <= 16;
+        if (!ok) events = NULL;
+        cJSON_ArrayForEach(e, events) {
+            const char *name = cJSON_GetStringValue(e);
+            if (!name || !name[0] || strlen(name) > 63) ok = 0;
+        }
+        if (!ok) {
+            if (err_msg) snprintf(err_msg, err_msg_sz, "Manifest events must be an array of 1 to 16 names of at most 63 bytes");
+            return -1;
         }
     }
     const cJSON *dd = cJSON_GetObjectItemCaseSensitive(m, "device_definition");
@@ -2117,6 +3088,9 @@ static int install_archive_unlocked(const char *archive_path, const char *sha256
             if (rc) rc = pm_fail(err_msg, err_msg_sz, (match == CATALOG_AMBIGUOUS || match == CATALOG_MIRRORED)
                                  ? AMBIGUOUS_RELEASE : "Plugin ID or version differs from the selected release");
             else rc = check_repository(plug_id, source_repo, err_msg, err_msg_sz);
+            if (rc == 0 && is_remote_manifest(manifest) && source_repo && source_repo[0] &&
+                !is_official_repo_url(source_repo))
+                rc = pm_fail(err_msg, err_msg_sz, "Remote plugins install only from the official Harmony-NG plugin catalog");
         }
         if (rc == 0)
             rc = replace_plugin_dir(plug_id, src_dir, source_url, source_repo, dev, err_msg, err_msg_sz);
@@ -2258,6 +3232,11 @@ static int install_dev_raw_unlocked(const char *url, const char *expected_id,
         cJSON_Delete(manifest);
         delete_dir_recursive(tmp_dev);
         return -1;
+    }
+    if (is_remote_manifest(manifest) || is_output_manifest(manifest) || is_app_theme_manifest(manifest)) {
+        cJSON_Delete(manifest);
+        delete_dir_recursive(tmp_dev);
+        return pm_fail(err_msg, err_msg_sz, "Data-only plugins install from an archive");
     }
 
     char plug_id[64] = {0};
@@ -2603,14 +3582,37 @@ int plugin_mgr_remove_repository(const char *url) {
     return res;
 }
 
+static int is_official_repo_url(const char *url);
+
+/* Whatever its catalog entry says, a remote plugin from a repository must come from
+ * the official catalog (signed). A local upload, dev install, or checksum-pinned URL
+ * names no repository. */
+static int allowed_catalog_entry(const cJSON *entry) {
+    if (!cJSON_IsObject(entry) || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(entry, "id"))) return 0;
+    if (!is_remote_manifest(entry) && !input_string_is(entry, "kind", "remote")) return 1;
+    const char *repo = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(entry, "repository"));
+    return is_official_repo_url(repo) && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(entry, "verified"));
+}
+
 static cJSON *read_catalog_cache(const char *cache_path) {
     size_t flen = 0;
     char *cached = read_file_text_alloc(cache_path, FETCH_SMALL_MAX_BYTES * 4, &flen);
     if (!cached) return NULL;
     cJSON *c_root = cJSON_Parse(cached);
     free(cached);
-    cJSON *e = NULL;
-    cJSON_ArrayForEach(e, c_root) update_repo_field(e);
+    if (!cJSON_IsArray(c_root)) {
+        cJSON_Delete(c_root);
+        return NULL;
+    }
+    cJSON *entry = c_root->child;
+    while (entry) {
+        cJSON *next = entry->next;
+        update_repo_field(entry);
+        if (!allowed_catalog_entry(entry)) {
+            cJSON_Delete(cJSON_DetachItemViaPointer(c_root, entry));
+        }
+        entry = next;
+    }
     return c_root;
 }
 
@@ -2719,7 +3721,8 @@ cJSON *plugin_mgr_get_marketplace_catalog(int force_reload) {
                             cJSON_DeleteItemFromObjectCaseSensitive(e, "verified");
                             cJSON_AddBoolToObject(e, "verified", verified);
                             apply_next_release(e);
-                            cJSON_AddItemToArray(catalog, e);
+                            if (allowed_catalog_entry(e)) cJSON_AddItemToArray(catalog, e);
+                            else cJSON_Delete(e);
                         }
                     }
                     cJSON_Delete(rjson);
@@ -2753,11 +3756,7 @@ cJSON *plugin_mgr_get_marketplace_catalog(int force_reload) {
     char *cat_str = cJSON_PrintUnformatted(catalog);
     if (cat_str) {
         mkdir(HARMONY_PLUGINS_RUN_DIR, 0755);
-        int fd = open(cache_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0) {
-            write(fd, cat_str, strlen(cat_str));
-            close(fd);
-        }
+        (void)atomic_file_write_str(cache_path, cat_str);
         free(cat_str);
     }
 

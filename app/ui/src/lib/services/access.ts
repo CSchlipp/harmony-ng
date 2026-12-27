@@ -1,5 +1,6 @@
 /**
- * Accounts, the sign-in switch and personal access tokens (docs/API.md 11.1, 11.3, 11.6).
+ * Accounts, the sign-in switch, personal access tokens and the Hub's SSH keys (docs/API.md 11.1,
+ * 11.3, 11.6, 11.8).
  * Each call rejects with the client's `HubError`; its message is the Hub's own reason.
  */
 import type { HubHttpClient, HubRequestOptions } from './http';
@@ -8,7 +9,11 @@ import type {
   CreatedAccessToken,
   HubAccount,
   HubAccounts,
+  OidcConfig,
+  OidcConfigChange,
   SignInSwitchReply,
+  SshKey,
+  SshKeyList,
   UserRole,
 } from './types';
 
@@ -31,6 +36,19 @@ export async function saveAccount(
   account: HubAccount & { password?: string },
 ): Promise<void> {
   await http.post('/api/users', account);
+}
+
+/** `GET /api/auth/oidc/config` (docs/API.md 11.7): admin only, never the client secret. */
+export function getOidcConfig(http: AccessHttp): Promise<OidcConfig> {
+  return http.get<OidcConfig>('/api/auth/oidc/config');
+}
+
+/**
+ * `POST /api/auth/oidc/config` (the Hub takes PUT and POST): `400` names a wrong field. A change
+ * ends the single sign-on sessions.
+ */
+export async function saveOidcConfig(http: AccessHttp, change: OidcConfigChange): Promise<void> {
+  await http.post('/api/auth/oidc/config', change);
 }
 
 /** `DELETE /api/users`: also deletes the account's tokens and ends its sessions. */
@@ -83,6 +101,26 @@ export async function revokeAccessToken(
 ): Promise<void> {
   await http.request(`/api/auth/tokens?id=${encodeURIComponent(id)}`, {
     ...options,
+    method: 'DELETE',
+  });
+}
+
+/** `GET /api/ssh-keys`: the keys that may log in to the Hub over SSH as root (admin only). */
+export function getSshKeys(http: AccessHttp): Promise<SshKeyList> {
+  return http.get<SshKeyList>('/api/ssh-keys');
+}
+
+/**
+ * `POST /api/ssh-keys`: adds one public key line (`400` says what is wrong with it, `409` for a key
+ * already there or a full list). Needs sign-in on.
+ */
+export async function addSshKey(http: AccessHttp, key: string): Promise<SshKey> {
+  return (await http.post<{ key: SshKey }>('/api/ssh-keys', { key })).key;
+}
+
+/** `DELETE /api/ssh-keys`: `409` for the last key, or the last Ed25519 key. Needs sign-in on. */
+export async function removeSshKey(http: AccessHttp, fingerprint: string): Promise<void> {
+  await http.request(`/api/ssh-keys?fingerprint=${encodeURIComponent(fingerprint)}`, {
     method: 'DELETE',
   });
 }

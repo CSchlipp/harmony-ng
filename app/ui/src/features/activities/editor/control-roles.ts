@@ -1,5 +1,6 @@
 import { commandIndex, commandSlot } from '../../../lib/services/devices';
 import type { Device, RemoteKeyBinding, RemoteSlotMap } from '../../../lib/services/types';
+import type { KeyBinding } from '../../remote/keys';
 import {
   explicitFallback,
   fallbackId,
@@ -37,7 +38,7 @@ export const ROLE_KEYS: Readonly<Record<ControlRole, readonly string[]>> = {
     'Guide',
   ],
   playback: ['Play', 'Pause', 'Stop', 'Rewind', 'FastForward', 'Record'],
-  channels: ['ChannelUp', 'ChannelDown'],
+  channels: ['ChannelUp', 'ChannelDown', 'Red', 'Green', 'Yellow', 'Blue'],
   numbers: [
     ...Array.from({ length: 10 }, (_, digit) => `Number${digit}`),
     'NumberEnter',
@@ -69,21 +70,30 @@ export function roleKeys(role: ControlRole, device: Device | null): RoleKey[] {
     .map(({ key, command }) => ({ key, command }));
 }
 
+/** The colour keys go with the channels but do not decide who changes them. */
+const COLOUR_KEYS: readonly string[] = ['Red', 'Green', 'Yellow', 'Blue'];
+
 /**
  * The device proposed for each role among the activity's: the one with a command for most of
- * the role's keys. A tie goes to a source before a TV (whose picture shows the others), then to
- * the power-on order. A role none of them can take is left as it is.
+ * the role's keys, the colour keys left out. A tie goes to a source before a TV (whose picture
+ * shows the others), then to the one with more colour keys, then to the power-on order. A role
+ * none of them can take is left as it is.
  */
 export function proposeRoles(devices: readonly Device[]): RoleChoice {
   const choice = keepRoles();
   for (const role of CONTROL_ROLES) {
     const ranked = devices
-      .map((device, order) => ({ device, order, count: roleKeys(role, device).length }))
-      .filter(({ count }) => count > 0)
+      .map((device, order) => {
+        const keys = roleKeys(role, device);
+        const colours = keys.filter(({ key }) => COLOUR_KEYS.includes(key)).length;
+        return { device, order, count: keys.length - colours, colours };
+      })
+      .filter(({ count, colours }) => count + colours > 0)
       .sort(
         (a, b) =>
           b.count - a.count ||
           Number(isDisplay(a.device)) - Number(isDisplay(b.device)) ||
+          b.colours - a.colours ||
           a.order - b.order,
       );
     choice[role] = ranked[0] ? String(ranked[0].device.id) : '';
@@ -149,6 +159,62 @@ function rebindable(old: unknown, current: RemoteKeyBinding | null): boolean {
 }
 
 /**
+ * What the key does now (`current`) and the binding a new press takes over (`prev`): its own, or
+ * the fallback entry's when `inherits`. hub_rf reads one entry per key: an own binding hides the
+ * fallback's multi-press and confirm, so it takes them along. Null when the key is not
+ * {@link rebindable}.
+ */
+function pressToRebind(
+  map: RemoteSlotMap,
+  activityId: string,
+  key: string,
+  devices: readonly Device[],
+  inherits: boolean,
+): { current: RemoteKeyBinding | null; prev: RemoteKeyBinding | null } | null {
+  const old = map.activities[activityId]?.[key];
+  const { source, binding: current } = resolveBinding(map, activityAt(activityId), key, devices);
+  if (!rebindable(old, current)) return null;
+  const inherited = inherits && old === undefined && source === 'default';
+  return { current, prev: isEntry(old) ? old : inherited ? current : null };
+}
+
+/** A key's press sending the command, with the multi-press and confirm of `prev`. */
+function commandPress(
+  prev: RemoteKeyBinding | null,
+  { device, command, value, by }: KeyBinding,
+): RemoteKeyBinding {
+  const kept = Object.fromEntries(
+    KEPT.flatMap((field) => (prev?.[field] !== undefined ? [[field, copyOf(prev[field])]] : [])),
+  );
+  return {
+    type: 'command',
+    action: 'device_cmd',
+    deviceId: String(device.id),
+    command: command.name,
+    ...commandSlot(command),
+    ...(value !== undefined && { value }),
+    ...(by !== undefined && { by }),
+    ...kept,
+  };
+}
+
+/**
+ * The map with the activity's key sending the command and its fixed value or step; null when the
+ * key is bound to something else than a device command, and stays as it is. It keeps its multi-press
+ * and confirm, those it got from any fallback entry too. `devices` is every device of the Hub.
+ */
+export function withKeyCommand(
+  map: RemoteSlotMap,
+  activityId: string,
+  key: string,
+  binding: KeyBinding,
+  devices: readonly Device[],
+): RemoteSlotMap | null {
+  const press = pressToRebind(map, activityId, key, devices, true);
+  return press && withActivityKey(map, activityId, key, commandPress(press.prev, binding));
+}
+
+/**
  * The key bound to the device's command named `command`, with its reference (one name can be on
  * two transports, docs/API.md 3.10); null when what the key sends now (`current`, its own
  * binding or the one the Hub falls back to) is already a command of that name to the device,
@@ -171,17 +237,7 @@ function roleBinding(
     const sent = String(current.deviceId ?? current.targetDevice ?? '') === deviceId;
     if (sent && commands[commandIndex(commands, current)]?.name === target.name) return null;
   }
-  const kept = Object.fromEntries(
-    KEPT.flatMap((field) => (prev?.[field] !== undefined ? [[field, copyOf(prev[field])]] : [])),
-  );
-  return {
-    type: 'command',
-    action: 'device_cmd',
-    deviceId,
-    command: target.name,
-    ...commandSlot(target),
-    ...kept,
-  };
+  return commandPress(prev, { device, command: target });
 }
 
 /**
@@ -202,22 +258,15 @@ export function withRoles(
   knows: readonly Device[] = devices,
 ): RemoteSlotMap {
   let next = map;
-  const at = activityAt(activityId);
-  // Judged on the map as given: a first write may copy the only other activity into `-1`.
+  // Judged on the map as given: a first write may copy the only other activity into `-1`, whose
+  // multi-press and confirm stay its own.
   const shared = explicitFallback(fallbackId(map.activities));
   for (const role of CONTROL_ROLES) {
     const device = deviceOf(devices, choice[role]);
     if (!device) continue;
     for (const { key, command } of roleKeys(role, device)) {
-      const old = next.activities[activityId]?.[key];
-      const resolved = resolveBinding(next, at, key, knows);
-      const current = resolved.binding;
-      if (!rebindable(old, current)) continue;
-      // hub_rf reads one entry per key: an own binding hides the fallback's multi-press and
-      // confirm, so it takes them along. Another activity's (the map's only one) stay its own.
-      const inherited = shared && old === undefined && resolved.source === 'default';
-      const prev = isEntry(old) ? old : inherited ? current : null;
-      const binding = roleBinding(prev, current, device, command);
+      const press = pressToRebind(next, activityId, key, knows, shared);
+      const binding = press && roleBinding(press.prev, press.current, device, command);
       if (binding) next = withActivityKey(next, activityId, key, binding);
     }
   }

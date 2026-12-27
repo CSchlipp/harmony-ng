@@ -29,6 +29,7 @@ function renderScreen(
   const { http, fetch } = scriptedHub({
     'GET /api/users': { ok: true, auth_enabled: status === 'signed-in', users: accounts },
     'GET /api/auth/tokens': { ok: true, tokens: [{ id: 'tok_1', name: 'Script', role: 'user' }] },
+    'GET /api/ssh-keys': { ok: true, auth_enabled: status === 'signed-in', max_keys: 32, keys: [] },
   });
   render(UsersScreen, { session, http, check });
   return { signOut: session.signOut, fetch };
@@ -72,13 +73,18 @@ describe('UsersScreen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('gives an admin the sign-in switch, the accounts and every token', async () => {
+  it('gives an admin the sign-in switch, the accounts, every token and the SSH keys', async () => {
     const { fetch } = renderScreen('signed-in', 'alice', 'admin');
 
     expect(await screen.findByRole('switch', { name: 'Require sign-in' })).toBeChecked();
     expect(screen.getByRole('list', { name: 'Accounts' })).toHaveTextContent('bob');
     expect(await screen.findByRole('list', { name: 'Access tokens' })).toHaveTextContent('Script');
-    expect(asked(fetch).sort()).toEqual(['GET /api/auth/tokens', 'GET /api/users']);
+    expect(asked(fetch).sort()).toEqual([
+      'GET /api/auth/oidc/config',
+      'GET /api/auth/tokens',
+      'GET /api/ssh-keys',
+      'GET /api/users',
+    ]);
   });
 
   it('gives the user role its account and its own tokens only, and never asks for the accounts', async () => {

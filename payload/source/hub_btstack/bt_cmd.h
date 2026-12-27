@@ -11,6 +11,11 @@ extern "C" {
 extern btstack_timer_source_t cmd_poll_timer;
 
 void execute_btstack_cmd(const char *cmd_in);
+/* Set by bt_main.c with more than one adapter (docs/API.md 6.10): plugins send bt_page, adv and
+ * adv_listen to the default socket, and the default instance hands each one it has not the role
+ * for to the instance that has it. Answers 1 when the command went there (not run here). NULL in
+ * the unit tests. */
+extern int (*bt_cmd_forward)(const char *cmd, const char *verb);
 void poll_bthid_fifo(void);
 void init_cmd_socket(void);
 void cleanup_cmd_socket(void);
@@ -37,6 +42,9 @@ void bt_set_pairing_profile(uint8_t profile);
 /* name, class of device and SDP records of a profile with these pages (BT_PAGE_*): served
  * before the Hub connects to a host, so a host that reads them again sees its own */
 void bt_serve_sdp(uint8_t profile, uint8_t pages);
+/* the same for host addr, with the btVendorId, btProductId and btName its device stores in
+ * devices.json (the defaults when it stores none) */
+void bt_serve_sdp_for_host(const bd_addr_t addr, uint8_t profile, uint8_t pages);
 /* bt_hid.c: a raw report (a1 <id> ...) of a page the target host gets; logs a drop */
 bool bt_pages_report_ok(const uint8_t *r, int len);
 void bt_pages_note_drop(const char *msg);

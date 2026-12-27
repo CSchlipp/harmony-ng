@@ -8,7 +8,6 @@ import {
 import type {
   ActivityStep,
   Device,
-  DeviceInput,
   StateProbe,
   StateSource,
   StoredSequence,
@@ -16,10 +15,12 @@ import type {
 import { commandStep, readSequence, stepKind } from '../../activities/sequence';
 import {
   filledInputs,
+  hasInputMenu,
   hasInputProblems,
   inputCommands,
   inputProblems,
   readInputs,
+  type InputRow,
 } from './device-inputs';
 
 /**
@@ -42,8 +43,8 @@ const HUB_DELAYS_MS = {
 } as const;
 /** Frames a press sends after the first; the Hub sends 3 without a value. */
 export const PRESS_REPEATS = { min: 0, max: 20, hubDefault: 3 } as const;
-/** The legacy page's bounds; the Hub reconnects for 60 s and waits 2 s after the trigger without a value (hw_action.c). */
-export const BT_DURATION_S = { min: 1, max: 120, hubDefault: 60 } as const;
+/** The legacy page's bounds, and 0 for no limit; without a value the Hub has none and waits 2 s after the trigger (hw_action.c). */
+export const BT_DURATION_S = { min: 0, max: 120, hubDefault: 0 } as const;
 export const BT_DELAY_S = { min: 0, max: 60, hubDefault: 2 } as const;
 
 /** The blasters a port mask drives (docs/API.md 3.1), in the legacy list's order. */
@@ -51,6 +52,15 @@ export const CONTROL_PORTS = [0, 7, 1, 2, 4, 3, 5, 6] as const;
 
 /** Every output of the Hub (docs/API.md 3.1): on a three-output Hub the same as 7. */
 export const IR_PORTS_ALL = 0x7f;
+/** "RF remote" (docs/API.md 5.2b): a screen remote sends the command from its own emitter. */
+export const IR_PORT_REMOTE = 0x80;
+
+/** Whether a paired remote sends IR itself (`ir_tx` in `GET /api/rf/status`). */
+export function anyRemoteSendsIr(
+  slots: { active: boolean; ir_tx?: boolean }[] | undefined,
+): boolean {
+  return !!slots?.some((s) => s.active && s.ir_tx);
+}
 
 /** The name of each IR output, by mask bit: the Hub's emitters, then its jacks (a Hub Pro 2400 has 6). */
 export function irPortLabels(outputs: number): string[] {
@@ -100,13 +110,18 @@ export interface DeviceForm {
   btReconnectDelaySec: number;
   /** `<deviceId>:<command>`, or '' for any key sent to the device. */
   btTrigger: string;
+  /** Advertised identity as typed: `0x000D` (hex) or `13` (decimal) gives the SDP vendor or
+   * product id; empty leaves the Hub's default (docs/API.md 3.2). */
+  btName: string;
+  btVendorId: string;
+  btProductId: string;
   stateSource: StateSource;
   probeKind: ProbeKind;
   probeHost: string;
   probePort: number;
   probeUrl: string;
   /** The inputs as typed: a save trims the names and leaves out the empty rows. */
-  inputs: DeviceInput[];
+  inputs: InputRow[];
 }
 
 /** What the page shows of a device, by how the Hub reaches it. */
@@ -230,6 +245,34 @@ function triggerOf(device: Device): string {
   return device.btTriggerDeviceId ? `${device.btTriggerDeviceId}:${command}` : command;
 }
 
+/** A stored SDP vendor or product id as the field shows it: `0x000D`. */
+function btIdText(value: number | undefined): string {
+  if (value === undefined || value === null) return '';
+  return `0x${value.toString(16).toUpperCase().padStart(4, '0')}`;
+}
+
+/** A control character or DEL, not a tab or newline either: what a Bluetooth name refuses. */
+function hasControlChars(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
+  }
+  return false;
+}
+
+/** What the field holds as the Hub takes it (hub_bt_identity_id_from_str: `0x` and hex digits,
+ * or decimal digits, up to 0xFFFF): null when empty (default), undefined when unusable. */
+export function btIdValue(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const hex = /^0[xX]([0-9a-f]{1,4})$/i.exec(trimmed);
+  if (hex) return parseInt(hex[1], 16);
+  const dec = /^[0-9]{1,5}$/.exec(trimmed);
+  if (!dec) return undefined;
+  const value = parseInt(dec[0], 10);
+  return value <= 0xffff ? value : undefined;
+}
+
 /** Each plugin's settings: a combined device's `plugins`, or a plugin device's `config`. */
 function pluginConfigs(device: Device): Record<string, Record<string, unknown>> {
   const configs: Record<string, Record<string, unknown>> = {};
@@ -291,6 +334,9 @@ export function deviceForm(device: Device): DeviceForm {
         : BT_DURATION_S.hubDefault,
     btReconnectDelaySec: delay >= 0 ? delay : BT_DELAY_S.hubDefault,
     btTrigger: triggerOf(device),
+    btName: device.btName ?? '',
+    btVendorId: btIdText(device.btVendorId),
+    btProductId: btIdText(device.btProductId),
     stateSource: device.stateSource ?? 'assumed',
     ...probeFields(device.stateProbe),
     inputs: readInputs(device),
@@ -399,6 +445,9 @@ export function formChanges(device: Device, form: DeviceForm): DeviceChanges {
       changes.btTriggerDeviceId = split > 0 ? form.btTrigger.slice(0, split) : '';
       changes.btTriggerCommandName = form.btTrigger.slice(split + 1);
     }
+    if (changed('btName')) changes.btName = form.btName.trim() || null;
+    if (changed('btVendorId')) changes.btVendorId = btIdValue(form.btVendorId) ?? null;
+    if (changed('btProductId')) changes.btProductId = btIdValue(form.btProductId) ?? null;
   }
 
   if (!kinds.ha) {
@@ -435,8 +484,21 @@ export function formProblem(device: Device, form: DeviceForm): MessageKey | null
       return 'device_settings.step_command_required';
     }
   }
-  if (!kinds.ha && hasInputProblems(inputProblems(form.inputs, inputCommands(device)))) {
+  const inputs = inputProblems(form.inputs, inputCommands(device), hasInputMenu(device));
+  if (!kinds.ha && hasInputProblems(inputs)) {
     return 'device_inputs.invalid';
+  }
+  if (kinds.bluetooth) {
+    if (form.btVendorId.trim() && btIdValue(form.btVendorId) === undefined) {
+      return 'device_settings.bt_id_invalid';
+    }
+    if (form.btProductId.trim() && btIdValue(form.btProductId) === undefined) {
+      return 'device_settings.bt_id_invalid';
+    }
+    const name = form.btName.trim();
+    if (name && (new TextEncoder().encode(name).length > 63 || hasControlChars(name))) {
+      return 'device_settings.bt_name_invalid';
+    }
   }
   if (form.stateSource === 'probe') {
     if (form.probeKind === 'device' && !kinds.network)

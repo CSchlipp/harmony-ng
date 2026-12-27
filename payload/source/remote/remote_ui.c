@@ -1,4 +1,5 @@
 #include "remote_ui.h"
+#include "remote_plugin_app.h"
 #include "remote_config.h"
 #include "remote_fb.h"
 #include "remote_status_glyphs.h"
@@ -18,14 +19,19 @@
 #include <time.h>
 
 /* A positional highlight, not a second input path. It never sends a command.
- * The input loop arms it on SYN, after both coordinates and wake suppression. */
+ * The input loop arms it on SYN, after both coordinates and wake suppression.
+ * It shows only once the finger has stayed put for UI_PRESS_DELAY_MS, as phones do: a swipe
+ * or a scroll moves on before that, so the row it starts on never looks pressed. A tap that
+ * lifts sooner shows it at the lift (ui_press_show_for_tap), and the release ink fades it. */
 static bool s_press;
+static bool s_press_shown;
+static uint64_t s_press_since_ms;
 static bool s_press_drawn;
 static ui_view_t s_press_view;
 static bool s_local_keys;
 
 bool ui_key_focus(void) {
-    return g_physical_nav_enabled || !g_touch_enabled;
+    return nav_keys_active() || !g_touch_enabled;
 }
 
 /* Settings and the menu also accept the rocker with physical nav off.
@@ -36,19 +42,40 @@ bool ui_local_focus(void) { return s_local_keys || ui_key_focus(); }
 void ui_press_begin(void) {
     s_local_keys = false;
     s_press = true;
+    s_press_shown = false;
+    s_press_since_ms = get_monotonic_ms();
     s_press_view = g_current_view;
-    g_screen_dirty = true;
 }
 
 void ui_press_cancel(void) {
-    if (s_press) g_screen_dirty = true;
+    if (s_press && s_press_shown) g_screen_dirty = true;
     s_press = false;
+    s_press_shown = false;
+}
+
+int ui_press_wait_ms(uint64_t now_ms) {
+    if (!s_press || s_press_shown) return -1;
+    uint64_t due = s_press_since_ms + UI_PRESS_DELAY_MS;
+    return now_ms >= due ? 0 : (int)(due - now_ms);
+}
+
+void ui_press_tick(uint64_t now_ms) {
+    if (ui_press_wait_ms(now_ms) != 0) return;
+    s_press_shown = true;
+    g_screen_dirty = true;
+}
+
+bool ui_press_show_for_tap(void) {
+    if (!s_press || s_press_shown) return false;
+    s_press_shown = true;
+    g_screen_dirty = true;
+    return true;
 }
 
 bool ui_press_was_drawn(void) { return s_press_drawn; }
 
 bool ui_panel_pressed(int x, int y, int w, int h) {
-    bool hit = s_press && g_touch_is_down && g_screen_on && s_press_view == g_current_view &&
+    bool hit = s_press && s_press_shown && g_touch_is_down && g_screen_on && s_press_view == g_current_view &&
            g_touch_down_x >= x && g_touch_down_x < x + w && g_touch_down_y >= y && g_touch_down_y < y + h;
     if (hit) s_press_drawn = true;
     return hit;
@@ -195,32 +222,41 @@ const font_aa_t *ui_device_font(void) {
     return medium && medium->height > g_font_title.height ? medium : &g_font_title;
 }
 
-/* Preserve words and the chosen size whenever both lines fit. The
+/* The largest type the whole text fits a label w x h px in, on one line (a) or two (a and b);
+ * lines 0: it fits in none, and the smallest type.
+ * Preserve words and the chosen size whenever both lines fit. The
  * intermediate face prevents an XL label losing half its height for the
  * sake of a few pixels. Never scale a bitmap glyph during a frame. */
-void ui_label(int x, int y, int w, int h, const char *text, const font_aa_t *font,
-              uint16_t color, bool center) {
-    if (!font || !text || !text[0] || w <= 0 || h <= 0) return;
+static const font_aa_t *label_fit(const char *text, const font_aa_t *font, int w, int h, char *a, char *b,
+                                  size_t size, int *lines) {
     const font_aa_t *faces[] = { font, &g_font_title, g_theme.font_title_large, &g_font_main,
                                  g_theme.font_main_large, g_theme.font_main_base };
-    char a[128], b[128];
-    int lines = 0;
     const font_aa_t *small = font;
+    *lines = 0;
+    a[0] = 0;
     for (size_t i = 0; i < sizeof(faces)/sizeof(faces[0]); i++) {
         const font_aa_t *f = faces[i];
         if (!f || (i && f->height >= small->height)) continue;
         small = f;
         if (f->height > h) continue;
         if (fb_text_width_aa(text, f) <= w) {
-            fb_fit_text_aa(a, sizeof(a), text, f, w);
-            lines = 1;
+            fb_fit_text_aa(a, size, text, f, w);
+            *lines = 1;
         } else if (2 * f->height <= h && strpbrk(text, " /-")) {
-            lines = fb_split_text(a, b, sizeof(a), text, f, w, false);
+            *lines = fb_split_text(a, b, size, text, f, w, false);
         }
-        if (lines) { font = f; break; }
+        if (*lines) return f;
     }
+    return small;
+}
+
+void ui_label(int x, int y, int w, int h, const char *text, const font_aa_t *font,
+              uint16_t color, bool center) {
+    if (!font || !text || !text[0] || w <= 0 || h <= 0) return;
+    char a[128], b[128];
+    int lines;
+    font = label_fit(text, font, w, h, a, b, sizeof(a), &lines);
     if (!lines) {
-        font = small;
         if (2 * font->height <= h) lines = fb_split_text(a, b, sizeof(a), text, font, w, true);
         else {
             fb_fit_text_aa(a, sizeof(a), text, font, w);
@@ -351,10 +387,14 @@ void stock_label(int x,int y,int w,int h,const char *label,uint16_t color) {
     fb_draw_text_aa(x,top,first,color,f);fb_draw_text_aa(x,top+f->height+2,second,color,f);
 }
 
+static const char *home_title(ui_view_t page) {
+    return tr(!home_has_pages() ? STR_ACTIVITIES : page == VIEW_MUSIC ? STR_PAGE_MUSIC : STR_PAGE_WATCH);
+}
+
 static void render_footer_title(const header_layout_t *l) {
     const font_aa_t *font = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
     char title[64], fit[64];
-    snprintf(title,sizeof(title),"%s",tr(STR_ACTIVITIES));
+    snprintf(title,sizeof(title),"%s",home_title(ui_current_page()));
     if (g_current_view == VIEW_DEVICES) {
         for (int i=0; i<g_activity_count; i++)
             if (!strcmp(g_activities[i].id, g_active_activity_id)) snprintf(title,sizeof(title),"%s",g_activities[i].name);
@@ -363,7 +403,9 @@ static void render_footer_title(const header_layout_t *l) {
     else if (g_current_view == VIEW_GESTURES) snprintf(title,sizeof(title),"%s",tr(STR_ORIGINAL_GESTURE_PAGE));
     else if (g_current_view == VIEW_FAVORITES) snprintf(title,sizeof(title),"%s",tr(STR_FAVORITES));
     else if (g_current_view == VIEW_SETTINGS) snprintf(title,sizeof(title),"%s",tr(STR_SETTINGS));
-    int right = l->update_x >= 0 ? l->update_x : l->sleep_x >= 0 ? l->sleep_x : l->link_x;
+    /* up to the signal bars, which come before the send light and the icons on the right: a
+       title that ran on to the update or timer icon was drawn over the bars */
+    int right = l->link_x;
     if (right > 10 + fb_text_width_aa("...", font))
         fb_draw_text_aa(5, HDR_Y, fb_fit_text_aa(fit, sizeof(fit), title, font, right - 10), RGB_WHITE, font);
     int current = -1;
@@ -458,7 +500,91 @@ static void draw_battery_percent(int x, int y, int percent, uint16_t color) {
 static ui_heading_t s_heading;
 static void draw_page_title(const header_layout_t *l, ui_view_t page);
 
-static void draw_header(ui_view_t page, bool sample) {
+/* The send light, like the LED of Logitech's remotes: a dot right of the signal bars that
+ * lights while a command goes to the Hub (remote_link.h). Where a warning replaces the bars
+ * there is no dot. */
+static struct {
+    bool valid;      /* the presented frame has the dot's place, nothing drawn over it */
+    bool absent;     /* the frame has no dot: a warning in place of the bars, a full-screen page */
+    int x;
+    link_tx_t tx;    /* the send state it shows */
+    uint16_t green;  /* SEND_GREEN_LIGHT or SEND_GREEN_DARK, for the status bar behind it */
+    uint16_t under[SEND_DOT_SIZE * SEND_DOT_SIZE]; /* the status bar behind it */
+} s_dot;
+
+int ui_send_dot_x(const header_layout_t *l) {
+    return l->link_x + l->link_w + SEND_DOT_GAP;
+}
+
+uint16_t ui_send_green(const uint16_t *under, int n) {
+    /* Luma of the pixels behind the dot, 0-255 */
+    unsigned luma = 0;
+    for (int i = 0; i < n; i++) {
+        unsigned r = (under[i] >> 11) * 255 / 31, g = ((under[i] >> 5) & 63) * 255 / 63, b = (under[i] & 31) * 255 / 31;
+        luma += (299 * r + 587 * g + 114 * b) / 1000;
+    }
+    return n > 0 && luma / (unsigned)n > 160 ? SEND_GREEN_DARK : SEND_GREEN_LIGHT;
+}
+
+static void draw_send_dot(int x, link_tx_t tx) {
+    if (tx == LINK_TX_IDLE) return;
+    uint16_t ink = tx == LINK_TX_FAILED ? RGB_RED : s_dot.green;
+    fb_round(x, SEND_DOT_Y, SEND_DOT_SIZE, SEND_DOT_SIZE, SEND_DOT_SIZE / 2, ink, ink);
+}
+
+static void draw_signal_bars(const header_layout_t *l, bool live) {
+    uint16_t on = l->link.bars == 1 ? RGB_YELLOW : RGB_TEAL;
+    for (int i = 0; i < 4; i++) {
+        int h = 3 + 3*i;
+        uint16_t ink = i < l->link.bars ? on : RGB_CARD_BORDER;
+        fb_round(l->link_x + 4*i, 22 - h, 3, h, 1, ink, ink);
+    }
+    /* live: the frame about to be presented, not an adjacent page sliding in */
+    int x = ui_send_dot_x(l);
+    if (!live || x < 0 || x + SEND_DOT_SIZE > FB_WIDTH) return;
+    link_tx_t tx = link_tx_state(get_monotonic_ms());
+    for (int r = 0; r < SEND_DOT_SIZE; r++)
+        memcpy(&s_dot.under[r * SEND_DOT_SIZE], &g_backbuffer[(SEND_DOT_Y + r) * FB_WIDTH + x],
+               SEND_DOT_SIZE * sizeof(uint16_t));
+    s_dot.valid = true;
+    s_dot.absent = false;
+    s_dot.x = x;
+    s_dot.tx = tx;
+    s_dot.green = ui_send_green(s_dot.under, SEND_DOT_SIZE * SEND_DOT_SIZE);
+    draw_send_dot(x, tx);
+}
+
+void ui_send_indicator_tick(uint64_t now_ms) {
+    if (!g_fb_mem || !g_screen_on) return;
+    link_tx_t tx = link_tx_state(now_ms);
+    if (tx == s_dot.tx) return;
+    /* A page sliding in: its frames, then a whole frame, draw the dot as it is then.
+       transition_active() takes g_render_mutex itself, and only the UI loop starts a slide. */
+    if (transition_active()) return;
+    pthread_mutex_lock(&g_render_mutex);
+    if (!g_screen_on || tx == s_dot.tx || g_screen_dirty) {
+        /* nothing to do, or the next whole frame draws the dot as it is then */
+    } else if (s_dot.absent) {
+        s_dot.tx = tx;
+    } else if (s_dot.valid) {
+        for (int r = 0; r < SEND_DOT_SIZE; r++)
+            memcpy(&g_backbuffer[(SEND_DOT_Y + r) * FB_WIDTH + s_dot.x], &s_dot.under[r * SEND_DOT_SIZE],
+                   SEND_DOT_SIZE * sizeof(uint16_t));
+        fb_clip_reset();
+        draw_send_dot(s_dot.x, tx);
+        fb_present_rect(g_backbuffer, s_dot.x, SEND_DOT_Y, SEND_DOT_SIZE, SEND_DOT_SIZE);
+        s_dot.tx = tx;
+    } else {
+        /* An overlay covers the status bar, or a page slid in: a whole frame */
+        s_dot.tx = tx;
+        g_screen_dirty = true;
+    }
+    pthread_mutex_unlock(&g_render_mutex);
+}
+
+/* live: the header of the frame about to be presented (reads the battery, draws the send light);
+ * false for an adjacent page drawn for a slide */
+static void draw_header(ui_view_t page, bool live) {
     bool footer = ui_footer_visible();
     if (footer) {
         fb_fill_rect(0, 0, FB_WIDTH, 34, g_theme.pal.status_bg);
@@ -474,7 +600,7 @@ static void draw_header(ui_view_t page, bool sample) {
             fb_draw_cog(17, 17, gear_col);
     }
 
-    if (sample) read_remote_battery();
+    if (live) read_remote_battery();
     header_layout_t l;
     header_layout(&l);
 
@@ -495,12 +621,7 @@ static void draw_header(ui_view_t page, bool sample) {
         status_symbol(l.link_x, 3, lost ? status_lost : status_silent, ink);
         fb_draw_text_aa(l.badge_x, HDR_BADGE_Y, badge, ink, hdr_font);
     } else {
-        uint16_t on = l.link.bars == 1 ? RGB_YELLOW : RGB_TEAL;
-        for (int i = 0; i < 4; i++) {
-            int h = 3 + 3*i;
-            uint16_t ink = i < l.link.bars ? on : RGB_CARD_BORDER;
-            fb_round(l.link_x + 4*i, 22 - h, 3, h, 1, ink, ink);
-        }
+        draw_signal_bars(&l, live);
     }
 
     int bx = l.battery_x, by = l.clock_y + 2;
@@ -521,17 +642,40 @@ static void draw_header(ui_view_t page, bool sample) {
     if (tm_info) format_clock(tm_info, time_str, sizeof(time_str));
     fb_draw_text_aa(FB_WIDTH - 5 - fb_text_width_aa(time_str, hdr_font), l.clock_y, time_str, RGB_WHITE, hdr_font);
 
-    if (ui_footer_visible()) render_footer_title(&l);
+    if (ui_footer_visible() && !g_theme.glass_rows) render_footer_title(&l);
     else draw_page_title(&l, page);
 }
 
 void render_header(void) {
-    draw_header(g_current_view, true);
+    draw_header(ui_current_page(), true);
 }
 
 /* Pixels the Row Height setting adds to every list row and screen button */
-static int ui_row_size_extra(void) {
+int ui_row_size_extra(void) {
     return g_row_size == ROW_SIZE_XLARGE ? 16 : (g_row_size == ROW_SIZE_LARGE ? 8 : 0);
+}
+
+/* Side of a list row's icon that is size px with Row Height Normal: it grows with the row, but not
+ * past the room px the name beside it leaves */
+int ui_row_icon_size(int size, int row_h, int room) {
+    int big = size + ui_row_size_extra();
+    if (g_theme.footer_navigation) return size;
+    if (big > row_h - 6) big = row_h - 6;
+    if (big > room) big = room;
+    return big > size ? big : size;
+}
+
+/* The same for an icon before a ui_label() that is w px wide beside a size px icon: the larger icon
+ * leaves the text its type and its lines, each with the words it has beside the size px icon */
+int ui_row_icon_size_beside(int size, int row_h, const char *text, const font_aa_t *font, int w) {
+    char first[128], a[128], b[128];
+    int big = ui_row_icon_size(size, row_h, FB_WIDTH), lines;
+    if (big == size) return size;
+    const font_aa_t *type = label_fit(text, font, w, row_h, first, b, sizeof(first), &lines);
+    if (!lines) return size;
+    while (big > size && (label_fit(text, font, w - (big - size), row_h, a, b, sizeof(a), &lines) != type ||
+                          strcmp(a, first))) big--;
+    return big;
 }
 
 int ui_screen_btn_row_h(void) {
@@ -569,6 +713,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         bool has_acts = has_configured_activities();
         bool running = remote_activity_running();
         if (has_acts) list[n++] = VIEW_ACTIVITIES;
+        if (home_has_pages()) list[n++] = VIEW_MUSIC;
         if (running) {
             list[n++] = VIEW_DEVICES;
             if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
@@ -580,7 +725,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         for (int i = 0; i < n && i < max; i++) out[i] = list[i];
     }
     if (cur_idx) {
-        ui_view_t target = g_current_view;
+        ui_view_t target = ui_current_page();
         if (target == VIEW_PAIRING) target = VIEW_SETTINGS;
         else if (target == VIEW_GESTURES) target = VIEW_DEVICES;
         *cur_idx = -1;
@@ -601,7 +746,8 @@ int activity_pages(int *current) {
  * LCD. A wider group on either side reduces the space by the same amount
  * on both sides. Changing a status icon must never slide a title sideways. */
 static int header_margin(const header_layout_t *l, bool lower) {
-    int left = l->link_x + l->link_w, right = l->battery_x;
+    /* the send light's place right of the bars; a warning in place of the bars has none */
+    int left = l->link_x + l->link_w + (l->badge_x < 0 ? SEND_DOT_RESERVE : 0), right = l->battery_x;
     if (lower && l->badge_x >= 0) left = l->badge_x + l->badge_w;
     if (l->usb_x >= 0 && l->usb_x < right) right = l->usb_x;
     if (l->sleep_x >= 0 && l->sleep_x < right) right = l->sleep_x;
@@ -636,7 +782,8 @@ static const char *page_title(ui_view_t page) {
     if (page == VIEW_PAIRING || page == VIEW_NOT_PAIRED) return tr(STR_RF_PAIRING_LINK);
     if (ui_help_active() || ui_sleep_active()) return NULL;
     switch (page) {
-        case VIEW_ACTIVITIES:     return tr(STR_ACTIVITIES);
+        case VIEW_ACTIVITIES:
+        case VIEW_MUSIC:          return home_title(page);
         case VIEW_DEVICE_BROWSER: return tr(STR_DEVICES);
         case VIEW_SETTINGS:       return tr(STR_SETTINGS);
         case VIEW_DEVICES:
@@ -655,7 +802,7 @@ static const char *page_title(ui_view_t page) {
 }
 
 const char *ui_page_title(void) {
-    return page_title(g_current_view);
+    return page_title(ui_current_page());
 }
 
 ui_heading_t ui_heading(void) { return s_heading; }
@@ -753,7 +900,7 @@ void ui_blend_heading(const uint16_t *from, const uint16_t *to, ui_heading_t a, 
 static void draw_page_title(const header_layout_t *l, ui_view_t page) {
     int cur = 0;
     int pages = activity_pages(&cur);
-    if (page != g_current_view && page != VIEW_GESTURES) {
+    if (page != ui_current_page() && page != VIEW_GESTURES) {
         ui_view_t views[8];
         pages = ui_top_nav_pages(views, 8, NULL);
         for (int i = 0; i < pages; i++) if (views[i] == page) cur = i;
@@ -822,10 +969,15 @@ void render_page_indicator(int page, int pages) {
 void render_key_hint(void) {
     ui_clear_panel();
     ui_label(12, 42, 216, 40, tr(STR_KEY_HINT_TITLE), &g_font_title, RGB_TEAL, false);
-    const remote_str_id_t hints[] = {STR_KEY_HINT_ACTIVITIES,
-        home_opens_activities() ? STR_KEY_HINT_HOME_ACTIVITIES : STR_KEY_HINT_DEVICES,
-        STR_KEY_HINT_OFF,
-        g_theme.footer_navigation ? STR_ORIGINAL_MENU_HINT : STR_KEY_HINT_MENU};
+    const bool printed = remote_keys_activities_devices(); /* else a star and a house */
+    const remote_str_id_t right = home_opens_activities()
+        ? (printed ? STR_KEY_HINT_DEVICES_ACTIVITIES : STR_KEY_HINT_HOME_ACTIVITIES)
+        : (printed ? STR_KEY_HINT_DEVICES : STR_KEY_HINT_HOME_DEVICES);
+    const remote_str_id_t menu = g_theme.footer_navigation
+        ? (printed ? STR_ORIGINAL_MENU_HINT : STR_ORIGINAL_MENU_HINT_STAR)
+        : (printed ? STR_KEY_HINT_MENU : STR_KEY_HINT_MENU_STAR);
+    const remote_str_id_t hints[] = {printed ? STR_KEY_HINT_ACTIVITIES : STR_KEY_HINT_STAR,
+        right, STR_KEY_HINT_OFF, menu};
     for (int i = 0; i < 4; i++) {
         int y = 82 + i * 45;
         const char *msg = tr(hints[i]);
@@ -1051,29 +1203,47 @@ void render_sync_overlay(void) {
 /* Draw a primary page without activating it. No selection changes, RF
  * actions, history updates or battery reads are allowed on this path. */
 void render_adjacent_page(ui_view_t page) {
+    /* Draw the page in the fonts it has when it lands (theme_select_fonts), so its labels do not
+       move at the end of a slide. VIEW_DEVICE_BROWSER is a list here, but behind a select's
+       options it is their device. */
+    theme_select_fonts(page, g_current_view == VIEW_DEVICE_BROWSER && browser_options_cmd() >= 0);
     fb_clip_reset();
     fb_background();
     draw_header(page, false);
     switch (page) {
-        case VIEW_ACTIVITIES:     render_activities_screen(); break;
+        case VIEW_ACTIVITIES:
+        case VIEW_MUSIC:          render_activities_page(page); break;
         case VIEW_DEVICES:        render_devices_screen(); break;
         case VIEW_GESTURES:       render_gestures_screen(); break;
         case VIEW_NUMPAD:         render_numpad_screen(); break;
         case VIEW_FAVORITES:      render_favorites_screen(); break;
-        case VIEW_DEVICE_BROWSER: render_device_list(true); break;
+        case VIEW_DEVICE_BROWSER: render_device_parent(); break;
         case VIEW_SETTINGS:
             if (g_current_view == VIEW_SETTINGS) render_settings_parent();
             else render_settings_categories();
             break;
         default: break;
     }
+    theme_select_fonts(g_current_view, g_browse_dev >= 0); /* back to the shown page's fonts */
 }
+
+/* The app runtime (remote_plugin_app.c); the host renderer (tools/remote_render) has none and
+ * takes these */
+__attribute__((weak)) bool remote_plugin_app_foreground(void) { return false; }
+__attribute__((weak)) void remote_plugin_app_draw(void) {}
+__attribute__((weak)) bool ui_apps_active(void) { return false; }
+__attribute__((weak)) void render_apps(void) {}
+__attribute__((weak)) int remote_plugin_app_count(void) { return 0; }
+__attribute__((weak)) void ui_apps_open(void) {}
 
 /* Draws the current state into g_backbuffer. Shared by the remote and the host renderer. */
 void render_frame(void) {
     theme_select_fonts(g_current_view, g_browse_dev >= 0);
     s_press_drawn = false;
     s_heading = (ui_heading_t){0};
+    s_dot.valid = false;
+    s_dot.absent = true;
+    s_dot.tx = link_tx_state(get_monotonic_ms());
     fb_clip_reset();
     fb_background();
 
@@ -1085,6 +1255,8 @@ void render_frame(void) {
         render_switching_view();
     } else if (ui_charging_page_active()) {
         render_charging_page(); /* full screen: nothing under it is drawn */
+    } else if (remote_plugin_app_foreground()) {
+        remote_plugin_app_draw(); /* an app of a remote plugin owns the whole screen */
     } else {
         render_header();
 
@@ -1104,8 +1276,13 @@ void render_frame(void) {
         }
 
         render_stock_footer();
+        /* Overlays may cover the status bar: the send light then waits for whole frames */
+        if (ui_help_active() || ui_sleep_active() || ui_apps_active() || g_menu_open || g_link_panel_open ||
+            (g_key_hint_pending && is_remote_paired()))
+            s_dot.valid = false;
         if (ui_help_active()) render_help();
         if (ui_sleep_active()) render_sleep();
+        if (ui_apps_active()) render_apps();
         if (g_menu_open) render_menu();
         else if (g_key_hint_pending && is_remote_paired()) render_key_hint();
         else if (g_link_panel_open) render_link_panel();
@@ -1113,12 +1290,15 @@ void render_frame(void) {
 
     if (!g_is_ota_updating && g_notice_until_ms > get_monotonic_ms() && g_notice_msg[0]) {
         bool is_confirm = (g_confirm_pending_rf_code != 0 || g_confirm_pending_btn_idx >= 0 || g_confirm_pending_idx >= 0);
-        char fitted_notice[256];
-        const char *notice = fb_fit_text_aa(fitted_notice,sizeof(fitted_notice),g_notice_msg,&g_font_main,FB_WIDTH-26);
-        int nw = fb_text_width_aa(notice, &g_font_main);
+        char notice[128], unused[128];
+        int fh = g_font_main.height > 0 ? g_font_main.height : 14;
+        /* one line: step down to a smaller face, as ui_label() does, before cutting with "..." */
+        int lines;
+        const font_aa_t *nf = label_fit(g_notice_msg, &g_font_main, FB_WIDTH - 26, fh, notice, unused, sizeof(notice), &lines);
+        if (!lines) fb_fit_text_aa(notice, sizeof(notice), g_notice_msg, nf, FB_WIDTH - 26);
+        int nw = fb_text_width_aa(notice, nf);
         int box_w = nw + 18;
         if (box_w > FB_WIDTH - 8) box_w = FB_WIDTH - 8;
-        int fh = g_font_main.height > 0 ? g_font_main.height : 14;
         int box_h = fh + 14;
         if (box_h < 28) box_h = 28;
         int box_x = (FB_WIDTH - box_w) / 2;
@@ -1127,7 +1307,7 @@ void render_frame(void) {
         uint16_t border = is_confirm ? RGB_YELLOW : RGB_TEAL;
         fb_fill_rect(box_x, box_y, box_w, box_h, bg);
         fb_fill_rect(box_x, box_y, 2, box_h, border);
-        fb_draw_text_aa(box_x + (box_w - nw) / 2, box_y + (box_h - fh) / 2, notice, RGB_WHITE, &g_font_main);
+        fb_draw_text_aa(box_x + (box_w - nw) / 2, box_y + (box_h - nf->height) / 2, notice, RGB_WHITE, nf);
     }
 
     uint16_t held_code = 0;
@@ -1173,6 +1353,8 @@ static const char *screen_name(void) {
     if (g_menu_open) return "menu";
     if (ui_help_active()) return "help";
     if (ui_sleep_active()) return "sleep";
+    if (remote_plugin_app_foreground()) return "app";
+    if (ui_apps_active()) return "apps";
     if (g_current_view == VIEW_SETTINGS) {
         snprintf(name, sizeof(name), "settings/%d", (int)g_settings_subview);
         return name;
@@ -1196,12 +1378,16 @@ void render_screen(void) {
 
     int decodes, scales;
     fb_png_work_take(&decodes, &scales);
+    device_browser_settle();
     transition_t transition = transition_prepare(screen_place());
     uint64_t t0 = get_monotonic_us();
     if (transition != TRANSITION_FOLLOW) render_frame();
     uint64_t t1 = get_monotonic_us();
     bool flipped = false;
+    if (transition != TRANSITION_NONE) s_dot.valid = false; /* the shown frame may be another */
     if (transition != TRANSITION_NONE) flipped = transition_play(transition);
+    /* Scroll frames (drags, flings) are paced like slides. A frame that took longer than the pace
+       to draw is shown at once (wait_for_paced_refresh() in remote_present.c). */
     else flipped = fb_present(g_backbuffer, ui_scroll_active());
     uint64_t t2 = get_monotonic_us();
     if (frame_timing_enabled()) {
@@ -1212,4 +1398,27 @@ void render_screen(void) {
     }
 
     pthread_mutex_unlock(&g_render_mutex);
+}
+
+int ui_draw_state_mark(int x, int y, int w, int h, uint8_t state, uint8_t level, bool show_level) {
+    if (state != RF_UI_STATE_ON && state != RF_UI_STATE_OFF) return 0;
+    const int dot = 7;
+    int dx = x + w - dot - 4, dy = y + 4;
+    if (state == RF_UI_STATE_OFF) {
+        fb_draw_rect(dx, dy, dot, dot, RGB_TEXT_MUTED);
+        return dot + 6;
+    }
+    fb_fill_rect(x + 1, y + 1, 3, h - 2, RGB_YELLOW);
+    fb_fill_rect(dx, dy, dot, dot, RGB_YELLOW);
+    int used = dot + 6;
+    if (show_level && level <= 100) {
+        char t[8];
+        snprintf(t, sizeof(t), "%u%%", (unsigned)level);
+        int tw = fb_text_width_aa(t, &g_font_main);
+        if (tw + used + 8 < w / 2) {
+            fb_draw_text_aa(dx - 4 - tw, y + (h - g_font_main.height) / 2, t, RGB_YELLOW, &g_font_main);
+            used += tw + 4;
+        }
+    }
+    return used;
 }

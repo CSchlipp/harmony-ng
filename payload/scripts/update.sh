@@ -255,6 +255,7 @@ download_retry() {
   esac
   fetch_usable
   while [ $i -le $max_attempts ]; do
+    [ -n "$LED_UPDATING" ] && led_keep
     rm -f "$dst" 2>/dev/null
     # the header is one argument: unquoted, the token was passed to wget as extra URLs
     if [ "$USE_FETCH" = 1 ]; then
@@ -344,54 +345,157 @@ verify_files() {
   "$HUB_UTIL" ota-verify "$TMPDIR/manifest.json" "$TMPDIR/manifest.json.sig" "$@" >/dev/null
 }
 
-# Files are installed one at a time from the verified copy in RAM (/tmp): each is copied to
-# <dest>.new on the same file system, checked by MD5 and renamed over the installed file. So each
-# file is always whole (the old or the new one, never cut) and the flash needs room for one new
-# file at a time, not for the whole release. A running program or script (update.sh itself) keeps
-# its old file until it exits. A failure part way leaves some files new and the rest old; VERSION
-# is written only after every file is in place, so the update can be run again.
+# The programs, scripts and libraries of an update are written beside the installed ones first
+# (pend_file: <file>.new, checked by MD5). Only when all of them are there, and the web UI too, are
+# they renamed over the installed files, all together (switch_files). So an update that fails (flash
+# full) or is cut (power) leaves the old programs, never some new and some old (issue #917). This
+# takes little more flash than one file at a time: a running program keeps its old file's blocks
+# until it exits anyway. VERSION is written only after every file is in place.
+# The icon archive, the web UI of the modular fallback and the TLS repair replace one file at a
+# time (install_file): each file is whole, the old or the new one.
+# PENDING: the files of this run, "<md5> <file>", in RAM.
+# SWITCH_LIST: the same list on flash, there only while the renames run (finish_install.sh).
 INSTALLING=""
+PENDING=/tmp/ota_pending
+SWITCH_LIST=/data/harmony/install_switch
+# The trial of an installed update, and what it keeps of the version before (there during a trial)
+TRIAL=/data/harmony/update_trial.sh
+TRIAL_PREV=/data/harmony/update_prev
 
 file_md5() {
   md5sum "$1" 2>/dev/null | cut -d' ' -f1
 }
 
-# install_file SRC DEST MODE: replace DEST with SRC; skipped when DEST already matches.
-install_file() {
-  _want=$(file_md5 "$1")
-  if [ -z "$_want" ]; then
+# write_new SRC DEST MODE MD5: DEST.new is a whole copy of SRC (whose MD5 is given). 2, with nothing
+# written, when DEST already matches; 1 when it could not be written.
+write_new() {
+  if [ -z "$4" ]; then
     echo "[-] Cannot read $1."
     return 1
   fi
-  if [ -f "$2" ] && [ ! -L "$2" ] && [ "$(file_md5 "$2")" = "$_want" ]; then
+  if [ -f "$2" ] && [ ! -L "$2" ] && [ "$(file_md5 "$2")" = "$4" ]; then
     chmod "$3" "$2" 2>/dev/null
-    return 0
+    return 2
   fi
-  INSTALLING="$2.new"
   rm -f "$2.new" 2>/dev/null
-  if ! cp "$1" "$2.new" 2>/dev/null || [ "$(file_md5 "$2.new")" != "$_want" ] || \
+  if ! cp "$1" "$2.new" 2>/dev/null || [ "$(file_md5 "$2.new")" != "$4" ] || \
      ! chmod "$3" "$2.new" 2>/dev/null; then
     echo "[-] Could not write $2.new (flash full?)."
     rm -f "$2.new" 2>/dev/null
-    INSTALLING=""
     return 1
   fi
-  if ! mv -f "$2.new" "$2" 2>/dev/null; then
+  return 0
+}
+
+# install_file SRC DEST MODE: replace DEST with SRC; skipped when DEST already matches.
+install_file() {
+  INSTALLING="$2.new"
+  write_new "$1" "$2" "$3" "$(file_md5 "$1")"
+  _if_rc=$?
+  if [ $_if_rc = 0 ] && ! mv -f "$2.new" "$2" 2>/dev/null; then
     echo "[-] Could not rename $2.new to $2."
     rm -f "$2.new" 2>/dev/null
-    INSTALLING=""
-    return 1
+    _if_rc=1
   fi
   INSTALLING=""
-  return 0
+  [ $_if_rc != 1 ]
+}
+
+# pend_file SRC DEST MODE: DEST.new holds SRC for switch_files; nothing when DEST already matches.
+# Listed before it is written, so that pending_drop finds the part of a copy that was killed.
+pend_file() {
+  _pf_md5=$(file_md5 "$1")
+  echo "$_pf_md5 $2" >> "$PENDING" || return 1
+  write_new "$1" "$2" "$3" "$_pf_md5"
+  [ $? != 1 ]
+}
+
+# pending_drop: the new files of an update that stopped before switch_files go. Not once the list is
+# on flash: some may be in place already, and finish_install.sh puts the rest there.
+pending_drop() {
+  [ -e "$SWITCH_LIST" ] && return 0
+  [ -f "$PENDING" ] || return 0
+  while read -r _pd_md5 _pd_file; do
+    [ -n "$_pd_file" ] && rm -f "$_pd_file.new" 2>/dev/null
+  done < "$PENDING"
+  rm -f "$PENDING" "$SWITCH_LIST.new" 2>/dev/null
+}
+
+# scripts_parse: 1 when a new script has a syntax error: the Hub could not start with it, nor go
+# back by itself
+scripts_parse() {
+  while read -r _sp_md5 _sp_file; do
+    [ -f "$_sp_file.new" ] || continue
+    case "$(sed -n 1p "$_sp_file.new" 2>/dev/null | tr -d '\000')" in '#!/bin/sh'*) ;; *) continue ;; esac
+    sh -n "$_sp_file.new" 2>/dev/null && continue
+    echo "[-] $_sp_file of this version is damaged. The installed programs were not changed."
+    return 1
+  done < "$PENDING"
+}
+
+# keep_previous: the programs in place stay on flash until the new ones have proved to work
+# (update_trial.sh). Never a reason to stop the update. Not for a crossing: they would not run on
+# the new root file system. Not when plugins wait in RAM: they need the room the old programs free.
+keep_previous() {
+  [ -z "$STAGE" ] && [ -f "$TRIAL" ] || return 0
+  [ ! -f "$PLUGIN_MARK" ] && sh "$TRIAL" keep "$NEW_VER" "$PENDING" 2>/dev/null && return 0
+  rm -rf "$TRIAL_PREV" 2>/dev/null
+  echo "[!] The previous version could not be kept (not enough room?): the Hub cannot go back to it by itself if v${NEW_VER} does not work."
+}
+
+# restart_services: the installed programs start; update_trial.sh watches them when they are new
+restart_services() {
+  [ -x /data/harmony/init.sh ] || return 0
+  [ -f "$TRIAL" ] && sh "$TRIAL" start >/dev/null 2>&1 </dev/null
+  /data/harmony/init.sh restart >/dev/null 2>&1 </dev/null &
+}
+
+# changed: the lines of PENDING whose file changes. So one that is in the list on flash and no longer
+# has its <file>.new is in place (init.sh)
+changed() {
+  while read -r _ch_md5 _ch_file; do
+    [ -f "$_ch_file.new" ] && echo "$_ch_md5 $_ch_file"
+  done < "$PENDING"
+}
+
+# switch_files: every pending file takes its place. The list goes to flash whole (a rename) after
+# the files, so a cut before it leaves the old files and a cut after it is finished by init.sh.
+# init.sh is last in it: the installed one is the one that knows a switch may be unfinished.
+switch_files() {
+  _sw_finish=/data/harmony/finish_install.sh
+  [ -f "$_sw_finish" ] || _sw_finish="$TMPDIR/pkg/scripts/finish_install.sh"
+  if [ ! -f "$_sw_finish" ]; then
+    echo "[-] /data/harmony/finish_install.sh is missing: install this version from a PC (build/deploy_hub.py). The installed programs were not changed."
+    return 1
+  fi
+  scripts_parse || return 1
+  { changed | grep -v '/init\.sh$'; changed | grep '/init\.sh$'; echo end; } > "$SWITCH_LIST.new" 2>/dev/null
+  if [ "$(sed -n '$p' "$SWITCH_LIST.new" 2>/dev/null)" != end ]; then
+    echo "[-] Could not write $SWITCH_LIST (flash full?). The installed programs were not changed: free space and run the update again."
+    return 1
+  fi
+  keep_previous
+  kernel_retry_early
+  stage_supersede
+  /cache/bin/sync 2>/dev/null || sync 2>/dev/null || true
+  if ! mv -f "$SWITCH_LIST.new" "$SWITCH_LIST" 2>/dev/null; then
+    echo "[-] Could not write $SWITCH_LIST. The installed programs were not changed: run the update again."
+    return 1
+  fi
+  sh "$_sw_finish"
+  case $? in
+    0) rm -f "$PENDING" 2>/dev/null; return 0 ;;
+    2) echo "[-] Not every new file could be put in place: restart the Hub, which finishes it, then run the update again." ;;
+    *) echo "[-] The installed programs were not changed: run the update again." ;;
+  esac
+  return 1
 }
 
 # link_kept SRC DEST PKG: 0 when DEST is a link that stays instead of getting a copy of SRC: a
 # link to hub_util when SRC equals the package's hub_util (applets come as a copy of it, and
 # link_hub_util makes them links again after the install), or a link to a file equal to SRC. Writing
 # SRC over such a link only writes a copy of what it points to. A dangling link, a package without
-# hub_util or a file that differs gets its copy, as before. The same answer before the install
-# (install_room_kb, hub_util still the old one) and during it (install_bundle, hub_util new).
+# hub_util or a file that differs gets its copy, as before.
 link_kept() {
   [ -L "$2" ] && [ -e "$2" ] || return 1
   _lk=$(file_md5 "$1")
@@ -418,7 +522,8 @@ BUNDLE_BINS="hub_daemon hub_fetch hub_rf hub_btstack dropbearmulti"
 STAGE=""
 STAGE_DIR=/cache/kernel6/stage
 
-# install_bundle PKG: install every file of the unpacked package; stops at the first failure.
+# install_bundle PKG: write every file of the unpacked package beside the installed one (pend_file;
+# the icon archive in place); stops at the first failure.
 install_bundle() {
   _pkg="$1"
   # A. Scripts -> /data/harmony/, rcS.local also -> /etc/init.d/
@@ -429,17 +534,17 @@ install_bundle() {
       # every file of scripts/ (a Hub that went back from v4-time64 with such a bundle kept the old mark).
       # Here the version record writes it, or rc.sh after a crossing.
       [ "${_f##*/}" = platform ] && continue
-      install_file "$_f" "/data/harmony/${_f##*/}" 755 || return 1
+      pend_file "$_f" "/data/harmony/${_f##*/}" 755 || return 1
     done
     if [ -f "$_pkg/scripts/rcS.local" ]; then
-      install_file "$_pkg/scripts/rcS.local" /etc/init.d/rcS.local 755 || return 1
+      pend_file "$_pkg/scripts/rcS.local" /etc/init.d/rcS.local 755 || return 1
     fi
   fi
   # CA Bundle -> /data/harmony/cacert.pem
   if [ -f "$_pkg/config/cacert.pem" ]; then
-    install_file "$_pkg/config/cacert.pem" /data/harmony/cacert.pem 644 || return 1
+    pend_file "$_pkg/config/cacert.pem" /data/harmony/cacert.pem 644 || return 1
   elif [ -f "$_pkg/cacert.pem" ]; then
-    install_file "$_pkg/cacert.pem" /data/harmony/cacert.pem 644 || return 1
+    pend_file "$_pkg/cacert.pem" /data/harmony/cacert.pem 644 || return 1
   fi
   # B. Application binaries -> /data/harmony/bin/
   for _b in hub_util $BUNDLE_BINS; do
@@ -461,7 +566,7 @@ install_bundle() {
         continue
       fi
       link_kept "$_src" "/data/harmony/bin/$_b" "$_pkg" && continue
-      install_file "$_src" "/data/harmony/bin/$_b" 755 || return 1
+      pend_file "$_src" "/data/harmony/bin/$_b" 755 || return 1
     fi
   done
   # Shared libraries for plugins (libbearssl.so.0) -> /data/harmony/lib/ (staged: $STAGE/lib/)
@@ -470,11 +575,15 @@ install_bundle() {
   for _f in "$_pkg/lib/"*; do
     [ -f "$_f" ] || continue
     mkdir -p "$_libdir" 2>/dev/null
-    install_file "$_f" "$_libdir/${_f##*/}" 755 || return 1
+    if [ -n "$STAGE" ]; then
+      install_file "$_f" "$_libdir/${_f##*/}" 755 || return 1
+    else
+      pend_file "$_f" "$_libdir/${_f##*/}" 755 || return 1
+    fi
   done
   # C. BusyBox -> /cache/bin/
   if [ -z "$STAGE" ] && [ -f "$_pkg/bin/busybox" ]; then
-    install_file "$_pkg/bin/busybox" /cache/bin/busybox 755 || return 1
+    pend_file "$_pkg/bin/busybox" /cache/bin/busybox 755 || return 1
   fi
   # F. Icons archive -> /cache/icons.tar.gz, or to the USB stick it was moved to
   # (best effort while the icons are on the stick: a full or failing stick does not stop the
@@ -511,19 +620,39 @@ flash_free_kb() {
 
 # The Hub's light while an update runs: red and green alternating rapidly (hub_led.h
 # HUB_LED_ALT_FAST, 10) so nobody unplugs the Hub. /tmp/hub_led_busy keeps command-ack blinks off
-# while the update owns the light. led_restore puts back the colour of the led_mode setting
-# (hub_led.h hub_led_mode_value) when the update stops without a restart. After a successful update
-# the restarted hub_daemon sets it (apply_hub_settings); a reboot clears it.
+# while the update owns the light. led_restore puts back hub_daemon's light, else the one before the
+# update, else the colour of the led_mode setting (hub_led.h hub_led_mode_value), when the update
+# stops without a restart. After a successful update the restarted hub_daemon sets it
+# (apply_hub_settings); a reboot clears it. The codes: docs/HUB_LED.md.
 HUB_LED_SYSFS=/sys/class/input/input0/led
 HUB_LED_BUSY=/tmp/hub_led_busy
+LED_UPDATING=
+LED_BEFORE=
 led_updating() {
-  touch "$HUB_LED_BUSY" 2>/dev/null || true
-  [ -w "$HUB_LED_SYSFS" ] && echo 10 > "$HUB_LED_SYSFS" 2>/dev/null
+  LED_UPDATING=1
+  # the light as it was, for led_restore when no hub_daemon ran since the boot (rc.sh's rescue
+  # shows 3); not the 10 of an update that was killed
+  LED_BEFORE=$(cat "$HUB_LED_SYSFS" 2>/dev/null)
+  [ "$LED_BEFORE" = 10 ] && LED_BEFORE=
+  led_keep
+}
+# before each long step of the update: hub_daemon ignores a busy file older than 5 minutes
+# (HUB_LED_BUSY_STALE_SEC), and the night window or led/set may then have changed the light, so
+# 10 is written again. Not when the light shows it: a write would start its pattern over.
+led_keep() {
+  [ -n "$LED_UPDATING" ] || return 0
+  touch "$HUB_LED_BUSY" 2>/dev/null
+  [ -w "$HUB_LED_SYSFS" ] && [ "$(cat "$HUB_LED_SYSFS" 2>/dev/null)" != 10 ] && echo 10 > "$HUB_LED_SYSFS" 2>/dev/null
   return 0
 }
 led_restore() {
+  LED_UPDATING=
   rm -f "$HUB_LED_BUSY" 2>/dev/null || true
   [ -w "$HUB_LED_SYSFS" ] || return 0
+  # the light hub_daemon chose (hub_led.h HUB_LED_STEADY_FILE: off in the night window)
+  _lv=$(cat /tmp/hub_led_steady 2>/dev/null)
+  [ -n "$_lv" ] || _lv="$LED_BEFORE"
+  case "$_lv" in [0-9]|1[0-5]) echo "$_lv" > "$HUB_LED_SYSFS" 2>/dev/null; return 0 ;; esac
   _lm=$(sed -n 's/.*"led_mode": *"\([^"]*\)".*/\1/p' /data/harmony/config/settings.json 2>/dev/null | awk 'NR == 1 { print tolower($0) }')
   case "$_lm" in off|always_off) _lv=0 ;; red) _lv=1 ;; amber|orange) _lv=5 ;; *) _lv=4 ;; esac
   echo "$_lv" > "$HUB_LED_SYSFS" 2>/dev/null
@@ -784,25 +913,18 @@ flash_bytes() {
   if [ "$_fb_est" -lt "$_fb_bytes" ]; then _fb_bytes=$_fb_est; fi
 }
 
-# file_running PATH: 0 when a running process executes PATH (/proc/<pid>/exe)
-file_running() {
-  for _frp in /proc/[0-9]*; do
-    [ "$(readlink "$_frp/exe" 2>/dev/null)" = "$1" ] && return 0
-  done
-  return 1
-}
-
 # install_room_kb PKG sets _irk_kb to the KB the package install needs on flash beyond what is there, walking
-# the files in the order install_bundle writes them, with install_file's own rules: a file that is
+# the files in the order install_bundle writes them, with write_new's own rules: a file that is
 # already installed (same MD5, not a link) is skipped and needs nothing, and so is a link that
 # stays (link_kept: applet links); any other destination that is a link gets
 # a full copy (the Linux 6.18 root file system's dropbearmulti, a different build from the
-# package's); any other file needs its new copy beside the old one.
+# package's); any other file needs its new copy beside the old one, which stays until all of them
+# are written (switch_files). Only the icon archive is replaced at once, last.
 # The result is the highest point reached (what the files before it added, plus the new copy),
 # plus what the web UI adds, plus 64 KB (0 when nothing is written). Each file counts with its
 # compressed size on flash (flash_bytes): a crossing stages every program a second time beside the
 # root file system copy, and raw sizes (about twice as much) refused it on a Hub with a normal set
-# of icons. A file that shrinks is not counted back. PART (data or cache) counts only the
+# of icons. An icon archive that shrinks is not counted back. PART (data or cache) counts only the
 # files that go to that partition (/cache: BusyBox, the icon archive, the web UI; /data: the
 # rest); without it, all of them (one partition: the Linux 6.18 layout). MODE "over": the web UI
 # is unpacked over the old one (www_room_bytes). install_room_check uses it. Returns 1 when a
@@ -825,11 +947,10 @@ install_room_kb() {
     if [ "$3" != gone ] && [ -f "$2" ] && [ ! -L "$2" ]; then
       _irk_old=$(file_md5 "$2")
       [ -n "$_irk_old" ] && [ "$_irk_old" = "$(file_md5 "$1")" ] && return 0
-      flash_bytes "$2" || { _irk_failed=1; return 1; }
-      _o=$_fb_bytes
-      # a running program keeps its old file's blocks until it exits (hub_daemon, hub_btstack,
-      # hub_rf, the SSH server): replacing it frees nothing during the install (issue #824)
-      file_running "$2" && _o=0
+      if [ "$2" = /cache/icons.tar.gz ]; then
+        flash_bytes "$2" || { _irk_failed=1; return 1; }
+        _o=$_fb_bytes
+      fi
     fi
     flash_bytes "$1" || { _irk_failed=1; return 1; }
     _n=$_fb_bytes
@@ -1263,6 +1384,13 @@ follow_time64() {
   PICKED_VER="$_ft_best"
 }
 
+# Writes the text $2 to the file $1 only when it holds something else: the Hub checks by itself
+# every day, and each write wears the flash
+write_if_changed() {
+  [ -f "$1" ] && [ "$(cat "$1" 2>/dev/null)" = "$2" ] && return 0
+  printf '%s\n' "$2" > "$1"
+}
+
 do_check() {
   LOCAL_VER=$(get_local_version)
   if [ "$DEV_CHANNEL" = 1 ] && ! fetch_usable; then
@@ -1354,14 +1482,14 @@ do_check() {
   rm -f /tmp/ota_v4.$$ 2>/dev/null
 
   mkdir -p /data/harmony 2>/dev/null || true
-  echo "$REMOTE_VER" > /data/harmony/latest_version
+  write_if_changed /data/harmony/latest_version "$REMOTE_VER"
 
   # newer, back from a development build, or a build chosen right after a channel change
   # (offer_rule; hub_daemon uses the same rule)
   HAS_UPDATE=0
   if [ -n "$(offer_rule "$REMOTE_VER" "$LOCAL_VER")" ]; then
     HAS_UPDATE=1
-    touch /data/harmony/update_available.flag
+    [ -f /data/harmony/update_available.flag ] || : > /data/harmony/update_available.flag
   else
     rm -f /data/harmony/update_available.flag 2>/dev/null || true
   fi
@@ -1383,17 +1511,16 @@ do_check() {
     echo "[!] $CHECK_MSG" >&2
   fi
 
-  cat <<EOF > /data/harmony/update_state.conf
-checkedAt=${TIMESTAMP}
-available=${HAS_UPDATE}
+  # (no time of the check in it: the file would change with every check; hub_daemon keeps that
+  # time in RAM, last_check in GET /api/update-status)
+  write_if_changed /data/harmony/update_state.conf "available=${HAS_UPDATE}
 local_version=${LOCAL_VER}
 remote_version=${REMOTE_VER}
 source=${REPO}
 channel=${UPDATE_CHANNEL}
 ota_installable=${INSTALLABLE}
 release_url=${RELEASE_URL}
-next_major=${NEXT_MAJOR}
-EOF
+next_major=${NEXT_MAJOR}"
 
   echo "{\"ok\":true,\"local_version\":\"${LOCAL_VER}\",\"remote_version\":\"${REMOTE_VER}\",\"update_available\":$([ $HAS_UPDATE -eq 1 ] && echo true || echo false),\"ota_installable\":$([ $INSTALLABLE -eq 1 ] && echo true || echo false),\"release_url\":\"${RELEASE_URL}\",\"next_major_version\":\"${NEXT_MAJOR}\",\"channel\":\"${UPDATE_CHANNEL}\"$([ -n "$CHECK_MSG" ] && printf ',"message":"%s"' "$CHECK_MSG")}"
   return 0
@@ -1435,7 +1562,10 @@ wait_activity_switch() {
   local said=0
   local st
   local qstart
+  led_keep
   while [ "$(since_secs "$start" "$counted")" -lt "$max" ]; do
+    # a fresh busy file is enough here: hub_daemon then leaves the light alone
+    [ -n "$LED_UPDATING" ] && touch "$HUB_LED_BUSY" 2>/dev/null
     qstart=$(now_secs)
     if st=$($WGET -q -T 3 -O - "http://127.0.0.1:8089/api/activity" 2>/dev/null); then
       fail_start=""
@@ -1525,34 +1655,126 @@ cleanup_stale() {
 # kernel6_fetch: 0 with K6=1 when the image is ready, 0 with K6=0 when there is none to write (no
 # 6.18 system, no image in the release, the old flash layout), 1 when the update must stop.
 K6=0
+# A system on a USB stick (U-Boot-NG, harmony.usb=<name>, docs/USB_BOOT.md): K6_USB=1, its folder
+# K6_STICK on the stick (/usb, K6_USB_MNT in tests), and the kernel is the USB one
+K6_USB=0
+K6_STICK=""
+K6_KERNEL=harmony-hub-flash.uImage
+# where the root file system image waits for apply_kernel6: on a stick already in the system's
+# folder (/cache is a bind mount of it: a rename from there would be a second copy)
+K6_ROOT_NEW=/cache/kernel6/rootfs.sqfs.new
+
+# the folder of the running stick system, empty on a flash boot
+k6_stick_dir() {
+  _sys=$(tr ' ' '\n' < /proc/cmdline 2>/dev/null | sed -n '/^harmony\.usb=/{s/^harmony\.usb=//p;q}')
+  case "$_sys" in "" | .* | */* | *[!A-Za-z0-9._-]*) return 0 ;; esac
+  echo "${K6_USB_MNT:-/usb}/harmony/$_sys"
+}
+
+# the image copies of an update that ended before apply_kernel6 used them
+k6_tmp_drop() {
+  rm -f /cache/kernel6/rootfs.sqfs.new 2>/dev/null
+  _kd=$(k6_stick_dir)
+  [ -n "$_kd" ] && rm -f "$_kd/rootfs.sqfs.tmp" "$_kd/uImage.tmp" 2>/dev/null
+  return 0
+}
+
+# A root file system an earlier update left in $1 (a stick system's folder) for the next boot,
+# settled now as usb_root.sh does then: in place under the kernel of its tag, else dropped. Then
+# uImage and rootfs.sqfs are a pair, and an update that fails after this leaves that pair (the
+# running system keeps the file it has mounted).
+k6_stick_settle() {
+  if [ -f "$1/rootfs.sqfs.new" ]; then
+    _kt=$(head -c 8 "$1/rootfs.sqfs.new.kernel" 2>/dev/null)
+    if [ ! -f "$1/rootfs.sqfs.new.kernel" ] ||
+       { [ ${#_kt} = 8 ] && [ "$_kt" = "$($BB od -An -tx1 -j24 -N4 "$1/uImage" | tr -d ' \n')" ]; }; then
+      mv -f "$1/rootfs.sqfs.new" "$1/rootfs.sqfs" || return 1
+    else
+      rm -f "$1/rootfs.sqfs.new"
+    fi
+    sync
+  fi
+  rm -f "$1/rootfs.sqfs.new.kernel"
+  return 0
+}
+
 kernel6_fetch() {
   K6=0
+  K6_USB=0
+  K6_STICK=""
+  K6_KERNEL=harmony-hub-flash.uImage
+  K6_ROOT_NEW=/cache/kernel6/rootfs.sqfs.new
   K6_DEFER_KB=0
   KPKG_KB=0
   KPKG_NEW=""
   KPKG_STORED=""
   # a copy left by an update that was cut (power, kill -9: no EXIT trap) would count against the
   # room below
-  rm -f /cache/kernel6/rootfs.sqfs.new 2>/dev/null
+  k6_tmp_drop
   uname -r | grep -q harmony || return 0
   grep -q '"kernel6/harmony-hub-flash.uImage"' "$TMPDIR/manifest.json" 2>/dev/null || return 0
   grep -q '"kernel6/harmony-hub-rootfs.sqfs"' "$TMPDIR/manifest.json" 2>/dev/null || return 0
+  # Booted from a USB stick (U-Boot-NG, harmony.usb=<name>, docs/USB_BOOT.md): the flash is
+  # read-only, and the stick system runs the USB kernel (harmony-hub-usb.uImage). The update puts
+  # that kernel and the root file system in the system's folder on the stick (apply_kernel6,
+  # kernel6_stick). A release without the USB kernel (from before it was published) updates only
+  # the programs when it has the kernel build the stick runs, and stops for another build.
+  if grep -q '\(^\| \)harmony\.usb=' /proc/cmdline 2>/dev/null; then
+    _sys=$(tr ' ' '\n' < /proc/cmdline | sed -n '/^harmony\.usb=/{s/^harmony\.usb=//p;q}')
+    case "$_sys" in
+      "" | .* | */* | *[!A-Za-z0-9._-]*)
+        echo "[-] This Hub runs a system from a USB stick with a bad name ('$_sys'). Nothing was changed."
+        return 1 ;;
+    esac
+    if ! grep -q '"kernel6/harmony-hub-usb.uImage"' "$TMPDIR/manifest.json" 2>/dev/null; then
+      if kpkg_release_has_build "$KPKG_BUILD"; then
+        echo "[*] This Hub runs a system from a USB stick, and the release has its Linux 6.18 build but no USB kernel: only the programs are updated."
+        return 0
+      fi
+      echo "[-] This Hub runs a system from a USB stick, and the release has another Linux 6.18 build but no USB kernel for it. Nothing was changed."
+      echo "    Update the stick system from a PC (python tools/install_usb_boot.py --update), or on the Hub with /usr/lib/kernel6/usb_boot.sh update."
+      return 1
+    fi
+    K6_STICK="${K6_USB_MNT:-/usb}/harmony/$_sys"
+    if [ ! -f "$K6_STICK/uImage" ]; then
+      echo "[-] The folder of this USB stick system ($K6_STICK) was not found. Nothing was changed."
+      return 1
+    fi
+    K6_USB=1
+    K6_KERNEL=harmony-hub-usb.uImage
+    K6_ROOT_NEW="$K6_STICK/rootfs.sqfs.tmp"
+    if ! k6_stick_settle "$K6_STICK"; then
+      echo "[-] The last update could not be finished on the USB stick. Restart the Hub, then run the update again."
+      return 1
+    fi
+  fi
   # The switch to the one data partition (stock data + cache, build/kernel6/init.c) is done by
   # the install tool only (tools/install_kernel6.py), never by an update
-  if grep -q '"cache"' /proc/mtd; then
+  if [ "$K6_USB" = 0 ] && grep -q '"cache"' /proc/mtd; then
     echo "[-] This Hub still has the old flash layout (separate cache partition): the system image is not updated."
     echo "    Run the install tool from a PC: python tools/install_kernel6.py <hub-ip>"
     return 0
   fi
-  echo "[*] Linux 6.18 system image in the release: kernel and root file system..."
-  for _f in harmony-hub-flash.uImage harmony-hub-rootfs.sqfs; do
+  echo "[*] Linux 6.18 system image in the release: kernel and root file system${K6_STICK:+ (for the USB stick)}..."
+  for _f in "$K6_KERNEL" harmony-hub-rootfs.sqfs; do
     if ! download_retry "${REPO}/kernel6/${_f}?_=${TIMESTAMP}" "$TMPDIR/$_f" 35 3 signed; then
+      k6_tmp_drop
       echo "[-] kernel6/$_f could not be downloaded. Nothing was changed: run the update again."
       return 1
     fi
     if ! verify_files "kernel6/$_f=$TMPDIR/$_f"; then
+      k6_tmp_drop
       echo "[-] kernel6/$_f does not match the signed manifest. Nothing was changed."
       return 1
+    fi
+    # the USB kernel to the stick at once: its RAM is free before the root file system comes
+    if [ "$K6_USB" = 1 ] && [ "$_f" = "$K6_KERNEL" ]; then
+      if ! cp "$TMPDIR/$_f" "$K6_STICK/uImage.tmp"; then
+        k6_tmp_drop
+        echo "[-] The kernel could not be copied to the USB stick (full?). Nothing was changed: free space and run the update again."
+        return 1
+      fi
+      rm -f "$TMPDIR/$_f"
     fi
   done
   # the kernel module packages this Hub cannot do without, of the new system's kernel build: their
@@ -1563,6 +1785,9 @@ kernel6_fetch() {
   # a root file system boot does not need the fallback boot's modules any more
   grep -q '^overlay / overlay' /proc/mounts && rm -rf /cache/kernel6/modules 2>/dev/null
   _need=$(( $(wc -c < "$TMPDIR/harmony-hub-rootfs.sqfs") / 1024 + 64 + $(flash_reserve_kb) + KPKG_KB ))
+  # on a stick (/cache is its system's cache/): 1 MB to spare. The kernel is there already, and the
+  # root file system is copied once, then renamed.
+  [ "$K6_USB" = 1 ] && _need=$((_need + 1024))
   mkdir -p /cache/kernel6
   # /cache/kernel6 is on flash also when /cache is on a USB stick (usb_storage.sh); -P: one line
   # per file system also with a long device name (install_room_check)
@@ -1582,16 +1807,17 @@ kernel6_fetch() {
   fi
   if [ "${_free:-0}" -lt "$_need" ]; then
     echo "[-] /cache has ${_free} KB free, the root file system${KPKG_NEW:+ and its kernel module packages (${KPKG_NEW# })} need ${_need} KB. Nothing was changed: free space and run the update again.$(kpkg_hint)"
+    k6_tmp_drop
     return 1
   fi
-  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" /cache/kernel6/rootfs.sqfs.new; then
-    rm -f /cache/kernel6/rootfs.sqfs.new
+  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" "$K6_ROOT_NEW"; then
+    k6_tmp_drop
     echo "[-] The root file system could not be stored in /cache. Nothing was changed: free space and run the update again."
     return 1
   fi
   rm -f "$TMPDIR/harmony-hub-rootfs.sqfs"
   if ! kpkg_get "$K6_PF"; then
-    rm -f /cache/kernel6/rootfs.sqfs.new
+    k6_tmp_drop
     kpkg_get_failed
     return 1
   fi
@@ -1606,15 +1832,15 @@ K6_DEFER_KB=0
 K6_PF=v4
 kernel6_store() {
   [ "${K6_DEFER_KB:-0}" -gt 0 ] || return 0
-  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" /cache/kernel6/rootfs.sqfs.new; then
-    rm -f /cache/kernel6/rootfs.sqfs.new
+  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" "$K6_ROOT_NEW"; then
+    k6_tmp_drop
     echo "[-] The root file system could not be stored in /cache. Nothing was changed: free space and run the update again."
     return 1
   fi
   rm -f "$TMPDIR/harmony-hub-rootfs.sqfs"
   K6_DEFER_KB=0
   if ! kpkg_get "$K6_PF"; then
-    rm -f /cache/kernel6/rootfs.sqfs.new
+    k6_tmp_drop
     kpkg_get_failed
     return 1
   fi
@@ -1803,10 +2029,45 @@ kernel_retry_early() {
 # one try of the kernel write, in the background with its pid in /tmp/harmony_kernel_step: if
 # this shell is killed meanwhile, apply_locked waits for the orphaned writer (kernel6_killed)
 kernel6_flash() {
-  "$HUB_UTIL" flash-image "$TMPDIR/harmony-hub-flash.uImage" "/dev/$_k" "/dev/$_k2" &
+  [ -n "$LED_UPDATING" ] && led_keep
+  # kernel + kernel2 (stock U-Boot layout), or one kernel partition (U-Boot-NG layout)
+  "$HUB_UTIL" flash-image "$TMPDIR/harmony-hub-flash.uImage" "/dev/$_k" ${_k2:+"/dev/$_k2"} &
   _fp=$!
   { echo "$_fp" > /tmp/harmony_kernel_step; } 2>/dev/null
   wait "$_fp"
+}
+
+# kernel6_stick: apply_kernel6 on a system booted from a USB stick (K6_USB=1). Nothing is written
+# to the flash: the USB kernel and the root file system go to the system's folder on the stick
+# (K6_STICK), copied beside the running ones first (kernel6_fetch: rootfs.sqfs.tmp and uImage.tmp). Then, in this order: the root's kernel tag
+# (rootfs.sqfs.new.kernel), the root as rootfs.sqfs.new, the kernel as uImage. usb_root.sh puts
+# rootfs.sqfs.new in place at the next boot only under the kernel of its tag: a cut between the
+# two renames boots the old kernel with the old root. Same exit codes as apply_kernel6.
+kernel6_stick() {
+  _s=$K6_STICK
+  [ -n "$LED_UPDATING" ] && led_keep
+  sync
+  # a copy gone since kernel6_fetch (usb_boot.sh update meanwhile): no tag, and what is in the
+  # folder now stays as it is
+  if [ ! -f "$_s/uImage.tmp" ] || [ ! -f "$_s/rootfs.sqfs.tmp" ]; then
+    stage_drop
+    kernel6_not_written "[-] The new system's copies on the USB stick are gone (changed by another tool meanwhile): nothing was put in place, the system on the stick stays as it is. Run the update again."
+    return $?
+  fi
+  if ! { $BB od -An -tx1 -j24 -N4 "$_s/uImage.tmp" | tr -d ' \n'; echo; } > "$_s/rootfs.sqfs.new.kernel" || ! sync ||
+     ! mv -f "$_s/rootfs.sqfs.tmp" "$_s/rootfs.sqfs.new" || ! sync || ! mv -f "$_s/uImage.tmp" "$_s/uImage"; then
+    rm -f "$_s/rootfs.sqfs.tmp" "$_s/uImage.tmp" "$_s/rootfs.sqfs.new" "$_s/rootfs.sqfs.new.kernel"
+    sync
+    stage_drop
+    kernel6_not_written "[-] The new system could not be put in place on the USB stick: the old system stays (the Hub can be restarted). Run the update again."
+    return $?
+  fi
+  sync
+  # the running platform: a pending crossing's stage goes with the root this one replaced
+  [ -n "$STAGE" ] || stage_commit
+  rm -f /data/harmony/kernel_retry
+  echo "[+] The new Linux 6.18 system is on the USB stick: kernel and root file system in place at the next boot."
+  return 0
 }
 
 # apply_locked, after the apply subshell died inside the kernel step (kill -9, an OOM kill; TERM):
@@ -1822,11 +2083,11 @@ kernel6_killed() {
     _n=$((_n + 1))
   done
   { echo > /tmp/harmony_kernel_incomplete; } 2>/dev/null
-  rm -f /tmp/harmony_kernel_step /cache/kernel6/rootfs.sqfs 2>/dev/null
+  rm -f /tmp/harmony_kernel_step /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel 2>/dev/null
   stage_drop
   echo "[-] The update was stopped during the kernel write: the kernel partition may be incomplete. Do not restart the Hub; run the update again, or the install tool from a PC (tools/install_kernel6.py)."
   rm -f /tmp/harmony_stop "$HUB_LED_BUSY" 2>/dev/null || true
-  [ -x /data/harmony/init.sh ] && /data/harmony/init.sh restart >/dev/null 2>&1 </dev/null &
+  restart_services
   return 0
 }
 
@@ -1844,15 +2105,27 @@ apply_kernel6() {
   # flash since kernel6_fetch). Before the root file system is staged, so that little time passes
   # between that and the written kernel.
   kpkg_bring_optional "$K6_PF"
+  # hub_rf and hub_btstack stop below: not in the middle of an activity switch. Waited for here,
+  # so that no root file system stands staged beside the old kernel meanwhile.
+  wait_activity_switch
   # a crossing: its stage first, then its root (stage_commit above)
   if [ -n "$STAGE" ] && ! stage_commit; then
-    rm -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs
+    k6_tmp_drop
+    rm -f /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel
     stage_drop
     kernel6_not_written "[-] The staged programs could not be put beside the root file system in /cache: the kernel was not written and the old system stays (the Hub can be restarted). Run the update again."
     return $?
   fi
+  if [ "$K6_USB" = 1 ]; then
+    kernel6_stick
+    return $?
+  fi
+  # the kernel this root goes with: the data CRC of its uImage header (build/kernel6/init.c drops
+  # a staged root whose kernel is not in flash, as after a cut update repaired with another release)
+  { $BB od -An -tx1 -j24 -N4 "$TMPDIR/harmony-hub-flash.uImage" | tr -d ' \n'; echo; } \
+    > /cache/kernel6/rootfs.sqfs.kernel 2>/dev/null || rm -f /cache/kernel6/rootfs.sqfs.kernel
   if ! mv -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs; then
-    rm -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs
+    rm -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel
     stage_drop
     kernel6_not_written "[-] The root file system could not be staged in /cache: the kernel was not written and the old system stays (the Hub can be restarted). Run the update again."
     return $?
@@ -1886,7 +2159,7 @@ apply_kernel6() {
     _rc2=$?
     if [ $_rc2 != 0 ]; then
       # never a new root under an old kernel
-      rm -f /cache/kernel6/rootfs.sqfs /tmp/harmony_kernel_step
+      rm -f /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel /tmp/harmony_kernel_step
       if [ $_rc1 = 3 ] && [ $_rc2 = 3 ]; then
         [ "$K6_WAS_INCOMPLETE" = 1 ] || rm -f /tmp/harmony_kernel_incomplete
         kernel6_not_written "[-] The kernel was not written (nothing was erased) and the old system stays (the Hub can be restarted). Run the update again."
@@ -1910,6 +2183,7 @@ apply_kernel6() {
 # stays: apply_locked waits for the writer, then records the failure and removes the flag.
 apply_exit() {
   rm -f $INSTALLING 2>/dev/null
+  pending_drop
   rm -rf "$TMPDIR" 2>/dev/null
   if [ "$1" != 0 ]; then
     [ -e /tmp/harmony_kernel_step ] && return 0
@@ -1928,7 +2202,7 @@ do_apply() {
   # (a staged system image copy that was not used, kernel6_fetch: apply_locked removes it when the
   # update fails, also after a kill -9 that skips this trap)
   trap 'apply_exit $?' EXIT
-  # A kill ends the install (the file being copied stays the old one)
+  # A kill ends the install (the installed files stay the old ones)
   trap 'exit 1' INT TERM
   echo "[*] Starting software update from ${REPO}..."
   LOCAL_VER=$(get_local_version)
@@ -1967,6 +2241,12 @@ do_apply() {
   # A release made for the release bundle only (signed: scripts/publish_ota.py --install-tool-only)
   if grep -q '"ota_installable": *false' "$TMPDIR/manifest.json" 2>/dev/null; then
     echo "[-] v${NEW_VER} is not installed as an online update: install it with the release bundle (https://github.com/Harmony-NG/harmony-ng/releases/tag/v${NEW_VER}). Nothing was changed."
+    return 1
+  fi
+
+  # An update on trial, or being undone (update_trial.sh)
+  if [ -f "$TRIAL" ] && _why=$(sh "$TRIAL" refuses "$NEW_VER"); then
+    echo "[-] $_why"
     return 1
   fi
 
@@ -2033,7 +2313,6 @@ do_apply() {
 
   # 2. Attempt unified RAM bundle update (hub_ota.tar.gz)
   OTA_BUNDLE_OK=0
-  INSTALL_OK=0
   echo "[*] Checking for unified Hub package (hub_ota.tar.gz)..."
   if download_retry "${REPO}/hub_ota.tar.gz?_=${TIMESTAMP}" "$TMPDIR/hub_ota.tar.gz" 35 3 signed; then
     echo "[+] Downloaded unified OTA package to RAM ($TMPDIR/hub_ota.tar.gz)."
@@ -2062,55 +2341,16 @@ do_apply() {
       mkdir -p /data/harmony/bin /cache/bin /cache/www 2>/dev/null
       # Prune redundant/bloated binaries to ensure flash space
       rm -f /cache/bin/hub_portal /cache/bin/hub_dhcpd /cache/bin/hub_sntp 2>/dev/null || true
-      echo "[*] Installing package files one at a time..."
-      kernel_retry_early
-      stage_supersede
+      led_keep
+      echo "[*] Writing the package files beside the installed ones..."
       if ! install_bundle "$TMPDIR/pkg"; then
         rm -rf "$TMPDIR" 2>/dev/null
-        echo "[-] Software update stopped: a file could not be written to flash. Every file is whole, but some are new and some old. Version not changed: free space and run the update again."
+        echo "[-] Software update stopped: a file could not be written to flash. The installed programs were not changed: free space and run the update again."
         return 1
       fi
-      INSTALL_OK=1
 
-      if [ -n "$STAGE" ]; then
-        # the staged set is whole: the mark rc.sh moves it by, written last
-        if ! { echo "$NEW_PLATFORM" > "$STAGE/platform"; } 2>/dev/null; then
-          rm -rf "$TMPDIR" 2>/dev/null
-          echo "[-] $STAGE/platform could not be written (flash full?). Version not changed: free space and run the update again."
-          return 1
-        fi
-        echo "[+] Programs for ${NEW_PLATFORM} staged in $STAGE_DIR."
-      else
-        if [ -f "$TMPDIR/pkg/bin/hub_util" ]; then
-          link_hub_util
-        fi
-        link_dropbear "$(pkg_dropbear "$TMPDIR/pkg")"
-      fi
-      # The package no longer has the recovery access point: its script, settings and the
-      # hub_util links it used go (one still running stops at the next reboot)
-      rm -f /data/harmony/recovery_ap.sh /data/harmony/scripts/recovery_ap.sh /data/harmony/bin/recovery_ap.sh \
-            /data/harmony/recovery_ap.conf /data/harmony/bin/hub_portal /data/harmony/bin/hub_dhcpd \
-            /data/harmony/bin/hub_sync /data/harmony/bin/sync /cache/bin/sync \
-            /data/harmony/bin/mknod /data/harmony/bin/register_ehci /data/harmony/bin/eth_fix 2>/dev/null || true
-      for b in $BUNDLE_BINS; do
-        [ -f "$TMPDIR/pkg/bin/$b" ] && rm -f "/cache/bin/$b" 2>/dev/null
-      done
-
-      # D. Install extended BusyBox applets strictly to /cache/bin (/bin/sh is NEVER touched). Not
-      # on the Linux 6.18 system (/cache/bin/busybox is a link to its /bin/busybox, whose applets
-      # are in /bin, /sbin and /usr/bin already: init.sh removes the links in /cache/bin)
-      rm -f /data/bin/sh /data/bin/ash /data/bin/busybox 2>/dev/null || true
-      if [ -x /cache/bin/busybox ] && [ ! -L /cache/bin/busybox ]; then
-        # Links to busybox in /usr/bin (older deploys) and of removed applets in /cache/bin go
-        _bb=/cache/bin/busybox
-        for _l in /usr/bin/* /cache/bin/*; do
-          [ -L "$_l" ] && [ "$($_bb readlink "$_l" 2>/dev/null)" = "$_bb" ] && rm -f "$_l" 2>/dev/null || true
-        done
-        $_bb --install -s /cache/bin 2>/dev/null || true
-        ln -sf /cache/bin/busybox /data/harmony/bin/busybox 2>/dev/null || true
-      fi
-
-      # E. WebUI -> /cache/www/ (clean old hashed assets first to prevent flash fill-up)
+      # D. WebUI -> /cache/www/ (clean old hashed assets first to prevent flash fill-up). Before the
+      # programs switch: when it fails, the old programs stay
       if [ -d "$TMPDIR/pkg/www" ]; then
         if [ -d /data/harmony/www ] && [ ! -L /data/harmony/www ]; then
           rm -rf /data/harmony/www 2>/dev/null || true
@@ -2130,8 +2370,56 @@ do_apply() {
           echo "[+] WebUI bundle updated in /cache/www (raw files pruned, .gz preserved)."
         else
           echo "[-] WebUI bundle could not be copied to /cache/www (flash full?)."
-          INSTALL_OK=0
+          rm -rf "$TMPDIR" 2>/dev/null
+          echo "[-] Software update stopped: the installed programs were not changed, but the web UI may be incomplete. Free space and run the update again."
+          return 1
         fi
+      fi
+
+      if [ -n "$STAGE" ]; then
+        # the staged set is whole: the mark rc.sh moves it by, written last
+        if ! { echo "$NEW_PLATFORM" > "$STAGE/platform"; } 2>/dev/null; then
+          rm -rf "$TMPDIR" 2>/dev/null
+          echo "[-] $STAGE/platform could not be written (flash full?). Version not changed: free space and run the update again."
+          return 1
+        fi
+        echo "[+] Programs for ${NEW_PLATFORM} staged in $STAGE_DIR."
+      fi
+
+      # E. Every file is on flash: the new programs and scripts take their place together
+      led_keep
+      if ! switch_files; then
+        rm -rf "$TMPDIR" 2>/dev/null
+        return 1
+      fi
+      if [ -z "$STAGE" ]; then
+        if [ -f "$TMPDIR/pkg/bin/hub_util" ]; then
+          link_hub_util
+        fi
+        link_dropbear "$(pkg_dropbear "$TMPDIR/pkg")"
+      fi
+      # The package no longer has the recovery access point: its script, settings and the
+      # hub_util links it used go (one still running stops at the next reboot)
+      rm -f /data/harmony/recovery_ap.sh /data/harmony/scripts/recovery_ap.sh /data/harmony/bin/recovery_ap.sh \
+            /data/harmony/recovery_ap.conf /data/harmony/bin/hub_portal /data/harmony/bin/hub_dhcpd \
+            /data/harmony/bin/hub_sync /data/harmony/bin/sync /cache/bin/sync \
+            /data/harmony/bin/mknod /data/harmony/bin/register_ehci /data/harmony/bin/eth_fix 2>/dev/null || true
+      for b in $BUNDLE_BINS; do
+        [ -f "$TMPDIR/pkg/bin/$b" ] && rm -f "/cache/bin/$b" 2>/dev/null
+      done
+
+      # Install extended BusyBox applets strictly to /cache/bin (/bin/sh is NEVER touched). Not
+      # on the Linux 6.18 system (/cache/bin/busybox is a link to its /bin/busybox, whose applets
+      # are in /bin, /sbin and /usr/bin already: init.sh removes the links in /cache/bin)
+      rm -f /data/bin/sh /data/bin/ash /data/bin/busybox 2>/dev/null || true
+      if [ -x /cache/bin/busybox ] && [ ! -L /cache/bin/busybox ]; then
+        # Links to busybox in /usr/bin (older deploys) and of removed applets in /cache/bin go
+        _bb=/cache/bin/busybox
+        for _l in /usr/bin/* /cache/bin/*; do
+          [ -L "$_l" ] && [ "$($_bb readlink "$_l" 2>/dev/null)" = "$_bb" ] && rm -f "$_l" 2>/dev/null || true
+        done
+        $_bb --install -s /cache/bin 2>/dev/null || true
+        ln -sf /cache/bin/busybox /data/harmony/bin/busybox 2>/dev/null || true
       fi
 
       # F. Icons archive -> /cache/icons.tar.gz or the USB stick (staged above)
@@ -2221,31 +2509,22 @@ do_apply() {
     mkdir -p /data/harmony/bin /cache/bin /cache/www 2>/dev/null
     # Prune redundant/bloated binaries to ensure flash space
     rm -f /cache/bin/hub_portal /cache/bin/hub_dhcpd /cache/bin/hub_sntp 2>/dev/null || true
-    # installs in place from here, as the package path: the retry mark, and a pending crossing's
-    # record no longer names the programs
-    kernel_retry_early
-    stage_supersede
     for b in $FB_BINS; do
       link_kept "$TMPDIR/$b" "/data/harmony/bin/$b" "$FB_PKG" && continue
-      if ! install_file "$TMPDIR/$b" "/data/harmony/bin/$b" 755; then
+      if ! pend_file "$TMPDIR/$b" "/data/harmony/bin/$b" 755; then
         rm -rf "$TMPDIR" 2>/dev/null
-        echo "[-] Software update stopped: a file could not be written to flash. Every file is whole, but some are new and some old. Version not changed: free space and run the update again."
+        echo "[-] Software update stopped: a file could not be written to flash. The installed programs were not changed: free space and run the update again."
         return 1
       fi
     done
     if [ -n "$FB_LIB" ]; then
       mkdir -p "$HUB_LIB" 2>/dev/null
-      if ! install_file "$TMPDIR/libbearssl.so.0" "$HUB_LIB/libbearssl.so.0" 755; then
+      if ! pend_file "$TMPDIR/libbearssl.so.0" "$HUB_LIB/libbearssl.so.0" 755; then
         rm -rf "$TMPDIR" 2>/dev/null
-        echo "[-] Software update stopped: a file could not be written to flash. Every file is whole, but some are new and some old. Version not changed: free space and run the update again."
+        echo "[-] Software update stopped: a file could not be written to flash. The installed programs were not changed: free space and run the update again."
         return 1
       fi
     fi
-    INSTALL_OK=1
-    for b in $FB_BINS; do
-      rm -f "/cache/bin/$b" 2>/dev/null || true
-    done
-    case " $FB_BINS " in *" hub_util "*) link_hub_util ;; esac
     if [ -f "$TMPDIR/www.tar.gz" ]; then
       mkdir -p /cache/www 2>/dev/null
       [ -d /data/harmony/www ] && [ ! -L /data/harmony/www ] && rm -rf /data/harmony/www 2>/dev/null || true
@@ -2275,23 +2554,29 @@ do_apply() {
         grep -q '^app/' "$TMPDIR/www.names" || rm -rf /cache/www/app 2>/dev/null || true
         echo "[+] WebUI bundle updated in /cache/www."
       else
+        rm -rf "$TMPDIR" 2>/dev/null
         echo "[-] WebUI bundle could not be unpacked to /cache/www (flash full?)."
-        INSTALL_OK=0
+        echo "[-] Software update stopped: the installed programs were not changed. Free space and run the update again."
+        return 1
       fi
       rm -rf "$FB_PKG/www" "$TMPDIR/www.names" "$TMPDIR/www.order" 2>/dev/null
       rm -f "$TMPDIR/www.tar.gz"
     fi
+    # every file is on flash: the new programs take their place together, as in the package path
+    if ! switch_files; then
+      rm -rf "$TMPDIR" 2>/dev/null
+      return 1
+    fi
+    for b in $FB_BINS; do
+      rm -f "/cache/bin/$b" 2>/dev/null || true
+    done
+    case " $FB_BINS " in *" hub_util "*) link_hub_util ;; esac
     OTA_FALLBACK_OK=1
   fi
 
   # 5. Check if update succeeded before recording version
   if [ "$OTA_BUNDLE_OK" != "1" ] && [ "$OTA_FALLBACK_OK" != "1" ]; then
     echo "[-] Software update failed: could not download packages."
-    return 1
-  fi
-  if [ "$INSTALL_OK" != "1" ]; then
-    rm -rf "$TMPDIR" 2>/dev/null
-    echo "[-] Software update incomplete: the binaries were installed but not all files. Version not changed, run the update again."
     return 1
   fi
 
@@ -2311,7 +2596,7 @@ do_apply() {
       plugins_back
       led_restore
       rm -f /tmp/harmony_stop 2>/dev/null
-      [ -x /data/harmony/init.sh ] && /data/harmony/init.sh restart >/dev/null 2>&1 </dev/null &
+      restart_services
       return 1
       ;;
   esac
@@ -2322,6 +2607,8 @@ do_apply() {
   rm -f /data/harmony/kernel_retry 2>/dev/null
   # the one-shot marker of a channel change is used (offer_rule): later builds must be newer
   rm -f /data/harmony/update_channel_switch 2>/dev/null
+  # the notice of an update the Hub went back from (update_trial.sh)
+  rm -f /data/harmony/update_rolled_back 2>/dev/null
   # The platform of the programs in /data/harmony (init.sh starts none on a root file system of
   # another one); after a crossing rc.sh writes it when it puts the staged programs in place
   if [ -z "$STAGE" ] && [ "$(cat /data/harmony/platform 2>/dev/null)" != "$NEW_PLATFORM" ]; then
@@ -2377,7 +2664,7 @@ do_apply() {
   if [ -x /data/harmony/init.sh ] && [ "$K6_REBOOT" != 1 ]; then
     echo "[+] Update to v${NEW_VER} applied successfully. Restarting Hub services..."
     rm -f /tmp/harmony_stop "$HUB_LED_BUSY" 2>/dev/null || true
-    /data/harmony/init.sh restart >/dev/null 2>&1 </dev/null &
+    restart_services
     return 0
   fi
   echo "[+] Update to v${NEW_VER} applied successfully. Initiating safe Hub reboot..."
@@ -2398,11 +2685,12 @@ do_apply() {
 
 do_fetch_remote_ota() {
   # REMOTE_OTA_IMAGE (from hub_rf): the static image, or the shared-library one for a remote whose
-  # root file system has the C library (rf_ota.h). Only these two names. Exit 3: the release's
+  # root file system has the C library (rf_ota.h), or the remote's system bundle
+  # (/api/rf/system-ota-start). Only these three names. Exit 3: the release's
   # manifest lists no shared-library image (none downloaded; hub_rf takes the static one at once).
   local image="${REMOTE_OTA_IMAGE:-remote_ui.ota.gz}"
   case "$image" in
-    remote_ui.ota.gz|remote_ui-shared.ota.gz) ;;
+    remote_ui.ota.gz|remote_ui-shared.ota.gz|remote_system.tar) ;;
     *) echo "[-] Unknown remote image ${image}."; return 1 ;;
   esac
   local target="/tmp/${image}"
@@ -2609,14 +2897,31 @@ apply_locked() {
   # the branch below never ran) left stage.old without a stage: it is the pending root's again,
   # before platform_guard reads its record
   stage_recover
+  # An update killed whole (no trap ran) and no restart since: a switch it had begun is finished,
+  # the new files it had only written go. Not the switch with which the Hub goes back right now.
+  _why=""
+  if [ -e "$SWITCH_LIST" ] && ! { [ -f "$TRIAL" ] && _why=$(sh "$TRIAL" refuses); }; then
+    [ -f /data/harmony/finish_install.sh ] && sh /data/harmony/finish_install.sh
+    [ -e "$SWITCH_LIST" ] &&
+      _why="The files of the last update could not all be put in place: restart the Hub, which finishes it, then run the update again."
+  fi
+  if [ -n "$_why" ]; then
+    echo "[-] $_why"
+    set_update_state failed
+    rm -f /tmp/hub_updating.flag 2>/dev/null
+    rm -rf "$APPLY_LOCK" 2>/dev/null
+    return 1
+  fi
+  pending_drop
   ( do_apply )
   _rc=$?
   # A kill -9 of the subshell skips its EXIT trap: the flag must not stay behind (a running update
   # for 30 minutes), nor the package in RAM (an OOM kill is the likely cause), nor the staged
-  # system image copy (up to 4 MB of flash, kernel6_fetch). A "<file>.new" of the package being
-  # copied stays on flash until the next apply removes it. The last "[-]" line says it ended (a
+  # system image copy (up to 4 MB of flash, kernel6_fetch), nor the new files beside the installed
+  # ones. The last "[-]" line says it ended (a
   # TERM prints none of its own).
   if [ $_rc -ne 0 ]; then
+    pending_drop
     # died inside the kernel step: the lock stays until a running writer ended
     [ -e /tmp/harmony_kernel_step ] && kernel6_killed
     # the EXIT trap (apply_exit) recorded the failure, unless it was skipped (kill -9) or left it
@@ -2625,7 +2930,8 @@ apply_locked() {
       echo "[-] The software update ended with exit code $_rc."
       set_update_state failed
     fi
-    rm -f /tmp/hub_updating.flag /cache/kernel6/rootfs.sqfs.new 2>/dev/null
+    rm -f /tmp/hub_updating.flag 2>/dev/null
+    k6_tmp_drop
     rm -rf /tmp/ota_update 2>/dev/null
     # programs staged for a crossing that did not reach stage_commit; a committed stage without
     # its root file system (apply_kernel6 removed it): nothing would ever move them. A pending
@@ -2717,7 +3023,14 @@ kpkg_wanted() {
     done
     [ -s /cache/kernel6/usb-storage ] && echo usb-storage
     kpkg_adapter_on && echo usb-wifi
+    kpkg_bt_on && echo usb-bluetooth
   } | sort -u
+}
+
+# kpkg_bt_on: 0 when bt_adapters.json names a Bluetooth adapter besides "default" (as rc.sh)
+kpkg_bt_on() {
+  grep -o '"id"[[:space:]]*:[[:space:]]*"[a-z0-9]*"' /data/harmony/config/bt_adapters.json 2>/dev/null |
+    grep -qv '"default"'
 }
 
 kpkg_adapter_on() {
@@ -2821,7 +3134,8 @@ kpkg_platform() {
 }
 
 # kpkg_required NAME: 0 when the Hub cannot do without it: usb-storage with the data on a stick
-# (init needs it), usb-wifi with the USB Wi-Fi adapter switch on (USB_WIFI_ADAPTER=1).
+# (init needs it), usb-wifi with the USB Wi-Fi adapter switch on (USB_WIFI_ADAPTER=1). Not
+# usb-bluetooth: a USB Bluetooth adapter in use (kpkg_bt_on) does not stop an update.
 kpkg_required() {
   case "$1" in
     usb-storage) kpkg_stick ;;
@@ -2853,6 +3167,7 @@ kpkg_hint() {
   for _khn in "$KPKG_DIR/$KPKG_BUILD"/*/PACKAGE; do
     [ -f "$_khn" ] || continue
     _khn=$(kpkg_field "$_khn" name)
+    [ "$_khn" = usb-bluetooth ] && kpkg_bt_on && continue
     kpkg_name_ok "$_khn" && ! kpkg_required "$_khn" && _khi="$_khi $_khn"
   done
   # shellcheck disable=SC2086
@@ -3031,7 +3346,7 @@ kpkg_get_failed() {
   fi
 }
 
-# kpkg_bring_optional PLATFORM: the packages nothing uses now (installed, or asked for), one by one
+# kpkg_bring_optional PLATFORM: the packages the Hub can do without (installed, or asked for), one by one
 # and only with room for them. One that cannot come never stops an update: it can be installed
 # again in the new system.
 kpkg_bring_optional() {
@@ -3046,6 +3361,8 @@ kpkg_bring_optional() {
         if [ "$_kbf" -lt "$_kbk" ]; then
           if [ "$_kbn" = usb-wifi ] && kpkg_required "$_kbn"; then
             echo "[!] No room for the $_kbn package of the new system (${_kbk} KB needed, ${_kbf} KB free). The Hub will use built-in 2.4 GHz Wi-Fi after the restart while rc.sh installs it (the adapter is used at the following restart)."
+          elif [ "$_kbn" = usb-bluetooth ] && kpkg_bt_on; then
+            echo "[!] No room for the $_kbn package of the new system (${_kbk} KB needed, ${_kbf} KB free). The USB Bluetooth adapter does not work until it is installed and the Hub restarted: the Hub tries to install it after the restart."
           else
             echo "[!] No room for the $_kbn package of the new system (${_kbk} KB needed, ${_kbf} KB free). Nothing uses it now: install it again after the update if you need it."
           fi
@@ -3062,6 +3379,8 @@ kpkg_bring_optional() {
     if [ $_kbr != 0 ]; then
       if [ "$_kbn" = usb-wifi ] && kpkg_required "$_kbn"; then
         echo "[!] The new system will use built-in 2.4 GHz Wi-Fi after the restart while rc.sh installs $_kbn (the adapter is used at the following restart)."
+      elif [ "$_kbn" = usb-bluetooth ] && kpkg_bt_on; then
+        echo "[!] The new system comes without the $_kbn package. The USB Bluetooth adapter does not work until it is installed and the Hub restarted: the Hub tries to install it after the restart."
       else
         echo "[!] The new system comes without the $_kbn package. Nothing uses it now: install it again after the update if you need it."
       fi
@@ -3262,6 +3581,7 @@ do_kpkg_install() {
   /cache/bin/sync 2>/dev/null || sync 2>/dev/null || true
   echo "[+] Installed the $_n package (build $KPKG_BUILD)."
   [ "$_n" = usb-wifi ] && echo "[*] A USB Wi-Fi adapter is taken at the next restart."
+  [ "$_n" = usb-bluetooth ] && echo "[*] A USB Bluetooth adapter is taken at the next restart."
   kpkg_end 0
 }
 
@@ -3282,6 +3602,10 @@ do_kpkg_remove() {
   fi
   if [ "$_n" = usb-wifi ] && kpkg_adapter_on; then
     echo "[-] The USB Wi-Fi adapter switch is on: turn it off first."
+    return 1
+  fi
+  if [ "$_n" = usb-bluetooth ] && kpkg_bt_on; then
+    echo "[-] A USB Bluetooth adapter is set up (bt_adapters.json): remove it there first."
     return 1
   fi
   # a driver of it in use (an adapter, a stick): its file stays open in the kernel until rmmod

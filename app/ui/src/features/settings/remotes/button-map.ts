@@ -8,7 +8,15 @@ import type {
   RemoteKeyBinding,
   RemoteSlotMap,
 } from '../../../lib/services/types';
-import { bindingValueSpec, formValue, valueText } from '../../devices/ha-value';
+import {
+  bindingValueSpec,
+  boundText,
+  boundValue,
+  firstOffered,
+  nameWithStep,
+  stepUnit,
+  type FixedValue,
+} from '../../devices/ha-value';
 import { DOUBLE_PRESS_MS, LONG_PRESS_MS } from './remote-config';
 
 /**
@@ -46,6 +54,8 @@ const screenOnly = new Set([
   'favoritesIconOnly',
   'numpadFirst',
   'startPage',
+  'deviceOrder',
+  'navKeys',
   'SwipeUp',
   'SwipeDown',
   'SwipeLeft',
@@ -55,10 +65,11 @@ const screenOnly = new Set([
 ]);
 
 /** Sync only confirms delivery. A slot can have no keys even after a successful sync.
- * Keep unfamiliar fields out of the empty-map prompt. */
+ * Keep unfamiliar fields out of the empty-map prompt. A device order or navigation keys bind no
+ * key: a map with only those still asks to be set up. */
 export function emptyButtonMap(map: RemoteSlotMap, screenless = false): boolean {
   return Object.entries(map).every(([key, section]) => {
-    if (key === 'remote' || (screenless && key === 'devices')) return true;
+    if (key === 'remote' || key === 'deviceOrder' || (screenless && key === 'devices')) return true;
     if (
       !['activities', 'devices', 'layers'].includes(key) ||
       !section ||
@@ -72,6 +83,7 @@ export function emptyButtonMap(map: RemoteSlotMap, screenless = false): boolean 
         Object.entries(bindings).every(
           ([name, value]) =>
             (screenless && key === 'activities' && screenOnly.has(name)) ||
+            (key === 'activities' && (name === 'deviceOrder' || name === 'navKeys')) ||
             ((name === 'screen_buttons' || name === 'favorites') &&
               Array.isArray(value) &&
               !value.length),
@@ -182,7 +194,11 @@ function describeAction(a: RemoteBindingAction | undefined, names: Names): strin
   if (is(a, 'help')) return t('remotes.action_help');
   if (a.command) {
     const device = deviceById(names.devices, a.deviceId ?? a.targetDevice ?? '');
-    return device ? `${device.name} › ${a.command}` : a.command;
+    if (!device) return a.command;
+    // The Hub ignores a step on any other command.
+    const spec = bindingValueSpec(device, a, names.devices);
+    const by = spec?.kind === 'slider' ? a.by : undefined;
+    return `${device.name} › ${nameWithStep(a.command, stepUnit(spec), by)}`;
   }
   return a.action ?? a.type ?? null;
 }
@@ -253,7 +269,8 @@ export interface ActionForm {
   commandIndex: string;
   /**
    * The fixed value of a Home Assistant slider or select (docs/API.md 12.4), as the value field
-   * shows it: a percentage or an option; empty for none and for any other command.
+   * shows it: a percentage, an option or a step ("by -5"); empty for none and for any other
+   * command.
    */
   value: string;
   activityId: string;
@@ -279,13 +296,13 @@ export function formFor(
 ): ActionForm {
   const target = stageTarget(draft, stage);
   const deviceId = target?.deviceId ?? target?.targetDevice ?? String(devices[0]?.id ?? '');
-  const commands = commandsOf(deviceById(devices, deviceId) ?? devices[0]);
-  const index = target?.command ? commandIndex(commands, target) : commands.length ? 0 : -1;
+  const device = deviceById(devices, deviceId) ?? devices[0];
+  const index = target?.command ? commandIndex(commandsOf(device), target) : firstOffered(device);
   const valueOf = (
-    of: { deviceId?: string; command?: string; value?: number | string } | null | undefined,
+    of: ({ deviceId?: string; command?: string } & FixedValue) | null | undefined,
   ) => {
     const device = deviceById(devices, of?.deviceId ?? '');
-    return of ? valueText(bindingValueSpec(device, of, devices), of.value) : '';
+    return of ? boundText(bindingValueSpec(device, of, devices), of) : '';
   };
   return {
     action: actionKindOf(target),
@@ -326,25 +343,27 @@ export function withMinutes(value: string | number): { minutes?: number } {
 }
 
 /**
- * The fixed value (docs/API.md 12.4) of `prev` when it still names `deviceId` and `command`:
+ * The fixed value or step (docs/API.md 12.4) of `prev` when it still names `deviceId` and `command`:
  * an edit keeps it, a binding to another command drops it (it was that command's value).
  */
 export function keptValue(
   prev:
-    | { deviceId?: string; targetDevice?: string; command?: string; value?: number | string }
+    | ({ deviceId?: string; targetDevice?: string; command?: string } & FixedValue)
     | null
     | undefined,
   deviceId: string,
   command: string,
-): { value?: number | string } {
-  if (!prev || prev.value === undefined || prev.value === null) return {};
-  const prevDevice = prev.deviceId ?? prev.targetDevice;
-  return prevDevice === deviceId && prev.command === command ? { value: prev.value } : {};
+): FixedValue {
+  if (!prev || (prev.deviceId ?? prev.targetDevice) !== deviceId || prev.command !== command) {
+    return {};
+  }
+  const { value, by } = prev;
+  return { ...(value != null && { value }), ...(by != null && { by }) };
 }
 
 /**
  * The value a binding to `target` is saved with: the form's for a Home Assistant slider or select
- * (the stored one while the form still shows it, {@link formValue}); for any other command the
+ * (the stored one while the form still shows it, {@link boundValue}); for any other command the
  * stored one is kept as before, which the Hub ignores (docs/API.md 12.4). `prev` is the binding
  * before the edit, null when it named another slot of the same name.
  */
@@ -352,14 +371,14 @@ export function fixedValue(
   devices: readonly Device[],
   target: { deviceId: string; command: string; commandId?: string; transport?: string },
   prev:
-    | { deviceId?: string; targetDevice?: string; command?: string; value?: number | string }
+    | ({ deviceId?: string; targetDevice?: string; command?: string } & FixedValue)
     | null
     | undefined,
   text: string,
-): { value?: number | string } {
+): FixedValue {
   const kept = keptValue(prev, target.deviceId, target.command);
   const spec = bindingValueSpec(deviceById(devices, target.deviceId), target, devices);
-  return spec ? formValue(spec, kept.value, text) : kept;
+  return spec ? boundValue(spec, kept, text) : kept;
 }
 
 /** The action the form describes. */

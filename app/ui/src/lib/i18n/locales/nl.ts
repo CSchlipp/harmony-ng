@@ -32,6 +32,7 @@ const nl: Catalog = {
     route_error: 'Dit scherm kon niet worden geladen.',
   },
   screen: {
+    combine_devices: 'Apparaten combineren',
     device_settings: 'Apparaatinstellingen',
     activity_editor: 'Activiteit bewerken',
     activity_new: 'Nieuwe activiteit',
@@ -43,9 +44,14 @@ const nl: Catalog = {
     bt_remote: 'Bluetooth-afstandsbediening',
     gallery: 'Componentengalerij',
     placeholder: 'Dit scherm is nog niet beschikbaar.',
+    hidden_devices: 'Verborgen apparaten',
     ir_lab: 'IR-lab',
     capture_monitor: 'Ontvangstmonitor',
     bt_keyboard: 'Bluetooth-toetsenbord',
+  },
+  stepper: {
+    less: 'Minder: {label}',
+    more: 'Meer: {label}',
   },
   actions: {
     save: 'Opslaan',
@@ -54,8 +60,10 @@ const nl: Catalog = {
     retry: 'Opnieuw proberen',
     delete: 'Verwijderen',
     back: 'Terug',
+    done: 'Klaar',
     show_password: 'Wachtwoord tonen',
     hide_password: 'Wachtwoord verbergen',
+    reorder: 'Volgorde wijzigen',
   },
   counts: {
     activities: {
@@ -85,6 +93,7 @@ const nl: Catalog = {
     },
     switched_at: 'Gewisseld na {sec} s ({ms} ms)',
     end_at: 'Alles verzonden na {sec} s ({ms} ms)',
+    waits: 'Stappen die op bevestiging wachten, kunnen langer duren dan getoond.',
     phase_exit: '{name} verlaten',
     phase_power_off: '{name} uitschakelen',
     phase_power_on: '{name} inschakelen',
@@ -110,6 +119,8 @@ const nl: Catalog = {
     command: 'Opdracht',
     delay: 'Vertraging',
     deferred_badge: 'Uitgesteld',
+    condition: 'Voorwaarde',
+    condition_row: 'De Hub controleert een apparaat en voert een van twee lijsten met stappen uit',
     device_id: 'Apparaat {id}',
   },
   devices: {
@@ -121,10 +132,14 @@ const nl: Catalog = {
     views: 'Apparaatweergaven',
     none: 'Er staan nog geen apparaten op deze Hub.',
     all_hidden:
-      'Alle apparaten zijn verborgen in dit tabblad. Zet "Verbergen in tabblad Apparaten" uit in de apparaatinstellingen om er een te tonen.',
+      'Alle apparaten zijn verborgen in dit tabblad. Zet "Verbergen in Apparaten" uit in de apparaatinstellingen om er een te tonen.',
+    hidden_count: 'Verborgen apparaten ({count})',
+    none_hidden: 'Er is geen apparaat verborgen in het tabblad Apparaten.',
     no_match: 'Geen apparaat of opdracht komt overeen met "{query}".',
     no_command_match: 'Geen opdracht komt overeen met "{query}".',
     no_commands: 'Dit apparaat heeft nog geen opdrachten.',
+    over_remote_limit:
+      '{device} heeft {count} opdrachten. De pagina van het apparaat op een afstandsbediening met aanraakscherm toont alleen de eerste {max}, tenzij u de knoppen zelf kiest. De andere werken nog steeds vanuit deze app en met de toetsen en schermknoppen die u ervoor instelt.',
     not_found: 'Dit apparaat staat niet op de Hub.',
     load_failed: 'De apparaten konden niet van de Hub worden gelezen: {error}',
     refresh_failed: 'Deze lijst is misschien niet actueel: de Hub kon niet opnieuw worden gelezen.',
@@ -147,6 +162,8 @@ const nl: Catalog = {
     state_on: 'Aan',
     state_off: 'Uit',
     state_unknown: 'Status onbekend',
+    state_open: 'Open',
+    state_closed: 'Gesloten',
     state_volume: 'Vol {volume}',
     state_muted: 'Gedempt',
     state_playing: 'Speelt',
@@ -163,17 +180,37 @@ const nl: Catalog = {
       one: '{shown} van {count} opdracht',
       other: '{shown} van {count} opdrachten',
     },
+    hidden_on_remote: 'Verborgen op afstandsbediening',
+    more: 'Meer voor {name}',
+    move_up: 'Omhoog',
+    move_down: 'Omlaag',
+    move_failed: '{name} kon niet worden verplaatst: {error}',
   },
   ha_value: {
     level: 'Waarde (%)',
     level_hint: 'Van 0 tot 100, zoals een helderheid van 60 %, op een tiende nauwkeurig.',
+    degrees: 'Waarde ({unit})',
+    degrees_hint: 'Van {low} tot {high}, in stappen van {step}.',
     option: 'Waarde',
     none: 'Geen waarde',
     missing: 'Nog geen waarde: de Hub verstuurt niets tot er een is ingesteld.',
     range:
       'Een percentage van 0 tot 100. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
+    degrees_range:
+      'Een getal van {low} tot {high}. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
     not_an_option:
       '{value} wordt nu niet aangeboden. De waarde blijft bewaard en de Hub verstuurt niets tot het apparaat haar weer aanbiedt.',
+    way: 'Wat een druk doet',
+    set: 'Instellen op',
+    increase: 'Verhogen met',
+    decrease: 'Verlagen met',
+    amount: 'Hoeveelheid ({unit})',
+    amount_hint:
+      'In stappen van {step}, tot {max} {unit}, vanaf de waarde die het apparaat dan heeft.',
+    by_range:
+      'Een getal tot {max} {unit}, groter dan 0. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
+    no_by:
+      'Home Assistant biedt nu geen stappen aan voor deze opdracht. De Hub verstuurt niets tot dat wel zo is.',
   },
   device_new: {
     add: 'Apparaat toevoegen',
@@ -197,6 +234,20 @@ const nl: Catalog = {
     template_help: 'Sjablonen komen met hun opdrachten, klaar voor gebruik.',
     setup_question: 'Rond het instellen af',
     setup_help: 'Controleer de naam, houd de gewenste transporten en vul de velden in.',
+    commands_question: 'Hoe wil je de opdrachten toevoegen?',
+    commands_help:
+      '{name} is aangemaakt. Voeg de opdrachten nu toe, of later op het tabblad Opdrachten.',
+    commands_ways: 'Manieren om opdrachten toe te voegen',
+    commands_learn: 'Leren van de afstandsbediening',
+    commands_learn_help: 'Druk op elke toets van de afstandsbediening voor de Hub.',
+    commands_search: 'In de databases zoeken',
+    commands_search_help: 'Zoek merk en model en importeer dan de codes.',
+    commands_paste: 'Een code plakken',
+    commands_paste_help: 'Een code of een lijst met codes die je al hebt.',
+    commands_add: 'Opdrachten via {transport} toevoegen',
+    commands_net_help: 'Vul het adres in en daarna de opdrachten.',
+    commands_plugin_help: 'Uit de catalogus van de plug-in, of met een eigen code.',
+    commands_later: 'Later',
     kinds: 'Apparaattypen',
     chosen: 'Gekozen',
     kind_ir: 'Infrarood',
@@ -358,9 +409,27 @@ const nl: Catalog = {
       other: 'Te veel pogingen: probeer het over {count} seconden opnieuw.',
     },
     unreachable: 'De Hub antwoordde niet: controleer de verbinding en probeer het opnieuw.',
+    or: 'of',
+    sso_default: 'Single sign-on',
+    sso: {
+      state: 'Het inloggen duurde te lang of is op een andere pagina gestart. Probeer het opnieuw.',
+      denied: 'Het inloggen is geannuleerd bij de identiteitsprovider.',
+      provider:
+        'De identiteitsprovider is niet bereikbaar of heeft het inloggen geweigerd. Het logboek van de Hub bevat de details.',
+      id_token:
+        'Het antwoord van de identiteitsprovider is niet door de controles gekomen. Het logboek van de Hub bevat de details.',
+      clock: 'De klok van de Hub is nog niet ingesteld. Probeer het over een minuut opnieuw.',
+      no_role: 'Je account heeft geen rol op deze Hub.',
+      disabled: 'Single sign-on staat uit of is tijdens het inloggen gewijzigd.',
+      auth_off: 'Single sign-on vereist dat authenticatie aan staat.',
+      locked: 'Te veel mislukte inlogpogingen. Probeer het zo opnieuw.',
+      handoff: 'Het inloggen kon niet worden afgerond. Log opnieuw in.',
+      internal: 'Het inloggen is mislukt op de Hub. Probeer het opnieuw.',
+    },
   },
   settings: {
     hub: 'Hub',
+    updates: 'Updates',
     remotes: 'Afstandsbedieningen',
     bluetooth: 'Bluetooth',
     integrations: 'Integraties',
@@ -424,6 +493,29 @@ const nl: Catalog = {
     name_taken: 'Er is al een account met deze naam.',
     password_required: 'Voer een wachtwoord in.',
     password_too_long: 'Het wachtwoord is te lang: hoogstens 128 bytes.',
+    sso: 'Single sign-on (OpenID Connect)',
+    sso_help:
+      'Laat mensen inloggen met een account van je identiteitsprovider (Keycloak, Authentik, ...). Inloggen met wachtwoord blijft mogelijk.',
+    sso_needs_sign_in:
+      'Zet eerst authenticatie aan: single sign-on wordt alleen aangeboden zolang die aan staat.',
+    sso_provider: 'Identiteitsprovider',
+    sso_offered: 'Aangeboden als “{label}”',
+    sso_not_offered: 'Niet aangeboden',
+    sso_load_failed: 'De instellingen voor single sign-on konden niet worden geladen.',
+    sso_enabled: 'Inloggen met OpenID Connect aanbieden',
+    sso_issuer: 'Issuer-URL',
+    sso_client_id: 'Client-ID',
+    sso_client_secret: 'Client secret (alleen vertrouwelijke clients)',
+    sso_secret_kept: 'Opgeslagen: leeg laten om te behouden',
+    sso_redirect_uri: 'Redirect-URI (dezelfde bij de provider)',
+    sso_redirect_hint: 'Voor dit adres: {uri}',
+    sso_label: 'Knoptekst',
+    sso_role_claim: 'Claim met de rollen',
+    sso_admin_values: "Waarden voor beheerder (gescheiden door komma's)",
+    sso_user_values: "Waarden voor operator (gescheiden door komma's)",
+    sso_username_claim: 'Claim met de gebruikersnaam',
+    sso_scopes: 'Extra scopes',
+    sso_saved: 'Instellingen voor single sign-on opgeslagen',
   },
   tokens: {
     title: 'Toegangstokens',
@@ -451,6 +543,40 @@ const nl: Catalog = {
     revoke_title: '{name} intrekken?',
     revoke_message: 'Wat dit token gebruikt, zoals Home Assistant of een script, werkt niet meer.',
     revoked: 'Toegangstoken {name} ingetrokken',
+  },
+  ssh_keys: {
+    title: 'SSH-sleutels',
+    intro:
+      'Publieke sleutels die via SSH als root op de Hub mogen inloggen. De SSH-server van de Hub neemt alleen Ed25519-sleutels.',
+    need_sign_in:
+      'Zet inloggen aan om SSH-sleutels toe te voegen of te verwijderen: een sleutel geeft een root-shell op de Hub.',
+    load_failed: 'De SSH-sleutels konden niet worden gelezen.',
+    none: 'Geen SSH-sleutels',
+    not_for_server: 'niet aangenomen door de SSH-server van de Hub',
+    has_options: 'met sleutelopties',
+    add: 'SSH-sleutel toevoegen',
+    add_detail: 'Plak een publieke sleutel, zoals de regel in ~/.ssh/id_ed25519.pub',
+    add_message:
+      'Wie de privésleutel van deze publieke sleutel heeft, kan als root op de Hub inloggen.',
+    add_submit: 'Toevoegen',
+    key: 'Publieke sleutel',
+    key_hint: 'Eén regel: ssh-ed25519 AAAA… en een optioneel commentaar.',
+    key_required: 'Plak een publieke sleutel.',
+    key_one_line: 'Plak één sleutel op één regel.',
+    key_type:
+      'Begin met het sleuteltype (ssh-ed25519, ssh-rsa of ecdsa-sha2-nistp256/384/521), zonder opties ervoor.',
+    added: 'SSH-sleutel {name} toegevoegd',
+    remove: 'Verwijderen',
+    remove_named: '{name} verwijderen',
+    remove_title: '{name} verwijderen?',
+    remove_message:
+      'Computers die met deze sleutel inloggen, kunnen SSH op de Hub niet meer gebruiken.',
+    removed: 'SSH-sleutel {name} verwijderd',
+    keep_last: 'De laatste SSH-sleutel blijft: voeg eerst een andere toe.',
+    keep_last_ed25519:
+      'De laatste Ed25519-sleutel blijft: de SSH-server van de Hub neemt alleen die. Voeg eerst een andere toe.',
+    ed25519_first:
+      'Voeg eerst een Ed25519-sleutel toe: de SSH-server van de Hub neemt alleen die, en inloggen met een wachtwoord stopt zodra het bestand een sleutel bevat.',
   },
   access_check: {
     banner:
@@ -530,6 +656,15 @@ const nl: Catalog = {
     enter_address: 'Een adres invoeren',
   },
   commands: {
+    bt_modifiers: 'Combinatietoetsen',
+    bt_chord: 'Verstuurt {chord}',
+    bt_modifiers_hint:
+      'Ctrl, Shift, Alt en Win werken met een toetsenbordtoets: een letter, cijfer, F-toets, pijl of benoemde toets.',
+    bt_modifiers_none:
+      'Deze code neemt geen combinatietoetsen: mediatoetsen, PS3-toetsen en toetsenbordcodes zonder toetsnaam gaan ongewijzigd weg.',
+    bt_modifiers_ps3: 'De host is een PlayStation 3: die krijgt geen Ctrl, Shift, Alt of Win.',
+    bt_modifiers_media:
+      'De host heeft geen toetsenbordpagina: die krijgt geen Ctrl, Shift, Alt of Win.',
     new_macro: 'Nieuwe reeks',
     edit_macro: 'Reeks bewerken',
     remove: 'Verwijderen',
@@ -574,6 +709,10 @@ const nl: Catalog = {
     repeats_more: 'Meer herhalingen',
     repeats_hint:
       'Bewaard bij de opdracht: een druk verstuurt de herhalingen die op het apparaat zijn ingesteld.',
+    repeats_once_hint:
+      'Deze code heeft geen herhalingsdeel: een druk stuurt hem één keer, ongeacht de herhalingen.',
+    let_repeat_hint: 'Sommige apparaten negeren een code die maar één keer wordt gestuurd.',
+    let_repeat: 'Laten herhalen',
     port_label: 'Zendpoort',
     test: 'Testen',
     code_sent: 'Code verzonden.',
@@ -645,6 +784,9 @@ const nl: Catalog = {
     net_port: 'Poort',
     net_port_hint: 'Leeg: 80, of 443 met TLS.',
     net_timeout: 'Time-out (ms)',
+    net_close_delay: 'Wachten voor sluiten (ms)',
+    net_close_delay_hint:
+      'Voor een apparaat dat een opdracht negeert als de verbinding er direct na sluit. 0: meteen sluiten.',
     net_tls: 'TLS gebruiken',
     net_tls_check: 'Certificaatcontrole',
     net_check_verify: 'Vertrouwde certificeringsinstantie',
@@ -674,6 +816,7 @@ const nl: Catalog = {
     net_host_required: 'Vul een host in.',
     net_port_range: 'Een poort ligt tussen 1 en 65535.',
     net_timeout_range: 'Van 500 tot 15000 ms.',
+    net_close_delay_range: 'Van 0 tot 1000 ms.',
     net_bad_header: 'Elke regel is ‘Naam: waarde’.',
     net_too_many_headers: 'Hoogstens 8 headers.',
     net_header_hub: 'Host, Connection, Content-Length en Transfer-Encoding zet de Hub zelf.',
@@ -709,6 +852,10 @@ const nl: Catalog = {
       one: '{count} opdracht toegevoegd.',
       other: '{count} opdrachten toegevoegd.',
     },
+    remote_learned: 'Geleerd op een afstandsbediening',
+    remote_learned_item: 'Afstandsbediening {slot}, {time}',
+    remote_learned_use: 'Gebruiken',
+    remote_learned_refresh: 'Vernieuwen',
     learn_hint:
       'Houd de afstandsbediening 5 tot 8 cm van de Hub, druk op Leren en dan één keer op de toets.',
     learn_start: 'Leren',
@@ -741,6 +888,18 @@ const nl: Catalog = {
     paste_unreadable:
       'Dit kan de Hub niet versturen: plak Pronto-hex, een ruwe code, een G:-keycode of tijden.',
     paste_sent_as: 'Verstuurd als',
+    paste_what: 'Wat plakken',
+    paste_one: 'Eén code',
+    paste_list: 'Een lijst met commando’s',
+    paste_list_text: 'Commando’s, één per regel',
+    paste_list_hint:
+      'Op elke regel een naam en dan de code: Pronto-hex, NEC- of Samsung-hex (0x20DF10EF), een ruwe code, een G:-keycode, tijden of Broadlink-Base64. Regels van een irdb-CSV-bestand kunnen ook.',
+    paste_list_preview: 'Voorbeeld',
+    paste_list_commands: 'Commando’s van de geplakte lijst',
+    paste_line: 'Regel {line}',
+    paste_why_no_code: 'Geen code die de app kan lezen op deze regel.',
+    paste_why_no_name: 'Geen naam voor de code.',
+    paste_why_name_used: 'Naam al eerder in de lijst gebruikt.',
     archive_tab: 'Harmony-archief',
     archive_notice: 'Zoekt in het Logitech Harmony-IR-archief op internet (GitHub, via jsDelivr).',
     archive_open: 'Archief doorzoeken',
@@ -760,7 +919,17 @@ const nl: Catalog = {
       one: 'Het verving de code van een commando met dezelfde naam.',
       other: '{count} ervan vervingen de code van een commando met dezelfde naam.',
     },
-    import_unsupported: 'Niet ondersteund',
+    import_skipped: 'Overgeslagen',
+    import_readable: '{count} van deze {total} commando’s kunnen worden geïmporteerd.',
+    import_why_protocol: 'Onbekend protocol: de app kan er geen code voor de Hub van maken.',
+    import_why_malformed: 'Ongeldige code: hij is afgekapt of klopt niet.',
+    import_why_long: 'Te lang: de Hub verstuurt hoogstens 2048 tijden en 9,5 seconden.',
+    import_why_same: 'Zelfde code als {command}, al in deze lijst.',
+    import_why_name_taken:
+      'Het apparaat heeft een andere code met deze naam: vink aan om die te vervangen.',
+    import_why_has_code: 'Het apparaat heeft deze code al, als {command}.',
+    import_why_full:
+      'Boven de limiet: een afstandsbediening neemt hoogstens {max} commando’s van een apparaat.',
     community_tab: 'Communitydatabases',
     community_notice:
       'Zoekt in infrarooddatabases van de community op internet (GitHub, via jsDelivr): Flipper-IRDB, probonopd/irdb, LIRC-afstandsbedieningen en SmartIR.',
@@ -779,7 +948,6 @@ const nl: Catalog = {
     community_other_files: 'Andere bestanden',
     community_commands: 'Commando’s van {file}',
     community_empty: '{file} heeft geen commando dat de app kan lezen.',
-    community_readable: 'De Hub kan {count} van deze {total} commando’s versturen.',
     community_kind_keycode: 'Harmony-keycode',
     community_kind_raw: 'Ruwe tijden',
     community_kind_pronto: 'Pronto-hex',
@@ -804,6 +972,7 @@ const nl: Catalog = {
       'Deze code is voor {plugin}: kies het transport van die plug-in om hem toe te voegen.',
   },
   remotes: {
+    edit: 'Afstandsbedieningen bewerken',
     rename_layer: 'Hernoemen',
     rename_layer_title: 'Laag {name} hernoemen',
     layer_name: 'Naam van de laag',
@@ -843,7 +1012,6 @@ const nl: Catalog = {
     action_help: 'Activiteitshulp',
     action_sleep_timer: 'Slaaptimer',
     action_layer_toggle: 'Toetsenlaag wisselen',
-    target_device: 'Doelapparaat',
     target_command: 'Opdracht',
     target_activity: 'Doelactiviteit',
     target_layer: 'Doellaag',
@@ -864,7 +1032,6 @@ const nl: Catalog = {
     clear_map_title: 'Indeling van slot {slot} wissen?',
     clear_map_message:
       'Alle toetsen, schermknoppen, favorieten en lagen van dit slot worden in de editor verwijderd. De Hub houdt zijn indeling tot je opslaat; Terugzetten haalt hem terug.',
-    slot: 'Afstandsbedieningsplek',
     no_remote_paired:
       'Er is geen afstandsbediening aan de Hub gekoppeld. Je kunt de toetsen van elke plek toch instellen: een afstandsbediening die er later wordt gekoppeld, gebruikt ze.',
     no_buttons: 'Geen knoppen toegewezen.',
@@ -882,7 +1049,6 @@ const nl: Catalog = {
     changed_elsewhere:
       'De toetsindeling is op de Hub gewijzigd. Laad haar opnieuw om de wijziging te zien; je niet-opgeslagen wijzigingen gaan dan verloren.',
     reload: 'Opnieuw laden',
-    copy: 'Kopiëren van een plek',
     copy_title: 'Kopiëren naar plek {slot}',
     copy_message:
       'De Hub vervangt de opgeslagen toetsindeling van deze plek door die van de andere.',
@@ -903,6 +1069,27 @@ const nl: Catalog = {
     copy_empty:
       'Niets gekopieerd. De bron heeft geen knoptoewijzingen die deze afstandsbediening kan gebruiken.',
     copy_failed: 'De Hub heeft de plek niet gekopieerd: {error}',
+    copy_web: 'Webafstandsbediening · {activity}',
+    copy_web_title: 'Kopiëren naar de webafstandsbediening',
+    copy_keys_message:
+      'Kopieert de apparaatopdrachten van de toetsen die beide afstandsbedieningen hebben, alleen in deze activiteit. Er gaat niets naar de Hub voordat u opslaat.',
+    copy_keys_none: 'Niets te kopiëren: er zou geen toets veranderen.',
+    copy_keys_changed: {
+      one: '{count} toets verandert: {keys}',
+      other: '{count} toetsen veranderen: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} toets verstuurt al hetzelfde: {keys}',
+      other: '{count} toetsen versturen al hetzelfde: {keys}',
+    },
+    copy_skipped_source: 'Overgeslagen, geen apparaatopdracht in de bron: {keys}',
+    copy_skipped_kept: 'Overgeslagen, op deze afstandsbediening voor iets anders gebruikt: {keys}',
+    copy_skipped_absent: 'Overgeslagen, niet getoond op de webafstandsbediening: {keys}',
+    keys_copied: {
+      one: '{count} toets gekopieerd. Sla op om hem te bewaren.',
+      other: '{count} toetsen gekopieerd. Sla op om ze te bewaren.',
+    },
+    copy_web_failed: 'De webafstandsbediening kon niet worden gelezen: {error}',
     picture_label: 'Toetsen van de afstandsbediening',
     live_hint: 'Druk op een toets van de afstandsbediening om hem hier te vinden.',
     live_last: 'Laatst ingedrukt op de afstandsbediening: {key}',
@@ -911,6 +1098,17 @@ const nl: Catalog = {
     preview_label:
       'Het scherm van de afstandsbediening, zoals zij het met deze toetsindeling tekent',
     preview_unavailable: 'Het schermvoorbeeld kon niet van de Hub worden geladen.',
+    device_order: 'Apparatenlijst op deze afstandsbediening',
+    device_order_help:
+      'De volgorde van de apparaten op deze afstandsbediening. Door er een te verplaatsen krijgt deze afstandsbediening een eigen volgorde; de web-app en de andere afstandsbedieningen houden de volgorde van het tabblad Apparaten.',
+    device_order_reset: 'Volgorde van het tabblad Apparaten gebruiken',
+    device_order_none: 'Er wordt geen apparaat naar deze afstandsbediening gestuurd.',
+    activity_devices: 'Apparaten op de activiteitskaart',
+    activity_devices_help:
+      'De volgorde van de apparaten van deze activiteit op de activiteitskaart van de afstandsbediening. De volgorde waarin ze worden ingeschakeld blijft die van de activiteit.',
+    activity_devices_reset: 'Volgorde van de activiteit gebruiken',
+    activity_devices_none:
+      'Deze activiteit gebruikt geen apparaat dat op de afstandsbediening wordt getoond.',
     view_bar: 'Getoond scherm',
     view_activities: 'Activiteiten',
     view_buttons: 'Knoppen',
@@ -943,13 +1141,34 @@ const nl: Catalog = {
     source_fixed: 'Vast',
     source_none: 'Niet toegewezen',
     source_reserved: 'Gereserveerd voor navigatie',
+    nav_keys: 'Navigatietoetsen',
+    nav_keys_hint:
+      'De toetsen die door het scherm bewegen terwijl deze activiteit loopt. Een toets die hier is ingesteld, bedient het scherm en gaat niet naar de Hub.',
+    nav_keys_hint_off:
+      'De toetsen die door het scherm bewegen terwijl er geen activiteit loopt. Een toets die hier is ingesteld, bedient het scherm en gaat niet naar de Hub.',
+    nav_role_up: 'Omhoog',
+    nav_role_down: 'Omlaag',
+    nav_role_left: 'Links (vorige pagina)',
+    nav_role_right: 'Rechts (volgende pagina)',
+    nav_role_select: 'Kiezen',
+    nav_role_back: 'Terug',
+    nav_key_none: 'Geen',
+    nav_key_needed: 'Nodig met het aanraakscherm uit',
+    nav_keys_defaults: 'Standaardtoetsen gebruiken',
+    nav_keys_defaults_all: 'Standaardtoetsen gebruiken',
+    nav_keys_off: 'Uit',
+    nav_keys_required:
+      'Het aanraakscherm staat uit: Uit en elke activiteit hebben alle zes navigatietoetsen nodig. Ontbreekt bij: {contexts}',
+    nav_keys_problem: 'Stel eerst alle zes navigatietoetsen in',
     hint_default:
       'Uit de toewijzingen van Uit / Rust, die elke activiteit overneemt. Stel hier een toewijzing in om die te vervangen.',
     hint_name: 'Er is niets toegewezen: de Hub stuurt het gelijknamige commando van het apparaat.',
     hint_fixed: 'De Hub beëindigt met deze toets altijd de activiteit.',
     hint_layer: 'Niet in deze laag: de toewijzing van de activiteit geldt.',
+    hint_device:
+      'Op de pagina van dit apparaat is niets toegewezen: de toets doet wat hij daarbuiten doet, hier getoond voor {activity}. Stel een toewijzing in om dat op deze pagina te vervangen.',
     hint_reserved:
-      'De fysieke navigatie van de afstandsbediening gebruikt deze toets (aangezet in haar instellingen): hij kan niet worden toegewezen.',
+      'Een navigatietoets van deze activiteit: hij bedient het scherm en gaat niet naar de Hub.',
     turns_off: 'Beëindigt de activiteit',
     hint_fixed_presses:
       'Een druk beëindigt altijd de activiteit; lang of dubbel drukken doet wat deze toewijzing aangeeft.',
@@ -961,7 +1180,7 @@ const nl: Catalog = {
       'Opgeslagen script: {script}. De Hub voert geen scripts uit vanaf toetsen van de afstandsbediening: kies een andere actie.',
     preset_navigation: 'Navigatie en volume van een apparaat',
     preset_navigation_detail:
-      "De pijlen, OK, Terug, volume, kanaal en afspelen nemen de gelijknamige commando's van het apparaat.",
+      "De pijlen, OK, Terug, volume, kanaal, afspelen en de kleurtoetsen nemen de gelijknamige commando's van het apparaat.",
     preset_numbers: 'Cijfertoetsen van een apparaat',
     preset_numbers_detail:
       "0 tot 9, het streepje en Enter nemen de cijfercommando's van het apparaat.",
@@ -972,6 +1191,59 @@ const nl: Catalog = {
     preset_apply: {
       one: '{count} toets toewijzen',
       other: '{count} toetsen toewijzen',
+    },
+  },
+  favorites_import: {
+    open: 'Zenders importeren',
+    title: 'Zenders importeren',
+    message:
+      'Plak een zenderlijst of kies een bestand. Elke zender wordt een favoriet die zijn nummer verstuurt: een reeks “Channel <nummer>” van het apparaat, meteen op de Hub opgeslagen. De favorieten zelf gaan naar de Hub met “Opslaan op de Hub”.',
+    list: 'Zenderlijst',
+    list_hint:
+      'Eén zender per regel: nummer, naam en eventueel een pictogram-id (komma, puntkomma of tab ertussen). M3U-playlists met tvg-chno werken ook.',
+    file: 'Of lees een bestand (CSV, tekst, M3U)',
+    device: 'Apparaat dat afstemt',
+    enter: '{command} na het nummer versturen',
+    mode: 'Favorieten',
+    append: {
+      one: 'Toevoegen na de {count} bestaande favoriet',
+      other: 'Toevoegen na de {count} bestaande favorieten',
+    },
+    replace: 'Bestaande favorieten vervangen',
+    preview: 'Gevonden zenders',
+    summary: {
+      one: '{count} zender om te importeren, {skipped} overgeslagen.',
+      other: '{count} zenders om te importeren, {skipped} overgeslagen.',
+    },
+    no_number: 'Regel {line}: geen zendernummer',
+    too_long: 'Regel {line}: te veel cijfers voor één reeks',
+    duplicate: 'Regel {line}: al eerder genoemd',
+    over_limit: 'Regel {line}: voorbij 48 favorieten',
+    name_taken: 'Regel {line}: het apparaat heeft een opdracht met deze naam die geen reeks is',
+    replaces: 'vervangt de reeks met deze naam',
+    device_page:
+      'De reeksen staan ook op de pagina van het apparaat op de afstandsbediening, tenzij die pagina een eigen lijst heeft.',
+    no_device:
+      'Geen apparaat heeft de cijferopdrachten 0 tot 9: voeg ze eerst toe aan het zenderapparaat.',
+    nothing: 'Geen zender in de lijst kan worden geïmporteerd.',
+    submit: 'Importeren',
+    submit_count: { one: '{count} zender importeren', other: '{count} zenders importeren' },
+    saving: 'Reeksen opslaan: {done} van {total}',
+    failed: 'Het importeren stopte na {done} reeksen: {error}',
+    match_icons: 'Pictogrammen uit de online catalogus koppelen',
+    match_icons_hint:
+      'Downloadt de Harmony-NG-pictogramcatalogus één keer. Een zender zonder pictogram krijgt het tv-logo van zijn naam, op de Hub opgeslagen als eigen pictogram.',
+    catalog_loading: 'Pictogramcatalogus laden…',
+    catalog_failed: 'De pictogramcatalogus kon niet worden geladen: {error}',
+    country: 'Logo’s bij voorkeur uit',
+    country_any: 'Elk land',
+    icons_found: 'Pictogrammen gevonden voor {count} van {total} zenders.',
+    icon_match: 'pictogram: {name}',
+    icons_saving: 'Pictogrammen toevoegen: {done} van {total}',
+    icons_missed: {
+      one: '{count} gevonden pictogram kon niet worden toegevoegd: de ruimte voor pictogrammen op de Hub is misschien vol.',
+      other:
+        '{count} gevonden pictogrammen konden niet worden toegevoegd: de ruimte voor pictogrammen op de Hub is misschien vol.',
     },
   },
   screen_buttons: {
@@ -1016,6 +1288,9 @@ const nl: Catalog = {
     icon_choose: 'Kies een pictogram',
     icon_hide: 'Pictogrammen verbergen',
     icon_remove: 'Geen pictogram',
+    uses_command_icon: 'Gebruikt het pictogram van de opdracht: {icon}',
+    device_icons_update_remote:
+      'Pictogrammen, Alleen pictogram en Bevestigen op apparaatpagina’s vragen een update van de afstandsbediening: tot dan stuurt die het commando bij de eerste tik.',
     icon_only: 'Alleen pictogram',
     icon_name: 'Pictogram: {icon}',
     more: 'Meer voor {name}',
@@ -1107,38 +1382,46 @@ const nl: Catalog = {
       'Deze pagina is voor beheerders: meld je aan met een beheerdersaccount om haar te openen.',
   },
   remote_edit: {
-    open: 'Schermknoppen bewerken',
-    title: 'Schermknoppen',
-    done: 'Klaar',
-    help: 'De knoppen van ‘Meer toetsen’, in deze volgorde. Toetsen die het toetsenblok al heeft, houden hun plaats voor de oudere afstandsbedieningen.',
-    dropped: {
-      one: '{count} knop is weggehaald: zijn apparaat of commando staat niet meer op de Hub. Sla op om de indeling schoon te houden.',
-      other:
-        '{count} knoppen zijn weggehaald: hun apparaat of commando staat niet meer op de Hub. Sla op om de indeling schoon te houden.',
-    },
-    none: 'Nog geen schermknoppen.',
-    none_default:
-      'Geen: ‘Meer toetsen’ toont de standaardknoppen, {keys}, tot er een wordt toegevoegd.',
-    edit: 'Bewerken',
-    move_up: 'Omhoog',
-    move_down: 'Omlaag',
+    title: 'Webafstandsbediening bewerken',
+    help: 'Selecteer een toets, een lege plek of een sectietitel om die te wijzigen. De toetsen verzenden hier niets.',
+    undo: 'Ongedaan maken',
+    redo: 'Opnieuw',
+    saved: 'Webafstandsbediening opgeslagen',
+    save_failed: 'Kan de webafstandsbediening niet opslaan: {error}',
+    too_large:
+      'Niet opgeslagen: de afstandsbedieningen van alle activiteiten passen niet meer in de 256 KB van de Hub. Verwijder enkele knoppen.',
+    changed_elsewhere:
+      'Deze knoppen zijn elders gewijzigd. Laad opnieuw om die wijziging te zien; je niet-opgeslagen wijzigingen gaan dan verloren.',
+    reload: 'Opnieuw laden',
+    replace_title: 'De elders gemaakte wijziging vervangen?',
+    replace_message:
+      'Deze knoppen zijn vanuit een ander venster of een andere app opgeslagen terwijl je bewerkte. Bij het opslaan komen de jouwe ervoor in de plaats.',
+    replace: 'Vervangen',
+    none_selected: 'Niets geselecteerd',
+    block: 'Pijlen en volume',
+    show_block: 'Tonen in deze activiteit',
+    empty_slot: 'Lege plek',
+    place: '{name}, {section}, plaats {place}',
+    unplaced: 'Niet-getoonde toetsen',
+    section: 'Sectie',
+    section_title: 'Sectietitel',
+    untitled_section: 'Sectie zonder titel',
+    add_section: 'Sectie toevoegen',
+    remove_section: 'Sectie en toetsen verwijderen',
+    add_row: 'Rij toevoegen',
+    move_earlier: 'Naar voren',
+    move_later: 'Naar achteren',
+    try_it: 'Proberen',
     remove: 'Verwijderen',
-    more: 'Meer voor {name}',
-    add: 'Knop toevoegen',
     reset: 'Terug naar de standaard',
-    full: 'De indeling heeft geen vrije plaats meer: ze bevat 40 knoppen, die van het toetsenblok meegerekend.',
-    save: 'Opslaan op de Hub',
-    restore: 'Die van de Hub terughalen',
-    saved: 'Schermknoppen opgeslagen',
-    save_failed: 'Kon de schermknoppen niet opslaan: {error}',
-    unsaved: 'De schermknoppen zijn nog niet opgeslagen.',
-    new_title: 'Nieuwe knop',
-    edit_title: 'Knop bewerken',
-    no_command: 'Kies een commando voor de knop.',
-    scope_devices: 'Apparaten van deze activiteit',
-    other_devices: 'Andere apparaten',
-    on_keypad:
-      'Het toetsenblok heeft deze toets al: de knop houdt zijn plaats voor de oudere afstandsbedieningen, maar ‘Meer toetsen’ toont hem niet.',
+    key_reset: 'Standaard herstellen',
+    key_saved: 'hier gewijzigd',
+    key_buttons_step: 'stap Knoppen',
+    key_found: 'op naam gevonden',
+    key_none: 'Geen opdracht',
+    key_gone: 'Verzendt niets: het apparaat of de opdracht staat niet meer op de Hub.',
+    key_label_hint:
+      'Leeg laat de toets zijn naam en pictogram zien zolang hij een van zijn eigen commando’s stuurt, anders de naam van het commando.',
     variant: 'Stijl',
     variant_dark: 'Donker',
     variant_primary: 'Cyaan accent',
@@ -1150,18 +1433,6 @@ const nl: Catalog = {
     hold_auto_single: 'Zoals het commando (één druk)',
     hold_on: 'Altijd herhalen',
     hold_off: 'Nooit herhalen',
-    keypad_keys: 'Toetsen van het toetsenblok',
-    keypad_help:
-      'Elke toets stuurt de hier gewijzigde opdracht, anders wat de stap Knoppen van de activiteit voor de afstandsbedieningen koos, anders een opdracht die op naam is gevonden.',
-    key_saved: 'hier gewijzigd',
-    key_buttons_step: 'stap Knoppen',
-    key_found: 'op naam gevonden',
-    key_none: 'Geen opdracht',
-    key_reset: 'Standaard herstellen',
-    key_title: 'Toets: {key}',
-    key_shows: 'toont ‘{label}’',
-    key_label_hint:
-      'Leeg laat de toets zijn naam en pictogram zien zolang hij een van zijn eigen commando’s stuurt, anders de naam van het commando.',
   },
   unsaved: {
     title: 'Wijzigingen negeren?',
@@ -1196,6 +1467,7 @@ const nl: Catalog = {
     state_stopped: 'Gestopt',
     state_disabled: 'Uitgeschakeld',
     state_incompatible: 'Update nodig',
+    state_on_demand: 'Op aanvraag',
     version: 'Versie {version}',
     restarts: {
       one: '{count} keer herstart',
@@ -1261,7 +1533,7 @@ const nl: Catalog = {
     supports: 'Ondersteunt {type}',
     unverified: 'Uit een communityrepository zonder handtekening',
     install: 'Installeren',
-    update_to: 'Bijwerken naar v{version}',
+    update_in_updates: 'Bijwerken naar v{version} in Updates',
     installed_badge: 'Geïnstalleerd',
     needs_version: 'Vereist Harmony-NG {version}',
     fit_needs_space: 'Meer ruimte nodig',
@@ -1297,6 +1569,24 @@ const nl: Catalog = {
     download_note: 'Download een herstelpunt voor grote wijzigingen.',
     bundle_hint: 'Alles, inclusief de Hub-id. Bevat wachtwoorden en sleutels: houd hem privé.',
     secret_hint: 'Bevat wachtwoorden: houd hem privé.',
+    bundle_hint_no_secrets: 'Alles behalve de wachtwoorden en sleutels, inclusief de Hub-id.',
+    secrets: 'Wachtwoorden en sleutels opnemen',
+    secrets_hint:
+      'Uit: bij herstel op deze Hub blijven de eigen wachtwoorden staan, op een andere Hub voert u ze opnieuw in.',
+    secrets_warning:
+      'De bestanden bevatten dan het wifi-wachtwoord, de wachtwoordhashes van de accounts, het MQTT-wachtwoord, de wachtwoorden en tokens van apparaten en plug-ins en de Bluetooth-sleutels. Wie een bestand heeft, kan ze gebruiken: deel het nooit.',
+    secrets_old_firmware:
+      'De firmware van deze Hub kan de wachtwoorden en sleutels niet weglaten: de downloads bevatten ze. Deel ze nooit.',
+    secrets_typed:
+      'Een sleutel die u in het adres, de tekst of de gegevens van een HTTP- of TCP-opdracht hebt getypt, blijft in het bestand staan: controleer het voordat u het deelt.',
+    left_out:
+      'Niet in het bestand: wachtwoorden of sleutels van {parts}. De Hub houdt de eigen als die er zijn.',
+    left_out_old_firmware:
+      'Dit bestand heeft geen wachtwoorden of sleutels voor {parts}, en de firmware van deze Hub zou die van MQTT en van apparaten wissen. Werk eerst de Hub bij.',
+    secrets_kept: 'De Hub heeft de eigen wachtwoorden en sleutels behouden: {parts}',
+    secrets_missing: 'Voer deze wachtwoorden opnieuw in of koppel opnieuw: {parts}',
+    secrets_removed:
+      'Deze wachtwoorden of sleutels zijn verwijderd, het bestand heeft ze niet: {parts}',
     download_failed: 'Downloaden mislukt: {error}',
     restore: 'Herstellen',
     type: 'Back-uptype',
@@ -1358,7 +1648,63 @@ const nl: Catalog = {
     users: 'Gebruikers',
     hub_id: 'Hub-id',
     bt_host_profiles: 'Bluetooth-hostprofielen',
+    ha_icons: 'Home Assistant-pictogrammen',
     btstack_keys: 'Bluetooth-koppelingssleutels',
+  },
+  backup_gist: {
+    title: 'Back-ups naar GitHub (versleuteld)',
+    intro:
+      'De Hub uploadt zijn configuratie, inclusief wachtwoorden en sleutels, naar een geheime gist van je GitHub-account, versleuteld met je wachtwoordzin. Alleen wie de wachtwoordzin heeft, kan een back-up openen.',
+    token: 'GitHub-token',
+    token_hint:
+      'Een klassiek token met alleen het bereik gist, of een fijnmazig token met Gists lezen en schrijven.',
+    token_saved:
+      'Er is een token opgeslagen (account {account}). Voer een nieuw in om het te vervangen.',
+    passphrase: 'Wachtwoordzin',
+    passphrase_hint:
+      'Minstens 8 tekens. Zonder kunnen de back-ups niet worden geopend, ook niet door de Hub: bewaar hem op een veilige plek.',
+    passphrase_saved: 'Er is een wachtwoordzin opgeslagen. Voer een nieuwe in om hem te wijzigen.',
+    passphrase_short: 'De wachtwoordzin moet minstens {min} tekens hebben.',
+    passphrase_repeat: 'Wachtwoordzin nogmaals',
+    passphrase_mismatch: 'De twee wachtwoordzinnen verschillen.',
+    passphrase_change:
+      'De back-ups die al in de gist staan, blijven versleuteld met de oude wachtwoordzin: om er een terug te zetten, voer je die wachtwoordzin in.',
+    auto: 'Automatische back-up',
+    auto_hint:
+      'De nieuwste {keep} automatische back-ups blijven bewaard; er wordt er alleen een gemaakt als de configuratie veranderd is.',
+    schedule: 'Hoe vaak',
+    daily: 'Elke dag',
+    weekly: 'Elke week',
+    running: 'Er loopt een back-up…',
+    last_ok: 'Laatste back-up: {when}',
+    none_yet: 'Nog geen back-up.',
+    last_error: 'De laatste back-up is mislukt: {error}',
+    label: 'Naam van de back-up (optioneel)',
+    manual_count: 'Handmatige back-ups: {used} van {max}. De Hub vervangt of verwijdert ze nooit.',
+    back_up_now: 'Nu back-up maken',
+    manual_full:
+      'Er zijn {max} handmatige back-ups bewaard: verwijder er een voordat je een nieuwe maakt.',
+    open_gist: 'De gist openen op GitHub',
+    kind_manual: 'Handmatige back-up',
+    kind_auto: 'Automatische back-up',
+    size_kb: '{size} KB',
+    restore: 'Terugzetten',
+    delete_title: 'Deze back-up verwijderen?',
+    delete_message:
+      'Hij wordt uit de gist verwijderd. GitHub bewaart de eerdere versies van de gist: verwijder de hele gist op GitHub om ook die te verwijderen.',
+    delete_message_last:
+      'Het is de laatste back-up: de hele gist wordt op GitHub verwijderd, met de eerdere versies. Een gist waar ook andere bestanden in staan, blijft.',
+    forget: 'Token en wachtwoordzin vergeten',
+    forget_title: 'Token en wachtwoordzin vergeten?',
+    forget_message:
+      'De Hub stopt de automatische back-ups en vergeet de lijst. De gist en zijn back-ups blijven op GitHub.',
+    other_passphrase_title: 'Andere wachtwoordzin',
+    other_passphrase_message:
+      'Deze back-up is gemaakt met een andere wachtwoordzin. Voer die in om hem te openen.',
+    wrong_passphrase: 'Verkeerde wachtwoordzin, of het bestand is gewijzigd.',
+    encrypted_file:
+      'Dit is een versleutelde back-up. De Hub opent hem met zijn wachtwoordzin; daarna wordt hij gecontroleerd zoals elk ander bestand.',
+    decrypt: 'Openen',
   },
   rf: {
     service_off:
@@ -1435,10 +1781,9 @@ const nl: Catalog = {
     unpaired: 'Slot {slot} is vrij.',
     failed: 'De actie is mislukt: {error}',
     locked: 'Vergrendeld terwijl de afstandsbediening in slot {slot} wordt bijgewerkt.',
-    update: 'Bijwerken',
-    update_available: 'Er is een update beschikbaar.',
     update_kernel6:
       'Deze afstandsbediening heeft eerst haar nieuwe Linux 6.18-systeem nodig: sluit haar via USB aan op een computer en schakel over met install_remote_kernel6.py. Draait zij al op Linux 6.18, installeer dan eenmaal met deploy_remote.py. Daarna komen de updates via RF.',
+    update_available_version: 'Update beschikbaar: {version}',
     update_usb: 'Ouder dan 2.4.0: installeer één update via USB, daarna komen de updates via RF.',
     update_same_build:
       'De afstandsbediening meldt {version}. RF draagt maar drie versievelden, dus ook een ontwikkelversie die via USB is geïnstalleerd, verschijnt als {version}: deze update installeert misschien dezelfde versie opnieuw.',
@@ -1449,7 +1794,8 @@ const nl: Catalog = {
     update_progress: 'Update van slot {slot}',
     ota_preparing: 'De update wordt gedownload en gecontroleerd…',
     ota_sending: 'De update wordt verstuurd: {percent}% ({sent} van {total} KB)',
-    ota_installing: 'Verstuurd: de afstandsbediening installeert de update en herstart.',
+    ota_installing:
+      'Verzonden: de afstandsbediening installeert de update en start opnieuw. Wacht ongeveer een minuut.',
     ota_failed: 'De update is mislukt: {error}',
     ota_stopped: 'De update stopte voor het einde. Werk opnieuw bij om verder te gaan.',
     announce_sending: 'De update wordt naar de afstandsbediening in slot {slot} gestuurd.',
@@ -1467,6 +1813,15 @@ const nl: Catalog = {
     banner_push: 'Naar afstandsbediening versturen',
     push_save_first: 'Sla eerst de wijzigingen op deze pagina op.',
     pending_details: 'Wijzigingen in afwachting',
+    banner_changes: 'Te versturen: {changes}',
+    pending_device_added: '{name} toegevoegd',
+    pending_device_changed: '{name} gewijzigd',
+    pending_device_removed: '{name} verwijderd',
+    pending_activity_added: 'Activiteit {name} toegevoegd',
+    pending_activity_changed: 'Activiteit {name} gewijzigd',
+    pending_activity_removed: 'Activiteit {name} verwijderd',
+    pending_other_settings: 'andere instellingen',
+    pending_more: { one: 'nog {count} wijziging', other: 'nog {count} wijzigingen' },
   },
   remote_settings: {
     long_press_shorter: 'Kortere lange druk',
@@ -1475,7 +1830,6 @@ const nl: Catalog = {
     double_press_longer: 'Langer dubbeldrukvenster',
     load_failed: 'De instellingen van deze afstandsbediening konden niet worden gelezen.',
     no_remote: 'Geen afstandsbediening in slot {slot}.',
-    no_settings: 'Deze afstandsbediening heeft geen scherm en dus geen instellingen.',
     activities: 'Activiteiten',
     language: 'Taal',
     confirm_activity: 'Wisselen van activiteit bevestigen',
@@ -1507,6 +1861,10 @@ const nl: Catalog = {
     night_end: 'Nacht eindigt',
     theme: 'Thema',
     theme_on_remote: 'Ingesteld op de afstandsbediening',
+    theme_package:
+      'Een pakket: staat het niet op de afstandsbediening, installeer het dan onder “Thema’s en apps”.',
+    theme_package_old:
+      'Niet ingebouwd: deze afstandsbediening kan het alleen gebruiken als een oudere update het heeft geïnstalleerd.',
     theme_classic: 'Klassiek',
     theme_dark: 'Donker',
     theme_light: 'Licht',
@@ -1519,7 +1877,7 @@ const nl: Catalog = {
     layout_list: 'Lijst',
     layout_grid: 'Raster',
     layout_carousel: 'Carrousel',
-    layout_locked: 'Een lijst zolang de fysieke knoppen navigeren',
+    layout_locked: 'Een lijst zolang de toetstoewijzing navigatietoetsen heeft',
     font_size: 'Tekstgrootte',
     font_normal: 'Normaal',
     font_large: 'Groot',
@@ -1533,16 +1891,12 @@ const nl: Catalog = {
     sensitivity_low: 'Laag',
     sensitivity_normal: 'Normaal',
     sensitivity_high: 'Hoog',
-    physical_nav: 'Navigatie met fysieke knoppen',
-    physical_nav_detail:
-      'Dimmer +/− beweegt, de bovenste lamptoets kiest, de onderste stekkertoets opent het volgende tabblad, de andere twee gaan terug; de pijltoetsen bedienen nog steeds de activiteit; het beginscherm is een lijst',
     power: 'Energie',
     gyro: 'Wekken bij beweging',
     gyro_detail: 'Uit bespaart batterij',
     system: 'Systeem',
     debug: 'Debuglogboek voor energie',
     debug_detail: 'Geschreven naar /tmp/power_debug.log op de afstandsbediening',
-    save: 'Opslaan en versturen',
     saved:
       'Opgeslagen. Een afstandsbediening in slaapstand krijgt de instellingen bij het ontwaken.',
     save_failed: 'De instellingen zijn niet opgeslagen: {error}',
@@ -1642,7 +1996,7 @@ const nl: Catalog = {
     keypad_hint:
       'Pijltjestoetsen bewegen, Enter is OK, Backspace is Terug; mediatoetsen spelen, pauzeren en spoelen.',
     volume_overline: 'Vol',
-    channel_overline: 'Kan',
+    below_arrows: 'Onder de pijlen',
     modes: 'Afstandsbedieningsmodus',
     mode_buttons: 'Knoppen',
     mode_keyboard: 'Toetsenbord',
@@ -1819,6 +2173,10 @@ const nl: Catalog = {
     power_off_failed: 'Kan niet uitschakelen: {error}',
     cancel_failed: 'Kan niet annuleren: {error}',
     resend_failed: 'Kan niet opnieuw verzenden: {error}',
+    restart: 'Herstarten',
+    restart_title: '{name} herstarten?',
+    restart_message: 'De startreeks wordt opnieuw verzonden, zonder eerst iets uit te zetten.',
+    restart_failed: 'Kan niet herstarten: {error}',
     sleep_timer: 'Slaaptimer',
     sleep_left: {
       one: 'Uit over {count} minuut',
@@ -1834,6 +2192,21 @@ const nl: Catalog = {
     },
     sleep_cancel: 'Timer annuleren',
     sleep_failed: 'Kan de slaaptimer niet instellen: {error}',
+  },
+  fix_it: {
+    title: 'Klopt er iets niet?',
+    resend: 'Alles wat nodig is opnieuw verzenden',
+    off: 'Het is uit',
+    switch_input: 'Overschakelen naar {input}',
+    already_on: 'Al aan',
+    now_on: 'Nu op {input}',
+    already_selected: 'Al geselecteerd',
+    none: 'In deze activiteit valt niets afzonderlijk op te lossen.',
+    sent: 'Verzonden naar {device}.',
+    nothing_to_send: 'Niets te verzenden naar {device}.',
+    busy: 'De Hub verzendt nog opdrachten. Probeer het zo opnieuw.',
+    not_running: 'Deze activiteit is niet meer actief.',
+    failed: 'De Hub heeft het niet gedaan: {error}',
   },
   activities: {
     list: 'Alle activiteiten',
@@ -1856,21 +2229,16 @@ const nl: Catalog = {
     power_off: 'Power Off',
     power_off_detail: 'Schakelt alles uit',
     turn_off_all: 'Alles uitschakelen',
-    edit_power_off: 'Uitschakelstappen bewerken',
     start_name: '{name} starten',
     turn_off_name: '{name} uitschakelen',
     more: 'Meer voor {name}',
-    edit: 'Bewerken',
-    buttons: 'Knoppen',
-    buttons_remote: 'Knoppen van {name} op welke afstandsbediening?',
-    change_icon: 'Pictogram wijzigen',
+    buttons_name: 'Knoppen van {name}',
     duplicate: 'Dupliceren',
-    move_up: 'Omhoog',
-    move_down: 'Omlaag',
+    move_up_name: '{name} omhoog verplaatsen',
+    move_down_name: '{name} omlaag verplaatsen',
     delete_title: '{name} verwijderen?',
     delete_message: 'De stappen worden mee verwijderd; de apparaten blijven.',
     deleted: '{name} verwijderd',
-    icon_saved: 'Pictogram van {name} gewijzigd',
     save_failed: 'De wijziging kon niet worden opgeslagen: {reason}',
     delete_failed: '{name} kon niet worden verwijderd: {reason}',
     save_failed_named: '{name} kon niet worden opgeslagen: {reason}',
@@ -1958,8 +2326,6 @@ const nl: Catalog = {
     repeat_per_hold: 'Eén stap per vasthouden',
     repeat_per_hold_detail:
       'Een vastgehouden toets stuurt het commando bij elke tik van de afstandsbediening opnieuw, met een pauze ertussen, in plaats van een doorlopend signaal. Voor volume dat te snel oploopt bij vasthouden.',
-    less: 'Minder',
-    more: 'Meer',
     state: 'Status',
     state_source: 'Waar de status vandaan komt',
     state_assumed: 'Geen: de Hub leidt die af uit wat hij stuurde',
@@ -2002,6 +2368,9 @@ const nl: Catalog = {
     port_3: 'Hub en zender 1',
     port_5: 'Hub en zender 2',
     port_6: 'Zenders 1 en 2',
+    output_remote: 'RF-afstandsbediening',
+    output_remote_hint:
+      'De afstandsbediening die je indrukt, zendt de IR-code met haar eigen zender. Richt haar op het apparaat. Hub en afstandsbediening die naar hetzelfde apparaat zenden, kunnen elkaar storen.',
     output_hub: 'Hub',
     output_jack: 'Zender {n}',
     port_all: 'Alle',
@@ -2021,6 +2390,17 @@ const nl: Catalog = {
     bt_reconnect: 'Opnieuw verbinden',
     bt_auto_reconnect: 'Zelf opnieuw verbinden',
     bt_auto_reconnect_detail: 'De Hub verbindt weer met de host als een commando die wekt.',
+    bt_identity: 'Getoonde identiteit',
+    bt_identity_help:
+      'Wat de Hub aan de host laat zien wanneer hij als toetsenbord verbindt: zijn Bluetooth-naam en de vendor- en product-id’s van zijn SDP Device ID-record. Laat een veld leeg voor de standaardwaarde van de Hub. Wijzig ze voordat u een host aan het apparaat koppelt of verbindt.',
+    bt_name: 'Bluetooth-naam',
+    bt_name_hint: 'Standaard: Harmony Keyboard',
+    bt_vendor_id: 'Vendor-ID',
+    bt_product_id: 'Product-ID',
+    bt_id_hint: 'Hexadecimaal, 0x0000 tot 0xFFFF',
+    bt_name_invalid: 'De Bluetooth-naam moet 1 tot 63 tekens lang zijn, zonder stuurtekens.',
+    bt_id_invalid:
+      'Een vendor- of product-ID heeft 1 tot 4 hexadecimale cijfers, bijvoorbeeld 0x000D.',
     bt_trigger: 'Opnieuw verbinden na',
     bt_trigger_hint:
       'Het commando dat de host wekt, zoals de PowerOn van de slimme stekker waar hij aan hangt.',
@@ -2029,6 +2409,7 @@ const nl: Catalog = {
     bt_delay: 'Wachten voor verbinden (s)',
     bt_delay_hint: 'Na het commando hierboven. Een toets naar het apparaat verbindt meteen.',
     bt_duration: 'Blijven proberen gedurende (s)',
+    bt_duration_hint: '0: zolang de activiteit loopt.',
     calibrate: 'Vertraging meten',
     calibrate_intro:
       'Zet het apparaat uit en start: de Hub stuurt het commando hieronder en meet hoe lang de host nodig heeft om te verbinden.',
@@ -2139,15 +2520,15 @@ const nl: Catalog = {
     power_off_help:
       'Stappen die de Hub uitvoert als alles uitgaat, en als een activiteit vanuit Power Off start.',
     next: 'Volgende: {step}',
+    next_short: 'Volgende',
     save: 'Activiteit opslaan',
+    save_changes: 'Wijzigingen opslaan',
     name: 'Naam',
     name_required: 'Geef de activiteit een naam.',
     order: 'Weergavevolgorde',
     order_hint: 'Lagere nummers komen eerst, ook op de afstandsbedieningen.',
     more_icons: 'Meer pictogrammen',
     icon: 'Pictogram',
-    less: 'Minder',
-    more: 'Meer',
     power_order: 'Inschakelvolgorde',
     no_devices: 'Nog geen apparaten: voeg ze hieronder toe.',
     add_devices: 'Apparaten toevoegen',
@@ -2166,6 +2547,7 @@ const nl: Catalog = {
       'We hebben deze ingevuld op basis van de gekozen apparaten. {set} van {total} ingesteld.',
     undo: 'Ongedaan maken',
     no_input: 'Geen ingangswissel',
+    input_in_condition: 'Alleen onder een voorwaarde',
     no_inputs_at_all: 'Geen van deze apparaten heeft ingangen.',
     without_inputs: 'Zonder ingangen: {names}',
     sequences: 'In- en uitschakelstappen',
@@ -2194,6 +2576,8 @@ const nl: Catalog = {
       'Geen antwoord van de Hub: hij stuurt de stappen misschien nog. ‘Live testen’ komt terug zodra ze voorbij zouden zijn.',
     test_incomplete:
       'Kies een commando voor elke stap om ze te testen: de Hub slaat een stap zonder commando over.',
+    test_condition:
+      'Stappen met een voorwaarde kun je niet testen: de Hub beslist die alleen tijdens een wissel.',
     step_buttons: 'Knoppen',
     buttons_question: 'Welk apparaat bedient elke groep toetsen?',
     buttons_help:
@@ -2228,6 +2612,7 @@ const nl: Catalog = {
     no_steps: 'Geen stappen.',
     add_command: 'Commando toevoegen',
     add_delay: 'Pauze toevoegen',
+    add_condition: 'Voorwaarde toevoegen',
     add_switched: 'Switched-punt toevoegen',
     step_kind: 'Stap {position}',
     step_command: 'Commando',
@@ -2242,6 +2627,106 @@ const nl: Catalog = {
     wait_after: 'Daarna wachten (ms)',
     delay_ms: 'Wachten (ms)',
     switched_note: 'Hier geldt de activiteit als gestart; de stappen erna lopen op de achtergrond.',
+    step_if: 'Stap {position}: voorwaarde',
+    if_note:
+      'De Hub controleert hier een apparaat en voert dan een van twee lijsten met stappen uit. Je kunt ze verplaatsen of verwijderen; om ze te bewerken is een Hub nodig die voorwaarden uitvoert.',
+    if_help:
+      'De Hub controleert dit als de wissel hier aankomt en verstuurt dan de stappen van een van de twee lijsten.',
+    condition_mode: 'Ze klopt als',
+    condition_all: 'Ze allemaal kloppen',
+    condition_any: 'Een ervan klopt',
+    condition_row: 'Voorwaarde {position}',
+    condition_compare: 'Vergelijking',
+    condition_is: 'Is',
+    condition_is_not: 'Is niet',
+    condition_state: 'Status',
+    condition_when: 'Wanneer',
+    condition_at_start: 'Aan het begin van de wissel',
+    condition_now: 'Nu, bij deze stap',
+    condition_wait: 'Wachten op een bekende status (seconden)',
+    condition_wait_hint:
+      'Na een wissel duurt het even voordat de Hub de status van een apparaat kent.',
+    condition_add: 'Nog een status controleren',
+    condition_delete: 'Voorwaarde {position} verwijderen',
+    condition_kept:
+      'Deze voorwaarde heeft groepen die de app niet kan bewerken: ze blijft zoals ze is.',
+    condition_broken:
+      'Ze noemt een apparaat of een status die er niet meer is, dus de activiteit kan zo niet worden opgeslagen: verwijder deze stap.',
+    condition_branch: 'Stap {position}: {branch}',
+    condition_unknown: 'Als de status niet bekend is',
+    condition_unknown_pick: 'Kies wat er moet gebeuren',
+    condition_unknown_then: '“Dan” uitvoeren',
+    condition_unknown_else: '“Anders” uitvoeren',
+    condition_unknown_hint:
+      'Bijvoorbeeld als een apparaat niet antwoordt. Kies de lijst die geen kwaad kan.',
+    condition_then: 'Dan',
+    condition_else: 'Anders',
+    condition_state_refused: 'Het apparaat kan deze status niet hebben: kies een andere.',
+    condition_never_known:
+      'De Hub kent deze status van het apparaat niet, dus geldt ze als niet bekend. Met “Waar de status vandaan komt” in de instellingen van het apparaat kun je dat veranderen.',
+    condition_assumed:
+      'Als de status niet bekend is, gaat de Hub uit van de verstuurde commando’s, en dat kan fout zijn.',
+    condition_bt_link:
+      'Deze status komt van de Bluetooth-verbinding: als de Hub die zelf heeft gesloten, zoals bij het uitzetten van het apparaat, weet hij niet of het apparaat aan staat.',
+    condition_power:
+      'De Hub zet de apparaten zelf aan en uit, welke lijst er ook loopt: kies een ander commando.',
+    condition_text: '{device}: {state}',
+    condition_text_not: 'niet ({part})',
+    condition_text_any: 'een van ({parts})',
+    condition_text_all: 'alle ({parts})',
+    rules: 'Wanneer hij klaar is, en als hij mislukt',
+    done_when: 'De stap is klaar',
+    done_sent: 'Zodra het commando is verstuurd',
+    done_acked: 'Zodra het apparaat het bevestigt',
+    done_verified: 'Zodra de status van het apparaat het laat zien',
+    done_acked_hint:
+      'De volgende stap wacht op het antwoord, hoogstens 20 seconden. Zonder antwoord gaat de reeks verder.',
+    done_acked_never: 'Niets bevestigt dit commando: kies “Zodra het commando is verstuurd”.',
+    done_no_answer: 'Niets bevestigt dit commando: de Hub weet alleen of hij het kon versturen.',
+    done_verified_hint:
+      'De volgende stap wacht erop. Laat de status na afloop van de tijd nog iets anders zien, dan is de stap mislukt; is de status onbekend, dan gaat de reeks verder.',
+    done_verified_never:
+      'De status van het apparaat kan dit niet laten zien: kies “Zodra het commando is verstuurd”.',
+    done_no_state:
+      'De Hub kent de status van dit apparaat niet. Stel “Waar de status vandaan komt” in bij de instellingen van het apparaat om erop te wachten.',
+    done_no_state_ha:
+      'Home Assistant geeft geen status voor dit apparaat, dus geen enkele stap kan erop wachten.',
+    state_shows: 'De status is',
+    state_input: 'Ingang {input}',
+    state_link: 'Bluetooth-verbinding open',
+    state_available: 'Bereikbaar',
+    state_never:
+      'De status van het apparaat laat dit nooit zien na dit commando: kies iets anders.',
+    state_seconds: 'Hoogstens (seconden)',
+    state_seconds_hint:
+      'Een netwerkcontrole of Home Assistant kan een wijziging enkele seconden later opmerken.',
+    if_it_fails: 'Als hij mislukt',
+    fail_go_on: 'Doorgaan met de volgende stap',
+    fail_retry: 'Nog één keer versturen',
+    fail_abort: 'Daar stoppen',
+    fail_ask: 'Mij vragen',
+    fail_retry_hint:
+      'Wordt na een seconde opnieuw verstuurd. Mislukt dat ook, dan gaat de reeks verder.',
+    fail_retry_state:
+      'Wordt alleen opnieuw verstuurd als de status van het apparaat laat zien dat het niet is omgeschakeld.',
+    fail_retry_early:
+      'Deze stap moet ook langer dan 45 seconden wachten: tot dan kan de status nog de oude zijn.',
+    fail_retry_never:
+      'De Hub verstuurt dit commando niet twee keer, omdat dat kwaad kan: de reeks gaat verder.',
+    fail_abort_hint:
+      'De overige stappen worden niet verstuurd en de Hub blijft in de activiteit waarin hij was.',
+    fail_abort_background:
+      'De overige stappen op de achtergrond worden niet verstuurd, behalve die een apparaat aan- of uitzetten.',
+    fail_ask_hint:
+      'De app kan dit nog niet vragen: zonder antwoord gaat de reeks verder, na hoogstens een minuut.',
+    fail_late:
+      'Een weigering die na de stap komt, wordt niet opgemerkt, tenzij de stap klaar is “Zodra het apparaat het bevestigt”.',
+    rule_acked: 'Wacht op bevestiging',
+    rule_verified: 'Wacht op de status van het apparaat',
+    rule_verified_for: 'Wacht op de status “{state}”',
+    rule_retry: 'Opnieuw verstuurd als hij mislukt',
+    rule_ask: 'Vraagt het als hij mislukt',
+    rule_abort: 'Stopt als hij mislukt',
     step_up: 'Stap {position} omhoog',
     step_down: 'Stap {position} omlaag',
     step_delete: 'Stap {position} verwijderen',
@@ -2260,8 +2745,25 @@ const nl: Catalog = {
     problem_step_command_missing: '{sequence}, stap {step}: kies een commando.',
     problem_step_command_unknown:
       '{sequence}, stap {step}: {device} heeft geen commando {command}.',
+    problem_step_value_missing:
+      '{sequence}, stap {step}: {command} van {device} heeft nog geen waarde, dus de Hub verstuurt niets. Kies er een in de stap.',
     problem_step_device_outside:
       '{sequence}, stap {step}: {device} hoort niet bij de apparaten van de activiteit, dus de Hub zet het niet aan.',
+    problem_step_unconfirmed:
+      '{sequence}, stap {step}: niets bevestigt {command}. Kies “Zodra het commando is verstuurd”.',
+    problem_step_unverified:
+      '{sequence}, stap {step}: de status van {device} kan niet laten zien waar de stap op wacht. Kies iets anders.',
+    problem_condition_device_missing:
+      '{sequence}, stap {step}: de voorwaarde noemt een apparaat dat niet meer op de Hub staat.',
+    problem_condition_state_missing:
+      '{sequence}, stap {step}: {device} kan de status uit de voorwaarde niet hebben.',
+    problem_condition_never_known:
+      '{sequence}, stap {step}: de Hub kent de status van {device} niet die de voorwaarde controleert.',
+    problem_condition_unknown_missing:
+      '{sequence}, stap {step}: kies wat er moet gebeuren als de status niet bekend is.',
+    problem_condition_empty: '{sequence}, stap {step}: voeg een stap toe onder “Dan” of “Anders”.',
+    problem_condition_power:
+      '{sequence}, stap {step}: {command} zet {device} aan of uit, en dat kan een stap onder een voorwaarde niet.',
     problem_input_twice:
       '{sequence}, stap {step}: {device} wisselt opnieuw van ingang ({command}).',
     problem_switched_twice: '{sequence}, stap {step}: alleen het eerste Switched-punt telt.',
@@ -2296,6 +2798,13 @@ const nl: Catalog = {
     led_ack: 'Knipperen bij opdracht',
     led_ack_hint:
       'Laat het voorlicht kort uitgaan wanneer een opdracht wordt geaccepteerd (niet actief als het licht uit is).',
+    led_night: '’s Nachts uit',
+    led_night_hint:
+      'Het voorlicht is uit tussen de tijden hieronder, in de tijdzone van de Hub. Koppelen en updates gebruiken het nog wel.',
+    led_night_now: 'Het voorlicht is nu uit: het is nacht.',
+    led_night_start: 'Uit vanaf',
+    led_night_end: 'Weer aan om',
+    led_night_same: 'Kies een eindtijd die anders is dan de begintijd.',
     source: 'Updatebron',
     source_address: 'Adres',
     source_hint: 'Leeg: de officiële bron. Een mirror is een http://- of https://-adres.',
@@ -2317,7 +2826,6 @@ const nl: Catalog = {
   },
   update: {
     title: 'Software-update',
-    installed: 'Geïnstalleerde versie',
     dev_installed: 'Ontwikkelbuild: {build}, commit {commit}',
     build_pr: 'pull request #{pr}',
     build_branch: 'branch {branch}',
@@ -2338,6 +2846,9 @@ const nl: Catalog = {
     check: 'Controleren',
     found: 'Versie {version} is beschikbaar.',
     check_failed: 'De Hub kon niet naar updates zoeken: {error}',
+    auto_check: 'Elke dag naar updates zoeken',
+    auto_check_hint:
+      'Eén keer per dag, en een paar minuten na het opstarten, leest de Hub één klein openbaar bestand van zijn updatebron om te zien of er een nieuwe versie is. Hij stuurt niets over zichzelf en installeert niets uit zichzelf.',
     token: 'GitHub-token',
     token_hint:
       'Alleen voor een privé-updatebron: meegestuurd met Controleren en Installeren, nooit opgeslagen.',
@@ -2383,8 +2894,90 @@ const nl: Catalog = {
     unchanged: 'De update is klaar, maar de Hub draait nog versie {version}.',
     repair_failed: 'Het systeem is nog steeds niet geschreven: installeer de update opnieuw.',
     failed: 'De update is mislukt: {error}',
+    rolled_back: 'Versie {version} werkte niet: terug naar {to}.',
+    rolled_back_hub_daemon: 'De Hub-software startte niet of antwoordde niet meer.',
+    rolled_back_hub_rf: 'Het deel dat met de Harmony-afstandsbedieningen praat, werkte niet.',
+    rolled_back_hub_btstack: 'Bluetooth werkte niet.',
+    rolled_back_restarts: 'Een deel van de Hub-software bleef opnieuw starten.',
+    rolled_back_starts:
+      'De Hub is drie keer gestart voordat de nieuwe versie lang genoeg had gewerkt.',
+    rolled_back_files: 'Niet alle bestanden van de nieuwe versie konden worden geïnstalleerd.',
+    rolled_back_unknown: 'De nieuwe versie werkte niet goed.',
+    rolled_back_lost:
+      'De Hub is vanzelf teruggegaan. Instellingen, accounts en wachtwoorden die na de update zijn gewijzigd, zijn weer zoals ervoor. Koppel Bluetooth-apparaten en afstandsbedieningen die je sindsdien hebt gekoppeld opnieuw.',
     timed_out: 'De Hub heeft de update niet afgerond: controleer hem en herstart hem zo nodig.',
+    restart_timed_out:
+      'De Hub is nog niet terug. Wacht nog ongeveer tien minuten, want hij kan vanzelf teruggaan naar de vorige versie, en herstart hem pas daarna.',
     no_restart: 'De Hub is niet aan de update begonnen.',
+  },
+  updates: {
+    done_at: 'Bijgewerkt naar {version} · {time}',
+    from_updates: 'Wordt geïnstalleerd vanuit Updates, na de Hub.',
+    current: 'Bijgewerkt',
+    installed: '{version} geïnstalleerd',
+    save_source: 'Bron opslaan',
+    status_count: {
+      one: '{count} update beschikbaar',
+      other: '{count} updates beschikbaar',
+    },
+    status_current: 'Alles bijgewerkt',
+    status_current_hub: 'Hub en afstandsbedieningen bijgewerkt',
+    remote_name: '{name} · plaats {slot}',
+    installing: 'Installeren…',
+    waiting: 'Wacht',
+    after_hub: 'na de Hub',
+    skipped_battery: 'Batterij onder 40%: eerst opladen',
+    skipped_usb: 'Heeft eerst één update via USB nodig',
+    skipped_kernel6: 'Heeft eerst Linux 6.18 via USB nodig',
+    skipped_bundle: 'Alleen te installeren met het releasepakket',
+    skipped_sign_in: 'Zet aanmelden aan om plugins te installeren',
+    skipped_rolled_back: 'Werkte de vorige keer niet',
+    rebuild: 'Opnieuw bouwen voor deze Hub',
+    available: 'Update beschikbaar',
+    update: 'Bijwerken',
+    rebuild_action: 'Opnieuw bouwen',
+    remote_asleep:
+      'De afstandsbediening antwoordde niet: hij slaapt of is buiten bereik. Druk op een toets, houd hem bij de Hub en probeer het opnieuw.',
+    remote_battery:
+      'De afstandsbediening weigerde de update: de batterij is onder 40%. Laad hem op en probeer het opnieuw.',
+    remote_stopped: 'De overdracht stopte voor het einde. Probeer het opnieuw om verder te gaan.',
+    remote_lost:
+      'De afstandsbediening is niet teruggekomen met de nieuwe versie: controleer hem en probeer het opnieuw.',
+    part_hub: 'de Hub',
+    part_remotes: {
+      one: '{count} afstandsbediening',
+      other: '{count} afstandsbedieningen',
+    },
+    part_plugins: {
+      one: '{count} plugin',
+      other: '{count} plugins',
+    },
+    summary: 'Te installeren: {list}, in deze volgorde.',
+    running: 'Bijwerken op volgorde',
+    step: 'Stap {index} van {count}.',
+    can_leave: 'Je kunt dit scherm verlaten: het gaat door.',
+    stop_after: 'Stoppen na deze stap',
+    stopped: 'Gestopt bij {name}',
+    in_order: 'Alles op volgorde bijwerken',
+    nothing: 'Alles is bijgewerkt.',
+    nothing_new: 'Geen andere update om te installeren.',
+    carry_on: 'Doorgaan',
+    update_all: 'Alles bijwerken',
+    group_hub: '1 · Hub',
+    group_remotes: '2 · Afstandsbedieningen',
+    group_plugins: '3 · Plugins',
+    remotes_wait:
+      'Afstandsbedieningen worden bijgewerkt zodra de Hub bij is: ze krijgen de firmware van de versie van de Hub.',
+    plugins_wait:
+      'Plugins worden bijgewerkt zodra de Hub bij is: ze zijn gebouwd voor de versie van de Hub.',
+    remotes_current: 'Alle afstandsbedieningen zijn bijgewerkt.',
+    plugins_current: 'Alle plugins zijn bijgewerkt.',
+    more: 'Meer',
+    confirm_all_title: 'Alles bijwerken?',
+    confirm_all_hub:
+      'De Hub herstart eerst zijn diensten: afstandsbedieningen en activiteiten stoppen een paar minuten, daarna herlaadt de app en gaat door.',
+    confirm_all_remotes: 'Houd de afstandsbedieningen bij de Hub met meer dan 40% batterij.',
+    see: 'Updates bekijken',
   },
   versions: {
     title: 'Versies',
@@ -2495,7 +3088,7 @@ const nl: Catalog = {
     start: 'Terugzetten',
     warn_title: 'Terug naar de originele firmware?',
     warn_message:
-      'Apparaten, activiteiten, knoptoewijzingen, accounts, MQTT-instellingen, Bluetooth-koppelingen, de wifi-instellingen en de SSH-toegang worden verwijderd. Maak eerst een back-up.',
+      'Apparaten, activiteiten, knoptoewijzingen, accounts, MQTT-instellingen, Bluetooth-koppelingen, de wifi-instellingen en de SSH-toegang worden verwijderd. Maak eerst een back-up, met de wachtwoorden als u die nodig hebt.',
     continue: 'Doorgaan',
     confirm_title: 'Typ {word} om terug te gaan',
     confirm_message: 'De app kan dit niet ongedaan maken. Typ {word} om te bevestigen.',
@@ -2592,6 +3185,21 @@ const nl: Catalog = {
     way_back_router: 'Zoek zijn adres in de apparatenlijst van je router.',
     notice_applied:
       'De IP-instellingen zijn toegepast. Als deze pagina niet meer antwoordt, open de Hub op zijn nieuwe adres.',
+    notice_trial: {
+      one: 'De Hub probeert dit adres. Als niets hem daar binnen {count} minuut bereikt, gaat hij terug naar de vorige instellingen.',
+      other:
+        'De Hub probeert dit adres. Als niets hem daar binnen {count} minuten bereikt, gaat hij terug naar de vorige instellingen.',
+    },
+    notice_trial_next_start: {
+      one: 'De Hub probeert dit adres vanaf de volgende start. Als niets hem daar binnen {count} minuut bereikt, gaat hij terug naar de vorige instellingen.',
+      other:
+        'De Hub probeert dit adres vanaf de volgende start. Als niets hem daar binnen {count} minuten bereikt, gaat hij terug naar de vorige instellingen.',
+    },
+    reverted_no_answer: 'De Hub is terug op de vorige IP-instellingen: niets bereikte hem op {ip}.',
+    reverted_in_use:
+      'De Hub is terug op de vorige IP-instellingen: een ander apparaat gebruikt {ip}.',
+    reverted_interrupted:
+      'De Hub is terug op de vorige IP-instellingen: hij startte opnieuw op tijdens het proberen van {ip}.',
     notice_restarting:
       'De Hub herstart met de nieuwe instellingen: over ongeveer een minuut terug.',
     notice_joined:
@@ -2758,6 +3366,35 @@ const nl: Catalog = {
     rediscover_sent: 'De Hub is gevraagd zijn entiteiten opnieuw te publiceren.',
     rediscover_failed: 'Niet gestuurd: {error}',
   },
+  ha_bridge: {
+    title: 'Home Assistant-bridge',
+    state: 'Bridge',
+    connected: 'Verbonden',
+    disconnected: 'Niet verbonden',
+    connected_since: 'Verbonden sinds {time}',
+    left_at: 'Vertrokken op {time}',
+    instance: 'Instantie',
+    none_linked: 'Geen gekoppeld',
+    link_hint:
+      'Er is geen Home Assistant-instantie gekoppeld. Schakel aanmelden in, maak een toegangstoken met de rol Beheerder aan onder Gebruikers en toegang en voeg de Harmony-NG-integratie toe in Home Assistant.',
+    copy_id: 'Instantie-ID kopiëren',
+    devices: 'Apparaten',
+    devices_count: {
+      one: '{count} apparaat',
+      other: '{count} apparaten',
+    },
+    not_exported: {
+      one: '{count} niet meer geëxporteerd',
+      other: '{count} niet meer geëxporteerd',
+    },
+    load_failed: 'De Hub heeft de bridgestatus niet verzonden: {error}',
+    forget: 'Instantie vergeten',
+    forget_title: 'Home Assistant-instantie vergeten?',
+    forget_message:
+      'De opgeslagen instantie wordt vergeten en de bridge verbroken. Apparaten zonder verwijzingen worden verwijderd; de andere blijven staan als niet meer geëxporteerd totdat hun verwijzingen weg zijn.',
+    forgotten: 'Instantie vergeten: {removed} verwijderd, {kept} behouden.',
+    forget_failed: 'Niet vergeten: {error}',
+  },
   logitech: {
     title: 'Logitech-compatibele modus',
     label: 'Antwoorden als een Logitech Hub',
@@ -2804,6 +3441,7 @@ const nl: Catalog = {
     free: '{size} vrij',
     this_hub: 'Deze Hub',
     theme_signature: 'Signature',
+    theme_signature_glass: 'Signature Glass',
     theme_system: 'Systeemthema',
     theme_dark: 'Donker',
     theme_light: 'Licht',
@@ -3000,6 +3638,7 @@ const nl: Catalog = {
     key_green: 'Groen',
     key_yellow: 'Geel',
     key_blue: 'Blauw',
+    key_consumer: 'Consumer {code}',
     key_watchlist: 'Kijklijst',
     key_assistant: 'Assistent',
     key_settings: 'Instellingen',
@@ -3077,6 +3716,7 @@ const nl: Catalog = {
     saved: 'Toewijzing opgeslagen op de Hub.',
   },
   ir_tools: {
+    combine_subtitle: 'Maak van meerdere apparaten één',
     title: 'Hulpmiddelen',
     lab_subtitle: 'Enkele commando’s van een apparaat na elkaar versturen',
     capture_subtitle: 'De infraroodcodes zien die de Hub ontvangt',
@@ -3141,6 +3781,47 @@ const nl: Catalog = {
     copied: 'Tijden gekopieerd',
     copy_failed: 'De tijden konden niet worden gekopieerd',
   },
+  usb_boot: {
+    title: 'Opstarten vanaf USB',
+    running: 'Draait vanaf de USB-stick: {name}',
+    boots_next: 'Start hierna op',
+    boot_next: 'Hierna opstarten',
+    flash: 'Het flashgeheugen van de Hub',
+    flash_note: 'Start op als de stick er niet is of er geen systeem gekozen is',
+    use_flash: 'Flash gebruiken',
+    note: 'De keuze geldt vanaf de volgende herstart. Start een systeem niet op, dan start de flash. De USB-stick wordt opnieuw geprobeerd na de volgende goede start van de flash en na een stroomonderbreking.',
+    action_failed: 'De Hub weigerde: {error}',
+  },
+  combine: {
+    intro:
+      'Maak van twee of meer apparaten één apparaat dat elk commando op zijn eigen manier verstuurt: infrarood, Bluetooth, netwerk of plugin. Activiteiten, afstandsbedieningstoetsen, favorieten en indelingen gaan naar het nieuwe apparaat, en de oude apparaten worden verwijderd.',
+    backup_first:
+      'Download eerst een volledige back-up: zonder die back-up kun je de oude apparaten niet terughalen.',
+    backup_done: 'Back-up gedownload. Houd het bestand privé: het bevat wachtwoorden en sleutels.',
+    backup: 'Volledige back-up downloaden',
+    devices: 'Te combineren apparaten',
+    order_note:
+      'Vink 2 tot {max} apparaten aan. Het eerst aangevinkte apparaat bepaalt: zijn vertragingen en instellingen blijven. Elk apparaat houdt zijn eigen aan/uit-commando’s en ingangen.',
+    name: 'Naam van het nieuwe apparaat',
+    name_long: 'De naam is te lang.',
+    refused: 'De Hub weigerde: {error}. Er is niets gewijzigd.',
+    preview: 'Voorbeeld',
+    combine: 'Combineren',
+    preview_title: 'Wat er verandert',
+    new_device: "{commands} commando's · {transports}",
+    moves:
+      'Activiteiten: {activities} · Andere apparaten: {devices} · Toetsindelingen en indelingen: {maps}',
+    renamed: '‘{from}’ wordt ‘{to}’',
+    confirm_title: { one: '{count} apparaat combineren?', other: '{count} apparaten combineren?' },
+    confirm_message:
+      '{names} worden één apparaat en worden verwijderd. Zonder de back-up kun je dit niet ongedaan maken.',
+    done: '{name} is klaar.',
+    unknown:
+      'De Hub gaf geen antwoord: {error}. Misschien heeft hij de apparaten al samengevoegd: kijk in de apparatenlijst voordat je het opnieuw probeert.',
+    input_renamed: 'Ingang ‘{from}’ wordt ‘{to}’',
+    input_steps: 'Activiteiten waarin een ingang een startstap wordt: {count}',
+    power_steps: 'Activiteiten waarvan de aan/uit-stappen veranderen: {count}',
+  },
   usb: {
     title: 'USB-opslag',
     data_on: 'Gegevens, pictogrammen en plug-ins',
@@ -3187,6 +3868,9 @@ const nl: Catalog = {
     theme: 'Thema',
     theme_system: 'Systeem',
     theme_system_hint: 'Volgt de lichte of donkere instelling van het apparaat.',
+    theme_plugin_hint: 'Een themaplug-in van deze Hub.',
+    theme_plugin_missing:
+      'Deze Hub heeft dit thema nu niet. Het komt terug als de Hub het weer heeft.',
     about: 'Over',
     version: 'Versie',
     licences: 'Licenties',
@@ -3274,6 +3958,71 @@ const nl: Catalog = {
       'Geblokkeerd door CORS in de browser. Meld aan als admin om via de Hub op te halen.',
     upload_error: 'Kon pictogram niet opslaan: {error}',
     add_icon: 'Eigen pictogram toevoegen',
+  },
+  remote_plugins: {
+    title: 'Thema’s en apps',
+    row_detail: 'Thema’s en apps op deze afstandsbediening installeren',
+    unsupported:
+      'Thema’s en apps hebben een afstandsbediening met het Linux 6.18-systeem en actuele firmware nodig.',
+    tab_themes: 'Thema’s',
+    tab_apps: 'Apps',
+    installed: 'Op deze afstandsbediening',
+    none_installed: 'Nog niets geïnstalleerd',
+    marketplace: 'Marktplaats',
+    load_catalog: 'Marktplaats bekijken',
+    catalog_failed: 'De marktplaats kon niet worden geladen: {error}',
+    catalog_empty: 'Hiervan staat nog niets in de marktplaats',
+    unverified: 'Niet-geverifieerde bron',
+    space: '{free} MB vrij op de afstandsbediening voor plugins',
+    no_room: 'Niet genoeg ruimte op de afstandsbediening',
+    install: 'Installeren',
+    sending: 'Verzenden naar de afstandsbediening… {percent}%',
+    checking: 'De afstandsbediening controleert het pakket…',
+    installed_ok: '{name} geïnstalleerd',
+    install_failed: 'Installatie mislukt: {error}',
+    upload: 'Installeren uit een bestand',
+    upload_hint:
+      'Een .tar.gz-pakket van hoogstens 1 MB, gemaakt met de SDK voor afstandsbedieningsplugins.',
+    use_now: 'Nu gebruiken',
+    use_day: 'Overdag gebruiken',
+    use_night: '’s Nachts gebruiken',
+    in_use: 'In gebruik',
+    day: 'Overdag',
+    night: '’s Nachts',
+    remove: 'Verwijderen',
+    remove_confirm: '{name} van deze afstandsbediening verwijderen?',
+    launch: 'Openen op de afstandsbediening',
+    stop: 'Stoppen',
+    running: 'Actief',
+    permissions_title: '{name} toestaan om te gebruiken:',
+    permissions_sensitive:
+      'Sommige reiken verder dan de afstandsbediening: sta ze alleen toe voor een app die je vertrouwt.',
+    accept: 'Toestaan en installeren',
+    apps_need_auth: 'Zet aanmelden op de Hub aan voordat je apps installeert.',
+    version: 'Versie {version}',
+    no_answer:
+      'De afstandsbediening antwoordde niet. Neem hem op om hem te wekken en probeer het opnieuw.',
+  },
+  ha_icons: {
+    title: 'Home Assistant-pictogrammen (alle afstandsbedieningen)',
+    hint: 'Voor alle afstandsbedieningen: de Home Assistant-rij en de apparaten van elk type zonder eigen pictogram. Tik op een rij om een pictogram van de Hub te kiezen.',
+    row: 'Home Assistant-rij',
+    light: 'Lampen',
+    switch: 'Schakelaars',
+    input_boolean: 'Booleaanse invoer',
+    cover: 'Rolluiken',
+    fan: 'Ventilatoren',
+    media_player: 'Mediaspelers',
+    scene: 'Scènes en scripts',
+    climate: 'Thermostaten',
+    standard: 'Standaardpictogram',
+    reset: 'Standaard',
+    use: 'Dit pictogram gebruiken',
+    saved: 'Pictogram opgeslagen. Een afstandsbediening in slaapstand krijgt het bij het ontwaken.',
+    reset_done:
+      'Standaardpictogram hersteld. Een afstandsbediening in slaapstand krijgt het bij het ontwaken.',
+    save_failed: 'Kon het pictogram niet wijzigen: {error}',
+    load_failed: 'De Hub heeft de pictogrammen niet verzonden: {error}',
   },
   errors: {
     generic: 'Er is iets misgegaan: {error}',

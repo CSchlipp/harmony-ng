@@ -1,9 +1,11 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bundleFixture } from '../../../test/fixtures/backup';
+import { bundleFixture, safeBundleFixture } from '../../../test/fixtures/backup';
+import { snapshotFixture } from '../../../test/fixtures/snapshot';
 import { mockHubHttp } from '../../../test/mock-hub-http';
 import { HubError } from '../../../lib/services/http';
+import { HubStore } from '../../../lib/services/hub.svelte';
 import BackupScreen from './BackupScreen.svelte';
 import { RestoreJob } from './restore-job.svelte';
 
@@ -28,21 +30,36 @@ afterEach(() => vi.restoreAllMocks());
 
 /** The Hub's exports (docs/API.md 9.1): what a restore of each type reads back. */
 const exports: Record<string, () => unknown> = {
-  '/export/bundle': bundleFixture,
+  '/export/bundle': safeBundleFixture,
+  '/export/bundle?secrets=1': bundleFixture,
   '/export/wifi': () => 'network={}\n',
-  '/export/devices': () => bundleFixture().devices,
-  '/export/mqtt': () => bundleFixture().mqtt,
+  '/export/devices?secrets=1': () => bundleFixture().devices,
+  '/export/mqtt?secrets=1': () => bundleFixture().mqtt,
 };
 
-function renderScreen(post: (path: string, body: Record<string, unknown>) => Promise<unknown>) {
+function renderScreen(
+  post: (path: string, body: Record<string, unknown>) => Promise<unknown>,
+  capabilities = snapshotFixture.hub.capabilities,
+) {
   const http = mockHubHttp(async (path: string) => {
+    // Older firmware leaves nothing out.
+    if (path === '/export/bundle' && !capabilities.includes('backup_secrets'))
+      return bundleFixture();
+    // firmware without the gist backups: that section stays hidden here (GistBackupSection.test.ts)
+    if (path === '/api/backup/gist') throw new HubError('http', 'Not Found', { status: 404 });
     const read = exports[path];
     if (!read) throw new Error(`unexpected GET ${path}`);
     return read();
   }, post);
-  render(BackupScreen, { http, job: new RestoreJob() });
+  const hub = new HubStore();
+  hub.snapshot = { ...snapshotFixture, hub: { ...snapshotFixture.hub, capabilities } };
+  render(BackupScreen, { http, job: new RestoreJob(), hub });
   return http;
 }
+
+/** The backups the screen read (not the gist section's status) */
+const exportCalls = (http: { get: { mock: { calls: unknown[][] } } }) =>
+  http.get.mock.calls.map((call) => call[0]).filter((path) => path !== '/api/backup/gist');
 
 const bundleFile = () =>
   new File([JSON.stringify(bundleFixture())], 'harmony_backup_bundle.json', {
@@ -65,9 +82,92 @@ describe('BackupScreen, download', () => {
         'wpa_supplicant.conf',
       ]),
     );
-    expect(http.get.mock.calls.map((call) => call[0])).toEqual(['/export/bundle', '/export/wifi']);
-    expect(JSON.parse(await saved[0].blob.text())).toEqual(bundleFixture());
+    expect(exportCalls(http)).toEqual(['/export/bundle', '/export/wifi']);
+    expect(JSON.parse(await saved[0].blob.text())).toEqual(safeBundleFixture());
     expect(await saved[1].blob.text()).toBe('network={}\n');
+  });
+});
+
+describe('BackupScreen, passwords and keys', () => {
+  const pick = (name: RegExp) => userEvent.click(screen.getByRole('button', { name }));
+  const oldFirmware = ['events'];
+
+  it('downloads them only when asked, after a warning of what the files then hold', async () => {
+    const http = renderScreen(async () => ({}));
+    const choice = screen.getByRole('switch', { name: 'Include passwords and keys' });
+    expect(choice).not.toBeChecked();
+    expect(screen.getByText(/^Everything but the passwords and keys/)).toBeInTheDocument();
+    expect(screen.getByText(/A key you typed in .* HTTP or TCP command stays/)).toBeInTheDocument();
+    expect(screen.queryByText(/never share it/)).toBeNull();
+
+    await userEvent.click(choice);
+    expect(await screen.findByText(/never share it/)).toBeInTheDocument();
+    await pick(/^Full backup/);
+    await pick(/^MQTT/);
+    await pick(/^Wi-Fi/);
+    await waitFor(() => expect(saved).toHaveLength(3));
+    expect(saved[0].name).toBe('harmony_backup_bundle_with_passwords.json');
+    expect(exportCalls(http)).toEqual([
+      '/export/bundle?secrets=1',
+      '/export/mqtt?secrets=1',
+      '/export/wifi',
+    ]);
+  });
+
+  it('says that older firmware always puts them in', async () => {
+    renderScreen(async () => ({}), oldFirmware);
+    expect(screen.queryByRole('switch', { name: 'Include passwords and keys' })).toBeNull();
+    expect(await screen.findByText(/firmware cannot leave the passwords/)).toBeInTheDocument();
+    await pick(/^Full backup/);
+    await waitFor(() =>
+      expect(saved.map((file) => file.name)).toEqual(['harmony_backup_bundle_with_passwords.json']),
+    );
+  });
+
+  async function restoreSafeFile() {
+    await userEvent.upload(
+      screen.getByLabelText('Choose a file', { selector: 'input' }),
+      new File([JSON.stringify(safeBundleFixture())], 'harmony_backup_bundle.json'),
+    );
+  }
+
+  it('says what a file lacks before the restore, and what to enter again after it', async () => {
+    renderScreen(async () => ({
+      ok: true,
+      secrets: {
+        kept: [{ section: 'wifi' }],
+        missing: [
+          { section: 'devices', id: '101', name: 'Test TV', field: 'httpPassword' },
+          { section: 'devices', id: '101', name: 'Test TV', field: 'httpHeaders.Cookie' },
+          { section: 'btstack_keys' },
+        ],
+        removed: [{ section: 'mqtt', field: 'password' }],
+      },
+    }));
+    await restoreSafeFile();
+    expect(
+      await screen.findByText(
+        /^Not in the file: passwords or keys of Wi-Fi, Bluetooth link keys, MQTT, Test TV\./,
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Restore' }),
+    );
+    expect(
+      await screen.findByText(
+        'Enter these passwords again, or pair again: Test TV, Bluetooth link keys',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('The Hub kept its own passwords and keys: Wi-Fi')).toBeInTheDocument();
+    expect(screen.getByText(/^These passwords or keys were removed.*: MQTT$/)).toBeInTheDocument();
+  });
+
+  it('warns before older firmware clears them with such a file', async () => {
+    renderScreen(async () => ({ ok: true }), oldFirmware);
+    await restoreSafeFile();
+    expect(await screen.findByText(/firmware would clear those of MQTT/)).toBeInTheDocument();
   });
 });
 
@@ -100,7 +200,7 @@ describe('BackupScreen, restore', () => {
       '/import',
       { target: 'bundle', payload: bundleFixture(), restore_network: false },
     ]);
-    expect(http.get.mock.calls.map((call) => call[0])).toEqual(['/export/bundle']);
+    expect(exportCalls(http)).toEqual(['/export/bundle?secrets=1']);
     expect(screen.getByText('Left as they were: Wi-Fi, Ethernet')).toBeInTheDocument();
   });
 
@@ -165,7 +265,7 @@ describe('BackupScreen, restore', () => {
       '/import',
       { target: 'devices', payload: bundleFixture().devices, restore_network: false },
     ]);
-    expect(http.get.mock.calls.map((call) => call[0])).toEqual(['/export/devices']);
+    expect(exportCalls(http)).toEqual(['/export/devices?secrets=1']);
   });
 
   it('sends pasted Wi-Fi text as it is, after the network warning', async () => {
@@ -235,6 +335,44 @@ describe('BackupScreen, restore', () => {
       await screen.findByText('The Hub refused the restore: nothing was changed.'),
     ).toBeInTheDocument();
     expect(screen.getByText(/'settings' is not valid/)).toBeInTheDocument();
-    expect(http.get).not.toHaveBeenCalled();
+    expect(exportCalls(http)).toEqual([]);
+  });
+});
+
+describe('BackupScreen, encrypted backup', () => {
+  it('opens an encrypted file on the Hub with its passphrase, then checks it as a full backup', async () => {
+    const http = renderScreen(async (path: string, body: Record<string, unknown>) => {
+      if (path !== '/api/backup/decrypt') throw new Error(`unexpected POST ${path}`);
+      if (body.passphrase !== 'the right passphrase')
+        throw new HubError('http', 'wrong passphrase', { status: 422 });
+      return { ok: true, bundle: bundleFixture() };
+    });
+    const envelope = {
+      format: 'harmony-ng-backup',
+      version: 1,
+      kind: 'manual',
+      data: 'SE5HQkFLMQ==',
+    };
+    await userEvent.upload(
+      screen.getByLabelText('Choose a file', { selector: 'input' }),
+      new File([JSON.stringify(envelope)], 'harmony-ng-manual-20270116-080000.json'),
+    );
+    expect(await screen.findByText(/This is an encrypted backup/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Passphrase'), 'not the passphrase');
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(
+      await screen.findByText('Wrong passphrase, or the file was changed.'),
+    ).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText('Passphrase'));
+    await userEvent.type(screen.getByLabelText('Passphrase'), 'the right passphrase');
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled());
+    expect(screen.queryByText(/This is an encrypted backup/)).toBeNull();
+    expect(http.post.mock.calls[1][1]).toEqual({
+      file: envelope,
+      passphrase: 'the right passphrase',
+    });
   });
 });

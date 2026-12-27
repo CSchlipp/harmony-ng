@@ -3,6 +3,7 @@ import type { Device } from '../../../lib/services/types';
 import { inventoryFixture } from '../../../test/fixtures/inventory';
 import {
   autoPower,
+  btIdValue,
   deviceForm,
   deviceKinds,
   formChanges,
@@ -37,7 +38,7 @@ describe('deviceForm', () => {
     expect(form.pressMinRepeats).toBe(3);
     expect(form.repeatPerHold).toBe(false);
     expect(form.btReconnectDelaySec).toBe(2);
-    expect(form.btReconnectDurationSec).toBe(60);
+    expect(form.btReconnectDurationSec).toBe(0);
     expect(form.btAutoReconnect).toBe(true);
     expect(form.controlPort).toBe(7);
     expect(form.stateSource).toBe('assumed');
@@ -74,6 +75,61 @@ describe('deviceForm', () => {
     expect(deviceForm({ ...player, btTriggerCommandName: '2001:PowerOn' }).btTrigger).toBe(
       '2001:PowerOn',
     );
+  });
+
+  it('reads and sends the Bluetooth identity of a host', () => {
+    expect(deviceForm(player)).toMatchObject({ btName: '', btVendorId: '', btProductId: '' });
+    const identified = deviceForm({
+      ...player,
+      btVendorId: 0x000d,
+      btProductId: 0xc52b,
+      btName: 'Harmony TV',
+    });
+    expect(identified).toMatchObject({
+      btName: 'Harmony TV',
+      btVendorId: '0x000D',
+      btProductId: '0xC52B',
+    });
+    expect(
+      edited(player, (form) => {
+        form.btName = '  Harmony TV  ';
+        form.btVendorId = '0x000D';
+        form.btProductId = '4660';
+      }),
+    ).toEqual({ btName: 'Harmony TV', btVendorId: 0x000d, btProductId: 4660 });
+    const stored: Device = { ...player, btName: 'TV', btVendorId: 0x046d, btProductId: 0xc52b };
+    expect(
+      edited(stored, (form) => {
+        form.btName = '';
+        form.btVendorId = '';
+        form.btProductId = '';
+      }),
+    ).toEqual({ btName: null, btVendorId: null, btProductId: null });
+    expect(btIdValue('0x046D')).toBe(0x046d);
+    expect(btIdValue(' 0Xffff ')).toBe(0xffff);
+    expect(btIdValue('13')).toBe(13);
+    expect(btIdValue('')).toBeNull();
+    expect(btIdValue('0x10000')).toBeUndefined();
+    expect(btIdValue('000D')).toBeUndefined();
+    expect(btIdValue('70000')).toBeUndefined();
+    expect(btIdValue('-1')).toBeUndefined();
+  });
+
+  it('refuses a Bluetooth name or id the Hub would refuse', () => {
+    expect(formProblem(player, { ...deviceForm(player), btVendorId: '0x10000' })).toBe(
+      'device_settings.bt_id_invalid',
+    );
+    expect(formProblem(player, { ...deviceForm(player), btProductId: 'xyz' })).toBe(
+      'device_settings.bt_id_invalid',
+    );
+    expect(formProblem(player, { ...deviceForm(player), btName: 'a\nb' })).toBe(
+      'device_settings.bt_name_invalid',
+    );
+    expect(formProblem(player, { ...deviceForm(player), btName: 'é'.repeat(32) })).toBe(
+      'device_settings.bt_name_invalid',
+    );
+    expect(formProblem(player, { ...deviceForm(player), btName: 'é'.repeat(31) })).toBeNull();
+    expect(formProblem(tv, { ...deviceForm(tv), btVendorId: 'xyz' })).toBeNull();
   });
 
   it('reads the settings of a plugin device and of each plugin of a combined device', () => {
@@ -313,6 +369,25 @@ describe('inputs', () => {
     const ha: Device = { ...lamp, inputs: [{ name: 'TV', command: 'Source' }] };
     expect(edited(ha, (form) => (form.inputs = []))).toEqual({});
     expect(formProblem(ha, { ...deviceForm(ha), inputs: [{ name: '', command: 'x' }] })).toBeNull();
+  });
+
+  it('saves the other settings of a device with an input its menu selects', () => {
+    const menu: Device = {
+      ...listed,
+      inputs: [{ name: 'HDMI 1', command: 'Input HDMI 1' }, { name: 'HDMI 2' }],
+      inputSwitching: { mode: 'current', open: 'Source', next: 'DirectionDown' },
+    };
+    const form = { ...deviceForm(menu), name: 'Den TV' };
+    expect(formProblem(menu, form)).toBeNull();
+    expect(edited(menu, (form) => (form.name = 'Den TV'))).toEqual({ name: 'Den TV' });
+    // A list that did change goes whole; the Hub takes an empty command as none.
+    expect(edited(menu, (form) => form.inputs.push({ name: 'TV', command: 'PowerOn' }))).toEqual({
+      inputs: [
+        { name: 'HDMI 1', command: 'Input HDMI 1' },
+        { name: 'HDMI 2', command: '' },
+        { name: 'TV', command: 'PowerOn' },
+      ],
+    });
   });
 
   it('keeps a list that breaks a rule from being saved', () => {

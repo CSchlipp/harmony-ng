@@ -6,6 +6,7 @@
 #include "remote_config.h"
 #include "remote_rf.h"
 #include "harmony_version.h"
+#include "remote_plugin_app.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,7 +69,7 @@ static void execute_remote_reboot(void) {
  * nothing is changed: the installers put it there. */
 static void execute_remote_factory_reset(void) {
     if (access("/data/factory_reset.sh", R_OK) != 0) {
-        show_notice("Reset script missing: reinstall first", 4000);
+        show_notice(tr(STR_NOTICE_RESET_MISSING), 4000);
         render_screen();
         return;
     }
@@ -80,11 +81,11 @@ static void execute_remote_factory_reset(void) {
     if (uname(&u) == 0 && strncmp(u.release, "2.6.37", 6) != 0 &&
         system("K=/mnt/data/kernel6; s=$(cat $K/stock.uImage.md5 2>/dev/null); "
                "[ -n \"$s\" ] && [ \"$(md5sum < $K/stock.uImage 2>/dev/null | cut -d' ' -f1)\" = \"$s\" ]") != 0) {
-        show_notice("No stock kernel copy: roll back first", 4000);
+        show_notice(tr(STR_NOTICE_NO_STOCK_KERNEL), 4000);
         render_screen();
         return;
     }
-    show_notice("Restoring stock & rebooting...", 6000);
+    show_notice(tr(STR_NOTICE_RESTORING), 6000);
     render_screen();
     system("if [ -x /data/init.sh ]; then /data/init.sh stop 2>/dev/null || true; fi; "
            "killall -9 init.sh remote_watchdog.sh 2>/dev/null || true; "
@@ -97,6 +98,7 @@ static void execute_remote_factory_reset(void) {
  * The top-level page order belongs to the caller. */
 bool settings_go_back(void) {
     if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) return false;
+    if (g_settings_subview == SETTINGS_VIEW_IR_LEARN) ui_ir_learn_close();
     int row;
     g_settings_subview = settings_parent(&row);
     if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) g_selected_category = row;
@@ -108,7 +110,10 @@ bool settings_go_back(void) {
 
 void execute_settings_action(int idx) {
     if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
-        if (idx >= 0 && idx < 6) {
+        if (idx == SETTINGS_CATEGORY_APPS && idx < settings_category_count()) {
+            g_selected_category = idx;
+            ui_apps_open(); /* the picker over Settings; closing it comes back here */
+        } else if (idx >= 0 && idx < SETTINGS_CATEGORY_APPS) {
             g_selected_category = idx;
             g_settings_subview = (settings_subview_t)(SETTINGS_VIEW_ACTIVITIES + idx);
             g_selected_sub_item = 0;
@@ -151,6 +156,14 @@ void execute_settings_action(int idx) {
                 g_row_size = (g_row_size + 1) % ROW_SIZE_COUNT;
                 save_settings_conf();
                 break;
+            case 6:
+                pthread_mutex_lock(&g_render_mutex);
+                g_activity_pages = !g_activity_pages;
+                if (g_has_hub_config) build_activity_list();
+                g_selected_activity = 0;
+                pthread_mutex_unlock(&g_render_mutex);
+                save_settings_conf();
+                break;
             default: break;
         }
         return;
@@ -183,8 +196,8 @@ void execute_settings_action(int idx) {
                 save_settings_conf();
                 break;
             case SETTINGS_DISPLAY_LAYOUT:
-                if (g_physical_nav_enabled) {
-                    show_notice("Layout locked to List by Physical Nav", 2500);
+                if (nav_keys_lock_list()) {
+                    show_notice(tr(STR_NOTICE_LAYOUT_LOCKED), 2500);
                     break;
                 }
                 g_home_layout = (g_home_layout + 1) % HOME_LAYOUT_COUNT;
@@ -273,22 +286,12 @@ void execute_settings_action(int idx) {
                 save_settings_conf();
                 break;
             case 3:
-                g_physical_nav_enabled = !g_physical_nav_enabled;
-                if (g_physical_nav_enabled) {
-                    g_home_layout = HOME_LAYOUT_LIST;
-                    g_selected_activity = 0;
-                    home_select_running();
-                    show_notice(tr(STR_NOTICE_PHYSICAL_NAV_KEYS), 3000);
-                }
-                save_settings_conf();
-                break;
-            case 4:
                 /* OFF, 20, 40, 80 ms: each step gives one pulse of its length */
                 g_haptic_ms = g_haptic_ms == 0 ? 20 : g_haptic_ms == 20 ? 40 : g_haptic_ms == 40 ? 80 : 0;
                 save_settings_conf();
                 remote_haptic_tap();
                 break;
-            case 5:
+            case 4:
                 if (g_theme.footer_navigation) g_original_home_activities = !g_original_home_activities;
                 else g_home_key_activities = !g_home_key_activities;
                 save_settings_conf();
@@ -321,9 +324,9 @@ void execute_settings_action(int idx) {
             case SETTINGS_POWER_BATTERY: {
                 read_remote_battery();
                 char bat_msg[64];
-                snprintf(bat_msg, sizeof(bat_msg), "Battery: %d%% (%dmV) %s",
+                snprintf(bat_msg, sizeof(bat_msg), tr(STR_NOTICE_BATTERY_FMT),
                          g_battery_info.percent, g_battery_info.voltage_mv,
-                         g_battery_info.charging ? "Chg" : "Dis");
+                         g_battery_info.charging ? tr(STR_BATTERY_CHG_SHORT) : tr(STR_BATTERY_DIS_SHORT));
                 show_notice(bat_msg, 2000);
                 break;
             }
@@ -352,18 +355,21 @@ void execute_settings_action(int idx) {
                     log_remote_debug("[*] Debug logging disabled from Settings\n");
                     g_debug_logging = false;
                     save_settings_conf();
-                    show_notice("Debug Log: DISABLED", 2000);
+                    show_notice(tr(STR_NOTICE_DEBUG_OFF), 2000);
                 } else {
                     g_debug_logging = true;
                     save_settings_conf();
                     log_remote_debug("[*] Debug logging enabled from Settings\n");
-                    show_notice("Debug Log: ENABLED", 2000);
+                    show_notice(tr(STR_NOTICE_DEBUG_ON), 2000);
                 }
                 break;
             case SETTINGS_SYSTEM_CLOCK:   /* the status bar clock and the night hours on the Theme page */
                 g_clock_format = (g_clock_format + 1) % CLOCK_FORMAT_COUNT;
                 save_settings_conf();
                 g_screen_dirty = true;
+                break;
+            case SETTINGS_SYSTEM_IR_LEARN:
+                ui_ir_learn_open(); /* a notice when this remote has no receiver it can use */
                 break;
             case SETTINGS_SYSTEM_REBOOT:
                 g_settings_subview = SETTINGS_VIEW_REBOOT;
@@ -387,13 +393,13 @@ void execute_settings_action(int idx) {
                 } else {
                     read_remote_battery();
                     if (g_battery_info.percent < 40 && !g_battery_info.charging) {
-                        show_notice("Low battery (<40%) - connect charger", 3500);
+                        show_notice(tr(STR_NOTICE_LOW_BATTERY_OTA), 3500);
                     } else {
                         rf_frame_t f;
                         uint8_t payload[25] = {0};
                         rf_build_frame(&f, g_remote_slot, RF_MSG_OTA_REQUEST, ++g_tx_seq, 0, payload, 4);
                         rf_send_frame(&f);
-                        show_notice("Requesting OTA from Hub...", 3500);
+                        show_notice(tr(STR_NOTICE_REQUESTING_OTA), 3500);
                     }
                 }
                 break;
@@ -403,11 +409,16 @@ void execute_settings_action(int idx) {
                 } else {
                     send_version_report_rf();
                     rf_send_sync_query();
-                    show_notice("Checking for updates...", 2000);
+                    show_notice(tr(STR_NOTICE_CHECKING_UPDATES), 2000);
                 }
                 break;
             default: break;
         }
+        return;
+    }
+
+    if (g_settings_subview == SETTINGS_VIEW_IR_LEARN) {
+        ui_ir_learn_action(idx);
         return;
     }
 

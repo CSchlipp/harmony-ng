@@ -1,7 +1,8 @@
 /* Going back one screen, by the Back key or a left-to-right swipe. Screens have no
- * Back rows: a confirmation goes back to its page, a Settings page to the categories, a device to
- * the device list (one opened from an activity's card: to that card) and the gesture screen to the
- * activity screen. The main pages go back one at a time, in the order of the status bar's dots. */
+ * Back rows: a confirmation goes back to its page, a Settings page to the categories, a
+ * select's options to its device, a device to the device list (one opened from an activity's card:
+ * to that card) and the gesture screen to the activity screen. The main pages go back one at a
+ * time, in the order of the status bar's dots. */
 #include "remote_ui.h"
 #include "remote_rf.h"
 #include "remote_transition.h"
@@ -15,7 +16,7 @@ static bool previous_page(void) {
     int cur = 0;
     if (ui_top_nav_pages(pages, 8, &cur) == 0) return false;
     if (cur <= 0) {
-        if (pages[0] == g_current_view) return false;
+        if (pages[0] == ui_current_page()) return false;
         cur = 1;
     }
     switch (pages[cur - 1]) {
@@ -23,9 +24,7 @@ static bool previous_page(void) {
         case VIEW_FAVORITES:      favorites_open(); break;
         case VIEW_NUMPAD:         numpad_open(); break;
         case VIEW_ACTIVITIES:
-            g_current_view = VIEW_ACTIVITIES;
-            home_select_running();
-            break;
+        case VIEW_MUSIC:          home_open_page(pages[cur - 1]); break;
         default: g_current_view = pages[cur - 1]; break;
     }
     return true;
@@ -33,13 +32,14 @@ static bool previous_page(void) {
 
 static bool go_back(void) {
     switch (g_current_view) {
+        case VIEW_ACTIVITIES:
+            return ui_current_page() == VIEW_MUSIC && previous_page();
         case VIEW_DEVICE_BROWSER:
-            if (g_browse_dev < 0) return previous_page();
+            if (!device_browser_in_sub()) return previous_page();
             device_browser_back();
             return true;
         case VIEW_DEVICES:
-            g_current_view = VIEW_ACTIVITIES;
-            home_select_running();
+            home_open_page(home_last_page());
             return true;
         case VIEW_FAVORITES:
             if (!numpad_open()) g_current_view = VIEW_DEVICES;

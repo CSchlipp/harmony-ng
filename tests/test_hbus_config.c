@@ -65,6 +65,8 @@ int main(int argc, char **argv) {
     }
     g_devs = cJSON_Parse(dt);
     g_acts = cJSON_Parse(at);
+    free(dt);
+    free(at);
     printf("hbus_config test\n");
 
     /* ids */
@@ -194,6 +196,18 @@ int main(int argc, char **argv) {
         CHECK(hbus_channel_device_in(acts, g_devs, "501", chan, sizeof(chan)) == 0 && !chan[0],
               "channel device: none when only a Home Assistant device has digits");
         cJSON_Delete(acts);
+    }
+
+    /* the devices of an activity: those of the steps in both branches of an If step (4.6c), also of one in
+     * another, but not a device that only a condition names */
+    {
+        cJSON *act = cJSON_Parse("{\"startSequence\":[{\"deviceId\":\"1\",\"command\":\"A\"},{\"type\":\"If\",\"when\":{\"deviceId\":\"9\",\"is\":\"on\"},"
+                                 "\"then\":[{\"deviceId\":\"2\",\"command\":\"A\"}],\"else\":[{\"type\":\"If\",\"when\":{\"deviceId\":\"9\",\"is\":\"on\"},"
+                                 "\"then\":[],\"else\":[{\"deviceId\":3,\"command\":\"A\"}]}]}],\"stopSequence\":[{\"type\":\"If\",\"then\":[{\"deviceId\":\"4\"}]}]}");
+        char ids[16][32];
+        CHECK(act && hbus_activity_devices(act, ids) == 4 && strcmp(ids[0], "1") == 0 && strcmp(ids[1], "2") == 0 &&
+              strcmp(ids[2], "3") == 0 && strcmp(ids[3], "4") == 0, "the devices of an activity with If steps");
+        cJSON_Delete(act);
     }
 
     if (g_failures) {

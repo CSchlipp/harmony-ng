@@ -25,10 +25,17 @@ static unsigned s_led_changes;
 
 #define HUB_LED_FAILURE_S 5
 
-/* Puts the Hub light back to the led_mode setting hub_daemon saved.
+/* Puts the Hub light back to the steady light hub_daemon chose (HUB_LED_STEADY_FILE: the
+   led_mode colour, or off in the night window); without that file, the led_mode setting.
    The caller holds s_led_lock. */
 static void led_restore_locked(void) {
     ++s_led_changes;
+    int steady = hub_led_steady_read();
+    if (steady >= 0) {
+        hub_led_write(steady);
+        unlink(HUB_LED_BUSY_FILE);
+        return;
+    }
     char mode[32] = {0};
     FILE *f = fopen(HARMONY_SETTINGS_FILE, "r");
     if (f) {
@@ -168,12 +175,20 @@ void stop_pairing_after_success(void) {
 
 void *hub_button_worker(void *arg) {
     (void)arg;
-    int btn_fd = open("/dev/input/event0", O_RDONLY);
-    if (btn_fd < 0) {
-        printf("[-] Warning: cannot open /dev/input/event0 for Hub Pair button: %s\n", strerror(errno));
+    /* The Hub's Pair button is event0. On another Linux system event0 may be a keyboard, whose
+     * every key would start pairing: RF_PAIR_BUTTON_DEV names the button's node, "none" none. */
+    const char *dev = getenv("RF_PAIR_BUTTON_DEV");
+    if (!dev || !dev[0]) dev = "/dev/input/event0";
+    if (strcmp(dev, "none") == 0) {
+        printf("[*] No Pair button (RF_PAIR_BUTTON_DEV=none)\n");
         return NULL;
     }
-    printf("[+] Hub Pair button listener started on /dev/input/event0\n");
+    int btn_fd = open(dev, O_RDONLY);
+    if (btn_fd < 0) {
+        printf("[-] Warning: cannot open %s for Hub Pair button: %s\n", dev, strerror(errno));
+        return NULL;
+    }
+    printf("[+] Hub Pair button listener started on %s\n", dev);
 
     struct input_event ev;
     while (g_running) {

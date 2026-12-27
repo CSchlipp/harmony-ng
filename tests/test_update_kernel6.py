@@ -73,7 +73,13 @@ class ApplyKernel6(unittest.TestCase):
             "killall": "exit 0",
             "sleep": "exit 0",
             # MV_FAIL=1: staging the root file system fails
-            "mv": '[ "${MV_FAIL:-}" = 1 ] && exit 1; exec /bin/mv "$@"',
+            # MV_FAIL_ON=<file>: only the rename onto that file; MV_CUT=1: the shell ends there
+            "mv": '[ "${MV_FAIL:-}" = 1 ] && exit 1; for t; do :; done; '
+                  'if [ "${t##*/}" = "${MV_FAIL_ON:-/}" ]; then [ "${MV_CUT:-}" = 1 ] && kill -9 $PPID; exit 1; fi; '
+                  'exec /bin/mv "$@"',
+            # CP_FAIL_ON=<file>: that copy fails half way (a full stick)
+            "cp": 'for t; do :; done; '
+                  'if [ "${t##*/}" = "${CP_FAIL_ON:-/}" ]; then echo half > "$t"; exit 1; fi; exec /bin/cp "$@"',
         }
         for name, body in stubs.items():
             f = r / "stub" / name
@@ -94,8 +100,9 @@ class ApplyKernel6(unittest.TestCase):
             "exit ${FLASH_RC:-0}\n")
         hub_util.chmod(0o755)
         func = "".join(function_text(n) for n in ("flash_reserve_kb", "flash_free_kb", "flash_bytes", "icons_dest", "drop_icons",
+                                                  "k6_stick_dir", "k6_tmp_drop", "k6_stick_settle",
                                                   "kernel6_fetch", "kernel6_incomplete", "kernel6_not_written",
-                                                  "kernel_retry_early", "kernel6_flash", "stage_commit",
+                                                  "kernel_retry_early", "kernel6_flash", "kernel6_stick", "stage_commit",
                                                   "apply_kernel6", "stage_drop", "file_md5", "kpkg_name_ok",
                                                   "kpkg_field", "kpkg_manifest_sha", "kpkg_flash_kb", "kpkg_wanted",
                                                   "kpkg_adapter_on", "kpkg_wifi_24_fallback",
@@ -118,6 +125,7 @@ NEW_VER=9.9.9
 REPO=http://pkg.invalid
 TIMESTAMP=1
 HUB_UTIL='{r}/stub/hub_util'
+K6_USB_MNT='{r}/usb'
 K6_DEFER_KB=0
 K6_PF=v4
 install_room_kb() {{ _irk_kb=100; }}
@@ -125,6 +133,7 @@ download_retry() {{ echo "${{1%%\\?*}}" >> '{r}/downloads'; cp "{r}/serve/$(base
 # as hub_util ota-verify for the files the manifest gives a SHA-256 (the images here have none)
 verify_files() {{
   [ "${{BAD_SIG:-}}" != 1 ] || return 1
+  case "$1" in "kernel6/${{BAD_FILE:-none}}="*) return 1 ;; esac
   for _vf; do
     _vs=$(kpkg_manifest_sha "${{_vf%%=*}}")
     case "$_vf" in kernel6/harmony*) continue ;; esac
@@ -170,6 +179,17 @@ echo "rc=$?"
         self.assertRegex(self.calls()[0], r"flash-image \S+harmony-hub-flash.uImage /dev/mtd1 /dev/mtd2 stop=yes$")
         self.assertFalse((self.root / "cache/kernel6/modules").exists())  # root file system boot
 
+    def test_uboot_ng_layout_writes_one_kernel_partition(self):
+        # booted by U-Boot-NG: one "kernel" partition (1.875 MB at 0x70000), no "kernel2"
+        (self.root / "proc/mtd").write_text(
+            'dev:    size   erasesize  name\nmtd0: 00010000 00010000 "u-boot"\n'
+            'mtd1: 00050000 00010000 "u-boot-ng"\nmtd2: 00010000 00010000 "u-boot-env"\n'
+            'mtd3: 001e0000 00010000 "kernel"\nmtd4: 003a0000 00010000 "root"\n')
+        out = self.run_it()
+        self.assertIn("rc=0", out)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertRegex(self.calls()[0], r"flash-image \S+harmony-hub-flash.uImage /dev/mtd3 stop=yes$")
+
     def test_bad_signature_changes_nothing(self):
         # before anything is installed: the update stops (fetch 1), nothing is written
         out = self.run_it(BAD_SIG="1")
@@ -184,6 +204,25 @@ echo "rc=$?"
         self.assertIn("fetch=1", out)
         self.assertFalse(self.staged().exists())
         self.assertEqual(self.calls(), [])
+
+    def tag(self) -> pathlib.Path:
+        return self.root / "cache/kernel6/rootfs.sqfs.kernel"
+
+    def tagged_kernel(self) -> None:
+        """a kernel whose uImage data CRC (header bytes 24-27) is 12ab007f"""
+        (self.root / "serve/harmony-hub-flash.uImage").write_bytes(b"K" * 24 + b"\x12\xab\x00\x7f" + b"K" * 972)
+
+    def test_staged_root_is_tagged_with_its_kernel(self):
+        """init (build/kernel6/init.c) writes the staged root only under the kernel of this tag"""
+        self.tagged_kernel()
+        self.assertIn("rc=0", self.run_it())
+        self.assertEqual(self.tag().read_text(), "12ab007f\n")
+
+    def test_failed_kernel_write_removes_the_tag_with_the_root(self):
+        self.tagged_kernel()
+        self.assertIn("rc=2", self.run_it(FLASH_RC="1"))
+        self.assertFalse(self.staged().exists())
+        self.assertFalse(self.tag().exists())
 
     def test_failed_kernel_write_removes_staged_root(self):
         # two failed writes: the update fails (2) with a one-line error, no new root stays staged
@@ -226,6 +265,222 @@ echo "rc=$?"
         self.assertIn("install_kernel6.py", out)
         self.assertFalse(self.staged().exists())
         self.assertEqual(self.calls(), [])
+
+    def test_stick_system_stops_before_anything(self):
+        # booted from a USB stick (U-Boot-NG): the flash is read-only, no kernel partition
+        (self.root / "proc/cmdline").write_text("console=ttyS0,115200 harmony.usb=test1 rootwait\n")
+        (self.root / "proc/mtd").write_text(
+            'dev:    size   erasesize  name\nmtd0: 01000000 00010000 "flash"\nmtd1: 00010000 00010000 "mfg"\n')
+        out = self.run_it()
+        self.assertIn("fetch=1", out)
+        self.assertIn("USB stick", out)
+        self.assertIn("Nothing was changed", out)
+        self.assertFalse((self.root / "downloads").exists())
+        self.assertFalse((self.root / "cache/kernel6/rootfs.sqfs.new").exists())
+        self.assertFalse(self.staged().exists())
+        self.assertEqual(self.calls(), [])
+
+    def stick_release(self) -> pathlib.Path:
+        """booted from the stick system "main", and a release with the USB kernel (data CRC
+        12ab007f); the system's folder on the stick with its running kernel and root"""
+        r = self.root
+        (r / "proc/cmdline").write_text("console=ttyS0,115200 harmony.usb=main rootwait\n")
+        (r / "proc/mtd").write_text(
+            'dev:    size   erasesize  name\nmtd0: 01000000 00010000 "flash"\nmtd1: 00010000 00010000 "mfg"\n')
+        (r / "tmpdir/manifest.json").write_text(
+            '{"files": {"kernel6/harmony-hub-flash.uImage": {}, "kernel6/harmony-hub-usb.uImage": {}, '
+            '"kernel6/harmony-hub-rootfs.sqfs": {}}}')
+        (r / "serve/harmony-hub-usb.uImage").write_bytes(b"U" * 24 + b"\x12\xab\x00\x7f" + b"U" * 972)
+        s = r / "usb/harmony/main"
+        s.mkdir(parents=True)
+        (s / "uImage").write_bytes(b"O" * 1000)
+        (s / "rootfs.sqfs").write_bytes(b"o" * 2048)
+        return s
+
+    def test_stick_system_gets_the_new_kernel_and_root(self):
+        """full update of a stick system: the USB kernel and the root on the stick, nothing on the
+        flash; the root in place at the next boot (usb_root.sh), with the tag of its kernel"""
+        s = self.stick_release()
+        out = self.run_it()
+        self.assertIn("fetch=0", out)
+        self.assertIn("rc=0", out, out)
+        self.assertEqual(self.calls(), [], "no flash write")
+        downloads = (self.root / "downloads").read_text()
+        self.assertIn("kernel6/harmony-hub-usb.uImage", downloads)
+        self.assertNotIn("harmony-hub-flash.uImage", downloads)
+        self.assertEqual((s / "uImage").read_bytes()[24:28], b"\x12\xab\x00\x7f")
+        self.assertEqual((s / "rootfs.sqfs.new").read_bytes(), b"R" * 2048)
+        self.assertEqual((s / "rootfs.sqfs.new.kernel").read_text(), "12ab007f\n")
+        self.assertEqual((s / "rootfs.sqfs").read_bytes(), b"o" * 2048, "the running root stays")
+        self.assertEqual(sorted(p.name for p in s.iterdir()),
+                         ["rootfs.sqfs", "rootfs.sqfs.new", "rootfs.sqfs.new.kernel", "uImage"])
+        self.assertFalse((self.root / "cache/kernel6/rootfs.sqfs.new").exists())
+        self.assertFalse(self.staged().exists(), "nothing staged for the flash")
+
+    def test_stick_system_whose_rename_fails_keeps_the_old_system(self):
+        s = self.stick_release()
+        out = self.run_it(MV_FAIL="1")
+        self.assertIn("rc=3", out)
+        self.assertIn("old system stays", out)
+        self.assertEqual((s / "uImage").read_bytes(), b"O" * 1000)
+        self.assertEqual(sorted(p.name for p in s.iterdir()), ["rootfs.sqfs", "uImage"])
+        self.assertEqual((self.root / "data/harmony/kernel_retry").read_text().strip(), "9.9.9")
+
+    def test_stick_system_whose_copies_went_meanwhile_leaves_the_folder(self):
+        """another tool between the download and the renames: it removed one of this update's copies
+        or both, and put its own kernel and waiting root in place; those stay, with their tag"""
+        s = self.stick_release()
+        harness = self.harness.read_text()
+        for gone in (("uImage.tmp", "rootfs.sqfs.tmp"), ("rootfs.sqfs.tmp",), ("uImage.tmp",)):
+            with self.subTest(gone=gone):
+                rm = " ".join(f'"$K6_STICK/{n}"' for n in gone)
+                self.harness.write_text(harness.replace(
+                    "kernel6_stick() {",
+                    f"kernel6_stick() {{ rm -f {rm}; "
+                    "printf P > \"$K6_STICK/uImage\"; printf p > \"$K6_STICK/rootfs.sqfs.new\"; "
+                    "echo 50505050 > \"$K6_STICK/rootfs.sqfs.new.kernel\";", 1))
+                out = self.run_it()
+                self.assertIn("rc=3", out)
+                self.assertIn("copies on the USB stick are gone", out)
+                self.assertEqual((s / "uImage").read_bytes(), b"P")
+                self.assertEqual((s / "rootfs.sqfs.new").read_bytes(), b"p")
+                self.assertEqual((s / "rootfs.sqfs.new.kernel").read_text(), "50505050\n")
+                self.assertEqual((self.root / "data/harmony/kernel_retry").read_text().strip(), "9.9.9")
+
+    OLD = ["rootfs.sqfs", "uImage"]
+
+    def next_boot(self, s: pathlib.Path) -> tuple[bytes, bytes]:
+        """(kernel, root) after usb_root.sh at the next boot"""
+        subprocess.run(["sh", str(REPO_DIR / "build/kernel6/usb_root.sh"), "--new", str(s)], check=True, capture_output=True)
+        return (s / "uImage").read_bytes()[:1], (s / "rootfs.sqfs").read_bytes()[:1]
+
+    def test_stick_system_renames_the_kernel_last(self):
+        """a power cut at the kernel's rename: the old kernel boots with the old root"""
+        s = self.stick_release()
+        self.run_it(MV_FAIL_ON="uImage", MV_CUT="1")
+        self.assertTrue((s / "rootfs.sqfs.new").exists(), "the root is there, the kernel is not")
+        self.assertEqual(self.next_boot(s), (b"O", b"o"))
+
+    def test_stick_system_whose_copy_fails_changes_nothing(self):
+        s = self.stick_release()
+        for name in ("uImage.tmp", "rootfs.sqfs.tmp"):
+            out = self.run_it(CP_FAIL_ON=name)
+            self.assertIn("fetch=1", out, name)
+            self.assertIn("Nothing was changed", out)
+            self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD, name)
+            self.assertEqual(self.next_boot(s), (b"O", b"o"))
+
+    def test_stick_system_checks_both_images_against_the_manifest(self):
+        s = self.stick_release()
+        for name in ("harmony-hub-usb.uImage", "harmony-hub-rootfs.sqfs"):
+            out = self.run_it(BAD_FILE=name)
+            self.assertIn("fetch=1", out, name)
+            self.assertIn(f"kernel6/{name} does not match", out)
+            self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD, name)
+
+    def test_stick_system_without_room_stops(self):
+        """more than the image itself: 1 MB stays free on the stick"""
+        s = self.stick_release()
+        out = self.run_it(CACHE_FREE="1000")
+        self.assertIn("fetch=1", out)
+        self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD)
+
+    def test_stick_system_drops_the_copies_of_a_cut_update(self):
+        s = self.stick_release()
+        for name in ("rootfs.sqfs.tmp", "uImage.tmp"):
+            (s / name).write_bytes(b"cut")
+        self.assertIn("fetch=1", self.run_it(BAD_SIG="1"))
+        self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD)
+
+    def test_stick_system_drops_cut_copies_before_the_first_download(self):
+        """their room counts for the new ones: gone before anything is fetched"""
+        s = self.stick_release()
+        for name in ("rootfs.sqfs.tmp", "uImage.tmp"):
+            (s / name).write_bytes(b"cut")
+        self.harness.write_text(self.harness.read_text().replace(
+            "download_retry() {", f"download_retry() {{ ls '{s}' | tr '\\n' ' ' >> '{self.root}/stick'; echo >> '{self.root}/stick';", 1))
+        self.assertIn("rc=0", self.run_it())
+        self.assertEqual((self.root / "stick").read_text().splitlines()[0].split(), self.OLD)
+
+    def test_stick_system_stores_a_late_root_on_the_stick(self):
+        """the root that fits only without the icon archive (kernel6_store) goes to the system's
+        folder too, not to /cache"""
+        s = self.stick_release()
+        (self.root / "cache/icons.tar.gz").write_bytes(os.urandom(400 * 1024))
+        out = self.run_it(CACHE_FREE="1000")
+        self.assertIn("decided with the package's room check", out)
+        self.assertIn("rc=0", out, out)
+        self.assertEqual((s / "rootfs.sqfs.new").read_bytes(), b"R" * 2048)
+        self.assertFalse((self.root / "cache/kernel6/rootfs.sqfs.new").exists())
+
+    def test_stick_system_puts_a_waiting_root_without_tag_in_place(self):
+        """as usb_root.sh at the boot: a root an older usb_boot.sh left without a tag goes in place"""
+        s = self.stick_release()
+        (s / "rootfs.sqfs.new").write_bytes(b"p" * 100)
+        self.assertIn("fetch=1", self.run_it(BAD_SIG="1"))
+        self.assertEqual((s / "rootfs.sqfs").read_bytes(), b"p" * 100)
+        self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD)
+
+    def test_stick_system_clears_the_retry_mark(self):
+        (self.root / "data/harmony/kernel_retry").write_text("9.9.9\n")
+        self.stick_release()
+        self.assertIn("rc=0", self.run_it())
+        self.assertFalse((self.root / "data/harmony/kernel_retry").exists())
+
+    def test_stick_system_keeps_the_update_light(self):
+        """the stick writes take a while: the light stays on "updating" (led_keep)"""
+        self.stick_release()
+        self.harness.write_text(self.harness.read_text().replace(
+            "kernel6_fetch\nf=$?",
+            f"LED_UPDATING=1\nled_keep() {{ echo keep >> '{self.root}/led'; }}\nkernel6_fetch\nf=$?", 1))
+        self.assertIn("rc=0", self.run_it())
+        self.assertEqual((self.root / "led").read_text().split(), ["keep"])
+
+    def test_stick_system_frees_the_kernels_ram_early(self):
+        """the USB kernel is on the stick, not in RAM, when the root file system comes"""
+        s = self.stick_release()
+        (self.root / "serve/harmony-hub-rootfs.sqfs").unlink()
+        self.harness.write_text(self.harness.read_text().replace(
+            "download_retry() {", f"download_retry() {{ ls '{self.root}/tmpdir' >> '{self.root}/ram'; ls '{s}' >> '{self.root}/stick';", 1))
+        out = self.run_it()
+        self.assertIn("fetch=1", out)
+        self.assertNotIn("harmony-hub-usb.uImage", (self.root / "ram").read_text())
+        self.assertIn("uImage.tmp", (self.root / "stick").read_text())
+        self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD)
+
+    def test_stick_system_finishes_a_waiting_update_first(self):
+        """updated (from a PC) without a restart since, then an update that fails: the first one's
+        kernel and root stay a pair"""
+        s = self.stick_release()
+        (s / "uImage").write_bytes(b"P" * 24 + b"\x01\x02\x03\x04" + b"P" * 100)
+        (s / "rootfs.sqfs.new").write_bytes(b"p" * 100)
+        (s / "rootfs.sqfs.new.kernel").write_text("01020304\n")
+        self.assertIn("rc=3", self.run_it(MV_FAIL_ON="uImage"))
+        self.assertEqual(self.next_boot(s), (b"P", b"p"))
+        # one of another kernel goes, as at the boot
+        (s / "rootfs.sqfs.new").write_bytes(b"x" * 100)
+        (s / "rootfs.sqfs.new.kernel").write_text("")
+        self.assertIn("rc=3", self.run_it(MV_FAIL_ON="uImage"))
+        self.assertEqual(self.next_boot(s), (b"P", b"p"))
+
+    def test_stick_system_without_its_folder_stops(self):
+        s = self.stick_release()
+        (s / "uImage").unlink()
+        out = self.run_it()
+        self.assertIn("fetch=1", out)
+        self.assertIn("Nothing was changed", out)
+        self.assertFalse((self.root / "downloads").exists())
+
+    def test_stick_system_with_a_bad_name_stops(self):
+        self.stick_release()
+        (self.root / "proc/cmdline").write_text("console=ttyS0,115200 harmony.usb=../x\n")
+        out = self.run_it()
+        self.assertIn("fetch=1", out)
+        self.assertEqual(self.calls(), [])
+
+    def test_flash_boot_with_other_arguments_updates(self):
+        (self.root / "proc/cmdline").write_text("console=ttyS0,115200 xharmony.usb=1\n")
+        self.assertIn("rc=0", self.run_it())
 
     def test_release_without_system_image(self):
         (self.root / "tmpdir/manifest.json").write_text('{"files": {}}')
@@ -319,6 +574,35 @@ class ApplyKernel6Packages(ApplyKernel6):
         (self.root / "usr/lib/kernel6").mkdir(parents=True)
         (self.root / "usr/lib/kernel6/kpkg.build").write_text(self.BUILD + "\n")
         self.release(self.NEW_BUILD)
+
+    def stick_boot(self) -> None:
+        """booted from a USB stick (U-Boot-NG): the flash read-only, no kernel partition"""
+        (self.root / "proc/cmdline").write_text("console=ttyS0,115200 harmony.usb=main rootwait\n")
+        (self.root / "proc/mtd").write_text(
+            'dev:    size   erasesize  name\nmtd0: 01000000 00010000 "flash"\nmtd1: 00010000 00010000 "mfg"\n')
+
+    def test_stick_system_with_the_releases_build_updates_the_programs(self):
+        """every release lists the system image: one of the build the stick runs is not new, and
+        updates the programs as a release without one"""
+        self.release(self.BUILD)
+        self.stick_boot()
+        out = self.run_it()
+        self.assertIn("fetch=0", out)
+        self.assertIn("only the programs are updated", out)
+        self.assertNotIn("Nothing was changed", out)
+        self.assertFalse((self.root / "downloads").exists())
+        self.assertFalse(self.staged().exists())
+        self.assertEqual(self.calls(), [])
+
+    def test_stick_system_with_another_build_stops(self):
+        self.stick_boot()
+        out = self.run_it()
+        self.assertIn("fetch=1", out)
+        self.assertIn("another Linux 6.18 build", out)
+        self.assertIn("Nothing was changed", out)
+        self.assertFalse((self.root / "downloads").exists())
+        self.assertFalse(self.staged().exists())
+        self.assertEqual(self.calls(), [])
 
     def release(self, build: str, builds: dict | None = None, platform: str = "v4", manifest_build: str | None = None):
         """the release: kernel build `build`, its packages (builds: another build in a package's
@@ -632,7 +916,7 @@ BUDGET_DF = """#!/bin/sh
 used=$(find @ROOT@/data @ROOT@/cache @ROOT@/held -type f -printf '%s\\n' | awk '{s += $1} END {print s + 0}')
 echo "Filesystem 1K-blocks Used Available"; echo "mtd:data 9999 0 $(( ($(cat @ROOT@/budget) - used) / 1024 ))"
 """
-# mv over a file that a process executes (<root>/proc/<pid>/exe, as file_running reads it): the
+# mv over a file that a process executes (<root>/proc/<pid>/exe): the
 # process keeps the old file's blocks until it exits, so they stay counted (<root>/held)
 BUDGET_MV = """#!/bin/sh
 for last; do :; done
@@ -818,9 +1102,9 @@ class DoApplyKernel6(unittest.TestCase):
 
     def test_retry_after_a_failed_kernel_write_is_not_refused(self):
         """The retry is the only way out while the kernel partition is incomplete: its files are
-        installed already (same MD5), so the room check must not ask for them again. 1700 KB:
+        installed already (same MD5), so the room check must not ask for them again. 1900 KB:
         run 1 passes the check and fails the kernel write; before, the retry was refused here"""
-        self.budget(1700 + 256)
+        self.budget(1900 + 256)
         (self.root / "flash_fail").write_text("")
         a = self.apply()
         (self.root / "flash_fail").unlink()
@@ -870,7 +1154,7 @@ class DoApplyKernel6(unittest.TestCase):
     def test_icon_archive_goes_when_root_and_package_then_fit(self):
         """The root image and the package fit only without the archive: one decision, with both
         counted (install_room_check), then the image is copied (kernel6_store) and installed"""
-        icons = self.icon_budget(1000)
+        icons = self.icon_budget(1200)
         a = self.apply()
         self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
         self.assertIn("fits only if the icon archive goes", a.stdout)
@@ -904,7 +1188,7 @@ class DoApplyKernel6(unittest.TestCase):
         (www / "index.html.gz").write_bytes(gzip.compress(b'<script src="./assets/index-NOW12345.js">'))
         (www / "assets/index-NOW12345.js.gz").write_bytes(gzip.compress(b"app"))
         (www / "assets/index-OLD12345.js.gz").write_bytes(os.urandom(700 * 1024))
-        self.budget(1800 - 700 + 150)
+        self.budget(2050 - 700)
         a = self.apply()
         self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
         self.assertIn("Removed web UI files no page loads", a.stdout)
@@ -954,7 +1238,7 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertFalse((self.root / "cache/kernel6/rootfs.sqfs.new").exists())
 
     def test_package_and_root_that_fit_are_installed(self):
-        self.budget(1800)
+        self.budget(2050)
         a = self.apply()
         self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
         self.assertEqual(self.u.version(), tua.NEW_VER)
@@ -964,7 +1248,7 @@ class DoApplyKernel6(unittest.TestCase):
         """df names the flash with more than 20 characters: BusyBox wraps the name onto a line of
         its own unless -P is given. Before, kernel6_fetch read an empty free figure and refused
         ("/cache has  KB free") with room to spare"""
-        self.budget(1800)
+        self.budget(2050)
         r = self.root
         dev = "/dev/mapper/harmony-flash-volume"
         self.u.write(r / "fakebin/df", BUDGET_DF.replace("@ROOT@", str(r)).replace(
@@ -987,6 +1271,27 @@ class DoApplyKernel6(unittest.TestCase):
         a = self.apply()
         self.assertNotEqual(a.returncode, 0)
         self.assertFalse((r / "cache/kernel6/rootfs.sqfs.new").exists())
+
+    def test_kill_9_on_a_stick_system_drops_its_copies(self):
+        """booted from the stick system "main": the apply subshell killed with -9 after
+        kernel6_fetch put its copies beside the running system; apply_locked removes them"""
+        r = self.root
+        self.u.write(r / "proc/cmdline", "console=ttyS0,115200 harmony.usb=main rootwait\n")
+        self.u.write(r / "proc/mtd", 'dev:    size   erasesize  name\nmtd0: 01000000 00010000 "flash"\n')
+        self.u.write(r / "serve/manifest.json",
+                     f'{{"version": "{tua.NEW_VER}", "files": {{"kernel6/harmony-hub-flash.uImage": {{}}, '
+                     '"kernel6/harmony-hub-usb.uImage": {}, "kernel6/harmony-hub-rootfs.sqfs": {}}}\n')
+        self.u.write(r / "serve/kernel6/harmony-hub-usb.uImage", "U" * 4096)
+        s = r / "usb/harmony/main"
+        self.u.write(s / "uImage", "O" * 100)
+        self.u.write(s / "rootfs.sqfs", "o" * 100)
+        self.u.write(r / "fakebin/cp", '#!/bin/sh\nfor last; do :; done\n'
+                     f'case "$last" in */hub_rf.new) ls "{s}" > "{r}/at_kill"; kill -9 $PPID; exit 1 ;; esac\n'
+                     'exec /bin/cp "$@"\n', 0o755)
+        a = self.u.run_apply(extra_env={"K6_USB_MNT": str(r / "usb")})
+        self.assertNotEqual(a.returncode, 0)
+        self.assertEqual((r / "at_kill").read_text().split(), ["rootfs.sqfs", "rootfs.sqfs.tmp", "uImage", "uImage.tmp"])
+        self.assertEqual(sorted(p.name for p in s.iterdir()), ["rootfs.sqfs", "uImage"], a.stdout + a.stderr)
 
     def test_failed_package_copy_leaves_no_staged_copy(self):
         """The system image staged, then a package file cannot be written: apply_locked removes
@@ -1040,9 +1345,8 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertFalse(retry.exists())
         self.assertTrue(self.mark.exists())
 
-    def test_failed_kernel_step_waits_for_an_activity_switch(self):
-        """After code 2 or 3 the services restart, as at the normal end not in the middle of an
-        activity switch: the package's busybox answers the activity query "busy" twice"""
+    def activity_busy_twice(self) -> None:
+        """The package's busybox answers the activity query "busy" twice, then "idle"; act_calls counts"""
         r = self.root
         busy = '{"activity":"10","state":1,"busy":true,"queued":null,"sending":true}'
         idle = '{"activity":"10","state":2,"busy":false,"queued":null,"sending":false}'
@@ -1054,12 +1358,30 @@ class DoApplyKernel6(unittest.TestCase):
                   '    esac\n')
         self.u.new_files["bin/busybox"] = tua.FAKE_BUSYBOX.replace(anchor, answer + anchor)
         self.u.serve_bundle()
+
+    def test_failed_kernel_step_waits_for_an_activity_switch(self):
+        """After code 2 or 3 the services restart, as at the normal end not in the middle of an
+        activity switch"""
+        r = self.root
+        self.activity_busy_twice()
         (r / "flash_rc3").write_text("")
         a = self.apply()
         (r / "flash_rc3").unlink()
         self.assertIn("can be restarted", a.stdout)
         self.assertIn("An activity switch is running", a.stdout)
         self.assertIn("init.sh restart", self.u.restarted())
+
+    def test_kernel_step_waits_before_it_stops_the_radios(self):
+        """hub_rf and hub_btstack send the steps of an activity switch: the kernel step stops them
+        once the switch is over, and stages no root file system before that"""
+        r = self.root
+        self.activity_busy_twice()
+        self.u.write(r / "fakebin/killall",
+                     f"#!/bin/sh\ncase \"$*\" in *hub_rf*) cat '{r}/act_calls' > '{r}/calls_at_stop' 2>/dev/null ;; esac\n", 0o755)
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertEqual((r / "calls_at_stop").read_text(), "4\n", "stopped while the switch still ran")
+        self.assertLess(a.stdout.index("Activity switch finished"), a.stdout.index("kernel written"), a.stdout)
 
     def test_kill_during_the_kernel_write(self):
         """The apply subshell killed with -9 while flash-image runs: apply_locked waits for the
@@ -1200,7 +1522,7 @@ class RoomMeasurement(unittest.TestCase):
                 setup_fn(root)
             funcs = "".join(function_text(n) for n in (
                 "file_md5", "flash_bytes", "www_room_bytes", "install_room_kb", "room_need_kb",
-                "install_room_check", "drop_icons", "icons_dest", "pkg_dropbear", "link_kept", "file_running"))
+                "install_room_check", "drop_icons", "icons_dest", "pkg_dropbear", "link_kept"))
             funcs = re.sub(r"(?<![\w/.-])/(cache|data|etc|proc)/", lambda m: tmp + m[0], funcs)
             script = funcs + """
 df() { echo header; echo 'flash 1000 935 65'; }
@@ -1226,8 +1548,9 @@ plugins_to_ram() { return 1; }
 
     def test_installed_file_measurement_failed(self):
         def setup(root):
-            (root / "data/harmony").mkdir(parents=True)
-            (root / "data/harmony/test.sh").write_bytes(b"FAIL_INSTALLED")
+            # the one file whose installed size counts: it is replaced at once
+            (root / "cache/icons.tar.gz").write_bytes(b"FAIL_INSTALLED")
+            (root / "pkg/icons.tar.gz").write_bytes(b"new icons")
         out, kept = self.check_room(
             'wc() { _d=$(cat); case "$_d" in *FAIL_INSTALLED*) return 1;; *) printf "%s" "$_d" | command wc -c;; esac; }',
             setup_fn=setup)
@@ -1310,11 +1633,12 @@ drop_icons 10 100
             (root / "proc/mtd").write_text("")
             (root / "proc/mounts").write_text("")
             (root / "tmp").mkdir()
+            (root / "proc/cmdline").write_text("console=none\n")
             (root / "tmp/manifest.json").write_text(
                 '{"kernel6/harmony-hub-flash.uImage": {}, "kernel6/harmony-hub-rootfs.sqfs": {}}'
             )
             (root / "tmp/harmony-hub-rootfs.sqfs").write_bytes(b"r" * (200 * 1024))
-            funcs = "".join(function_text(n) for n in ("flash_bytes", "icons_dest", "kernel6_fetch"))
+            funcs = "".join(function_text(n) for n in ("flash_bytes", "icons_dest", "k6_stick_dir", "k6_tmp_drop", "kernel6_fetch"))
             funcs = re.sub(r"(?<![\w/.-])/(cache|data|etc|proc)/", lambda m: tmp + m[0], funcs)
             script = f"""
 TMPDIR="{tmp}/tmp"
@@ -1343,14 +1667,15 @@ wc() {{ _d=$(cat); case "$_d" in *FAIL_ICON*) return 1;; *) printf "%s" "$_d" | 
 class InstallRoomKb(unittest.TestCase):
     """install_room_kb() alone on a crafted package, with the KB it must answer worked out by hand
     (sizes in KB; growth G and highest point P walked in install_bundle's order):
-      scripts: init.sh 10 -> 12 (P 12, G 2); rcS.local new to /data/harmony (P 12, G 6);
+      (a new file stays beside the installed one: it adds its whole size, issue #917)
+      scripts: init.sh 10 -> 12 (P 12, G 12); rcS.local new to /data/harmony (P 16, G 16);
                update.sh the same (skipped); rcS.local to /etc/init.d the same (skipped);
       config/cacert.pem the same (skipped);
-      bin: hub_util 60 -> 66 (P 72, G 12); hub_daemon 500 -> 520 (P 532, G 32);
+      bin: hub_util 60 -> 66 (P 82, G 82); hub_daemon 500 -> 520 (P 602, G 602);
       lib: libbearssl the same (skipped);
-      icons.tar.gz: A the same (skipped) / B changed, 1600 over 1600 (P 32 + 1600 = 1632);
-      www: 300 -> 310 (G 42) / C 300 -> 2300 (G 2032, above P);
-    answer = P + 64: A 596, B 1696, C 2096.
+      icons.tar.gz: A the same (skipped) / B changed, 1600 over 1600 (P 602 + 1600 = 2202);
+      www: 300 -> 310 (P 612, G 612) / C 300 -> 2300 (P 2602);
+    answer = P + 64: A 676, B 2266, C 2666.
     D: bin/busybox goes to /cache/bin/busybox (there the same: skipped, nothing to write: 0), not
        /data/harmony/bin.
     E: bin/dropbearmulti_ed25519 goes to /data/harmony/bin/dropbearmulti, 40 -> 50 (114), and only
@@ -1362,7 +1687,7 @@ class InstallRoomKb(unittest.TestCase):
         text = SCRIPT.read_text()
         bins = re.search(r"^BUNDLE_BINS=.*$", text, re.M).group(0)
         funcs = "".join(function_text(n) for n in ("file_md5", "pkg_dropbear", "has_ed25519_user_key",
-                                                  "icons_dest", "www_room_bytes", "link_kept", "flash_bytes", "file_running",
+                                                  "icons_dest", "www_room_bytes", "link_kept", "flash_bytes",
                                                   "install_room_kb"))
         body = re.sub(r"(?<![\w/.-])/(data|cache|etc)/", lambda m: f"{r}{m.group(0)}", bins + "\n" + funcs)
         (r / "f.sh").write_text(body + '\ninstall_room_kb "$1" && echo "$_irk_kb"\n')
@@ -1423,13 +1748,13 @@ class InstallRoomKb(unittest.TestCase):
         self.assertEqual(self.run_fn(), 364, "a file that does not compress counts whole")
 
     def test_a_icons_unchanged(self):
-        self.assertEqual(self.scenario(False, 310), 596)
+        self.assertEqual(self.scenario(False, 310), 676)
 
     def test_b_icons_changed_applet_links_stay(self):
-        self.assertEqual(self.scenario(True, 310), 1696)
+        self.assertEqual(self.scenario(True, 310), 2266)
 
     def test_c_web_ui_growth_above_the_highest_point(self):
-        self.assertEqual(self.scenario(False, 2300), 2096)
+        self.assertEqual(self.scenario(False, 2300), 2666)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,8 @@
  * declared here.
  */
 
+import type { HaBridgeStatus } from './ha-bridge';
+
 /** docs/API.md 4.2: 0 idle, 1 starting, 2 running, 3 stopping. */
 export type ActivityStateCode = 0 | 1 | 2 | 3;
 
@@ -36,6 +38,20 @@ export interface ActivityCurrentState {
   sending: boolean;
   /** Id of the request waiting behind the running transition, `null` when none. */
   queued: string | null;
+  /** The step that waits for the user's answer (docs/API.md 4.3a). */
+  ask?: ActivityStepProblem;
+  /** The step that ended the last transition, until the next one or a cancel. */
+  failed?: ActivityStepProblem;
+}
+
+/** docs/API.md 4.3a. */
+export interface ActivityStepProblem {
+  /** Where the transition goes, or went. */
+  activity: string;
+  step: number;
+  device: string;
+  command: string;
+  reason: string;
 }
 
 /** docs/API.md 10.8. */
@@ -44,7 +60,22 @@ export interface ActivityStateEvent extends ActivityCurrentState, HubEventEnvelo
   msgId?: number;
 }
 
-/** docs/API.md 10.9. One frame per executed step of an activity switch. */
+/** What came of a step (docs/API.md 10.9). A newer firmware may send another value. */
+export type ActivityStepResult =
+  | 'waiting'
+  | 'sent'
+  | 'acked'
+  | 'verified'
+  | 'skipped'
+  | 'failed'
+  // An If step, and the branch that does not run (capability `step_conditions`).
+  | 'decided'
+  | 'not_taken';
+
+/**
+ * docs/API.md 10.9. A step of an activity switch gives one frame when it ends, and one more for
+ * each wait before that (`result` `waiting`). `result` to `tail` need the capability `fsm`.
+ */
 export interface ActivityProgressEvent extends HubEventEnvelope {
   type: 'activity_progress';
   activity: string;
@@ -59,16 +90,34 @@ export interface ActivityProgressEvent extends HubEventEnvelope {
   stepDesc: string;
   /** A step whose command could not be sent carries its error code. */
   error?: number;
-  /** The `Transition completed` frame carries the number of failed steps. */
+  /** The `Transition completed` and `Transition failed` frames carry the number of failed steps. */
   failedSteps?: number;
+  result?: ActivityStepResult;
+  /** The step's criterion, when it names one. */
+  complete?: 'sent' | 'acked' | 'timed' | 'verified';
+  reason?: string;
+  elapsedMs?: number;
+  /** The step waits this long at most for the user's answer. */
+  askMs?: number;
+  /** A step after the Switched marker: it can come after `Transition completed`. */
+  tail?: true;
 }
 
 /** Configuration files the Hub watches (docs/API.md 10.10). */
-export const CONFIG_FILE_NAMES = ['devices', 'activities', 'settings', 'remote_map'] as const;
+export const CONFIG_FILE_NAMES = [
+  'devices',
+  'activities',
+  'settings',
+  'remote_map',
+  'remote_layouts',
+] as const;
 
 export type ConfigFileName = (typeof CONFIG_FILE_NAMES)[number];
 
-/** docs/API.md 10.10. A file written again with the same content is still an event. */
+/**
+ * docs/API.md 10.10. A file written again with the same content is still an event, except
+ * `remote_layouts`, which an older Hub never names.
+ */
 export interface ConfigChangedEvent extends HubEventEnvelope {
   type: 'config_changed';
   files: ConfigFileName[];
@@ -90,6 +139,8 @@ export interface ButtonEvent extends HubEventEnvelope {
   action: 'press' | 'release' | 'tap';
   /** Present only for a key with a long or double press. */
   pressType?: 'short' | 'long' | 'double';
+  /** Present only for an on-screen button: its position. `button` is then a command's name. */
+  screenButton?: number;
   source: string;
   deviceId?: string;
   command?: string;
@@ -109,6 +160,10 @@ export interface UpdateStateEvent extends HubEventEnvelope {
   update_target?: string;
   /** Present only when `failed`. */
   update_error?: string;
+  /** What the last check found (docs/API.md 2.1); absent from an older Hub. */
+  update_available?: boolean;
+  remote_version?: string;
+  last_check?: number | null;
 }
 
 export interface BtHost {
@@ -219,6 +274,8 @@ export interface BtKeyBinding {
   targetActivity?: string;
   /** The fixed value of a Home Assistant slider or select (docs/API.md 12.4). */
   value?: number | string;
+  /** Instead of `value`: how much the slider changes, in its own unit (12.4). */
+  by?: number;
   /** The layer a `layer_toggle` turns over; none for the activity's own. */
   layer?: string;
   /** The command a `layer_toggle` sends when its layer comes on, and when it goes off. */
@@ -293,6 +350,11 @@ export interface RfSlot {
   equad_id?: number | null;
   has_screen?: boolean;
   gestures?: boolean;
+  /** The remote sends IR from its own emitter ("RF remote" output, port bit 0x80). */
+  ir_tx?: boolean;
+  /** The remote learns IR codes (Settings > System > Learn infrared). */
+  ir_rx?: boolean;
+  device_icons?: boolean;
   supports_ota?: boolean;
   active: boolean;
   in_sync?: boolean;
@@ -310,6 +372,25 @@ export interface RfSlot {
   /** The Hub's remote image needs the Linux 6.18 system and this remote runs its original kernel:
    *  switched over USB first, never offered an RF update. */
   needs_kernel6?: boolean;
+  /** The remote plugin (app) API the remote runs, 0 = none (docs/REMOTE_PLUGINS.md); left out by
+   *  older Hubs. */
+  plugin_api?: number;
+  /** The theme package API the remote runs, 0 = none: only Linux 6.18 remotes take themes. */
+  theme_api?: number;
+}
+
+/** What a push would bring the remotes, one entry per thing: data, which the app puts into words. */
+export interface RfPendingChange {
+  /** `device`, `ha_device`, `activity`, `remote_settings`, `remote_buttons`, or one yet to come. */
+  kind: string;
+  /** `added`, `changed`, `removed`, or one yet to come. */
+  action: string;
+  /** A device or an activity. */
+  id?: string;
+  name?: string;
+  /** The remote a `remote_…` change is for, with the settings that differ. */
+  slot?: number;
+  fields?: string[];
 }
 
 /** The `GET /api/rf/status` payload (docs/API.md 7.1), pushed as `rf_status` (10.12). */
@@ -326,6 +407,10 @@ export interface RfStatus {
   sync_pending?: boolean;
   sync_pending_slot?: number;
   sync_pending_diff?: string;
+  /** Left out by older Hubs, and while the Hub does not know what the remotes have. */
+  sync_pending_changes?: RfPendingChange[];
+  /** The changes beyond the ones listed. */
+  sync_pending_changes_omitted?: number;
   hub_config_version?: number;
   ota?: RfOtaState;
   slots: RfSlot[];
@@ -366,6 +451,11 @@ export interface MqttStatus {
 
 export interface MqttStatusEvent extends MqttStatus, HubEventEnvelope {
   type: 'mqtt_status';
+}
+
+/** docs/API.md 12.6. */
+export interface HaBridgeEvent extends HaBridgeStatus, HubEventEnvelope {
+  type: 'ha_bridge';
 }
 
 /** docs/API.md 10.13b. `timings` are signed microseconds of one frame. */
@@ -412,9 +502,32 @@ export interface DeviceStateEntry {
   app?: string | null;
   /** 0 to 1: brightness, position or speed. */
   level?: number | null;
+  /** 0 to 1: a light's white, warmest to coldest (docs/API.md 13.4, capability `ha_light_color`). */
+  color_temp?: number | null;
+  /** 0 to 1: a light's colour, 0 to 360 degrees. */
+  hue?: number | null;
+  /**
+   * A thermostat's mode and fan speed, texts of its own `select` commands, and the temperature it
+   * measures, in the unit of its target (docs/API.md 13.4, capability `ha_climate`).
+   */
+  mode?: string | null;
+  fan_mode?: string | null;
+  temperature?: number | null;
+  /** Optional media metadata (docs/API.md 13.4, capability `device_state_media`). */
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  /** Playback position in seconds as of `elapsedAt`. */
+  elapsed?: number | null;
+  /** Hub wall clock in ms when `elapsed` was reported; null when `elapsed` is null or clock unset. */
+  elapsedAt?: number | null;
+  /** Total media duration in seconds, or null for live streams/radio. */
+  duration?: number | null;
   /** Hub clock, seconds; null while the clock is not set. */
   since: number | null;
   age: number | null;
+  /** State of single commands by name (docs/API.md 13.4, capability `device_state_commands`). */
+  commands?: Record<string, { power: 'on' | 'off' | 'unknown'; level: number | null }>;
 }
 
 /** docs/API.md 10.13f: a device that left the list of devices with a state. */
@@ -440,6 +553,7 @@ export interface HubEventMap {
   bt_status: BtStatusEvent;
   rf_status: RfStatusEvent;
   mqtt_status: MqttStatusEvent;
+  ha_bridge: HaBridgeEvent;
   ir_received: IrReceivedEvent;
   ir_capture: IrCaptureEvent;
   device_state: DeviceStateEvent;
@@ -455,6 +569,7 @@ export const HUB_EVENT_NAMES = [
   'bt_status',
   'rf_status',
   'mqtt_status',
+  'ha_bridge',
   'ir_received',
   'ir_capture',
   'device_state',
@@ -513,6 +628,8 @@ export interface HubSnapshot extends HubEventEnvelope {
   bt_status: BtStatusEvent | null;
   rf_status: RfStatusEvent | null;
   mqtt_status: MqttStatusEvent | null;
+  /** The Home Assistant bridge status (docs/API.md 12.6, 10.14); left out by older firmware. */
+  ha_bridge?: HaBridgeStatus | null;
   config: { files: Partial<Record<ConfigFileName, number>> };
   sleep_timer?: SleepTimerState | null;
   /** Every device state entry; left out by a Hub without the `device_state` capability. */
@@ -577,10 +694,21 @@ export interface HubSettings {
   timezone: string;
   led_mode: string;
   led_ack?: boolean;
+  /** The front light is off from led_night_start to led_night_end, local time (docs/HUB_LED.md);
+   * absent from an older Hub. */
+  led_night_enabled?: boolean;
+  /** "HH:MM" */
+  led_night_start?: string;
+  /** "HH:MM" */
+  led_night_end?: string;
+  /** Read only: the night window keeps the light off now. */
+  led_night_now?: boolean;
   mdns_enabled: boolean;
   legacy_enabled: boolean;
   update_repo: string;
   update_repo_default: string;
+  /** The Hub checks for a new release by itself every day; absent from an older Hub. */
+  auto_update_check?: boolean;
 }
 
 /** The connection of an HTTP or TCP device (docs/API.md 3.9): the device's own fields, or a combined device's `http` or `tcp`. */
@@ -591,6 +719,7 @@ export type NetConnection = Pick<
   | 'netTls'
   | 'netTlsVerify'
   | 'netTimeoutMs'
+  | 'tcpCloseDelayMs'
   | 'httpHeaders'
   | 'httpAuthType'
   | 'httpUser'
@@ -638,8 +767,8 @@ export interface RemoteBindingAction {
   targetActivity?: string;
   minutes?: number;
   layer?: string;
-  on?: { deviceId?: string; command?: string; value?: number | string };
-  off?: { deviceId?: string; command?: string; value?: number | string };
+  on?: { deviceId?: string; command?: string; value?: number | string; by?: number };
+  off?: { deviceId?: string; command?: string; value?: number | string; by?: number };
   script?: string;
   /**
    * The fixed value of a Home Assistant slider or select (docs/API.md 12.4), set by the editors'
@@ -648,6 +777,8 @@ export interface RemoteBindingAction {
    * transports is the same command).
    */
   value?: number | string;
+  /** Instead of `value`: how much the slider changes, in its own unit (12.4). */
+  by?: number;
 }
 
 export interface RemoteKeyBinding extends RemoteBindingAction {
@@ -704,6 +835,7 @@ export interface DeviceCommand {
   raw?: string;
   port?: number;
   repeats?: number;
+  icon?: string;
   transport?: string;
   plugin?: string;
   commandClass?: CommandClass;
@@ -730,6 +862,15 @@ export interface DeviceCommand {
   /** A `select` command's choices (12.2). */
   options?: string[];
   /**
+   * What 0 and 1 of a `slider` stand for (12.2): a thermostat's target, in steps of `step`, or a
+   * light's white in kelvin, without `step` and `unit`.
+   */
+  range?: number[];
+  step?: number;
+  unit?: string;
+  /** A slider that a key may change by a step (12.2). */
+  by?: boolean;
+  /**
    * A Home Assistant device's command: its `key`. A Combined device's `ha` command (3.10): the
    * `HomeAssistant` device and command key it points at.
    */
@@ -743,11 +884,12 @@ export interface DeviceCommand {
  */
 /**
  * One of a device's inputs (docs/API.md 3.2): its name, and the device's command that selects it.
- * A `HomeAssistant` device's come from its input select (12.2), each with that select command.
+ * One without a command is reached through the device's `inputSwitching`. A `HomeAssistant`
+ * device's come from its input select (12.2), each with that select command.
  */
 export interface DeviceInput {
   name: string;
-  command: string;
+  command?: string;
 }
 
 export interface Device {
@@ -756,6 +898,8 @@ export interface Device {
   type: string;
   /** Its inputs, when it has a list (capability `device_inputs`). */
   inputs?: DeviceInput[];
+  /** How the inputs without a command are reached: the device's menu (docs/API.md 4.6a). */
+  inputSwitching?: Record<string, unknown> | null;
   manufacturer?: string;
   model?: string;
   icon?: string;
@@ -782,6 +926,10 @@ export interface Device {
   btReconnectDelaySec?: number;
   btTriggerDeviceId?: string;
   btTriggerCommandName?: string;
+  /** Identity the Hub advertises to this host: Device ID SDP record and Bluetooth name (docs/API.md 3.2). */
+  btVendorId?: number;
+  btProductId?: number;
+  btName?: string;
   mqttEnabled?: boolean;
   mqttTopic?: string;
   mqttPulseMs?: number;
@@ -792,6 +940,8 @@ export interface Device {
   netTls?: boolean;
   netTlsVerify?: 'verify' | 'pin' | 'insecure';
   netTimeoutMs?: number;
+  /** TCP: open this long after a command is written, or until the device answers (docs/API.md 3.9). */
+  tcpCloseDelayMs?: number;
   httpHeaders?: HttpHeader[];
   httpAuthType?: 'none' | 'basic' | 'bearer';
   httpUser?: string;
@@ -848,12 +998,11 @@ export interface Inventory {
 /**
  * One activity step (docs/API.md 4.6). `Command`, `BTCommand`, `Delay` and `Switched` are the
  * stored types; the Hub accepts the longer list of names in a request and stores them in this form.
- * Fields this client does not know (those of docs/ACTIVITY_FSM_DESIGN.md section 4, once the Hub
- * has them) are kept as they came.
+ * Fields this client does not know are kept as they came.
  */
 export interface ActivityStep {
   id?: number;
-  type: 'Command' | 'BTCommand' | 'Delay' | 'Switched' | (string & {});
+  type: 'Command' | 'BTCommand' | 'Delay' | 'Switched' | 'If' | (string & {});
   deviceId?: string;
   command?: string;
   /** The command among several of the same name (a combined device), with its transport. */
@@ -865,8 +1014,46 @@ export interface ActivityStep {
   delay?: number;
   /** Milliseconds an infrared or Bluetooth key is held, 0 to 10000. */
   hold?: number;
+  /** When the step is over; `verified` waits until the device state shows `verify`. */
+  complete?: 'sent' | 'acked' | 'timed' | 'verified' | (string & {});
+  verify?: StepVerify;
+  /** What a failure does; left out, it is reported and the sequence goes on. */
+  on_fail?: 'retry' | 'ask' | 'abort' | (string & {});
+  /** The condition of an `If` step (docs/API.md 4.6c), and the branch that runs when it is unknown. */
+  when?: StepCondition;
+  on_unknown?: 'then' | 'else' | (string & {});
+  /** The branches of an `If` step. */
+  then?: ActivityStep[];
+  else?: ActivityStep[];
   order?: number;
   [key: string]: unknown;
+}
+
+/**
+ * The condition of an `If` step (docs/API.md 4.6c): one state of a device, or a group (`all`, `any`,
+ * `not`) with no field beside it.
+ */
+export interface StepCondition {
+  deviceId?: string;
+  is?: 'on' | 'off' | 'input' | 'available' | 'link_up' | (string & {});
+  /** With `input` only: the name of one of the device's `inputs`. */
+  value?: string;
+  /** `start`: the state when the switch began; left out, the state now. */
+  at?: 'start' | (string & {});
+  /** How long to wait for a state that is not known yet, 0 to 30000; not with `at`. */
+  wait_ms?: number;
+  /** Take what the Hub believes from the commands it sent when the state is not known. */
+  assumed?: boolean;
+  all?: StepCondition[];
+  any?: StepCondition[];
+  not?: StepCondition;
+}
+
+/** What the device state has to show for a `verified` step (docs/API.md 4.6). */
+export interface StepVerify {
+  condition: 'on' | 'off' | 'link_up' | `input=${string}` | (string & {});
+  /** 1000 to 120000, 15000 when left out. */
+  timeout_ms?: number;
 }
 
 /**
@@ -951,10 +1138,10 @@ export interface KernelPackage {
   needed: boolean;
   /** The Hub cannot do without it (the data on a stick, the adapter switch on): not removable. */
   used?: boolean;
-  reason?: 'usb-data' | 'adapter';
+  reason?: 'usb-data' | 'adapter' | 'bt-adapter';
   /** With `reason: 'adapter'`: the adapter's driver. */
   driver?: string;
-  /** Installed after the boot found the adapter: taken at the next restart. */
+  /** Installed, and the adapter is taken at the next restart. */
   restart_needed?: boolean;
 }
 
@@ -968,6 +1155,19 @@ export interface UpdateChannelState {
   channel_value: string;
   channel_pr: number | null;
   channel_branch: string | null;
+}
+
+/** docs/API.md 2.1 `update_rolled_back`. */
+export interface RolledBackUpdate {
+  /** The version that did not work. */
+  version: string;
+  /** The version that runs again. */
+  to: string;
+  /**
+   * `hub_daemon`, `hub_rf`, `hub_btstack`, `restarts`, `starts` or `files`; a newer Hub may add
+   * some.
+   */
+  reason: string;
 }
 
 /** docs/API.md 2.1 `build`: the build this firmware is, set when it was compiled. */
@@ -994,6 +1194,8 @@ export interface HubUpdateStatus extends Partial<UpdateChannelState> {
   update_run?: string;
   /** While `restarting`: the version installed. */
   update_target?: string;
+  /** The Hub went back from an update by itself; until an update succeeds. */
+  update_rolled_back?: RolledBackUpdate;
   updating?: boolean;
   current_version?: string;
   /** The release the update source offers, with a leading `v`. */
@@ -1007,6 +1209,11 @@ export interface HubUpdateStatus extends Partial<UpdateChannelState> {
   bt_version?: string;
   /** The Hub's answer to "is there an update", the way back from a development build included. */
   update_available?: boolean;
+  /**
+   * When the last check got an answer (Unix seconds); null when none did since the Hub started.
+   * Absent from a Hub older than its own daily check.
+   */
+  last_check?: number | null;
   /** The kernel partition holds no bootable kernel after a failed update. */
   kernel_incomplete?: boolean;
   /** False when `remote_version` installs with the release bundle only. */
@@ -1054,9 +1261,18 @@ export interface DevBuildList {
   builds: DevBuild[];
 }
 
+export interface HubCapabilities {
+  ir_tx: boolean;
+  ir_rx: boolean;
+  rf: boolean;
+  bt: boolean;
+}
+
 /** docs/API.md 1.3 `GET /api/system-info`; only the fields the UI reads. */
 export interface SystemInfo {
   ok: boolean;
+  platform?: string;
+  capabilities?: HubCapabilities;
   /** Formatted by the Hub: `1d 4h 12m (101520s)`. */
   uptime: string;
   /** `/proc/loadavg` as it is. */
@@ -1142,6 +1358,14 @@ export interface EthernetConfig {
   usb_wifi_adapter?: boolean;
 }
 
+/** A new fixed address the Hub tries, or gave up since it started (docs/API.md 8.3). */
+export interface EthernetTrial {
+  state: 'trying' | 'reverted';
+  ip: string;
+  /** With `reverted`. */
+  reason?: 'no_answer' | 'in_use' | 'interrupted';
+}
+
 /** docs/API.md 1.5 `GET /api/network-status`. */
 export interface NetworkStatus {
   ok: boolean;
@@ -1178,6 +1402,7 @@ export interface NetworkStatus {
   /** The stored Wi-Fi country (`DE`), `""` for the world default; left out by an older Hub. */
   wifi_country?: string;
   config?: EthernetConfig;
+  eth_trial?: EthernetTrial;
   /** The output of `/sbin/ifconfig`, at most 8191 bytes. */
   ifconfig?: string;
 }
@@ -1202,6 +1427,8 @@ export interface EthernetSaveResponse {
   ok: boolean;
   message?: string;
   package_install?: boolean;
+  /** The Hub tries the new fixed address this long, and goes back when nothing reaches it there. */
+  trial_seconds?: number;
 }
 
 /** One access point of `GET /api/wifi-scan` (docs/API.md 8.2). */
@@ -1292,6 +1519,15 @@ export interface UsbDisk {
  * docs/API.md 1.5 `GET /api/usb-storage`: where the Hub keeps its data and cache. `device`,
  * `total_kb` and `free_kb` describe the stick in `usb` mode; `disks` are listed after a scan.
  */
+/** GET /api/usb-boot: the stick system this boot runs ('' from the flash) and the stick's systems. */
+export interface UsbBootStatus {
+  ok: boolean;
+  running: string;
+  systems: { name: string; size_kb: number }[];
+  /** The system U-Boot-NG boots next; '' for the flash. */
+  default: string;
+}
+
 export interface UsbStorageStatus {
   ok: boolean;
   mode: 'flash' | 'usb' | 'usb-missing';
@@ -1319,6 +1555,45 @@ export interface AuthMe {
   username?: string;
   role?: UserRole;
 }
+
+/** GET /api/auth/providers (docs/API.md 11.7): a way to log in besides a password. */
+export interface AuthProvider {
+  id: string;
+  label: string;
+  login_url: string;
+}
+
+/**
+ * GET /api/auth/oidc/config (docs/API.md 11.7): the single sign-on settings, without the client
+ * secret. `usable`: complete enough to offer; `redirect_uri_hint`: the redirect URI for the
+ * address this request reached the Hub at.
+ */
+export interface OidcConfig {
+  ok: boolean;
+  enabled: boolean;
+  usable: boolean;
+  auth_enabled: boolean;
+  issuer: string;
+  client_id: string;
+  has_client_secret: boolean;
+  redirect_uri: string;
+  scopes: string;
+  username_claim: string;
+  role_claim: string;
+  admin_values: string[];
+  user_values: string[];
+  label: string;
+  redirect_uri_hint?: string;
+  warning?: string;
+}
+
+/** PUT /api/auth/oidc/config: fields left out keep their value; `client_secret` replaces it. */
+export type OidcConfigChange = Partial<
+  Omit<
+    OidcConfig,
+    'ok' | 'usable' | 'auth_enabled' | 'has_client_secret' | 'redirect_uri_hint' | 'warning'
+  >
+> & { client_secret?: string };
 
 /** POST /api/auth/token (docs/API.md 11.2): a session token, valid for `expires_in` seconds. */
 export interface AuthToken {
@@ -1390,6 +1665,8 @@ export interface InstalledPlugin {
   /** Starts with the Hub. */
   enabled: boolean;
   running: boolean;
+  /** Runs only for a command or a pairing, then exits (docs/PLUGINS.md, On-Demand Lifecycle). */
+  on_demand?: boolean;
   /** Stopped on request: the watchdog leaves it stopped (docs/PLUGINS.md, Process Supervisor). */
   stopped: boolean;
   restarts: number;
@@ -1456,7 +1733,29 @@ export interface PluginPairStatus {
   message?: string;
   /** What a `listen` or `confirm` pairing learned, for the device's config fields. */
   config?: Record<string, string | number | boolean>;
+  /** Text to show as a QR code, such as the setup code another app scans. */
+  qr?: string;
   timeout_s?: number;
+}
+
+/** A password or key of a backup (docs/API.md 9.1): of a whole section, or of a field in one. */
+export interface BackupSecret {
+  section: string;
+  field?: string;
+  /** The device, and its command, the field belongs to. */
+  id?: string | number;
+  name?: string;
+  command?: string;
+}
+
+/** What a restore did with the passwords and keys of the file and of the Hub. */
+export interface RestoredSecrets {
+  /** Not in the file, and the Hub kept its own. */
+  kept: BackupSecret[];
+  /** Not in the file nor on the Hub: to be entered again. */
+  missing: BackupSecret[];
+  /** Stored before the restore, and gone with what it replaced. */
+  removed: BackupSecret[];
 }
 
 /** `POST /import` (docs/API.md 9.2). */
@@ -1464,6 +1763,8 @@ export interface ImportResponse {
   ok: boolean;
   message?: string;
   warning?: string;
+  /** What the import did with the passwords and keys (docs/API.md 9.2), when it had any to settle. */
+  secrets?: RestoredSecrets;
   /** The import turned sign-in on: the accounts and tokens to check (docs/API.md 11.1). */
   auth_enabled?: boolean;
 }
@@ -1491,6 +1792,31 @@ export interface AccessToken {
   /** Unix seconds. */
   created_at?: number;
   last_used_at?: number;
+}
+
+/** One key of root's SSH authorized_keys on the Hub (docs/API.md 11.8): never the key data. */
+export interface SshKey {
+  /** `ssh-ed25519`, `ssh-rsa`, `ecdsa-sha2-nistp256`, ... */
+  type: string;
+  /** OpenSSH style: `SHA256:` and unpadded base64. */
+  fingerprint: string;
+  comment: string;
+  /** The file's line starts with key options (`command=`, `from=`, ...). */
+  options?: boolean;
+  /**
+   * The Hub's SSH server logs in with it: Ed25519, in the line shape Dropbear reads (no unknown
+   * option such as `from=`). Missing on an older Hub: then go by `type`.
+   */
+  usable?: boolean;
+}
+
+/** GET /api/ssh-keys (docs/API.md 11.8). */
+export interface SshKeyList {
+  ok: boolean;
+  /** Adding and removing keys needs sign-in on. */
+  auth_enabled: boolean;
+  max_keys: number;
+  keys: SshKey[];
 }
 
 /** POST /api/auth/tokens (docs/API.md 11.3): the only answer that holds the token itself. */

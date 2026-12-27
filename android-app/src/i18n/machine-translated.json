@@ -857,6 +857,7 @@
     "plg_start_failed",
     "plg_start_pairing",
     "plg_status_disabled",
+    "plg_status_on_demand",
     "plg_status_running",
     "plg_status_stopped",
     "plg_stop",
@@ -1107,7 +1108,10 @@
     "start_page_commands_opt",
     "start_page_numpad_opt",
     "start_page_favorites_opt",
-    "start_page_hint"
+    "start_page_hint",
+    "step_type_if",
+    "step_if_note",
+    "step_if_locked"
   ],
   "fr": [
     "setup_empty_map",
@@ -1966,6 +1970,7 @@
     "plg_start_failed",
     "plg_start_pairing",
     "plg_status_disabled",
+    "plg_status_on_demand",
     "plg_status_running",
     "plg_status_stopped",
     "plg_stop",
@@ -2213,7 +2218,10 @@
     "start_page_commands_opt",
     "start_page_numpad_opt",
     "start_page_favorites_opt",
-    "start_page_hint"
+    "start_page_hint",
+    "step_type_if",
+    "step_if_note",
+    "step_if_locked"
   ],
   "nl": [
     "setup_empty_map",
@@ -3072,6 +3080,7 @@
     "plg_start_failed",
     "plg_start_pairing",
     "plg_status_disabled",
+    "plg_status_on_demand",
     "plg_status_running",
     "plg_status_stopped",
     "plg_stop",
@@ -3322,7 +3331,10 @@
     "start_page_commands_opt",
     "start_page_numpad_opt",
     "start_page_favorites_opt",
-    "start_page_hint"
+    "start_page_hint",
+    "step_type_if",
+    "step_if_note",
+    "step_if_locked"
   ],
   "es": [
     "setup_empty_map",
@@ -4181,6 +4193,7 @@
     "plg_start_failed",
     "plg_start_pairing",
     "plg_status_disabled",
+    "plg_status_on_demand",
     "plg_status_running",
     "plg_status_stopped",
     "plg_stop",
@@ -4431,7 +4444,10 @@
     "start_page_commands_opt",
     "start_page_numpad_opt",
     "start_page_favorites_opt",
-    "start_page_hint"
+    "start_page_hint",
+    "step_type_if",
+    "step_if_note",
+    "step_if_locked"
   ],
   "it": [
     "setup_empty_map",
@@ -5290,6 +5306,7 @@
     "plg_start_failed",
     "plg_start_pairing",
     "plg_status_disabled",
+    "plg_status_on_demand",
     "plg_status_running",
     "plg_status_stopped",
     "plg_stop",
@@ -5540,7 +5557,10 @@
     "start_page_commands_opt",
     "start_page_numpad_opt",
     "start_page_favorites_opt",
-    "start_page_hint"
+    "start_page_hint",
+    "step_type_if",
+    "step_if_note",
+    "step_if_locked"
   ],
   "nb": [
     "setup_empty_map",
@@ -7655,6 +7675,7 @@
     "plg_start_failed",
     "plg_start_pairing",
     "plg_status_disabled",
+    "plg_status_on_demand",
     "plg_status_running",
     "plg_status_stopped",
     "plg_stop",
@@ -7892,7 +7913,10 @@
     "wifi_country_saving",
     "wifi_country_saved",
     "dev_inputs_cmd_macro",
-    "dev_inputs_hint_macro"
+    "dev_inputs_hint_macro",
+    "step_type_if",
+    "step_if_note",
+    "step_if_locked"
   ],
   "nn": [
     "setup_empty_map",
@@ -10007,6 +10031,7 @@
     "plg_start_failed",
     "plg_start_pairing",
     "plg_status_disabled",
+    "plg_status_on_demand",
     "plg_status_running",
     "plg_status_stopped",
     "plg_stop",
@@ -10244,6 +10269,9 @@
     "wifi_country_saving",
     "wifi_country_saved",
     "dev_inputs_cmd_macro",
-    "dev_inputs_hint_macro"
+    "dev_inputs_hint_macro",
+    "step_type_if",
+    "step_if_note",
+    "step_if_locked"
   ]
 }

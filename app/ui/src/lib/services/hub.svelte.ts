@@ -25,6 +25,7 @@ import {
   type ButtonEvent,
   type ConfigChangedEvent,
   type ConfigFileName,
+  type HaBridgeEvent,
   type HubAck,
   type HubEvent,
   type HubSnapshot,
@@ -85,9 +86,12 @@ export class HubStore {
   lastButton = $state<ButtonEvent | null>(null);
   updateState = $state<UpdateStateEvent | null>(null);
   sleepTimer = $state<SleepTimerEvent | null>(null);
+  /** When `sleepTimer` arrived: its `remainingS` counts from here. */
+  sleepTimerAt = $state(0);
   btStatus = $state<BtStatusEvent | null>(null);
   rfStatus = $state<RfStatusEvent | null>(null);
   mqttStatus = $state<MqttStatusEvent | null>(null);
+  haBridge = $state<HaBridgeEvent | null>(null);
   irReceived = $state<IrReceivedEvent | null>(null);
   irCapture = $state<IrCaptureEvent | null>(null);
   /** Device states (docs/API.md 13) by device id; empty for a Hub that publishes none. */
@@ -167,6 +171,7 @@ export class HubStore {
     ws.on('bt_status', (event) => this.applyEvent(event));
     ws.on('rf_status', (event) => this.applyEvent(event));
     ws.on('mqtt_status', (event) => this.applyEvent(event));
+    ws.on('ha_bridge', (event) => this.applyEvent(event));
     ws.on('ir_received', (event) => this.applyEvent(event));
     ws.on('ir_capture', (event) => this.applyEvent(event));
     ws.on('device_state', (event) => this.applyEvent(event));
@@ -254,6 +259,7 @@ export class HubStore {
     this.btStatus = null;
     this.rfStatus = null;
     this.mqttStatus = null;
+    this.haBridge = null;
     this.irReceived = null;
     this.irCapture = null;
     this.deviceStates = {};
@@ -423,6 +429,8 @@ export class HubStore {
     this.btStatus = snapshot.bt_status;
     this.rfStatus = snapshot.rf_status;
     this.mqttStatus = snapshot.mqtt_status;
+    // The snapshot carries the Home Assistant bridge state (docs/API.md 12.6, 10.14).
+    this.haBridge = snapshot.ha_bridge ? { type: 'ha_bridge', ...snapshot.ha_bridge } : null;
     this.deviceStates = deviceStatesFromSnapshot(snapshot);
     if (snapshot.activity_state?.state !== 1 && snapshot.activity_state?.state !== 3) {
       this.activityProgress = null;
@@ -433,6 +441,7 @@ export class HubStore {
     // The snapshot carries the sleep timer state (docs/API.md 10.13e, 10.14); it has no reason.
     if (snapshot.sleep_timer) {
       this.sleepTimer = { type: 'sleep_timer', ...snapshot.sleep_timer };
+      this.sleepTimerAt = Date.now();
     }
     // The snapshot carries the current capture mode in its hub object (docs/API.md 10.13c, 10.14).
     if (snapshot.hub) {
@@ -496,6 +505,7 @@ export class HubStore {
         break;
       case 'sleep_timer':
         this.sleepTimer = event;
+        this.sleepTimerAt = Date.now();
         break;
       case 'bt_status':
         this.btStatus = event;
@@ -505,6 +515,9 @@ export class HubStore {
         break;
       case 'mqtt_status':
         this.mqttStatus = event;
+        break;
+      case 'ha_bridge':
+        this.haBridge = event;
         break;
       case 'ir_received':
         this.irReceived = event;

@@ -4,6 +4,8 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appSnackbar } from '../../lib/components/snackbar.svelte.js';
 import { setLocale } from '../../lib/i18n/index.svelte';
+import type { ActivityControl } from '../../lib/services/activity-control.svelte';
+import { HubError } from '../../lib/services/http';
 import type { HubConnectionState, HubStore } from '../../lib/services/hub.svelte';
 import type { HubsStore } from '../../lib/services/hubs.svelte';
 import { SessionStore, type SessionHttp } from '../../lib/services/session.svelte';
@@ -12,7 +14,12 @@ import { hubSettingsFixture } from '../../test/fixtures/settings';
 import { rfStatusFixture } from '../../test/fixtures/rfStatus';
 import { snapshotFixture } from '../../test/fixtures/snapshot';
 import { homeLayout } from '../../lib/design/home-layout.svelte';
-import { activityHarness, activityState } from '../../test/harness/activity-hub.svelte';
+import {
+  activityHarness,
+  activityState,
+  completedFrame,
+  stepFrame,
+} from '../../test/harness/activity-hub.svelte';
 import AppShell from './AppShell.svelte';
 import { DryRunState, type DryRunHttp } from './dry-run.svelte';
 
@@ -21,18 +28,18 @@ interface FakeViewport {
 }
 
 class FakeMediaQuery {
-  readonly listeners = new Set<() => void>();
+  readonly listeners = new Set<(event: Event) => void>();
 
   constructor(
     readonly query: string,
     public matches: boolean,
   ) {}
 
-  addEventListener(_type: 'change', listener: () => void): void {
+  addEventListener(_type: 'change', listener: (event: Event) => void): void {
     this.listeners.add(listener);
   }
 
-  removeEventListener(_type: 'change', listener: () => void): void {
+  removeEventListener(_type: 'change', listener: (event: Event) => void): void {
     this.listeners.delete(listener);
   }
 
@@ -41,8 +48,9 @@ class FakeMediaQuery {
       return;
     }
     this.matches = matches;
+    // Svelte's own media queries read the event.
     for (const listener of this.listeners) {
-      listener();
+      listener(new Event('change'));
     }
   }
 }
@@ -89,6 +97,7 @@ function createHub(
     activityState: null,
     activityProgress: null,
     sleepTimer: null,
+    sleepTimerAt: 0,
     staleFiles: [],
     markFresh: vi.fn(),
     updateState: null,
@@ -97,6 +106,16 @@ function createHub(
     retry: vi.fn(),
     requireSignIn: vi.fn(),
   };
+}
+
+type ShellHubs = Pick<HubsStore, 'active' | 'activeId' | 'hubs'>;
+
+/** The Hubs this app knows, the first one active; none for null. */
+function savedHubs(...names: [null] | string[]): ShellHubs {
+  const hubs = names
+    .filter((name) => name !== null)
+    .map((name) => ({ id: `hub-${name}`, name, url: `http://${name.toLowerCase()}.local:8089` }));
+  return { hubs, active: hubs[0] ?? null, activeId: hubs[0]?.id ?? null };
 }
 
 function renderShell(
@@ -108,9 +127,14 @@ function renderShell(
     refresh: vi.fn(),
   },
   settingsHttp = fakeSettingsHttp(false),
-  hubs: { wrapped: boolean; canChoose?: boolean; hubs: Pick<HubsStore, 'active'> } = {
+  hubs: {
+    wrapped: boolean;
+    canChoose?: boolean;
+    hubs: ShellHubs;
+    selectHub?: (id: string | null) => Promise<boolean>;
+  } = {
     wrapped: false,
-    hubs: { active: null },
+    hubs: savedHubs(null),
   },
 ) {
   return render(AppShell, {
@@ -118,6 +142,15 @@ function renderShell(
     session,
     dryRun: new DryRunState(settingsHttp as unknown as DryRunHttp),
     ...hubs,
+  });
+}
+
+function renderWithActivities(activities: ActivityControl) {
+  return render(AppShell, {
+    hub: createHub('connected'),
+    session: { status: 'open', role: 'admin', signIn: vi.fn(), refresh: vi.fn() },
+    dryRun: new DryRunState(fakeSettingsHttp(false) as unknown as DryRunHttp),
+    activities,
   });
 }
 
@@ -194,50 +227,101 @@ describe('AppShell', () => {
     expect(document.title).toBe('Remote \u2013 Harmony-NG');
   });
 
-  it('uses the navigation rail on expanded screens', async () => {
-    setWidth(1024);
+  it.each([600, 1024])('uses the navigation rail at %i px, on a sub-page too', async (width) => {
+    setWidth(width);
     const { container } = renderShell();
 
     expect(await screen.findByRole('heading', { name: 'Remote' })).toBeTruthy();
     expect(container.querySelector('.nav-rail')).not.toBeNull();
+    setHash('#/devices/tv-1');
+    expect(await screen.findByRole('heading', { name: 'Device' })).toBeTruthy();
+    expect(container.querySelector('.nav-rail')).not.toBeNull();
     expect(container.querySelector('.bottom-bar')).toBeNull();
   });
 
-  it('wraps the activity bar on expanded screens only', async () => {
-    setWidth(1024);
-    const { control, stop } = activityHarness();
+  it('has no activity bar on a phone, whose header does its work', async () => {
+    setWidth(700);
+    const { control, stop } = activityHarness({ state: activityState('1001', 2) });
     try {
-      render(AppShell, {
-        hub: createHub('connected'),
-        session: { status: 'open', role: 'admin', signIn: vi.fn(), refresh: vi.fn() },
-        dryRun: new DryRunState(fakeSettingsHttp(false) as unknown as DryRunHttp),
-        activities: control,
-      });
-      const banner = await screen.findByRole('region', { name: 'Activities' });
+      renderWithActivities(control);
+      expect(await screen.findByRole('region', { name: 'Activities' })).toBeVisible();
 
-      expect(within(banner).getByRole('list')).toHaveClass('wrap');
-      setWidth(700);
-      await waitFor(() => expect(within(banner).getByRole('list')).not.toHaveClass('wrap'));
+      setWidth(599);
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Activities' })).toBeNull());
     } finally {
       stop();
     }
   });
 
-  it('keeps the bottom bar on medium screens', async () => {
-    setWidth(700);
-    const { container } = renderShell();
+  describe.each([600, 1024])('the activity bar at %i px', (width) => {
+    const bar = () => screen.queryByRole('region', { name: 'Activities' });
+    let harness: ReturnType<typeof activityHarness>;
 
-    expect(await screen.findByRole('heading', { name: 'Remote' })).toBeTruthy();
-    expect(container.querySelector('.bottom-bar')).not.toBeNull();
-    expect(container.querySelector('.nav-rail')).toBeNull();
+    async function open(hash: string, state = activityState('1001', 2)) {
+      setWidth(width);
+      setHash(hash);
+      harness = activityHarness({ state });
+      renderWithActivities(harness.control);
+      await waitFor(() => expect(harness.control.activities).not.toBeNull());
+    }
+
+    afterEach(() => harness.stop());
+
+    it('shows on the Remote tab', async () => {
+      await open('#/remote');
+      expect(await screen.findByRole('region', { name: 'Activities' })).toBeVisible();
+    });
+
+    it.each([
+      '#/activities',
+      '#/activities/new',
+      '#/activities/1001/edit',
+      '#/devices',
+      '#/devices/2001',
+      '#/devices/2001/settings',
+      '#/settings',
+      '#/settings/app',
+    ])('is left out of %s, where a tap would change what runs', async (hash) => {
+      await open(hash);
+      expect(bar()).toBeNull();
+    });
+
+    it('comes back with the Remote tab', async () => {
+      await open('#/devices');
+      await userEvent.click(screen.getByRole('link', { name: 'Remote' }));
+      await waitFor(() => expect(bar()).toBeVisible());
+    });
+
+    it('still shows a start and the step it could not send on Devices', async () => {
+      await open('#/devices', activityState('-1', 0));
+      harness.push({ activityState: activityState('-1', 1) });
+      harness.push({ activityProgress: stepFrame('1001', 1, 1, 'Amp InputHdmi1', -6) });
+      expect(screen.getByText('Starting Watch TV…', { selector: '.title' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Power Off' })).toBeNull();
+
+      harness.push({ activityState: activityState('1001', 2), activityProgress: null });
+      harness.push({ activityProgress: completedFrame('1001', 1) });
+      expect(screen.getByRole('alert')).toHaveTextContent('1 step of Watch TV was not sent.');
+      expect(screen.getByRole('link', { name: 'Fix' })).toBeVisible();
+    });
+
+    it('still reports a refused request on Devices', async () => {
+      await open('#/devices', activityState('-1', 0));
+      harness.http.post.mockRejectedValueOnce(new HubError('network', 'Cannot reach the Hub'));
+      await harness.control.startActivity('1001');
+      expect(
+        await screen.findByText('Could not start Watch TV: Cannot reach the Hub'),
+      ).toBeVisible();
+    });
   });
 
-  it('switches layout when the window crosses the expanded breakpoint', async () => {
+  it('switches layout when the window stops being a phone’s', async () => {
     const { container } = renderShell();
     expect(await screen.findByRole('heading', { name: 'Remote' })).toBeTruthy();
     expect(container.querySelector('.bottom-bar')).not.toBeNull();
 
-    setWidth(1024);
+    setWidth(600);
 
     await waitFor(() => expect(container.querySelector('.nav-rail')).not.toBeNull());
     expect(container.querySelector('.bottom-bar')).toBeNull();
@@ -266,15 +350,6 @@ describe('AppShell', () => {
     expect(document.title).toBe('Users and access \u2013 Harmony-NG');
     expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
     expect(container.querySelector('.bottom-bar')).toBeNull();
-  });
-
-  it('keeps the bottom bar on a medium sub-page', async () => {
-    setWidth(700);
-    setHash('#/devices/tv-1');
-    const { container } = renderShell();
-
-    expect(await screen.findByRole('heading', { name: 'Device' })).toBeTruthy();
-    expect(container.querySelector('.bottom-bar')).not.toBeNull();
   });
 
   it('goes back to the parent of a deep link with no history', async () => {
@@ -350,7 +425,7 @@ describe('AppShell', () => {
     );
     renderShell(createHub('unreachable'), undefined, undefined, {
       wrapped: true,
-      hubs: { active: null },
+      hubs: savedHubs(null),
     });
 
     expect(await screen.findByRole('heading', { name: 'Connect to your Hub' })).toBeTruthy();
@@ -363,7 +438,7 @@ describe('AppShell', () => {
   it('shows the screens of a wrapped app once a Hub is chosen', async () => {
     renderShell(createHub('connected'), undefined, undefined, {
       wrapped: true,
-      hubs: { active: { id: 'hub-a', name: 'A', url: 'http://a.local:8089' } },
+      hubs: savedHubs('A'),
     });
 
     expect(await screen.findByRole('heading', { name: 'Remote' })).toBeTruthy();
@@ -374,7 +449,7 @@ describe('AppShell', () => {
     const wrappedHub = (hub = createHub('connected')) =>
       renderShell(hub, undefined, undefined, {
         wrapped: true,
-        hubs: { active: { id: 'hub-a', name: 'Den', url: 'http://a.local:8089' } },
+        hubs: savedHubs('Den'),
       });
 
     const first = wrappedHub(createHub('connected', snapshotFixture));
@@ -405,7 +480,7 @@ describe('AppShell', () => {
 
     renderShell(createHub('connected'), undefined, undefined, {
       wrapped: true,
-      hubs: { active: { id: 'hub-a', name: 'A', url: 'http://a.local:8089' } },
+      hubs: savedHubs('A'),
     });
     await waitFor(() => expect(healthReads()).toBe(1));
     vi.unstubAllGlobals();
@@ -446,12 +521,82 @@ describe('AppShell', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible();
   });
 
+  describe('with several Hubs', () => {
+    const den = () => ({
+      wrapped: true,
+      hubs: savedHubs('Den', 'Study'),
+      selectHub: vi.fn(async () => true),
+    });
+    const openMenu = async (name: RegExp) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+
+    it('switches Hubs from the rail, with the active one checked', async () => {
+      setWidth(1200);
+      const hubs = den();
+      renderShell(createHub('connected'), undefined, undefined, hubs);
+
+      const rail = screen.getByRole('navigation');
+      await userEvent.click(within(rail).getByRole('button', { name: 'Den' }));
+      expect(screen.getByRole('menuitemradio', { name: 'Den' })).toBeChecked();
+      expect(screen.getByRole('menuitemradio', { name: 'Study' })).not.toBeChecked();
+
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Study' }));
+      expect(hubs.selectHub).toHaveBeenCalledWith('hub-Study');
+      await waitFor(() => expect(appSnackbar().current?.message).toBe('Now using Study'));
+    });
+
+    it('switches Hubs from the line under the title on a phone, or opens the Hubs page', async () => {
+      setWidth(400);
+      setHash('#/devices');
+      const hubs = den();
+      renderShell(createHub('connected'), undefined, undefined, hubs);
+
+      await openMenu(/^Den · connected/);
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Den' }));
+      expect(hubs.selectHub).not.toHaveBeenCalled();
+
+      await openMenu(/^Den · connected/);
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Manage Hubs' }));
+      expect(window.location.hash).toBe('#/settings/hubs');
+    });
+
+    it("leaves a sub-page, which is about the other Hub, for its tab's first page", async () => {
+      setWidth(1200);
+      setHash('#/settings/app');
+      const hubs = den();
+      renderShell(createHub('connected'), undefined, undefined, hubs);
+
+      await openMenu(/^Den$/);
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Study' }));
+      // The tab's page loads first.
+      await waitFor(() => expect(hubs.selectHub).toHaveBeenCalledWith('hub-Study'), {
+        timeout: 4000,
+      });
+      expect(window.location.hash).toBe('#/settings');
+    });
+
+    it('has no menu for a single Hub, nor in a page that has only its own', async () => {
+      setWidth(1200);
+      const { unmount } = renderShell(undefined, undefined, undefined, {
+        wrapped: true,
+        hubs: savedHubs('Den'),
+      });
+      expect(await screen.findByRole('heading', { level: 1 })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Den' })).toBeNull();
+      unmount();
+
+      renderShell(undefined, undefined, undefined, { ...den(), wrapped: false, canChoose: false });
+      expect(await screen.findByRole('heading', { level: 1 })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Den' })).toBeNull();
+    });
+  });
+
   it('asks for the sign-in on the Hubs page too when the app has only this Hub', async () => {
     setHash('#/settings/hubs');
     renderShell(createHub('unauthorized'), undefined, undefined, {
       wrapped: false,
       canChoose: false,
-      hubs: { active: null },
+      hubs: savedHubs(null),
     });
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -735,12 +880,7 @@ describe('Classic phone home', () => {
   function runningHome() {
     const harness = activityHarness({ state: activityState('1001', 2) });
     harness.stop();
-    render(AppShell, {
-      hub: createHub('connected'),
-      session: { status: 'open', role: 'admin', signIn: vi.fn(), refresh: vi.fn() },
-      dryRun: new DryRunState(fakeSettingsHttp(false) as unknown as DryRunHttp),
-      activities: harness.control,
-    });
+    renderWithActivities(harness.control);
     return harness;
   }
 

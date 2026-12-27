@@ -15,6 +15,7 @@ interface Plugin {
   restarts: number;
   compatible: boolean;
   pid?: number;
+  description?: string;
 }
 
 const plugin = (id: string, name: string, version = '1.0.0'): Plugin => ({
@@ -28,6 +29,14 @@ const plugin = (id: string, name: string, version = '1.0.0'): Plugin => ({
   compatible: true,
   pid: 100,
 });
+
+/** The Hub's full backup without its passwords and keys (docs/API.md 9.1). */
+function withoutSecrets(bundle: Record<string, unknown>) {
+  const { wifi, auth, ...rest } = bundle;
+  void wifi;
+  void auth;
+  return { ...rest, secrets_left_out: [{ section: 'wifi' }, { section: 'users' }] };
+}
 
 /**
  * A Hub with sign-in on and an admin signed in (the token is in the app storage), whose plugin
@@ -160,22 +169,32 @@ async function fakeHub(page: Page) {
         );
         return answer({ ok: true, message: 'Plugin installed successfully' });
       case '/export/bundle':
-        return answer(hub.bundle);
+        return answer(
+          new URL(request.url()).searchParams.get('secrets') === '1'
+            ? hub.bundle
+            : withoutSecrets(hub.bundle),
+        );
       case '/export/auth':
         return route.fulfill({ body: hub.bundle.auth as string, contentType: 'text/plain' });
       case '/import': {
         hub.imports.push(body);
         if (body.target === 'bundle') {
           const payload = body.payload as Record<string, unknown>;
-          const { wifi, network, ...rest } = payload;
+          const { wifi, network, secrets_left_out, ...rest } = payload;
           hub.bundle = { ...hub.bundle, ...(body.restore_network ? payload : rest) };
           void wifi;
           void network;
+          void secrets_left_out;
         } else {
           hub.bundle[body.target] = body.payload;
         }
         if (body.target === 'bundle' || body.target === 'auth') hub.sessionValid = false;
-        return answer({ ok: true, message: 'Restored successfully' });
+        const leftOut = (body.payload as Record<string, unknown>).secrets_left_out;
+        return answer({
+          ok: true,
+          message: 'Restored successfully',
+          ...(leftOut ? { secrets: { kept: leftOut, missing: [], removed: [] } } : {}),
+        });
       }
       default:
         return answer({ ok: false, error: 'not found' }, 404);
@@ -205,14 +224,46 @@ test('the line for a search with no match takes no room while there are matches'
     const line = page.getByRole('tabpanel').locator('p[role="status"]');
     await expect(card).toBeVisible();
     await expect(line).toBeEmpty();
-    const top = (await card.boundingBox())!.y;
-    await line.evaluate((element) => (element.style.display = 'none'));
-    expect((await card.boundingBox())!.y).toBe(top);
-    await line.evaluate((element) => (element.style.display = ''));
+    // Both measures in one call: this Hub sends no snapshot, so the connection banner pushes the
+    // page down after 2 s, which could fall between two calls.
+    const [top, topWithoutLine] = await line.evaluate(
+      (element, cardElement) => {
+        const cardTop = () => cardElement!.getBoundingClientRect().top;
+        const before = cardTop();
+        element.style.display = 'none';
+        const after = cardTop();
+        element.style.display = '';
+        return [before, after];
+      },
+      await card.elementHandle(),
+    );
+    expect(topWithoutLine).toBe(top);
     await page.getByLabel('Search plugins').fill('no such plugin');
     await expect(page.getByText('No matching plugins')).toBeVisible();
     await page.getByLabel('Search plugins').fill('');
   }
+});
+
+test('the switches and the buttons of the plugin cards in one row line up', async ({ page }) => {
+  const hub = await fakeHub(page);
+  hub.plugins.push({
+    ...plugin('demo-tall', 'Demo Plugin With A Name That Takes More Than One Line (v2)'),
+    description: 'A description that takes many more lines than the other one. '.repeat(5),
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/settings/plugins');
+
+  const cards = page.getByRole('tabpanel').getByRole('article');
+  await expect(cards).toHaveCount(2);
+  // All measures in one call: the connection banner can push the page down between two calls.
+  const [first, second] = await cards.evaluateAll((elements) =>
+    elements.map((card) =>
+      [card, card.querySelector('[role="switch"]')!, card.querySelector('button:not([role])')!].map(
+        (element) => Math.round(element.getBoundingClientRect().top),
+      ),
+    ),
+  );
+  expect(second).toEqual(first);
 });
 
 test('runs a plugin lifecycle, installs from the marketplace and by hand, and edits repositories', async ({
@@ -225,7 +276,7 @@ test('runs a plugin lifecycle, installs from the marketplace and by hand, and ed
   await expect(tv).toContainText('Running · PID 100');
   await tv.getByRole('button', { name: 'Stop' }).click();
   await expect(tv).toContainText('Stopped');
-  await tv.getByRole('button', { name: 'Start', exact: true }).click();
+  await tv.getByRole('button', { name: 'Start Demo TV', exact: true }).click();
   await expect(tv).toContainText('Running');
   // Nothing went to the internet for a screen that did not ask for the marketplace.
   expect(hub.marketplaceReads).toBe(0);
@@ -273,10 +324,12 @@ test('downloads the full backup and restores it, the network only when asked', a
   const hub = await fakeHub(page);
   await page.goto('/#/settings/backup');
 
+  await page.getByRole('switch', { name: 'Include passwords and keys' }).click();
+  await expect(page.getByText(/never share it/)).toBeVisible();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: /Full backup/ }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toBe('harmony_backup_bundle.json');
+  expect(download.suggestedFilename()).toBe('harmony_backup_bundle_with_passwords.json');
   const file = await readFile(await download.path());
 
   hub.bundle.settings = { hub_name: 'Changed since' };
@@ -314,4 +367,31 @@ test('downloads the full backup and restores it, the network only when asked', a
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Restored: the Hub stores what the file holds.')).toBeVisible();
   expect(hub.imports[1]).toMatchObject({ target: 'bundle', restore_network: true });
+});
+
+test('downloads the full backup without its passwords, which a restore keeps', async ({ page }) => {
+  const hub = await fakeHub(page);
+  await page.goto('/#/settings/backup');
+
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Full backup/ }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('harmony_backup_bundle.json');
+  const file = await readFile(await download.path());
+  expect(JSON.parse(file.toString())).not.toHaveProperty('wifi');
+
+  await page.getByLabel('Choose a file').setInputFiles({
+    name: 'harmony_backup_bundle.json',
+    mimeType: 'application/json',
+    buffer: file,
+  });
+  await expect(page.getByText(/^Not in the file: .* Wi-Fi, /)).toBeVisible();
+  await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+  await page.getByLabel('User name').fill('admin');
+  await page.getByLabel('Password', { exact: true }).fill('secret');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(/^The Hub kept its own passwords and keys: Wi-Fi, /)).toBeVisible();
+  await expect(page.getByText('Restored: the Hub stores what the file holds.')).toBeVisible();
+  expect(hub.bundle.wifi).toContain('placeholder');
 });

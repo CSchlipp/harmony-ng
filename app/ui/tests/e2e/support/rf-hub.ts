@@ -70,6 +70,21 @@ export const empty = (slot: number) => ({
   config_version: 0,
 });
 
+/** What a Hub with changes to push lists (docs/API.md 7.1), in the Hub's order. */
+export const pendingChanges = [
+  { kind: 'device', action: 'changed', id: '1', name: 'Living Room TV' },
+  { kind: 'device', action: 'added', id: '3', name: 'Projector' },
+  { kind: 'activity', action: 'added', id: '101', name: 'Movie' },
+  { kind: 'activity', action: 'removed', id: '102', name: 'Radio' },
+  {
+    kind: 'remote_settings',
+    action: 'changed',
+    slot: 1,
+    fields: ['brightness', 'timeout', 'theme', 'language'],
+  },
+  { kind: 'remote_buttons', action: 'changed', slot: 1 },
+];
+
 export type RfStatus = Record<string, unknown>;
 
 export function rfStatus(extra: RfStatus = {}): RfStatus {
@@ -106,7 +121,6 @@ export const remoteConfig = {
   language: 'en',
   theme: 'classic',
   layout: 'grid',
-  physicalNavEnabled: false,
   fontSize: 'normal',
   numpadEnabled: true,
   noScreen: false,
@@ -179,7 +193,14 @@ export async function fakeHub(
     maps = {} as Record<string, unknown>,
     preview = false,
     status: initial = rfStatus(),
-  }: { maps?: Record<string, unknown>; preview?: boolean; status?: RfStatus } = {},
+    layouts: stored = {} as Record<string, unknown>,
+  }: {
+    maps?: Record<string, unknown>;
+    preview?: boolean;
+    status?: RfStatus;
+    /** The web remotes, by name (docs/API.md 7.6). */
+    layouts?: Record<string, unknown>;
+  } = {},
 ): Promise<FakeHub> {
   let status = initial;
   let config: Record<string, unknown> = remoteConfig;
@@ -195,7 +216,15 @@ export async function fakeHub(
     route.fulfill({ json: { ok: true, auth_enabled: false, authenticated: false } }),
   );
   await page.route('**/api/settings', (route) =>
-    route.fulfill({ json: { ok: true, hub_name: 'Test Hub', dry_run: false } }),
+    route.fulfill({
+      json: {
+        ok: true,
+        hub_name: 'Test Hub',
+        dry_run: false,
+        update_repo: '',
+        update_repo_default: 'https://example.com/ota',
+      },
+    }),
   );
   await page.route('**/api/services', (route) =>
     route.fulfill({
@@ -215,6 +244,22 @@ export async function fakeHub(
     if (url.pathname === '/api/rf/remote-config') return route.fulfill({ json: config });
     return route.fulfill({ json: status });
   });
+  // The Updates screen: the Hub is current, no plugin is installed.
+  await page.route('**/api/update-status', (route) =>
+    route.fulfill({
+      json: {
+        current_version: '4.0.0.24',
+        remote_version: '4.0.0.24',
+        update_available: false,
+        update_state: 'idle',
+        channel: 'stable',
+      },
+    }),
+  );
+  await page.route('**/api/plugins', (route) => route.fulfill({ json: { ok: true, plugins: [] } }));
+  await page.route('**/api/plugins/marketplace*', (route) =>
+    route.fulfill({ json: { marketplace: [] } }),
+  );
   await page.route('**/api/inventory', (route) => route.fulfill({ json: { devices } }));
   await page.route('**/api/devices', (route) => route.fulfill({ json: { devices } }));
   await page.route('**/api/activities', (route) => route.fulfill({ json: { activities } }));
@@ -234,6 +279,13 @@ export async function fakeHub(
       return route.fulfill({ json: { ok: true, copiedMappings: true, copiedSettings: false } });
     },
   );
+  let layouts: unknown = { layouts: stored };
+  await page.route('**/api/ui-remote-layout', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: layouts });
+    layouts = route.request().postDataJSON() as unknown;
+    posts.push({ path: '/api/ui-remote-layout', body: layouts });
+    return route.fulfill({ json: { ok: true } });
+  });
   await page.route('**/assets/remote_preview.js*', (route) => {
     previews.push(route.request().url());
     return preview
@@ -264,7 +316,8 @@ export async function fakeHub(
     push(next) {
       status = next;
       seq += 1;
-      socket!.send(JSON.stringify({ type: 'rf_status', seq, ts: seq, ...next }));
+      // Before the app opened its socket, the snapshot brings it.
+      socket?.send(JSON.stringify({ type: 'rf_status', seq, ts: seq, ...next }));
     },
   };
 }

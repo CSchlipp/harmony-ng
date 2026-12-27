@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Device, RemoteSlotMap } from '../../../lib/services/types';
+import type { Device, DeviceCommand, RemoteSlotMap } from '../../../lib/services/types';
+import { haLightsFixture } from '../../../test/fixtures/haDevices';
 import { lamp, movieActivity, receiver } from '../../../test/fixtures/remote';
 import { rfMappingFixture } from '../../../test/fixtures/rfMapping';
 import { keyMapOf } from './button-map';
@@ -142,6 +143,19 @@ describe('screen buttons', () => {
     expect(slotScreenEntries({ activities: {} })).toBe(0);
   });
 
+  it('starts a Home Assistant page as the remote shows it: the sliders first, by their labels', () => {
+    const names = (device: Device) =>
+      deviceScreenButtons(device).map(({ label, command }) => `${label}: ${command}`);
+    const rest = ['Toggle: PowerToggle', 'Dim +: BrightnessUp'];
+    const last = ['Scene: Scene', 'Colour: Colour'];
+    expect(names(haLightsFixture)).toEqual(['Brightness: Brightness', ...rest, ...last]);
+
+    // One that is no longer exported is a greyed row in its place.
+    const kept = structuredClone(haLightsFixture);
+    (kept.commands[2] as DeviceCommand).ha!.exported = false;
+    expect(names(kept)).toEqual([...rest, 'Brightness: Brightness', ...last]);
+  });
+
   it('shows a device page the first 255 commands, as the Hub sends them', () => {
     const big: Device = {
       id: '77',
@@ -155,6 +169,18 @@ describe('screen buttons', () => {
 });
 
 describe('the button editor', () => {
+  it('keeps Icon only for a button that shows its command’s icon (#741)', () => {
+    const stored: ScreenButton = { label: 'Power', deviceId: '3005', command: 'PowerOn' };
+    const form = { ...screenButtonForm(stored, devices, ''), iconOnly: true };
+    expect(screenButtonFromForm(form, stored, devices, 'Sleep', undefined, true)).toMatchObject({
+      iconOnly: true,
+    });
+    expect(screenButtonFromForm(form, stored, devices, 'Sleep')).not.toHaveProperty('iconOnly');
+    expect(
+      screenButtonFromForm({ ...form, icon: 'power' }, stored, devices, 'Sleep'),
+    ).toMatchObject({ icon: 'power', iconOnly: true });
+  });
+
   it('sets a Home Assistant slider or select’s value from the form', () => {
     const lounge: Device = {
       id: '21',
@@ -202,6 +228,8 @@ describe('the button editor', () => {
     expect(screenButtonFromForm(form, stored, devices, 'Sleep')?.value).toBe(40);
     const other = { ...form, deviceId: receiver.id, commandIndex: '3' };
     expect(screenButtonFromForm(other, stored, devices, 'Sleep')).not.toHaveProperty('value');
+    const step: ScreenButton = { label: 'Dim', deviceId: lamp.id, command: 'Toggle', by: -5 };
+    expect(screenButtonFromForm(other, step, devices, 'Sleep')).not.toHaveProperty('by');
   });
 
   it('keeps the value of a device page’s button that names no device, the page’s', () => {
@@ -305,6 +333,12 @@ describe('the button editor', () => {
     const form = screenButtonForm({}, devices, lamp.id);
 
     expect(screenButtonFromForm(form, {}, devices, 'Sleep')?.label).toBe('Toggle');
+    // A Home Assistant command by its label, as its device's page names it.
+    const light = screenButtonForm({}, [haLightsFixture], haLightsFixture.id);
+    expect(screenButtonFromForm(light, {}, [haLightsFixture], 'Sleep')).toMatchObject({
+      label: 'Toggle',
+      command: 'PowerToggle',
+    });
     expect(
       screenButtonFromForm({ ...form, label: 'x'.repeat(40) }, {}, devices, 'Sleep')?.label,
     ).toHaveLength(32);
@@ -532,5 +566,18 @@ describe('a map as the Hub answers it', () => {
   it('gives a device page its commands back without touching its keys', () => {
     const next = withScreenButtons(map, { scope: 'device', deviceId: '1' }, null);
     expect(next.devices?.['1']).toEqual({ Select: { deviceId: '1', command: 'Ok' } });
+  });
+
+  it('starts a new one on a command its picker offers', () => {
+    const lamp: Device = {
+      id: '30',
+      name: 'Lamp',
+      type: 'HomeAssistant',
+      commands: [
+        { name: 'BrightnessUp', ha: { key: 'bright_up' } },
+        { name: 'Brightness', kind: 'slider', by: true, ha: { key: 'brightness' } },
+      ],
+    };
+    expect(screenButtonForm({ type: 'command' }, [lamp], '30').commandIndex).toBe('1');
   });
 });

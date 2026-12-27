@@ -25,6 +25,8 @@
 #include "rf_api.h"
 #include "rf_sync.h"
 #include "rf_ota.h"
+#define RF_PLUGIN_STUBS_BUSY_ONLY
+#include "rf_plugin_stubs.h"
 #include "rf_spi.h"
 #include "rf_keymap.h"
 #include "timezone_db.h"
@@ -59,6 +61,9 @@ int rf_send_frame_acked(rf_frame_t *f, int timeout_ms) {
     return s_mock_ack_res;
 }
 int rf_write_cmd(const uint8_t *cmd, size_t len) { (void)cmd; (void)len; return 0; }
+void rf_pending_settings_sent(uint8_t slot) { (void)slot; }
+unsigned rf_radio_queued(uint8_t slot, uint32_t *reports) { (void)slot; if (reports) *reports = 0; return 0; }
+void rf_radio_queue_reset(uint8_t slot) { (void)slot; }
 int rf_wake_remote(uint8_t slot, int attempts) { (void)slot; (void)attempts; return 0; }
 int rf_send_ota_data(uint8_t slot, uint32_t idx, bool ack, const uint8_t *d, size_t sz) {
     (void)slot; (void)idx; (void)ack; (void)d; (void)sz; return 0;
@@ -379,7 +384,7 @@ int main(void) {
         snprintf(swapped, sizeof(swapped), "{\"version\":\"4.1.0\",\"files\":{\"bin/arm/remote_ui.ota.gz\":{\"sha256\":\"%s\"},"
                  "\"bin/arm/remote_ui-shared.ota.gz\":{\"sha256\":\"%s\"}}}", sh_shared, sh_static);
 
-        uint16_t caps0 = g_remote_versions[0].caps;
+        uint32_t caps0 = g_remote_versions[0].caps;
         uint8_t libc0 = g_remote_versions[0].libc;
         const char *platform0 = g_rf_image_platform;
         uint8_t image_libc0 = g_rf_image_libc;
@@ -482,6 +487,24 @@ int main(void) {
         }
         rf_ota_sender_worker((void *)(uintptr_t)1);
         CHECK(access(shared, F_OK) != 0, "g: a stale shared image is purged while the static one is sent");
+
+        /* g2. the same with a manifest in /tmp whose static entry does not match: the manifest stays
+         *     while the static image is left, so it is still checked (and refused), not sent as an
+         *     image staged by hand */
+        lc_reset();
+        write_file(shared, "shared-image-bytes");
+        write_file(stat_img, "static-image-bytes");
+        write_signed_manifest(swapped);
+        {
+            struct timeval old_tv[2];
+            gettimeofday(&old_tv[0], NULL);
+            old_tv[0].tv_sec -= 3 * 3600;
+            old_tv[1] = old_tv[0];
+            utimes(shared, old_tv);
+        }
+        rf_ota_sender_worker((void *)(uintptr_t)1);
+        CHECK(access(shared, F_OK) != 0 && g_rf_ota.status_code == -1 && strstr(g_rf_ota.error_msg, "checksum") != NULL,
+              "g2: the static image is checked against the manifest kept for it");
 
         /* h. the remote cannot install the shared image: the next update sends the static one, and
          *    the one after an update that ended well the shared one again */

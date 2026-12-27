@@ -1,6 +1,7 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { appSnackbar } from '../../../lib/components/snackbar.svelte.js';
 import { createRouter } from '../../../lib/router/router.svelte';
 import { CommandsPartlySaved } from '../../../lib/services/commands';
 import { HubError } from '../../../lib/services/http';
@@ -10,6 +11,7 @@ import { learnedCodeFixture } from '../../../test/fixtures/ir';
 import { HarmonyArchive } from '../../../lib/services/harmony-archive';
 import { CommunityIr } from '../../../lib/services/community-ir';
 import { parseIrFile } from '../../../lib/services/ir-files';
+import { lgPowerPronto } from '../../../test/fixtures/pastedCodes';
 import { rawFromSignedTimings } from '../../../lib/services/ir-codes';
 import {
   flipperFixture,
@@ -181,7 +183,8 @@ function renderScreen(
   const view = render(AddCommandHost, props);
   /** What the shell does when the address names another transport. */
   const showTransport = (next: string) => view.rerender({ params: { id, transport: next } });
-  return { ...tab, http, hub, router, showTransport };
+  const showView = (next: string) => view.rerender({ params: { id, transport, view: next } });
+  return { ...tab, http, hub, router, showTransport, showView };
 }
 
 /** A device saved as the Hub does it: its token dropped on another address, kept when not typed. */
@@ -207,6 +210,29 @@ afterEach(() => {
 });
 
 describe('AddCommandScreen', () => {
+  it('opens on the infrared creator its address names, and Done leaves', async () => {
+    const { router, showView } = renderScreen('2001', 'ir');
+    const back = vi.spyOn(router, 'back').mockReturnValue();
+    await showView('paste');
+    expect(await screen.findByRole('tab', { name: 'Paste code' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Learn' }));
+    expect(screen.getByRole('tab', { name: 'Learn' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(back).toHaveBeenCalledWith('/devices/2001/commands');
+  });
+
+  it('keeps the app snackbar above its Done bar', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(72);
+    renderScreen('2001', 'ir');
+    await screen.findByRole('button', { name: 'Done' });
+
+    expect(appSnackbar().clearance).toBe(72);
+  });
+
   describe('learning', () => {
     it('learns a press, shows its code and what it is, tests and saves it', async () => {
       const { http } = renderScreen('2001', 'ir', async (path) =>
@@ -382,6 +408,104 @@ describe('AddCommandScreen', () => {
         pronto: '0000 006D 0002 0000 0157 00AC 0015 0689',
         port: 7,
       });
+    });
+  });
+
+  describe('pasting a list of commands', () => {
+    /** Opens the list form and previews the text. */
+    async function preview(text: string): Promise<HTMLElement> {
+      await userEvent.click(await screen.findByRole('tab', { name: 'Paste code' }));
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'What to paste' }),
+        'A list of commands',
+      );
+      const field = screen.getByRole('textbox', { name: 'Commands, one per line' });
+      await fireEvent.input(field, { target: { value: text } });
+      await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      return field;
+    }
+    const rows = () =>
+      within(screen.getByRole('list', { name: 'Commands of the pasted list' }))
+        .getAllByRole('listitem')
+        .map((row) => row.textContent?.replace(/\s+/g, ' ').trim());
+
+    it('previews each line, and imports the ones picked only once asked', async () => {
+      const { http } = renderScreen('2001', 'ir', async () => ({ ok: true, count: 1 }));
+      const field = await preview(
+        `Discrete On: ${lgPowerPronto}\nPowerOn 0x20DF906F\nMute 0x20DF906F\nnothing here`,
+      );
+      expect(rows()).toEqual([
+        'Discrete On Pronto hex',
+        'PowerOn NEC · Harmony keycode · The device has another code under this name: tick it to replace that code. Added',
+        'Mute NEC · Harmony keycode',
+        'Line 4 nothing here · No code the app can read on this line. Skipped',
+      ]);
+      expect(screen.getByText('3 of these 4 commands can be imported.')).toBeVisible();
+      expect(screen.getByRole('checkbox', { name: 'PowerOn' })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Line 4' })).toBeDisabled();
+      expect(http.post).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Mute' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }));
+      expect(http.post).toHaveBeenCalledExactlyOnceWith('/api/commands-batch', {
+        deviceId: '2001',
+        commands: [{ name: 'Discrete On', raw: lgPowerPronto }],
+      });
+      await waitFor(() => expect(status()).toHaveTextContent('1 command added.'));
+
+      // The preview is of the text it was read from.
+      await userEvent.type(field, 'x');
+      expect(screen.queryByRole('list', { name: 'Commands of the pasted list' })).toBeNull();
+    });
+
+    it('asks for a list when there is none', async () => {
+      renderScreen('2001', 'ir');
+      const field = await preview('\n# only a comment');
+      expect(field).toHaveAccessibleDescription('Paste a code first.');
+      expect(screen.queryByRole('list', { name: 'Commands of the pasted list' })).toBeNull();
+    });
+
+    it('picks what fits on the device, and says why the rest is not picked', async () => {
+      const full: Device = {
+        id: '3098',
+        name: 'Full',
+        type: 'IR',
+        commands: [
+          { name: 'Same', keyCode: 'G:Toshiba 32 Bit:(0x00000001)(Repeat)():3' },
+          ...Array.from({ length: 252 }, (_, n) => ({ name: `C${n}`, keyCode: 'x' })),
+        ],
+      };
+      renderScreen('3098', 'ir', undefined, undefined, { extra: [full] });
+      await preview('Other 0x00000001\nA 0x00000002\nB 0x00000003\nC 0x00000004');
+      const limit = 'Over the limit: a remote takes at most 255 commands of a device.';
+      expect(rows()).toEqual([
+        'Other NEC · Harmony keycode · The device has this code already, as Same. Added',
+        'A NEC · Harmony keycode',
+        'B NEC · Harmony keycode',
+        `C NEC · Harmony keycode · ${limit}`,
+      ]);
+      expect(screen.getByRole('button', { name: 'Import selected (2)' })).toBeEnabled();
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'C' }));
+      expect(screen.getByRole('button', { name: 'Import selected (3)' })).toBeDisabled();
+      expect(screen.getByRole('alert')).toHaveTextContent('it would have 256');
+      await userEvent.click(screen.getByRole('checkbox', { name: 'A' }));
+      expect(screen.getByRole('button', { name: 'Import selected (2)' })).toBeEnabled();
+      expect(rows()[1]).toBe(`A NEC · Harmony keycode · ${limit}`);
+    });
+
+    it('still replaces a code on a device over the limit', async () => {
+      const over: Device = {
+        id: '3097',
+        name: 'Over',
+        type: 'IR',
+        commands: Array.from({ length: 260 }, (_, n) => ({ name: `C${n}`, keyCode: 'x' })),
+      };
+      renderScreen('3097', 'ir', undefined, undefined, { extra: [over] });
+      await preview('C1 0x00000001\nNew 0x00000002');
+      expect(screen.getByRole('checkbox', { name: 'New' })).not.toBeChecked();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'C1' }));
+      expect(screen.getByRole('button', { name: 'Import selected (1)' })).toBeEnabled();
     });
   });
 
@@ -571,12 +695,12 @@ describe('AddCommandScreen', () => {
         'Pure direct NECext · Harmony keycode',
         'Mute NEC · Harmony keycode',
         'Netflix Raw timings',
-        'Teletext RC5 Not supported',
+        'Teletext RC5 · Unknown protocol: the app cannot turn it into a code for the Hub. Skipped',
       ]);
       expect(screen.getByRole('checkbox', { name: 'Teletext' })).toBeDisabled();
       expect(screen.getByRole('checkbox', { name: 'Teletext' })).not.toBeChecked();
       expect(screen.queryByRole('button', { name: 'Send Teletext' })).toBeNull();
-      expect(screen.getByText('The Hub can send 6 of these 7 commands.')).toBeVisible();
+      expect(screen.getByText('6 of these 7 commands can be imported.')).toBeVisible();
 
       const commands = parseIrFile('flipper', flipperFixture);
       await userEvent.click(screen.getByRole('button', { name: 'Send Power' }));
@@ -831,6 +955,39 @@ describe('AddCommandScreen', () => {
       return shown;
     }
 
+    it('puts Ctrl, Shift, Alt and Win on the code typed, and saves the chord', async () => {
+      const { http } = await openCustom();
+      const code = screen.getByLabelText('HID code or script');
+      await userEvent.type(code, 'T');
+      expect(screen.getByRole('button', { name: 'Shift' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(screen.getByRole('button', { name: 'Ctrl' }));
+      expect(code).toHaveValue('ctrl+shift+t');
+      expect(screen.getByText('Sends Ctrl+Shift+T')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Shift' }));
+      expect(code).toHaveValue('ctrl+t');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Command name' }), 'New tab');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(http.post).toHaveBeenCalledWith(
+          '/api/command-save',
+          expect.objectContaining({ name: 'New tab', raw: 'ctrl+t' }),
+        ),
+      );
+    });
+
+    it('offers no modifiers to a PlayStation 3 host', async () => {
+      const ps3 = btStatusFixture.hosts.map((host) =>
+        host.addr === 'AA:BB:CC:DD:EE:FF' ? { ...host, profile: 'ps3' } : host,
+      );
+      renderScreen('2002', 'bt', undefined, undefined, {
+        btStatus: { ...btStatusFixture, hosts: ps3 } as BtStatusEvent,
+      });
+      await userEvent.click(await screen.findByRole('tab', { name: 'Custom code' }));
+      await userEvent.type(screen.getByLabelText('HID code or script'), 't');
+      expect(screen.getByRole('button', { name: 'Ctrl' })).toBeDisabled();
+      expect(screen.getByText(/The host is a PlayStation 3/)).toBeInTheDocument();
+    });
+
     it('keeps a custom command being typed across a visit to the standard keys', async () => {
       await openCustom();
       await userEvent.type(screen.getByRole('textbox', { name: 'Command name' }), 'Subtitles');
@@ -1048,6 +1205,19 @@ describe('AddCommandScreen', () => {
       );
     });
 
+    it('says what a remote shows once a command added goes past its limit', async () => {
+      const commands = Array.from({ length: 255 }, (_, n) => ({ name: `C${n}`, keyCode: 'x' }));
+      renderScreen('3095', 'mqtt', undefined, undefined, {
+        extra: [{ ...plug, id: '3095', name: 'Full', commands }],
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'PowerOn' }));
+      expect(document.querySelector('.banner')).toBeNull();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(/^Full has 256 commands\./)).toBeVisible();
+      expect(screen.getByText('PowerOn added.', { exact: false })).toBeVisible();
+    });
+
     it('asks for a name before a test, refuses one the device has, and says a broker is down', async () => {
       const { http } = renderScreen('3010', 'mqtt', async () => {
         throw new HubError('http', 'MQTT broker not connected', { status: 503 });
@@ -1244,8 +1414,10 @@ describe('AddCommandScreen', () => {
           netTls: false,
           netTlsVerify: 'verify',
           netTimeoutMs: 3000,
+          tcpCloseDelayMs: 0,
         },
       });
+      expect(form.getByRole('spinbutton', { name: 'Wait before closing (ms)' })).toHaveValue(0);
       await waitFor(() =>
         expect(http.post).toHaveBeenLastCalledWith(
           '/api/device-net-test',

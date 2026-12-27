@@ -5,11 +5,15 @@
 #include <stdint.h>
 #include "cJSON.h"
 
+#ifndef MAX_HTTP_USERS
 #define MAX_HTTP_USERS 16
+#endif
 #define MAX_USERNAME_LEN 64
 #define MAX_PASSWORD_LEN 64
 #define MAX_PASSWORD_BYTES 128 /* compute_ha1 hashes "user:realm:password" from a 256-byte buffer */
+#ifndef MAX_AUTH_SESSIONS
 #define MAX_AUTH_SESSIONS 32
+#endif
 #define AUTH_SESSION_TTL 86400  /* 24 hours */
 #define HARMONY_AUTH_REALM "Harmony Hub"
 
@@ -53,9 +57,25 @@ void compute_ha1(const char *username, const char *realm, const char *password, 
 int http_auth_valid_username(const char *s);
 int load_user_accounts(struct user_account *users, int max_users, int *auth_enabled);
 int save_user_accounts(const struct user_account *users, int count, int auth_enabled);
+/* 1 when this content of users.json would turn authentication on with no admin account that can
+ * sign in: every client but loopback and SSH would be refused */
+int http_auth_accounts_lock_out(const cJSON *root);
 /* 1 when authentication is on (accounts exist and it is not switched off) */
 int http_auth_is_enabled(void);
 int create_auth_session(const char *username, enum http_role role, const char *client_ip, char *out_token, size_t out_len);
+/* A session for an OpenID Connect login (http_oidc.c), which has no account in users.json:
+ * username is the name the login was given (oidc_claims.h), role the one its claims map to, and
+ * oidc_fp the fingerprint of the login configuration (at most HTTP_AUTH_OIDC_FP_MAX - 1
+ * characters). The session holds until it runs out, ends like any other, or the check set with
+ * http_auth_set_oidc_check() refuses its fingerprint (OpenID Connect switched off or changed).
+ * 1 on success, 0 when no token could be made. */
+#define HTTP_AUTH_OIDC_FP_MAX 17
+int create_oidc_auth_session(const char *username, enum http_role role, const char *oidc_fp,
+                             const char *client_ip, char *out_token, size_t out_len);
+/* 1 while a session made with this fingerprint may go on; without a check set, OpenID Connect
+ * sessions are refused */
+typedef int (*http_auth_oidc_check_fn)(const char *oidc_fp);
+void http_auth_set_oidc_check(http_auth_oidc_check_fn fn);
 int destroy_auth_session(const char *token);
 /* Random hex from /dev/urandom; 0 on success, -1 when it cannot be read (never a weak fallback) */
 int generate_random_hex(char *out, size_t num_bytes);
@@ -107,6 +127,11 @@ int http_tokens_reset_unreadable(void);
 enum http_role http_auth_check_request(const char *req, const char *client_ip,
                                        const char *method, char *out_user, size_t out_user_len);
 int http_auth_is_user_role_permitted(const char *method, const char *clean_path);
+/* 1 when the request is let in, checked again now, on an account: a session or a Basic password
+ * (or loopback IPC). Not on a personal access token (pat_...), not while authentication is off, and
+ * not when the check now finds no role (authentication turned on since the role was given). The
+ * credential is the one http_auth_check_request() itself takes, wherever it found it. */
+int http_auth_request_is_account(const char *req, const char *client_ip);
 /* Role for a WebSocket upgrade request: like http_auth_check_request, plus a "?token=<pat_ or
  * hht_ token>" in the request line when there is no Authorization header (browsers cannot set
  * headers on a WebSocket). out_cred (HTTP_AUTH_CRED_MAX bytes, may be NULL) gets the credential

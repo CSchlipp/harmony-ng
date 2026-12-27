@@ -47,6 +47,8 @@
 #define PLUGIN_ERR_NOT_FOUND (-4)
 /* The archive could not be downloaded (network): HTTP 502, the browser may try instead */
 #define PLUGIN_ERR_DOWNLOAD  (-5)
+/* an on-demand plugin that is built for another platform or whose program is missing */
+#define PLUGIN_ERR_CANNOT_RUN (-6)
 
 #ifdef __cplusplus
 extern "C" {
@@ -55,6 +57,13 @@ extern "C" {
 /* Initialize plugin manager: creates /tmp/plugins, kills plugin processes left by an earlier
    hub_daemon, starts enabled plugins */
 int plugin_mgr_init(void);
+
+/* The remote plugin whose decoder the Classic HID input channel uses: 1 and its id, 0 when none */
+int plugin_mgr_classic_input(char *id, size_t cap);
+
+/* Data-only output plugin state: 0 if not an output plugin, 1 if enabled and running, -1 if stopped or disabled.
+   For the key path: no manifest is read. */
+int plugin_mgr_output_plugin_state(const char *plugin_id);
 
 /* Stop every plugin this process started (SIGTERM to its process group, SIGKILL after 1 s) */
 void plugin_mgr_shutdown(void);
@@ -69,8 +78,37 @@ void plugin_mgr_tick(void);
 /* Returns cJSON array of all installed plugins, their status, manifest, and device_definition */
 cJSON *plugin_mgr_get_installed_json(void);
 
+/* The app themes the web and mobile app can use (GET /api/plugins/app-themes): installed, enabled
+   and valid; each {"id", "name", "version", "base", "tokens"} */
+cJSON *plugin_mgr_app_themes_json(void);
+
 /* Check if a plugin is currently running */
 int plugin_mgr_is_running(const char *plugin_id);
+
+/* 1 when the installed plugin declares "on_demand": true (in-memory cache, zero flash I/O) */
+int plugin_mgr_is_on_demand(const char *plugin_id);
+
+/* Told once when a queued command never reaches its plugin, with the req_id and seq of its send. On
+   the worker's thread or that of a disable, uninstall or shutdown, without a lock of plugin_mgr. */
+typedef void (*plugin_drop_fn)(const char *req_id, unsigned seq, const char *reason);
+
+/* Queue a JSON datagram for an on-demand plugin: starts it if idle, waits for its socket,
+   delivers the datagram, and serializes subsequent commands for the same plugin until it exits.
+   Returns 0 when queued (drop, if not NULL, tells of a later failure), PLUGIN_ERR_BUSY when the
+   queue is full, PLUGIN_ERR_CANNOT_RUN when the plugin is built for another platform or its program
+   is missing, -1 when disabled, invalid or shutting down. */
+int plugin_mgr_send_on_demand(const char *plugin_id, const char *json_payload, plugin_drop_fn drop,
+                              const char *req_id, unsigned seq);
+
+/* The same for a pairing step, and waits until the plugin has the datagram (0) or will not get it
+   (as above, or -1): 13 s at most (a command waits 4.5 s behind a running instance, a pairing step
+   10 s). The instance that takes it is noted for plugin_mgr_end_pairing(). */
+int plugin_mgr_send_on_demand_wait(const char *plugin_id, const char *json_payload);
+
+/* A new pairing start: the instance that took the last pairing step of the plugin, if it still
+   runs, is stopped (closing a pairing dialog does not end it on the Hub). An instance busy with a
+   command is left alone. 1 when one was stopped. */
+int plugin_mgr_end_pairing(const char *plugin_id);
 
 /* Start (fork and exec of the manifest's entrypoint, which stays in the foreground), stop or
    restart a plugin */
@@ -102,6 +140,27 @@ int plugin_mgr_install_dev_raw(const char *url, char *err_msg, size_t err_msg_sz
 int plugin_mgr_pull(const char *plugin_id, char *err_msg, size_t err_msg_sz);
 
 
+/* Events from the Hub (docs/PLUGINS.md): what a manifest's "events" may name */
+typedef enum {
+    PLUGIN_EV_CONFIG_CHANGED,
+    PLUGIN_EV_ACTIVITY_STATE,
+    PLUGIN_EV_DEVICE_STATE,
+    PLUGIN_EV_COMMAND_SENT,
+    PLUGIN_EV_COUNT
+} plugin_event_t;
+const char *plugin_mgr_event_name(plugin_event_t ev);
+/* A running plugin that takes an event; all: of every device ("<name>:all") */
+typedef struct {
+    char id[64];
+    int all;
+} plugin_taker_t;
+#define PLUGIN_TAKERS_MAX 16
+/* The running plugins whose manifest names ev, at most PLUGIN_TAKERS_MAX. It can wait for a plugin that
+ * starts: not for the key path. */
+int plugin_mgr_event_takers(plugin_event_t ev, plugin_taker_t *out);
+/* 1 when there is one. Never waits. */
+int plugin_mgr_event_wanted(plugin_event_t ev);
+
 /* Retrieve cloned device_definition cJSON from an installed plugin. Caller frees with cJSON_Delete. Returns NULL if none. */
 cJSON *plugin_mgr_get_device_definition(const char *plugin_id);
 /* A copy of one top-level manifest item of an installed plugin (e.g. "pairing"), or NULL;
@@ -132,6 +191,10 @@ int plugin_mgr_version_ok(const cJSON *entry, char *err_msg, size_t err_msg_sz);
 /* 0 when the entry's "platform" (manifest, marketplace entry or release block; none: "v4") is this
  * Hub's or "any", else -1 with the reason in err_msg */
 int plugin_mgr_platform_ok(const cJSON *entry, char *err_msg, size_t err_msg_sz);
+
+/* 1 when the marketplace lists the entry here: a platform this box runs, or another one of the same
+ * kind (v4 and v4-time64; linux-*), shown as not installable. An entry for another kind of box: 0 */
+int plugin_mgr_platform_listed(const cJSON *entry);
 
 /* Verify an official repository.json payload against its Ed25519 signature text (128 hex chars
    or 64 raw bytes). Returns 1 when valid, 0 when invalid. */

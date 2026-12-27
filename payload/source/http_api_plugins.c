@@ -99,20 +99,39 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
         return 1;
     }
 
+    /* GET /api/plugins/app-themes - the app themes any signed-in user can apply (docs/PLUGINS.md) */
+    if (strcmp(path, "/api/plugins/app-themes") == 0 && strcmp(method, "GET") == 0) {
+        cJSON *resp = cJSON_CreateObject();
+        cJSON_AddBoolToObject(resp, "ok", 1);
+        cJSON_AddItemToObject(resp, "themes", plugin_mgr_app_themes_json());
+        send_cjson_resp(client_fd, 200, resp);
+        cJSON_Delete(resp);
+        close(client_fd);
+        return 1;
+    }
+
     /* 2. GET /api/plugins/marketplace - List available repo plugins */
     if (strcmp(path, "/api/plugins/marketplace") == 0 && strcmp(method, "GET") == 0) {
         cJSON *resp = cJSON_CreateObject();
         cJSON_AddBoolToObject(resp, "ok", 1);
         int force = (query && (strstr(query, "refresh=1") || strstr(query, "forceReload=1"))) ? 1 : 0;
         cJSON *cat = plugin_mgr_get_marketplace_catalog(force);
-        /* each entry: whether this Harmony-NG can run it (min_harmony_version, platform), for the UIs */
-        cJSON *e = NULL;
-        cJSON_ArrayForEach(e, cat) {
+        /* each entry: whether this Harmony-NG can run it (min_harmony_version, platform), for the UIs.
+         * An entry for another kind of box (a Linux-only plugin on a Hub) is not listed at all. */
+        cJSON *e = cat ? cat->child : NULL;
+        while (e) {
+            cJSON *next = e->next;
+            if (!plugin_mgr_platform_listed(e)) {
+                cJSON_Delete(cJSON_DetachItemViaPointer(cat, e));
+                e = next;
+                continue;
+            }
             char why[128];
             int ok = plugin_mgr_version_ok(e, why, sizeof(why)) == 0 && plugin_mgr_platform_ok(e, why, sizeof(why)) == 0;
             cJSON_DeleteItemFromObjectCaseSensitive(e, "compatible");
             cJSON_AddBoolToObject(e, "compatible", ok);
             if (!ok) cJSON_AddStringToObject(e, "incompatible_reason", why);
+            e = next;
         }
         cJSON_AddItemToObject(resp, "marketplace", cat ? cat : cJSON_CreateArray());
         send_cjson_resp(client_fd, 200, resp);
@@ -339,19 +358,26 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
                 cJSON_AddStringToObject(res_obj, "stage", "waiting");
             }
         } else {
+            /* One owner per on-demand instance: its worker starts it and hands it the message, after
+             * the command it may be busy with. Only a PIN goes to the instance that asked for it. */
+            int via_worker = plugin_mgr_is_on_demand(id) && !(is_pin && plugin_mgr_is_running(id));
             /* Ensure plugin daemon is running */
-            if (!plugin_mgr_is_running(id)) {
+            if (!via_worker && !plugin_mgr_is_running(id)) {
                 plugin_mgr_start(id);
                 usleep(200000);
             }
 
             const char *fwd_action = is_pin ? "finish_pair" : "start_pair";
 
+            /* An earlier pairing that still runs ends first: its result would be read as this
+             * one's, and the new start would wait behind it */
+            if (via_worker && !is_pin) plugin_mgr_end_pairing(id);
+
             /* Clear stale status file before new attempt */
             unlink(stat_path);
 
             /* Forward pairing command to plugin unix socket */
-            int sent = 0;
+            int sent = 0, waited = 0; /* waited: tenths of a second for the worker */
             char sock_path[128];
             snprintf(sock_path, sizeof(sock_path), HARMONY_PLUGINS_RUN_DIR "/%s.sock", id);
 
@@ -375,7 +401,14 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
                 cJSON_AddNumberToObject(cmd_obj, "timeout_s", timeout_s);
 
                 char *cmd_str = cJSON_PrintUnformatted(cmd_obj);
-                if (cmd_str) {
+                if (cmd_str && via_worker) {
+                    struct timespec t0, t1;
+                    clock_gettime(CLOCK_MONOTONIC, &t0);
+                    sent = plugin_mgr_send_on_demand_wait(id, cmd_str) == 0;
+                    clock_gettime(CLOCK_MONOTONIC, &t1);
+                    waited = (int)(t1.tv_sec - t0.tv_sec) * 10;
+                    free(cmd_str);
+                } else if (cmd_str) {
                     /* A plugin with a full queue must not hold this request forever. One just
                      * started binds its socket a little later (the start removed the old one):
                      * up to 3 s for it */
@@ -396,12 +429,15 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
              * most whatever timeout_s says: both UIs give up on the request at 20 s, and the wait
              * holds one of the HTTP workers. */
             int polls = is_async ? 10 : (timeout_s < 15 ? timeout_s : 15) * 10;
+            if (polls > 180 - waited) polls = 180 - waited; /* 18 s in all, for the 20 s of the UIs */
             if (!sent) {
                 /* not running, no socket or a full queue after 3 s of tries: nothing would answer */
                 res_obj = cJSON_CreateObject();
                 cJSON_AddBoolToObject(res_obj, "ok", 0);
                 cJSON_AddStringToObject(res_obj, "stage", "error");
-                cJSON_AddStringToObject(res_obj, "message", plugin_mgr_is_running(id)
+                cJSON_AddStringToObject(res_obj, "message", via_worker
+                                        ? "The plugin is busy with another command, or could not start: try again"
+                                        : plugin_mgr_is_running(id)
                                         ? "The plugin does not take commands (no socket)"
                                         : "The plugin is not running");
                 polls = 0;

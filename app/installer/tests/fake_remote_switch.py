@@ -73,13 +73,19 @@ class FolderRemote(FakeRemote):
             subprocess.run([sys.executable, "-c", SLOW_CAT, str(source), str(self.dir / "beat-ssh"), str(BEAT)],
                            stdout=f, check=True, timeout=900)
 
+    def pull_volumes(self, parts, stop=lambda: False, bb=""):
+        """As Hub.pull_volumes, each volume by a slow child process"""
+        for dev, _, local in parts:
+            self.pull(dev, local)
+        return []
+
 
 def bundle(folder: pathlib.Path) -> pathlib.Path:
     """A remote release bundle's tools/ in folder: the 6.18 files install_remote_kernel6.py checks"""
     (folder / "kernel6").mkdir(parents=True)
     (folder / "bin").mkdir()
     (folder / "kernel6" / "harmony-remote.uImage").write_bytes(uimage("Linux-6.18.65-harmony"))
-    for name in ("harmony-remote-rootfs.sqfs", "init", "usb_gadget.sh"):
+    for name in ("harmony-remote-rootfs.sqfs", "init", "usb_gadget.sh", "layout.sh"):
         (folder / "kernel6" / name).write_bytes(name.encode())
     for name in ("busybox", "dropbearmulti_musl"):
         (folder / "bin" / name).write_bytes(name.encode())

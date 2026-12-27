@@ -17,18 +17,34 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
+#include "../payload/source/rf_blob.h"
 #include "rf_state.h"
 #include "rf_api.h"
 #include "rf_keymap.h"
 #include "rf_sync.h"
+#include "rf_plugin_stubs.h"
 
 /* the parts of hub_rf these three files call that this test does not need */
 uint8_t g_tx_seq = 0;
 bool is_ota_busy(void) { return false; }
 void *config_push_worker(void *arg) { (void)arg; return NULL; }
+int rf_ha_bridge_set(int connected) { (void)connected; return 0; }
+int rf_ha_states_set(const cJSON *devices, const cJSON *all) { (void)devices; (void)all; return 0; }
+void rf_ha_icons_changed(void) {}
 void *rf_ota_sender_worker(void *arg) { (void)arg; return NULL; }
+void *rf_system_ota_worker(void *arg) { (void)arg; return NULL; }
+rf_blob_result_t rf_blob_send(FILE *f, uint32_t size, uint8_t slot, uint8_t kind, uint8_t fmt,
+                              void (*progress)(uint32_t sent, uint32_t total), const char *label,
+                              uint8_t *status, uint8_t *detail, char *err, size_t err_sz) {
+    (void)f; (void)size; (void)slot; (void)kind; (void)fmt; (void)progress; (void)label; (void)status; (void)detail;
+    snprintf(err, err_sz, "stub");
+    return RF_BLOB_LOCAL;
+}
 void record_config_diff(int slot, const char *old_json_str, cJSON *norm) { (void)slot; (void)old_json_str; (void)norm; }
 void rf_config_version_bump(void) {}
+void rf_pending_settings_sent(uint8_t slot) { (void)slot; }
+void rf_pending_settle(void) {}
+int rf_pending_changes_json(char *out, size_t len, int *omitted) { (void)out; (void)len; (void)omitted; return 0; }
 void rf_notify_update_available(uint8_t target_slot) { (void)target_slot; }
 int rf_push_custom_icon(int target_slot, const char *type_str, const char *id_str) {
     (void)target_slot; (void)type_str; (void)id_str;
@@ -152,6 +168,31 @@ static void refusal(const char *what, const char *path, const char *body, const 
 
 #define BTN(dev, cmd) "{\"action\":\"device_cmd\",\"deviceId\":\"" dev "\",\"command\":\"" cmd "\"}"
 
+/* A daemon that answers two requests with BIG_BODY bytes */
+#define BIG_BODY 12000
+#define BIG_PORT (RF_API_PORT + 4)
+static int big_listen(void) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(BIG_PORT) };
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    return bind(fd, (struct sockaddr *)&a, sizeof(a)) == 0 && listen(fd, 2) == 0 ? fd : -1;
+}
+static void *big_server(void *arg) {
+    static char body[BIG_BODY + 1];
+    memset(body, ' ', BIG_BODY);
+    body[0] = '[';
+    body[BIG_BODY - 1] = ']';
+    for (int i = 0; i < 2; i++) {
+        int c = accept(*(int *)arg, NULL, NULL);
+        char req[512];
+        while (read(c, req, sizeof(req)) > 0) {}
+        dprintf(c, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n%s", body);
+        close(c);
+    }
+    return NULL;
+}
+
 int main(void) {
     printf("[*] test_rf_api_keys (hub_rf API on port %d)\n", RF_API_PORT);
     snprintf(s_dir, sizeof(s_dir), "/tmp/hng_rf_api_keys.XXXXXX");
@@ -165,6 +206,7 @@ int main(void) {
         "{\"activities\":{"
         "\"10\":{\"VolumeUp\":{\"deviceId\":\"1\",\"command\":\"VolUp\",\"commandId\":\"c1\",\"transport\":\"ip\","
                               "\"plugin\":\"p1\",\"value\":5},"
+                "\"VolumeDown\":{\"deviceId\":\"1\",\"command\":\"Level\",\"by\":-5},"
                 "\"Red\":{\"action\":\"activity_start\",\"activityId\":\"20\"},"
                 "\"Yellow\":{\"action\":\"sleep_timer\",\"minutes\":30},"
                 "\"ZoomToTheWidestPictureModeOfTheScreenNow\":" BTN("1", "Zoom") ","
@@ -186,6 +228,13 @@ int main(void) {
            strcmp(str(o, "transport"), "ip") == 0 && strcmp(str(o, "plugin"), "p1") == 0 && cJSON_IsNumber(v) &&
            v->valueint == 5 && s_posts == 0,
            "key-run: the command with commandId, transport, plugin and value, nothing sent", raw);
+    cJSON_Delete(o);
+
+    o = post("/api/rf/key-run", "{\"slot\":1,\"button\":\"VolumeDown\"}", &st, raw, sizeof(raw));
+    expect(st == 200 && o && is_ok(o) && strcmp(str(o, "command"), "Level") == 0 &&
+           cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(o, "by")) == -5 &&
+           !cJSON_GetObjectItemCaseSensitive(o, "value"),
+           "key-run: a slider's by, no value", raw);
     cJSON_Delete(o);
 
     o = post("/api/rf/key-run", "{\"slot\":1,\"button\":\"Red\"}", &st, raw, sizeof(raw));
@@ -235,21 +284,22 @@ int main(void) {
     o = post("/api/rf/key-list", "{\"slot\":1}", &st, raw, sizeof(raw));
     cJSON *keys = o ? cJSON_GetObjectItemCaseSensitive(o, "keys") : NULL;
     expect(st == 200 && o && is_ok(o) && strcmp(str(o, "activity"), "10") == 0 &&
-           cJSON_IsNull(cJSON_GetObjectItemCaseSensitive(o, "layer")) && cJSON_GetArraySize(keys) == 5 &&
+           cJSON_IsNull(cJSON_GetObjectItemCaseSensitive(o, "layer")) && cJSON_GetArraySize(keys) == 6 &&
            strcmp(cJSON_GetArrayItem(keys, 0)->valuestring, "PowerOffActivity") == 0 &&
-           strcmp(cJSON_GetArrayItem(keys, 4)->valuestring, "ZoomToTheWidestPictureModeOfTheScreenNow") == 0,
-           "key-list: activity, layer null, the 5 keys sorted (PowerOffActivity, Red, VolumeUp, Yellow, Zoom...)", raw);
+           strcmp(cJSON_GetArrayItem(keys, 5)->valuestring, "ZoomToTheWidestPictureModeOfTheScreenNow") == 0,
+           "key-list: activity, layer null, the 6 keys sorted (PowerOffActivity, Red, VolumeDown, VolumeUp, Yellow, Zoom...)", raw);
     cJSON_Delete(o);
     o = post("/api/rf/key-list", "{\"slot\":1,\"detail\":true}", &st, raw, sizeof(raw));
     cJSON *bnd = o ? cJSON_GetObjectItemCaseSensitive(o, "bindings") : NULL;
     cJSON *bv = cJSON_GetObjectItemCaseSensitive(bnd, "VolumeUp");
     v = cJSON_GetObjectItemCaseSensitive(bv, "value");
-    expect(st == 200 && o && is_ok(o) && cJSON_GetArraySize(bnd) == 5 && strcmp(str(bv, "kind"), "command") == 0 &&
+    expect(st == 200 && o && is_ok(o) && cJSON_GetArraySize(bnd) == 6 && strcmp(str(bv, "kind"), "command") == 0 &&
            strcmp(str(bv, "deviceId"), "1") == 0 && strcmp(str(bv, "commandId"), "c1") == 0 && cJSON_IsNumber(v) &&
+           cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(bnd, "VolumeDown"), "by")) == -5 &&
            strcmp(str(cJSON_GetObjectItemCaseSensitive(bnd, "Red"), "activity"), "20") == 0 &&
            strcmp(str(cJSON_GetObjectItemCaseSensitive(bnd, "PowerOffActivity"), "kind"), "activity_stop") == 0 &&
            s_posts == 0,
-           "key-list with detail: a binding for each of the 5 keys, as key-run answers them", raw);
+           "key-list with detail: a binding for each of the 6 keys, as key-run answers them", raw);
     cJSON_Delete(o);
     o = post("/api/rf/key-list", "{\"slot\":1,\"activity\":\"20\",\"detail\":true}", &st, raw, sizeof(raw));
     keys = o ? cJSON_GetObjectItemCaseSensitive(o, "keys") : NULL;
@@ -277,6 +327,21 @@ int main(void) {
     cJSON_Delete(o);
     write_file(s_act_path, "-1\n");
     refusal("favorite-list with nothing running: no_activity", "/api/rf/favorite-list", "{\"slot\":1}", "no_activity");
+
+    /* hub_rf's own requests to the daemon: an answer larger than its usual buffer comes whole to a
+     * caller with room for it (the fixes of Help), and cut to a caller without */
+    pthread_t big;
+    int lfd = big_listen();
+    if (lfd < 0 || pthread_create(&big, NULL, big_server, &lfd) != 0) { perror("big_server"); return 1; }
+    static char whole[BIG_BODY + 100];
+    char small[64];
+    st = http_request_local(BIG_PORT, "GET", "/big", NULL, whole, sizeof(whole), 2000);
+    expect(st == 200 && strlen(whole) == BIG_BODY && whole[0] == '[' && whole[BIG_BODY - 1] == ']',
+           "a large answer of the daemon, whole", "");
+    st = http_request_local(BIG_PORT, "GET", "/big", NULL, small, sizeof(small), 2000);
+    expect(st == 200 && strlen(small) == sizeof(small) - 1, "and cut to a small buffer", small);
+    pthread_join(big, NULL);
+    close(lfd);
 
     unlink(s_map_path);
     unlink(s_act_path);

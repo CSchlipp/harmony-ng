@@ -29,6 +29,7 @@
 #include <unistd.h>
 #include <utime.h>
 #include "cJSON.h"
+#include "bt_identity.h"
 
 /* ---- paths ---- */
 #ifndef TEST_DIR
@@ -75,6 +76,7 @@ typedef enum { BD_ADDR_TYPE_LE_PUBLIC = 0, BD_ADDR_TYPE_LE_RANDOM = 1 } bd_addr_
 typedef enum { HID_PROTOCOL_MODE_BOOT = 0, HID_PROTOCOL_MODE_REPORT = 1 } hid_protocol_mode_t;
 typedef struct btstack_timer_source {
     void (*process)(struct btstack_timer_source *ts);
+    void *context;
     uint32_t timeout;
     bool armed;
 } btstack_timer_source_t;
@@ -117,6 +119,8 @@ typedef struct {
     bool hub_close;
     uint8_t link_end;
     uint64_t link_ms;
+    uint64_t try_until_ms;
+    unsigned long try_secs;
 } host_conn_t;
 #include "bt_pages.h"
 #define MAX_HOST_RECONNECT_ATTEMPTS 25
@@ -197,6 +201,8 @@ void btstack_run_loop_add_timer(btstack_timer_source_t *ts) {
 int btstack_run_loop_remove_timer(btstack_timer_source_t *ts) { ts->armed = false; return 0; }
 void btstack_run_loop_set_timer(btstack_timer_source_t *ts, uint32_t ms) { ts->timeout = ms; }
 void btstack_run_loop_set_timer_handler(btstack_timer_source_t *ts, void (*h)(btstack_timer_source_t *)) { ts->process = h; }
+void btstack_run_loop_set_timer_context(btstack_timer_source_t *ts, void *context) { ts->context = context; }
+void *btstack_run_loop_get_timer_context(btstack_timer_source_t *ts) { return ts->context; }
 uint32_t btstack_run_loop_get_time_ms(void) { return s_now_ms; }
 static int s_exit_calls; /* counted: test_bt_hub_btstack.c checks reload_map leaves the run loop */
 void btstack_run_loop_trigger_exit(void) { s_exit_calls++; }
@@ -234,8 +240,10 @@ void hid_device_disconnect(uint16_t cid) {
     if (s_fake_on_hid_disconnect) s_fake_on_hid_disconnect(cid);
 }
 static uint8_t s_connect_status = 0;
+static void (*s_fake_on_connect)(const uint8_t *addr); /* a test may set this to play the radio */
 uint8_t hid_device_connect(uint8_t *addr, uint16_t *cid) {
     record("hid_device_connect %02X", addr[5]);
+    if (s_fake_on_connect) s_fake_on_connect(addr);
     *cid = 0x50;
     return s_connect_status;
 }
@@ -329,6 +337,27 @@ void bt_set_pairing_profile(uint8_t profile) { s_pairing_profile_calls++; g_pair
 static int s_serve_sdp_calls;
 static uint8_t s_serve_sdp_profile, s_serve_sdp_pages;
 void bt_serve_sdp(uint8_t profile, uint8_t pages) { s_serve_sdp_calls++; s_serve_sdp_profile = profile; s_serve_sdp_pages = pages; }
+static char s_serve_sdp_host[18];
+void bt_serve_sdp_for_host(const bd_addr_t addr, uint8_t profile, uint8_t pages) {
+    s_serve_sdp_calls++;
+    s_serve_sdp_profile = profile;
+    s_serve_sdp_pages = pages;
+    snprintf(s_serve_sdp_host, sizeof(s_serve_sdp_host), "%s", bd_addr_to_str(addr));
+}
+/* bt_identity.c is the real one in test_bt_identity.c; here a host has the caller's identity */
+void bt_identity_load(const char *path) { UNUSED(path); }
+void bt_identity_clear(void) {}
+bool bt_identity_for(const char *addr, const bt_identity_t *in, bt_identity_t *out) {
+    UNUSED(addr);
+    if (in) *out = *in;
+    else {
+        memset(out, 0, sizeof(*out));
+        out->vendor_id = 0x046D;
+        out->product_id = 0xC52B;
+        snprintf(out->name, sizeof(out->name), "%s", "Harmony Keyboard");
+    }
+    return false;
+}
 /* The controller's PIN replies. BTstack keeps the pointer and copies the digits later: the test
  * reads s_pin_reply_ptr after the command buffer is gone. s_pin_reply_rc is what it returns. */
 static const char *s_pin_reply_ptr;
@@ -349,5 +378,16 @@ void bt_pin_pairing_end(void) {}
 #include "../payload/source/hub_btstack/bt_pin.c"
 #include "../payload/source/hub_btstack/bt_ps3.c"
 #include "../payload/source/hub_btstack/bt_pages.c"
+/* Classic inquiry (bt_classic_input.c registers a Classic HID remote with one) */
+static uint32_t s_inquiry_lap;
+static int s_inquiry_rc;
+void gap_inquiry_set_lap(uint32_t lap) { s_inquiry_lap = lap; }
+int gap_inquiry_start(uint8_t duration) { record("inquiry_start %u lap %06x", duration, (unsigned)s_inquiry_lap); return s_inquiry_rc; }
+int gap_inquiry_stop(void) { record("inquiry_stop"); return 0; }
+#ifndef CLASSIC_INPUT_FILE
+#define CLASSIC_INPUT_FILE TEST_DIR "/bt_classic_input"
+#define HARMONY_PLUGINS_RUN_DIR TEST_DIR
+#endif
+#include "../payload/source/hub_btstack/bt_classic_input.c"
 
 #endif

@@ -12,6 +12,7 @@
   import { appSnackbar, type SnackbarService } from '../../../lib/components/snackbar.svelte.js';
   import { formatList, t } from '../../../lib/i18n/index.svelte';
   import { guardUnsavedChanges } from '../../../lib/router/router.svelte';
+  import type { ScreenProps } from '../../../lib/router/routes';
   import { getActivities, POWER_OFF_ID } from '../../../lib/services/activities';
   import { phosphorPaths } from '../../../lib/icons/phosphor';
   import { appHubHttp, appInventory, appSession } from '../../../lib/services/app-hub';
@@ -40,9 +41,11 @@
     RfStatus,
   } from '../../../lib/services/types';
   import { errorMessage } from '../../../lib/util/errors';
+  import { bindingValueSpec, nameWithStep, stepUnit } from '../../devices/ha-value';
   import { BT_REMOTE, LivePress } from '../remotes/live-press.svelte';
   import { BT_KEYS } from './bt-layouts';
   import { keyName, type BtKey } from './b25-keys';
+  import { consumerKey, isConsumerId, mappedConsumerKeys, reportedName } from './consumer-keys';
   import {
     autoMap,
     bindingActivity,
@@ -51,6 +54,7 @@
     bindingOf,
     DEFAULT_CONTEXT,
     keyState,
+    resolvedActivities,
     withBinding,
     withLayerSlot,
     withoutAddress,
@@ -70,6 +74,7 @@
     withRenamedLayer,
   } from '../remotes/button-map';
   import KeyLayerPicker from '../remotes/KeyLayerPicker.svelte';
+  import RemoteTabs, { BT_TAB } from '../remotes/RemoteTabs.svelte';
   import { keyName as rfKeyName } from '../remotes/remote-drawings';
   import { remoteName as rfRemoteName, slotLabel } from '../remotes/slot-summary';
   import { layerSources, type LayerSource } from './layer-sources';
@@ -85,10 +90,10 @@
   const OFF = '';
   const DEFAULT_LAYER = '*';
 
-  interface Props {
+  interface Props extends Partial<ScreenProps> {
     http?: BtRemoteHttp;
-    /** The Hub's last button event (docs/API.md 10.13). */
-    hub?: Partial<Pick<HubStore, 'lastButton'>>;
+    /** The Hub's last button event (docs/API.md 10.13) and its other remotes. */
+    hub?: Partial<Pick<HubStore, 'lastButton' | 'rfStatus'>>;
     inventory?: Pick<InventoryStore, 'devices' | 'follow'>;
     snackbar?: Pick<SnackbarService, 'show'>;
     /** The scan and the pairing are only seen by reading the status again. */
@@ -100,6 +105,7 @@
   }
 
   let {
+    params,
     http = appHubHttp,
     hub = getHub(),
     inventory = appInventory(),
@@ -119,7 +125,7 @@
   /** The map of the RF remote whose layers this one shares: its layers and the keys turning them on. */
   let slotMap = $state.raw<RemoteSlotMap | null>(null);
   let loadError = $state<string | null>(null);
-  let activityId = $state(DEFAULT_CONTEXT);
+  let activityId = $state(untrack(() => params?.['activity'] ?? DEFAULT_CONTEXT));
   /**
    * The key layer shown: OFF, the activity's keys (its Default layer, shown first whenever an
    * activity is chosen), DEFAULT_LAYER, the activity's own layer in the map, or a named one.
@@ -131,6 +137,8 @@
   /** The calls that turn the layer shown on from an app, open in a sheet. */
   let apiOpen = $state(false);
   let picked = $state<BtKey | null>(null);
+  /** The keys the Hub has no name for: those the map has, and those pressed since the page opened. */
+  let consumerIds = $state.raw<string[]>([]);
   let note = $state<string | null>(null);
   let saving = $state(false);
   let confirmClear = $state(false);
@@ -219,11 +227,17 @@
         return null;
       case 'none':
         return t('b25.action_nothing');
-      case 'device_cmd':
+      case 'device_cmd': {
+        const id = bindingDevice(binding) ?? '';
+        const command = String(binding?.command ?? '');
+        const device = devices.find((each) => each.id === id);
+        const spec = binding ? bindingValueSpec(device, { ...binding, command }, devices) : null;
+        const by = spec?.kind === 'slider' ? binding?.by : undefined;
         return t('b25.action_device', {
-          command: String(binding?.command ?? ''),
-          device: deviceName(bindingDevice(binding) ?? ''),
+          command: nameWithStep(command, stepUnit(spec), by),
+          device: deviceName(id),
         });
+      }
       case 'activity_start':
         return t('b25.action_start', { activity: activityName(bindingActivity(binding) ?? '') });
       case 'activity_stop':
@@ -236,6 +250,17 @@
         return t('b25.action_other', { action: String(binding?.action ?? binding?.type) });
     }
   }
+
+  const consumerKeys = $derived(
+    consumerIds.map(consumerKey).filter((key): key is BtKey => key !== null),
+  );
+
+  /** Such a key keeps its place while the page is open, also once it is cleared. */
+  function showConsumerKeys(ids: string[]): void {
+    consumerIds = [...new Set([...consumerIds, ...ids])].sort();
+  }
+
+  const findKey = (id: string | null) => [...BT_KEYS, ...consumerKeys].find((key) => key.id === id);
 
   /** A key unmapped in an activity is described by the default it falls back to. */
   function describe(key: BtKey) {
@@ -276,7 +301,7 @@
 
   /** A key by its name, in the grid; one the Hub does not name by its map name. */
   const btKeyName = (id: string) => {
-    const key = BT_KEYS.find((each) => each.id === id);
+    const key = BT_KEYS.find((each) => each.id === id) ?? consumerKey(id);
     return key ? keyName(key) : id.charAt(0).toUpperCase() + id.slice(1).replaceAll('_', ' ');
   };
 
@@ -315,7 +340,7 @@
     const name = layerPick === DEFAULT_LAYER ? '' : layerPick;
     const lines: { text: string; api?: boolean }[] = [];
     // This remote's keys first: those that turn the layer on, or how to set one.
-    const here = layerSources(draft.activities, name, activityId);
+    const here = layerSources(resolvedActivities(draft), name, activityId);
     lines.push({
       text: here.length ? sourceLine(here, btKeyName, null) : t('b25.layer_on_key_none'),
     });
@@ -355,8 +380,14 @@
   $effect(() => {
     const event = hub.lastButton ?? null;
     untrack(() => {
-      const id = live.take(event, BT_REMOTE, keyIds);
-      const key = BT_KEYS.find((each) => each.id === id);
+      // Keep the wire name for LivePress so the release matches even on an older Hub.
+      const button = event?.button;
+      const generic = typeof button === 'string' && isConsumerId(button);
+      const id = live.take(event, BT_REMOTE, generic ? [button] : keyIds);
+      if (!id) return;
+      const name = reportedName(id);
+      if (generic && name === id) showConsumerKeys([id]);
+      const key = findKey(name);
       if (!key) return;
       const { action } = describe(key);
       lastPressed = action ? `${keyName(key)}: ${action}` : keyName(key);
@@ -390,7 +421,10 @@
     try {
       const [map, list] = await Promise.all([getBtRemoteMap(http), getActivities(http)]);
       saved = draft = map;
+      showConsumerKeys(mappedConsumerKeys(map));
       activities = list.activities.filter((activity) => activity.id !== POWER_OFF_ID);
+      // The address may name an activity the Hub no longer has.
+      if (!activities.some(({ id }) => id === activityId)) activityId = DEFAULT_CONTEXT;
     } catch (error) {
       loadError = errorMessage(error);
     }
@@ -493,6 +527,7 @@
       }
       await saveBtRemoteMap(http, { ...next, remote: current.remote ?? draft.remote });
       saved = draft = await getBtRemoteMap(http);
+      showConsumerKeys(mappedConsumerKeys(saved));
       snackbar.show(t('b25.saved'));
     } catch (error) {
       fail(error);
@@ -510,6 +545,7 @@
   onDestroy(() => clearInterval(timer));
 </script>
 
+<RemoteTabs selected={BT_TAB} {activityId} status={hub.rfStatus ?? rf} btStatus={null} />
 <BtServiceBanner {http} {snackbar} running={status?.running} />
 
 <div class="layout">
@@ -632,9 +668,10 @@
       {/if}
     </p>
     <BtKeyLayout
+      extra={consumerKeys}
       {describe}
       {inLayer}
-      pressed={live.pressed}
+      pressed={live.pressed && reportedName(live.pressed)}
       onpick={(key) => (picked = context ? key : null)}
     />
   </div>

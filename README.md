@@ -75,6 +75,7 @@ Setting up Harmony-NG takes just a few minutes. Pre-built release bundles contai
    python tools/install_kernel6.py <YOUR_HUB_IP>
    ```
    The installer saves the stock flash partitions as images in `backups/<hub>-<date>/` (keep that folder: `rollback_kernel6.py` needs it), stages the compressed SquashFS rootfs, writes the Linux 6.18 LTS kernel, merges the data and cache partitions into one ~10 MB storage partition, restarts into the modern kernel, and deploys Harmony-NG 4.0.0. *(Hubs already running Harmony-NG 3.x also upgrade with this single command).*
+   The Hub's front light shows each step: red and green taking turns while the installer works (fast: flash is being written, do not unplug), green flashing slowly while the new system starts, then steady green. Every state of the light: [docs/HUB_LED.md](docs/HUB_LED.md).
 
 3. **Step 3: Open the Web App**:
    Open `http://<YOUR_HUB_IP>:8089` in your browser. Add devices (**Devices**) and activities (**Activities**), and pair remotes and Bluetooth devices (**Settings**, **Remotes** and **Bluetooth**). Later updates install over the air (OTA) from **Settings**, **Hub**. An online update never switches a 3.x Hub to 4: that takes `install_kernel6.py`.
@@ -204,7 +205,8 @@ Harmony-NG 4.0.0 completely replaces the 15-year-old vendor Linux 2.6.31 kernel 
 - **Own Drivers** (`build/kernel6/drivers`, GPL-2.0, with the stock interfaces):
   - `harmony_cc2544.c`: Dedicated SPI driver for the Texas Instruments CC2544 2.4 GHz RF transceiver, implementing Report `0x12` and Report `0x20` protocol framing with hardware interrupt handling.
   - `harmony_i2s.c`: DMA-driven I2S infrared transmitter and receiver replacing the proprietary vendor `ath_i2s`.
-  - `harmony_pimento.c`: Front-panel multi-color LED and pairing button handler.
+  - `harmony_pimento.c`: Front-panel multi-color LED and pairing button handler. What each light means: [docs/HUB_LED.md](docs/HUB_LED.md).
+  - `harmony_bootstate.c`: U-Boot-NG's boot state (boot count, "reboot fastboot") for the Linux side.
 - **Kernel Patches**: the kernel carries seven own patches (`build/kernel6/patches/`).
 - **Flash Repartitioning & SquashFS Overlay**: Merges the legacy split 5MB `/data` and 5MB `/cache` partitions into a unified **~10 MB JFFS2 writable partition**, mounted as an overlay on top of an XZ-compressed SquashFS root filesystem.
 - **Kernel Futex Support**: True kernel-level fast userspace mutexes (`futex`), enabling zero-CPU condition waits (`cond_timedwait`) and thread synchronization without busy-polling.
@@ -313,6 +315,12 @@ Harmony-NG supports all major Logitech Harmony physical remotes:
    - Fully supported via the Hub Bluetooth stack with per-activity button mapping in the web app (**Settings**, **Bluetooth**, **Bluetooth remote**).
    - *Note: When a sleeping BLE remote is pressed, the first button press wakes the remote (showing a red light on the B25) and will drop; the second button press will register once the BLE remote finishes reconnecting to the Harmony Hub.*
 
+4. **Bluetooth keyboards and BLE remotes as inputs**:
+   - The Hub has one BLE input slot, the Bluetooth remote slot. Put the BLE remote or keyboard in pairing mode, open **Settings → Bluetooth → Bluetooth remote**, choose **Scan for remotes**, pick the device and pair it. Its buttons are mapped per activity under **Key mapping**.
+   - Consumer Control usages (page `0x0C`) that the Hub has no name for are kept as `consumer_0x00ab` (four lower-case hex digits). Map one to a command like any other button, or receive it from Home Assistant or a plugin. Known usages keep their usual names (`home`, `back`, `select`, `play_pause`, `vol_up`, ...).
+   - A BLE keyboard paired in this slot sends key reports; only the keys the Hub maps are acted on (text forwarding to a Bluetooth host is not part of this input mode). A keyboard that needs a passkey, Classic Bluetooth input and USB receivers are not supported in this slot.
+   - The reverse direction, the Hub typing into a Bluetooth host, is under **Device settings → Bluetooth → Advertised identity**: a host may receive its own Bluetooth name and SDP Device ID (vendor and product id). A host usually keeps what it read while pairing, so pair it again after changing them.
+
 ---
 
 ### Type with a BLE keyboard
@@ -352,6 +360,9 @@ A busy controller can drop a keystroke. The Hub never queues typing for reconnec
 ├── app/                    # The Harmony-NG app
 │   ├── ui/                 # Web app (Svelte 5, TypeScript, Vite): the Hub's default page, at /app/
 │   ├── core/, cli/         # Device tools in Rust: the hng-core library and the hng command line
+│   ├── hub-account/        # Rust crate shared with the native apps (harmony-ng-apps)
+│   ├── plugins/            # Rust crate shared with the native apps (harmony-ng-apps)
+│   ├── remotes/            # Rust crate shared with the native apps (harmony-ng-apps)
 │   ├── installer/          # Graphical Hub installer (Tauri): the installer app of the release
 │   └── mcp/                # hng-mcp: local MCP server for AI agents
 ├── android-app/            # Legacy web UI (at /index.html) & Android Capacitor project
@@ -390,6 +401,7 @@ A busy controller can drop a keystroke. The Hub never queues typing for reconnec
 │   ├── APP_RELEASES.md     # Releases of the web app and of hng-core, for the apps built on them
 │   ├── UI_DESIGN.md        # Design of the app (web app built; Android and desktop shells open)
 │   ├── UI_INVENTORY.md     # Legacy web UI inventory: the parity checklist for roadmap phase 5
+│   ├── TEST_COVERAGE.md    # Test coverage map: features, the tests that prove them, gaps
 │   ├── PARITY_REPORT.md    # New app parity audit: proof per inventory row, gaps, what needs hardware
 │   └── TRANSLATIONS.md     # Web UI languages: keys, checks, machine translations to check
 ├── drivers/windows/rndis/  # Windows RNDIS driver package for the remote's USB network
@@ -505,6 +517,8 @@ bash tests/run_mock_suite.sh  # firmware tests
 ./tests/run_host_tools.sh     # host tools tests
 ```
 
+For changes to C code, CI also runs the C tests under sanitizers and a static analysis; [`tests/suite.d/README.md`](tests/suite.d/README.md#sanitizers-and-static-analysis) says how to run them locally.
+
 CI runs both test suites on Python 3.13 against mock hardware; neither needs a Hub or a remote.
 
 The web app and the legacy web UI come in eight languages; see [`docs/TRANSLATIONS.md`](docs/TRANSLATIONS.md) for how texts are translated and how to check them.
@@ -516,7 +530,7 @@ The web app and the legacy web UI come in eight languages; see [`docs/TRANSLATIO
 The official Logitech Elite remote firmware contains about 1,350 official UI icons (activity icons, command glyphs, power toggles, device branding). You can extract all stock icons directly from the official firmware bundle (`.hfw2` SquashFS filesystem) without needing a remote connected over USB or transferring files over SSH.
 
 ### Automated Extraction During Hub Deployment
-When running `python build/deploy_hub.py <HUB_IP>`, the installer checks for `build/icons.tar.gz`. If missing, it automatically prompts to download official Elite firmware (`remote_111_4.15.330.hfw2`), extract the icons, package them into `build/icons.tar.gz`, and stage them to `/cache/icons.tar.gz` on the Hub.
+When running `python build/deploy_hub.py <HUB_IP>`, the installer checks for `build/icons.tar.gz`. If missing, it automatically prompts to download official Elite firmware (`remote_111_4.15.330.hfw2`), extract the icons, package them into `build/icons.tar.gz`, and stage them to `/cache/icons.tar.gz` on the Hub. Add `--no-icons` to skip the question and the build (for a script, which has no one to answer it).
 
 ### Standalone Extraction Using Python
 You can also extract icons or build the Hub's icon archive manually at any time on any platform (Windows, macOS, Linux). 7-Zip must be installed (`7z` or `7zz` on the PATH: 7-Zip on Windows, p7zip on Linux, `brew install sevenzip` on macOS); the tool stops with an error without it:
@@ -539,6 +553,8 @@ Without `--firmware` the tool uses the newest remote `.hfw2` bundle in `firmware
 
 All Hub configuration backups and stock configuration restores (`tools/root_hub_usb.py`, `tools/restore_stock.py`, `tools/backup_hub.py`) use **plain uncompressed tar archives** (`.tar`, not `.tar.gz`).
 
+The Hub can also keep encrypted copies of its configuration in a secret GitHub gist, daily or weekly and on demand: see [Encrypted backups to GitHub](docs/GIST_BACKUP.md).
+
 The switch to Linux 6.18 (`tools/install_kernel6.py`) saves the flash partitions as raw images in `backups/<hub>-<date>/` (`kernel.bin`, `kernel2.bin`, `root.bin`, `mfg.bin`, `data.bin`, `cache.bin`). Keep that folder: `rollback_kernel6.py` needs it, and it is the only way back to stock.
 
 - **Why no gzip?** Embedded MIPS BusyBox has limited RAM and flash bandwidth. Streaming uncompressed tar avoids CPU exhaustion, reduces write cycles, and prevents out-of-memory kernel panics during recovery.
@@ -557,6 +573,7 @@ Harmony-NG exposes an extensive local REST and WebSocket API running on port `80
 - **HTTP & WebSocket API Specification**: [`docs/API.md`](docs/API.md)
 - **Home Assistant Integration Guide**: [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md)
 - **Development builds over OTA (nightly, pull requests, branches)**: [`docs/DEV_BUILDS.md`](docs/DEV_BUILDS.md)
+- **Release tests on hardware (checklist and report form for testers)**: [`docs/RELEASE_TESTS.md`](docs/RELEASE_TESTS.md)
 - **Releases of the web app and of `hng-core`, for apps built on them**: [`docs/APP_RELEASES.md`](docs/APP_RELEASES.md)
 - **Plugin Architecture & Developer Guide**: [`docs/PLUGINS.md`](docs/PLUGINS.md)
 - **Ethernet & Network Setup Guide**: [`docs/ETHERNET_AND_NETWORK_SETUP.md`](docs/ETHERNET_AND_NETWORK_SETUP.md)
@@ -594,12 +611,13 @@ Harmony-NG is created by [@iranl](https://github.com/iranl) and maintained under
 This project is licensed under the **MIT License**. See [`LICENSE`](LICENSE) for complete terms.
 
 ### Attribution & Acknowledgments
-This project was originally inspired by and based on the foundational research and repository created by [Ripthulhu](https://github.com/Ripthulhu) (`harmony-hub-control` and `harmony-hub-root`). We express our sincere gratitude and credit to **Ripthulhu** for the original idea, pioneering hardware investigations, and proof-of-concept groundwork before this complete architectural reimplementation and expanded feature suite was undertaken.
+This project was originally inspired by and based on the foundational research and repository created by [Ripthulhu](https://github.com/Ripthulhu) (`harmony-hub-control` and `harmony-hub-root`). We express our sincere gratitude and credit to **Ripthulhu** for the original idea, pioneering hardware investigations, and proof-of-concept groundwork before this complete architectural reimplementation and expanded feature suite was undertaken. Both repositories are licensed under the [BSD Zero Clause License](https://github.com/Ripthulhu/harmony-hub-control/blob/main/LICENSE) (0BSD): `harmony-hub-control` © 2026 Ripthulhu and Mathijs Roosen, `harmony-hub-root` © 2026 Ripthulhu.
 
 - **Design based on Melodious**, [github.com/schlambos/harmony-hub-control](https://github.com/schlambos/harmony-hub-control): the app's design ([`docs/UI_DESIGN.md`](docs/UI_DESIGN.md)) follows the Melodious design system by Matthew Gibbons (MIT License).
 - The Harmony-NG icon and logo are by [alexdelprete](https://github.com/alexdelprete), from [ha-harmony-ng](https://github.com/Harmony-NG/ha-harmony-ng/tree/main/custom_components/harmony_ng/brand) (MIT License).
 
 ### Third-Party Components
+- **Ripthulhu's harmony-hub-control and harmony-hub-root**: BSD Zero Clause License (0BSD).
 - **BlueKitchen BTstack**: Dual-licensed; free for non-commercial open-source use.
 - **cJSON**: MIT License (Dave Gamble and contributors).
 - **stb libraries**: MIT / Public Domain (Sean Barrett).
@@ -609,7 +627,7 @@ This project was originally inspired by and based on the foundational research a
 - **wpa_supplicant**: BSD license (Jouni Malinen and contributors), built with wolfSSL (GPL-2.0) and OpenWrt's libnl-tiny (LGPL-2.1).
 - **wireless-regdb**: ISC license (the regulatory database in the root file system).
 - **linux-firmware**: the USB Wi-Fi adapters' firmware files, each under its own redistribution licence (see the `WHENCE` file of linux-firmware).
-- **GPL-2.0 parts in the release**: the Linux kernel and the three own drivers (`build/kernel6/drivers`), BusyBox, the BlueZ tools and `mke2fs` (e2fsprogs). Where their sources are: [`build/vendor/README.md`](build/vendor/README.md) and the build scripts in `build/`.
+- **GPL-2.0 parts in the release**: the Linux kernel and the four own drivers (`build/kernel6/drivers`), U-Boot (U-Boot-NG, GPL-2.0+), BusyBox, the BlueZ tools and `mke2fs` (e2fsprogs). Where their sources are: [`build/vendor/README.md`](build/vendor/README.md) and the build scripts in `build/`.
 
 ### Trademark Disclaimer
 Logitech, Harmony, and associated trademarks are the property of Logitech Europe S.A.

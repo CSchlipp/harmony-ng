@@ -1,6 +1,7 @@
 /* Commands of Home Assistant devices (docs/API.md 12.4), see ha_command.h */
 #define _GNU_SOURCE
 #include "ha_command.h"
+#include "device_command.h"
 #include "hw_action.h"
 
 #include <pthread.h>
@@ -31,6 +32,7 @@ typedef struct {
     ha_done_fn done;         /* HA_WAIT_CALLBACK, NULL */
     void *done_arg;
     int held;                /* held key that sent it, -1 */
+    dcmd_t *event;           /* its device_command event, NULL for a held key's ticks */
     ha_cmd_t cmd;
 } entry_t;
 static entry_t g_tab[HA_CMD_TABLE_MAX];
@@ -51,22 +53,22 @@ typedef struct {
     char key[72];
     uint64_t last_ms;        /* when its last ha_command went out */
     uint32_t pending;        /* seq of that ha_command while it waits for its result, 0 */
-    /* the press's value (a slider or select with class step): every tick carries it, as a hold
-     * beat is not checked again (12.4) */
+    /* the press's value (a slider or select with class step) or "by": every tick carries it, as a
+     * hold beat is not checked again (12.4) */
     int has_value;
     double num;
     char str[32];
+    int has_by, by_repeats;
+    double by;
 } held_t;
 static held_t g_held[HA_CMD_HELD_MAX];
 
-/* Finished commands, for the main loop: the callback of a WebSocket or MQTT reply, the result hook */
+/* Finished commands, for the main loop: the callback of a WebSocket or MQTT reply */
 typedef struct done_rec {
     ha_done_fn done;
     void *arg;
     int code;
-    int origin;
     char err[160];
-    ha_cmd_t cmd;
     struct done_rec *next;
 } done_rec_t;
 static done_rec_t *g_done_head, *g_done_tail;
@@ -87,18 +89,6 @@ static int g_close_fd = -1;
 static unsigned int g_close_gen;
 
 /* ------------------------------------------------------------------------------------------ */
-
-const char *ha_origin_name(int origin) {
-    switch (origin) {
-    case HA_ORIGIN_REMOTE: return "remote";
-    case HA_ORIGIN_BT_REMOTE: return "bt_remote";
-    case HA_ORIGIN_ACTIVITY: return "activity";
-    case HA_ORIGIN_REPAIR: return "repair";
-    case HA_ORIGIN_MQTT: return "mqtt";
-    case HA_ORIGIN_LEGACY: return "legacy";
-    default: return "api";
-    }
-}
 
 int ha_origin_from_name(const char *name) {
     if (!name) return HA_ORIGIN_API;
@@ -124,6 +114,10 @@ void ha_command_set_timeout_ms(uint32_t ms) {
 
 void ha_command_reset(void) {
     pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < HA_CMD_TABLE_MAX; i++) {
+        dcmd_give(g_tab[i].event);
+        dcmd_drop();
+    }
     memset(g_tab, 0, sizeof(g_tab));
     memset(g_wait, 0, sizeof(g_wait));
     memset(g_held, 0, sizeof(g_held));
@@ -247,19 +241,19 @@ static void complete_locked(entry_t *e, int code, const char *err) {
     }
     if (e->held >= 0 && e->held < HA_CMD_HELD_MAX && g_held[e->held].used && g_held[e->held].pending == e->seq)
         g_held[e->held].pending = 0;
-    if (e->done || g_h.result) {
+    /* no answer (504): the call may still have run (12.4) */
+    dcmd_done(e->event, code == 200 ? DCMD_ACKED : code == 504 ? DCMD_SENT : DCMD_FAILED, err);
+    if (e->done) {
         done_rec_t *d = (done_rec_t *)calloc(1, sizeof(*d));
         if (d) {
             d->done = e->done;
             d->arg = e->done_arg;
             d->code = code;
-            d->origin = e->origin;
             snprintf(d->err, sizeof(d->err), "%s", err ? err : "");
-            d->cmd = e->cmd;
             if (g_done_tail) g_done_tail->next = d;
             else g_done_head = d;
             g_done_tail = d;
-        } else if (e->done) {
+        } else {
             /* no memory for the record: the reply still has to go, or its request leaks */
             e->done(e->done_arg, code, err);
         }
@@ -269,23 +263,22 @@ static void complete_locked(entry_t *e, int code, const char *err) {
     e->held = -1;
 }
 
-/* Runs the callbacks and the result hook of finished commands: main loop only */
+/* Runs the callbacks of finished commands: main loop only */
 static void drain_done(void) {
     pthread_mutex_lock(&g_lock);
     done_rec_t *list = g_done_head;
     g_done_head = g_done_tail = NULL;
-    void (*hook)(const ha_cmd_t *, int, int, const char *) = g_h.result;
     pthread_mutex_unlock(&g_lock);
     while (list) {
         done_rec_t *d = list;
         list = d->next;
-        if (hook) hook(&d->cmd, d->origin, d->code, d->err);
-        if (d->done) d->done(d->arg, d->code, d->err);
+        d->done(d->arg, d->code, d->err);
         free(d);
     }
 }
 
-/* call with g_lock held */
+/* c's held key: of its device and command and, with a "by", of that same step: "+" and "-" of one
+ * slider are two keys. Call with g_lock held */
 static held_t *held_find(const ha_cmd_t *c, int create, uint64_t now) {
     held_t *free_slot = NULL, *oldest = NULL;
     for (int i = 0; i < HA_CMD_HELD_MAX; i++) {
@@ -294,7 +287,9 @@ static held_t *held_find(const ha_cmd_t *c, int create, uint64_t now) {
             if (!free_slot) free_slot = h;
             continue;
         }
-        if (strcmp(h->device, c->device) == 0 && strcmp(h->key, c->command_key) == 0) return h;
+        if (strcmp(h->device, c->device) == 0 && strcmp(h->key, c->command_key) == 0 &&
+            (!c->has_by || (h->has_by && h->by == c->by)))
+            return h;
         if (!oldest || h->last_ms < oldest->last_ms) oldest = h;
     }
     if (!create) return NULL;
@@ -326,7 +321,9 @@ static char *frame_text(const entry_t *e, int slot, long ts) {
              cJSON_AddStringToObject(o, "deviceKey", e->cmd.device_key) &&
              cJSON_AddStringToObject(o, "command", e->cmd.command) &&
              cJSON_AddStringToObject(o, "commandKey", e->cmd.command_key);
-    if (ok && e->cmd.has_value) {
+    if (ok && e->cmd.has_by) {
+        ok = cJSON_AddNumberToObject(o, "by", e->cmd.by) != NULL;
+    } else if (ok && e->cmd.has_value) {
         if (strcmp(e->cmd.kind, "select") == 0) ok = cJSON_AddStringToObject(o, "value", e->cmd.str) != NULL;
         else ok = cJSON_AddNumberToObject(o, "value", e->cmd.num) != NULL;
     }
@@ -358,13 +355,12 @@ int ha_command_send(const ha_cmd_t *cmd, int action) {
         return 0;
     }
     if (action == HW_BTN_ACTION_REPEAT) {
-        /* a hold sends again only a step command of a held key, one at a time, at most about
-         * every 300 ms (HA_CMD_STEP_MS) */
-        if (!is_step) return 0;
+        /* a hold sends again only a step command of a held key, or a "by" that repeats, one at a
+         * time, at most about every 300 ms (HA_CMD_STEP_MS) */
         pthread_mutex_lock(&g_lock);
         held_t *h = held_find(cmd, 0, now);
         /* no held key (no press before it, or the release came first): nothing to step */
-        int skip = !h || seq_waiting(h->pending) || now - h->last_ms < HA_CMD_STEP_MS;
+        int skip = !h || !(is_step || h->by_repeats) || seq_waiting(h->pending) || now - h->last_ms < HA_CMD_STEP_MS;
         pthread_mutex_unlock(&g_lock);
         if (skip) return 0;
     }
@@ -424,6 +420,8 @@ int ha_command_send(const ha_cmd_t *cmd, int action) {
     e->done = wait == HA_WAIT_CALLBACK ? ctx->done : NULL;
     e->done_arg = wait == HA_WAIT_CALLBACK ? ctx->done_arg : NULL;
     e->held = -1;
+    e->event = dcmd_take();
+    cJSON *said = dcmd_sent_begin(e->event); /* device_command waits for the result, command_sent does not */
     e->cmd = *cmd;
     if (w >= 0) g_wait[w].deadline_ms = e->deadline_ms;
     if (action == HW_BTN_ACTION_PRESS || action == HW_BTN_ACTION_REPEAT) {
@@ -435,6 +433,12 @@ int ha_command_send(const ha_cmd_t *cmd, int action) {
             h->has_value = cmd->has_value;
             h->num = cmd->num;
             snprintf(h->str, sizeof(h->str), "%s", cmd->str);
+            h->has_by = cmd->has_by;
+            h->by = cmd->by;
+            h->by_repeats = cmd->has_by && cmd->by_repeats;
+        } else if (h->has_by) {
+            e->cmd.has_by = 1;
+            e->cmd.by = h->by;
         } else if (h->has_value) {
             e->cmd.has_value = 1;
             e->cmd.num = h->num;
@@ -450,6 +454,7 @@ int ha_command_send(const ha_cmd_t *cmd, int action) {
     int oom = !txt;
     int sent = txt && g_h.send && g_h.send(fd, gen, txt) == 0;
     free(txt);
+    dcmd_sent_tell(said, sent);
     if (!sent) {
         /* the connection cannot take the frame: it goes (ws_server.c drops a client that cannot
          * keep up), and the command is answered as without a bridge, nothing waits for it */
@@ -460,6 +465,7 @@ int ha_command_send(const ha_cmd_t *cmd, int action) {
                 found = 1;
                 if (g_tab[i].held >= 0 && g_held[g_tab[i].held].pending == g_tab[i].seq)
                     g_held[g_tab[i].held].pending = 0;
+                dcmd_give(g_tab[i].event); /* the sender ends it with this failure */
                 memset(&g_tab[i], 0, sizeof(g_tab[i]));
                 g_tab[i].waiter = -1;
                 g_tab[i].held = -1;

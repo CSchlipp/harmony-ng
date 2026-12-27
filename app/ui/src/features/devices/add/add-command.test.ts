@@ -3,13 +3,17 @@ import type { Device, DeviceCommand } from '../../../lib/services/types';
 import { inventoryFixture } from '../../../test/fixtures/inventory';
 import { addChoices, choiceKey, type TransportChoice } from '../devices';
 import {
+  addCommandPath,
   catalogueFields,
   catalogueMacro,
   choicePlugin,
   creatableChoices,
   hasCatalogued,
   hasCommand,
+  irViewOf,
   nameInSlot,
+  namesOfCode,
+  needsCommands,
   newCommandFields,
 } from './add-command';
 
@@ -28,6 +32,26 @@ const combined: Device = {
 };
 
 describe('new commands', () => {
+  it('needs them on a device without any, when some can be added here', () => {
+    const empty: Device = { id: '10', name: 'TV', type: 'IR', commands: [] };
+    expect(needsCommands(empty)).toBe(true);
+    expect(needsCommands({ ...combined, commands: [] })).toBe(true);
+    expect(needsCommands(combined)).toBe(false);
+    // Home Assistant exports its devices' commands itself.
+    expect(needsCommands({ ...empty, type: 'HomeAssistant', group: 'cover' })).toBe(false);
+  });
+
+  it('addresses the add screen, on one of the infrared creators when named', () => {
+    const ir: TransportChoice = { transport: 'ir', label: 'IR' };
+    expect(addCommandPath('9', { transport: 'plugin', plugin: 'lgtv', label: '' })).toBe(
+      '/devices/9/commands/add/plugin%3Algtv',
+    );
+    expect(addCommandPath('9', ir, 'paste')).toBe('/devices/9/commands/add/ir/paste');
+    expect(irViewOf('paste')).toBe('paste');
+    expect(irViewOf('gone')).toBe('learn');
+    expect(irViewOf(undefined)).toBe('learn');
+  });
+
   it('offers the transports the screen has creators for, in the device’s order', () => {
     expect(creatableChoices(box)).toEqual([bt]);
     expect(creatableChoices(combined).map(choiceKey)).toEqual([
@@ -87,6 +111,8 @@ describe('new commands', () => {
     expect(hasCommand(combined, bt, { name: 'Home', code: 'HID:0C:9999' })).toBe(true);
     expect(hasCommand(combined, bt, { name: 'Back', code: 'HID:0C:0223' })).toBe(true);
     expect(hasCommand(combined, bt, { name: 'Menu', code: 'HID:0C:0040' })).toBe(false);
+    expect(namesOfCode(combined, bt, 'hid:0c:0223')).toEqual(['Home']);
+    expect(namesOfCode(combined, bt, 'HID:0C:0040')).toEqual([]);
     expect(nameInSlot(combined, { transport: 'mqtt', label: '' }, 'Home')).toBe(false);
   });
 
