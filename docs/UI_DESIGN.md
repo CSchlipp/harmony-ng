@@ -484,9 +484,10 @@ A list of groups; each row has an icon tile, a title, one line of status and a c
 | App | theme, language | theme (system, dark, light, Signature, then the Hub's app theme plugins, docs/PLUGINS.md), language, phone home screen, control layout, about (version, licences, support, legacy web UI); haptics once the native shell offers them |
 
 **The remotes' page** ("Edit remotes", `#/settings/remotes/<slot>/buttons/<activity>`): one tab per
-paired remote, the Bluetooth remote's included, which keeps the activity. Under it, the drawing of
-the remote with its keys, then its settings (brightness, timeout, night window, theme, language,
-standby), with one Save bar for both. Below 840 px keys and settings are two tabs.
+paired remote, the Bluetooth remote's included, which keeps the activity. Each has a remote icon, so
+that two tabs do not read as a switch. Under them, the drawing of the remote with its keys, then its
+settings (brightness, timeout, night window, theme, language, standby), with one Save bar for both.
+Below 840 px keys and settings are two tabs.
 `#/settings/remotes/<slot>` opens the page on the settings. Another remote or another page asks
 about unsaved changes; Back leaves the remotes, whatever tabs were opened. "Copy from" takes another
 slot's map, settings or both, which the Hub copies at once, or the keys of the activity's web remote,
@@ -513,7 +514,7 @@ which fill the page until Save (`BUTTON_EDITING_DESIGN.md` 4.5).
 | Badge | 12 px label in a small pill: IR, Bluetooth, Network, Plugin, Home Assistant; "Admin" on admin-only rows |
 | Chip | 32 px pill; state chips (read only) and filter chips (pressed state) |
 | Buttons | filled (primary), tonal (primary container), outlined, text, all pills 40 to 52 px high; round icon button 48 px; power button on the power container |
-| Segmented tabs | pill track on `--key`, selected segment on `--primary-container` |
+| Segmented tabs | pill track on `--key` that ends after its last tab, selected segment on `--primary-container`; a tab may have a 20 px icon before its label, filled when selected |
 | Field | label above, 8 px radius, outline border, hint or error below; password fields have a show toggle |
 | Switch row | a row whose trailing control is a switch; the whole row toggles |
 | Radio rows | one choice among rows in a group |
