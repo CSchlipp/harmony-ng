@@ -924,7 +924,8 @@ static void read_app_locked(void) {
                 if (n > 1 && s_app.phase == APP_RUNNING) queue_to_hub(s_app.id, msg + 1, (size_t)n - 1);
                 break;
             case HNG_APP_EXIT:
-                s_app.leave = n >= 2 && msg[1] == HNG_EXIT_NEXT ? 1 : -1;
+                /* an app also answers HNG_UI_STOP with this: only its own wish moves the page */
+                if (s_app.phase != APP_STOPPING) s_app.leave = n >= 2 && msg[1] == HNG_EXIT_NEXT ? 1 : -1;
                 stop_locked();
                 break;
             case HNG_APP_VIEW:

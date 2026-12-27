@@ -274,7 +274,11 @@ static int app_main(void) {
         int o = snprintf(line, sizeof(line), "msg");
         for (ssize_t i = 0; i < n && i < 10; i++) o += snprintf(line + o, sizeof(line) - (size_t)o, " %02x", m[i]);
         app_log(line);
-        if (m[0] == HNG_UI_STOP) return 0;
+        if (m[0] == HNG_UI_STOP) { /* says so, as the loop of hng_app.h does */
+            uint8_t bye[2] = { HNG_APP_EXIT, HNG_EXIT_BACK };
+            send(HNG_APP_FD, bye, 2, MSG_NOSIGNAL);
+            return 0;
+        }
         if (page && m[0] == HNG_UI_KEY && m[1] == HNG_KEY_PRESS && (m[2] == KEY_RIGHT || m[2] == KEY_LEFT)) {
             uint8_t bye[2] = { HNG_APP_EXIT, m[2] == KEY_RIGHT ? HNG_EXIT_NEXT : HNG_EXIT_BACK };
             send(HNG_APP_FD, bye, 2, MSG_NOSIGNAL);
