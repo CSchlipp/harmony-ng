@@ -73,8 +73,10 @@ typedef struct {
     int done;
     int abandoned;
     cJSON *result;
+    int ok;                                 /* what result_set() got, also for a job without a result */
     uint64_t queued_ms;                     /* monotonic, set by enqueue() */
     int live_key;                           /* a remote key press: dropped when late */
+    unsigned hold_gen;                      /* step 1 of this paced hold, 0 = none */
     key_trace_t trace;                      /* its key trace (key_trace.h), rx_ms 0 = none */
     dcmd_t *event;                          /* its device_command event, NULL for a test */
 } net_job;
@@ -97,8 +99,10 @@ static struct { net_conn *c; char host[256]; int port; uint64_t until_ms; } s_li
 typedef struct {
     int active;
     int in_flight;
+    int ended;            /* cap reached or a step failed: beats keep the slot, no more steps */
+    unsigned gen;         /* which press armed it (net_job.hold_gen) */
     char dev_id[64];
-    char command[64];
+    char command[128];    /* as long as a stored name (config_sanitize.c) */
     net_job *tmpl;
     int interval_ms;
     int max_steps;
@@ -107,6 +111,7 @@ typedef struct {
     uint64_t deadline_ms; /* extended by each REPEAT beat */
 } net_hold;
 static net_hold s_holds[NET_HOLD_SLOTS];
+static unsigned s_hold_gen;
 
 static uint64_t mono_ms(void)
 {
@@ -465,6 +470,7 @@ static void result_set(net_job *j, int ok, int sent, int status, const char *err
                        const char *pin, int pinned)
 {
     char http[24];
+    j->ok = ok;
     if (!sent) dcmd_never_sent(j->event);
     if (j->kind == NET_KIND_HTTP && status > 0 && (status < 200 || status > 299)) {
         snprintf(http, sizeof http, "HTTP %d", status);
@@ -956,6 +962,16 @@ static void hold_clear_locked(net_hold *h)
     memset(h, 0, sizeof *h);
 }
 
+/* Step 1 of a paced hold failed or was dropped: no more steps until the key is pressed again */
+static void hold_end(unsigned gen)
+{
+    if (!gen) return;
+    pthread_mutex_lock(&s_lock);
+    for (int i = 0; i < NET_HOLD_SLOTS; i++)
+        if (s_holds[i].active && s_holds[i].gen == gen) s_holds[i].ended = 1;
+    pthread_mutex_unlock(&s_lock);
+}
+
 static net_job *job_clone(const net_job *src)
 {
     net_job *c = calloc(1, sizeof *c);
@@ -980,6 +996,13 @@ static net_job *job_clone(const net_job *src)
         }
     }
     snprintf(c->label, sizeof c->label, "%s", src->label);
+    int nh = 0, nc = 0;
+    while (src->headers[nh]) nh++;
+    while (c->headers[nc]) nc++;
+    if ((src->url && !c->url) || nc != nh || c->payload_len != src->payload_len) {
+        job_free(c); /* out of memory: never a request with a part missing */
+        return NULL;
+    }
     return c;
 }
 
@@ -990,7 +1013,7 @@ static uint64_t holds_next_locked(void)
         net_hold *h = &s_holds[i];
         if (!h->active || h->in_flight) continue;
         uint64_t t = h->deadline_ms;
-        if (h->next_ms > 0 && h->next_ms < t) t = h->next_ms;
+        if (!h->ended && h->next_ms > 0 && h->next_ms < t) t = h->next_ms;
         if (t > 0 && (!next || t < next)) next = t;
     }
     return next;
@@ -1009,22 +1032,26 @@ static void *worker(void *arg)
             for (int i = 0; i < NET_HOLD_SLOTS; i++) {
                 net_hold *h = &s_holds[i];
                 if (!h->active || h->in_flight) continue;
-                if (now0 >= h->deadline_ms || (h->max_steps > 0 && h->steps_sent >= h->max_steps))
-                    hold_clear_locked(h);
+                if (h->max_steps > 0 && h->steps_sent >= h->max_steps) h->ended = 1;
+                if (now0 >= h->deadline_ms) hold_clear_locked(h);
             }
             if (s_count > 0) break; /* new presses always go ahead of repeat steps */
+            /* the hold that waits longest: a slow device must not keep the others from their steps */
             for (int i = 0; i < NET_HOLD_SLOTS; i++) {
-                net_hold *h = &s_holds[i];
-                if (h->active && !h->in_flight && h->next_ms > 0 && now0 >= h->next_ms) {
-                    hold_job = job_clone(h->tmpl);
-                    if (hold_job) {
-                        h->in_flight = 1;
-                        h->steps_sent++;
-                        hold_idx = i;
-                    } else {
-                        hold_clear_locked(h);
-                    }
-                    break;
+                const net_hold *h = &s_holds[i];
+                if (!h->active || h->in_flight || h->ended || h->next_ms == 0 || now0 < h->next_ms) continue;
+                if (hold_idx < 0 || h->next_ms < s_holds[hold_idx].next_ms) hold_idx = i;
+            }
+            if (hold_idx >= 0) {
+                net_hold *h = &s_holds[hold_idx];
+                hold_job = job_clone(h->tmpl);
+                if (hold_job) {
+                    h->in_flight = 1;
+                    h->steps_sent++;
+                    h->next_ms = now0 + (uint64_t)h->interval_ms;
+                } else {
+                    h->ended = 1;
+                    hold_idx = -1;
                 }
             }
             if (hold_job) break;
@@ -1049,23 +1076,15 @@ static void *worker(void *arg)
             pthread_mutex_unlock(&s_lock);
             linger_service(mono_ms());
             /* Hold errors stop the hold without tripping the 10 s slow-device drop */
-            int timed_out = job_run(hold_job);
-            int ok = 0;
-            if (hold_job->result) {
-                const cJSON *jok = cJSON_GetObjectItemCaseSensitive(hold_job->result, "ok");
-                ok = cJSON_IsTrue(jok);
-            }
+            job_run(hold_job);
+            int ok = hold_job->ok;
             fflush(stdout);
             job_free(hold_job);
             pthread_mutex_lock(&s_lock);
             net_hold *h = &s_holds[hold_idx];
             if (h->active && h->in_flight) {
                 h->in_flight = 0;
-                if (timed_out || !ok || (h->max_steps > 0 && h->steps_sent >= h->max_steps)) {
-                    hold_clear_locked(h);
-                } else {
-                    h->next_ms = mono_ms() + (uint64_t)h->interval_ms;
-                }
+                if (!ok) h->ended = 1;
             }
             pthread_mutex_unlock(&s_lock);
             continue;
@@ -1086,6 +1105,7 @@ static void *worker(void *arg)
             if (why) {
                 printf("[!] %s dropped: %s\n", j->label, why);
                 fflush(stdout);
+                hold_end(j->hold_gen);
                 job_event_done(j, DCMD_SKIPPED, late ? "late" : "device timed out");
                 job_free(j);
                 continue;
@@ -1093,6 +1113,7 @@ static void *worker(void *arg)
         }
         slow_note(j, job_run(j), mono_ms());
         fflush(stdout);
+        if (!j->ok) hold_end(j->hold_gen);
 
         if (!j->sync) {
             job_free(j);
@@ -1155,14 +1176,15 @@ static int enqueue(net_job *j)
     if (late) {
         printf("[!] %s dropped: waited too long in the queue (queue full)\n", late->label);
         fflush(stdout);
+        hold_end(late->hold_gen);
         job_event_done(late, DCMD_SKIPPED, "late");
         job_free(late);
     }
     return 0;
 }
 
-int net_action_send(const cJSON *dev, const cJSON *cmd, const char *dev_id, const char *dev_name,
-                    const char *command, int live_key, key_trace_t *trace)
+static int send_job(const cJSON *dev, const cJSON *cmd, const char *dev_id, const char *dev_name,
+                    const char *command, int live_key, key_trace_t *trace, unsigned hold_gen)
 {
     char err[160];
     net_job *j = job_build(dev, cmd, 0, dev_id, dev_name, command, err, sizeof err);
@@ -1188,6 +1210,7 @@ int net_action_send(const cJSON *dev, const cJSON *cmd, const char *dev_id, cons
         return 0;
     }
     j->live_key = live_key;
+    j->hold_gen = hold_gen;
     if (trace && trace->rx_ms) {
         j->trace = *trace; /* the worker hands it to the hook; counted once */
         trace->rx_ms = 0;
@@ -1204,24 +1227,10 @@ int net_action_send(const cJSON *dev, const cJSON *cmd, const char *dev_id, cons
     return 0;
 }
 
-static int ensure_worker_locked(void)
+int net_action_send(const cJSON *dev, const cJSON *cmd, const char *dev_id, const char *dev_name,
+                    const char *command, int live_key, key_trace_t *trace)
 {
-    if (s_started) return 0;
-    mono_cond_init(&s_work);
-    mono_cond_init(&s_done);
-    pthread_t t;
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    pthread_attr_setstacksize(&attr, 128 * 1024);
-    if (pthread_create(&t, &attr, worker, NULL) == 0) s_started = 1;
-    pthread_attr_destroy(&attr);
-    if (!s_started) {
-        pthread_cond_destroy(&s_work);
-        pthread_cond_destroy(&s_done);
-        return -1;
-    }
-    return 0;
+    return send_job(dev, cmd, dev_id, dev_name, command, live_key, trace, 0);
 }
 
 int net_action_send_action(const cJSON *dev, const cJSON *cmd, const char *dev_id, const char *dev_name,
@@ -1260,22 +1269,21 @@ int net_action_send_action(const cJSON *dev, const cJSON *cmd, const char *dev_i
                 hold_clear_locked(h);
             }
         }
-        pthread_cond_signal(&s_work);
         pthread_mutex_unlock(&s_lock);
         return 0;
     }
     if (action == 2 /* HW_BTN_ACTION_REPEAT */) {
         uint64_t now = mono_ms();
-        int matched = 0;
+        int matched = 0; /* also when another command holds the device: its press ended this hold */
         pthread_mutex_lock(&s_lock);
         for (int i = 0; i < NET_HOLD_SLOTS; i++) {
             net_hold *h = &s_holds[i];
-            if (h->active && strcmp(h->dev_id, dev_id ? dev_id : "") == 0 &&
-                strcmp(h->command, command ? command : "") == 0) {
+            if (h->active && strcmp(h->dev_id, dev_id ? dev_id : "") == 0) {
+                matched = 1;
+                if (strcmp(h->command, command ? command : "") != 0) break;
                 h->deadline_ms = now + NET_HOLD_DEADLINE_MS;
                 if (h->next_ms == 0) h->next_ms = now;
-                pthread_cond_signal(&s_work);
-                matched = 1;
+                if (s_started) pthread_cond_signal(&s_work);
                 break;
             }
         }
@@ -1283,18 +1291,13 @@ int net_action_send_action(const cJSON *dev, const cJSON *cmd, const char *dev_i
         if (matched) return 0;
         /* No active hold yet (e.g. timed hold / long-press starting on REPEAT): start one below */
     }
-    /* PRESS (or unstarted REPEAT): build template, send step 1 immediately, arm hold slot */
+    /* PRESS (or unstarted REPEAT): arm the hold slot, then send step 1. In this order the worker
+     * finds the hold when step 1 fails at once */
     char err[160];
-    net_job *tmpl = job_build(dev, cmd, 0, dev_id, dev_name, command, err, sizeof err);
+    net_job *tmpl = g_dry_run ? NULL : job_build(dev, cmd, 0, dev_id, dev_name, command, err, sizeof err);
     if (!tmpl) return net_action_send(dev, cmd, dev_id, dev_name, command, live_key, trace);
-    int rc = net_action_send(dev, cmd, dev_id, dev_name, command, live_key, trace);
-    if (rc != 0 || g_dry_run) {
-        job_free(tmpl);
-        return rc;
-    }
     uint64_t now = mono_ms();
     pthread_mutex_lock(&s_lock);
-    ensure_worker_locked();
     int slot = -1;
     /* One held stream per device: replace any existing hold on this device */
     for (int i = 0; i < NET_HOLD_SLOTS; i++) {
@@ -1303,16 +1306,14 @@ int net_action_send_action(const cJSON *dev, const cJSON *cmd, const char *dev_i
             slot = i;
         }
     }
-    if (slot < 0) {
-        for (int i = 0; i < NET_HOLD_SLOTS; i++) {
-            if (!s_holds[i].active) { slot = i; break; }
-        }
-    }
+    for (int i = 0; slot < 0 && i < NET_HOLD_SLOTS; i++)
+        if (!s_holds[i].active) slot = i;
     if (slot < 0) slot = 0;
-    if (s_holds[slot].active) hold_clear_locked(&s_holds[slot]);
     net_hold *h = &s_holds[slot];
+    hold_clear_locked(h);
     h->active = 1;
-    h->in_flight = 0;
+    unsigned gen = ++s_hold_gen ? s_hold_gen : ++s_hold_gen;
+    h->gen = gen;
     snprintf(h->dev_id, sizeof h->dev_id, "%s", dev_id ? dev_id : "");
     snprintf(h->command, sizeof h->command, "%s", command ? command : "");
     h->tmpl = tmpl;
@@ -1321,9 +1322,10 @@ int net_action_send_action(const cJSON *dev, const cJSON *cmd, const char *dev_i
     h->steps_sent = 1;
     h->next_ms = (action == 2) ? (now + (uint64_t)interval_ms) : 0;
     h->deadline_ms = now + NET_HOLD_DEADLINE_MS;
-    pthread_cond_signal(&s_work);
     pthread_mutex_unlock(&s_lock);
-    return 0;
+    int rc = send_job(dev, cmd, dev_id, dev_name, command, live_key, trace, gen); /* wakes the worker */
+    if (rc != 0) hold_end(gen);
+    return rc;
 }
 
 cJSON *net_action_test(const cJSON *dev, const cJSON *cmd, int want, const char *dev_id, const char *dev_name)
