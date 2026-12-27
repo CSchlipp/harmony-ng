@@ -311,13 +311,15 @@ below. A key of the grid, or of the three places below the arrows, can be dragge
 either, with a finger once held for 300 ms; the panel moves it without dragging. The three places
 always show there, an empty one with its "+", unless the block is hidden, which hides them too. The
 panel says what the key sends and where that comes from ("changed here", "Buttons step", "found by
-name"). Ctrl/Cmd+Z in the label field undoes the whole label, as one change of the remote.
+name"). Ctrl/Cmd+Z in the label field undoes the whole label, as one change of the remote. "Copy
+from", after the sections, takes the commands of a paired remote's keys (`BUTTON_EDITING_DESIGN.md`
+4.5).
 
 A key says what it sends. It may get a label of its own. Without one, it keeps its name and icon
 while it sends one of its own commands (any device's `Menu` on Menu); given another command (a
-set-top box's `TVGuide` on Menu), it shows that command's name. The key's caption, its accessible
-name and the "what it sends" line say the same. Reset to default gives the key its name and icon
-back.
+set-top box's `TVGuide` on Menu), it shows that command's name, with the step for one that changes a
+slider by a step (`Brightness +5 %`). The key's accessible name and the "what it sends" line name the
+command in the same way. Reset to default gives the key its name and icon back.
 
 **Control layout** (Settings → App) defaults to Standard, the keypad above. The optional
 Navigation + playback layout has two tabs, with the volume keys above both. Navigation shows the
@@ -405,9 +407,11 @@ sent with that device's "It's off".
   not know the state after it closed the Bluetooth link itself. A condition with groups in groups
   shows as one line of text and is kept; its lists can be edited, and so can an `If` step that came
   in a branch. The Inputs step proposes no input for a device that has one under a condition: there
-  and in Review it reads "Only under a condition". A sequence with a condition cannot be tested
-  live, and the transition preview shows a condition as one line. An older Hub, or one whose
-  capabilities are not read yet, shows the step as a line that can be moved and deleted.
+  and in Review it reads "Only under a condition". Nor does it propose a command that needs a value
+  (a Home Assistant source list): Review warns of every step whose command has no value yet. A
+  sequence with a condition cannot be tested live, and the transition preview shows a condition as
+  one line. An older Hub, or one whose capabilities are not read yet, shows the step as a line that
+  can be moved and deleted.
 - **Buttons editor:** three tabs, On-screen (ordered list, add, reorder), Hard keys (list by
   group, each row "key → device · command", with a hold action where supported), Gestures
   (where the remote supports them). Per-remote differences are shown per row ("Elite differs").
@@ -471,7 +475,9 @@ paired remote, the Bluetooth remote's included, which keeps the activity. Under 
 the remote with its keys, then its settings (brightness, timeout, night window, theme, language,
 standby), with one Save bar for both. Below 840 px keys and settings are two tabs.
 `#/settings/remotes/<slot>` opens the page on the settings. Another remote or another page asks
-about unsaved changes; Back leaves the remotes, whatever tabs were opened.
+about unsaved changes; Back leaves the remotes, whatever tabs were opened. "Copy from" takes another
+slot's map, settings or both, which the Hub copies at once, or the keys of the activity's web remote,
+which fill the page until Save (`BUTTON_EDITING_DESIGN.md` 4.5).
 
 ### 7.7 First run and sign-in
 
@@ -716,8 +722,8 @@ need USB or SSH and exist only in the desktop app.
 ## 17. Moving from today's apps
 
 1. A new app (Svelte 5, Tauri 2), built by CI from the start and served by the Hub on request;
-   tokens and base components (section 3 to 5, 8); icons instead of emoji. `frontend/` gets no
-   more changes from here.
+   tokens and base components (section 3 to 5, 8); icons instead of emoji. The previous v3 web
+   UI gets no more changes from here (now removed).
 2. Navigation: four tabs, routes, sub-page top bar; today's sections moved as in 6.3 without
    changing what they do.
 3. Remote tab (7.1 to 7.3) with the state strip, More keys, Switch activity, Fix it.
@@ -731,7 +737,7 @@ need USB or SSH and exist only in the desktop app.
 
 The new app is the Hub's default web UI: `/` is redirected to `/app/`. The legacy web UI stays
 at `/index.html` (and at `/` on a Hub without the app) until the new app has every function it
-has, then it and `frontend/` are retired.
+has, then it is retired.
 
 ## 18. Do and don't
 
@@ -756,5 +762,5 @@ has, then it and `frontend/` are retired.
   with one place to edit the web remote and the physical remotes (#848).
 - Signing: Windows (SignPath Foundation offers free signing to open-source projects), macOS and
   iOS (Apple developer account). Until then macOS builds are unsigned and documented.
-- Proposed in #314 (2026-11-30): a new app rather than `frontend/` or the legacy UI; Svelte 5;
+- Proposed in #314 (2026-11-30): a new app rather than the legacy UI or the retired v3 UI; Svelte 5;
   Tauri 2 for desktop and phones; the device tools in a Rust library inside the app.
