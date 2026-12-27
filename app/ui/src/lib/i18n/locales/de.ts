@@ -3778,6 +3778,16 @@ const de: Catalog = {
     copy_failed: 'Die Zeiten konnten nicht kopiert werden',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'Die Daten liegen auf einem USB-Stick der alten Art. Installieren Sie U-Boot-NG (tools/install_kernel6.py --uboot-ng): Der nächste Start macht den Stick zu einem System, das davon startet.',
+    legacy_pending:
+      'Die Daten liegen auf einem USB-Stick der alten Art: Der Hub macht den Stick einige Minuten nach dem Start zu einem System und startet davon neu.',
+    legacy_held:
+      'Die Daten liegen auf einem USB-Stick der alten Art: Ein Werkzeug oder ein Update läuft, daher wird der Stick beim nächsten Start zum System.',
+    legacy_failed:
+      'Die Daten liegen auf einem USB-Stick der alten Art: Den Stick zum System zu machen ist fehlgeschlagen (/tmp/stick_convert.log). Der nächste Start versucht es erneut.',
+    legacy_not_started:
+      'Das System auf dem USB-Stick ist nicht gestartet: Der Hub läuft wie bisher mit den Daten auf dem Stick. Siehe docs/USB_BOOT.md.',
     title: 'Vom USB-Stick starten',
     running: 'Läuft vom USB-Stick: {name}',
     boots_next: 'Startet als Nächstes',

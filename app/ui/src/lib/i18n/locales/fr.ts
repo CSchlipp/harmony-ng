@@ -3756,6 +3756,16 @@ const fr: Catalog = {
     copy_failed: 'Impossible de copier les durées',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'Les données sont sur une clé USB de l’ancien type. Installez U-Boot-NG (tools/install_kernel6.py --uboot-ng) : le prochain démarrage fait de la clé un système qui démarre dessus.',
+    legacy_pending:
+      'Les données sont sur une clé USB de l’ancien type : le Hub fait de la clé un système et redémarre dessus quelques minutes après son démarrage.',
+    legacy_held:
+      'Les données sont sur une clé USB de l’ancien type : un outil ou une mise à jour est en cours, la clé devient donc un système au prochain démarrage.',
+    legacy_failed:
+      'Les données sont sur une clé USB de l’ancien type : la transformation de la clé en système a échoué (/tmp/stick_convert.log). Le prochain démarrage réessaie.',
+    legacy_not_started:
+      'Le système de la clé USB n’a pas démarré : le Hub fonctionne avec les données sur la clé comme avant. Voir docs/USB_BOOT.md.',
     title: 'Démarrer depuis l’USB',
     running: 'Fonctionne depuis la clé USB : {name}',
     boots_next: 'Démarre ensuite',

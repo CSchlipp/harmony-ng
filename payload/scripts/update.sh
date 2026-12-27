@@ -3574,8 +3574,10 @@ do_kpkg_install() {
 # and cache on a USB stick, set up before Harmony-NG kept stick storage to U-Boot-NG) made a system
 # on that stick that U-Boot-NG boots (docs/USB_BOOT.md). The USB kernel and root file system of the
 # release this Hub runs (kpkg_find build) go to the stick, checked against its signed manifest;
-# usb_boot.sh convert names the system "main" and makes it the default; the flash flag goes. The
-# data move into the system at its first boot (usb_root.sh). rc.sh runs this after a healthy boot,
+# usb_boot.sh convert names the system "main" and makes it the default. The data move into the
+# system at its first boot (usb_root.sh). The flash flag stays until the stick system has started:
+# a flash boot that finds the data moved ends the old mode then (usb_storage.sh boot), and one
+# whose stick did not start goes on in the old mode (rc.sh says so). rc.sh runs this after a healthy boot,
 # then restarts the Hub. Exit 1: nothing changed, the old mode stays.
 do_stick_convert() {
   if [ ! -s /cache/kernel6/usb-storage ] || ! grep -q ' /usb ' /proc/mounts || grep -q 'harmony\.usb=' /proc/cmdline; then
@@ -3614,7 +3616,6 @@ do_stick_convert() {
     return 1
   fi
   rm -rf "$TMPDIR"
-  rm -f /cache/kernel6/usb-storage /cache/kernel6/usb-missing /cache/kernel6/usb-pkg-missing
   sync
   echo "[+] The data on the USB stick are a system that U-Boot-NG boots from the next start (main)."
   kpkg_end 0

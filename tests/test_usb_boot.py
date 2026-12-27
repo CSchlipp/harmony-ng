@@ -3,6 +3,7 @@ a stick boot's /usb (USB_BOOT_USB) and mount table, so install, default, off, li
 on a folder as on the stick."""
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -142,7 +143,13 @@ class UsbBoot(unittest.TestCase):
         # the data stay where the running system has them: usb_root.sh moves them at the next boot
         self.assertTrue((self.usb / "data/upper/etc/devices.json").exists())
         self.assertFalse((s / "data").exists())
-        self.assertNotEqual(self.convert().returncode, 0, "a second convert is refused")
+        # again (rc.sh after a boot that did not restart): the complete system only gets its default
+        (self.usb / "harmony/boot.env").unlink()
+        self.assertEqual(self.convert().returncode, 0, "a cut between the rename and boot.env")
+        self.assertEqual((self.usb / "harmony/boot.env").read_text(), "hng_system=main\n")
+        # a system that has started (no .convert) is not made again
+        shutil.rmtree(s / ".convert")
+        self.assertNotEqual(self.convert().returncode, 0)
 
     def test_convert_refusals(self):
         self.old_mode()
@@ -356,8 +363,13 @@ class UsbBootApi(unittest.TestCase):
                 st, _ = hub.http_post("/api/usb-boot", {"action": "off"})
                 self.assertEqual(st, 409)
                 self.assertFalse((t / "calls").exists())
+                # icon limits above the flash defaults only with the data on a stick
+                st, _ = hub.http_post("/api/settings", {"custom_icon_max_count": 200})
+                self.assertEqual(st, 400)
 
                 cmdline.write_text("console=none harmony.usb=main\n")
+                st, _ = hub.http_post("/api/settings", {"custom_icon_max_count": 200})
+                self.assertEqual(st, 200, "a stick system has the room")
                 st, r = hub.http_get("/api/usb-boot")
                 self.assertEqual((r["running"], r["default"]), ("main", "main"))
                 self.assertEqual(r["systems"], [{"name": "main", "size_kb": 9760}, {"name": "test", "size_kb": 9700}])

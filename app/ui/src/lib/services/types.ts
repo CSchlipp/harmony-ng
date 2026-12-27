@@ -1525,6 +1525,10 @@ export interface UsbStorageStatus {
   free_kb?: number;
   /** The drivers; an older Hub does not report it. */
   package?: 'installed' | 'missing' | 'builtin';
+  /** The old data-on-stick mode, which the Hub makes a U-Boot-NG stick system. */
+  legacy?: boolean;
+  /** What the Hub does with the old mode (only with `legacy`). */
+  convert?: 'uboot-ng' | 'pending' | 'held' | 'failed' | 'not-started';
 }
 
 /** An account's role (docs/API.md 11.5): `user` runs the remote, `admin` changes the setup. */

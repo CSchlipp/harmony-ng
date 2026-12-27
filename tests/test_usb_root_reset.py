@@ -176,6 +176,25 @@ class Convert(unittest.TestCase):
         self.assertEqual(self.convert().returncode, 0)
         self.assert_converted()
 
+    def test_packages_put_on_the_system_before_its_first_boot(self):
+        """usb_boot.sh packages made cache/ in the system already: the old cache/ is merged into it,
+        the new packages stay"""
+        (self.top / "cache/plugins").mkdir()
+        (self.top / "cache/plugins/p.so").write_text("plugin")
+        (self.s / "cache/kernel6/pkg/new/usb-wifi6").mkdir(parents=True)
+        out = self.convert()
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assert_converted()
+        self.assertEqual((self.s / "cache/plugins/p.so").read_text(), "plugin")
+        self.assertTrue((self.s / "cache/kernel6/pkg/new/usb-wifi6").is_dir())
+
+    def test_the_boot_converts_before_anything_else(self):
+        """the first boot moves the data (convert) before the new root and the factory reset"""
+        text = SCRIPT.read_text()
+        main = text[text.index('S=/usb/harmony/$SYS'):]
+        self.assertLess(main.index('convert "$S"'), main.index('new_root "$S"'))
+        self.assertLess(main.index('new_root "$S"'), main.index('factory_reset "$S"'))
+
     def test_nothing_to_convert(self):
         shutil.rmtree(self.s / ".convert")
         self.assertEqual(self.convert().returncode, 0)

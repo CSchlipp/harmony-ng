@@ -10,7 +10,14 @@ system named `main` by itself: at its next healthy boot with U-Boot-NG it fetche
 the release it runs, puts it and the root file system on the stick, and restarts onto it; the data
 and cache move into `/harmony/main/` at that first boot. A Hub without U-Boot-NG keeps the old mode
 until U-Boot-NG is installed (`tools/install_kernel6.py --uboot-ng`). The flash keeps the copy of
-the data from the old set-up.
+the data from the old set-up: with the stick pulled, the Hub starts that old copy, with the
+programs of that time. If the stick system does not start, the Hub boots the flash with the data
+on the stick as before, and Settings › System says so. While `tools/install_kernel6.py` or an
+update runs, the conversion waits; the installer does it as its last step.
+
+A Hub on its own build is not converted by itself: no release has its USB kernel. Convert it by
+hand with that build's files: `sh /usr/lib/kernel6/usb_boot.sh convert main harmony-hub-usb.uImage
+harmony-hub-rootfs.sqfs`, then restart.
 
 ## What you need
 

@@ -3707,6 +3707,16 @@ const nn: Catalog = {
     copy_failed: 'Kunne ikkje kopiere tidsverdiane',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'Dataa ligg på ein USB-pinne av den gamle typen. Installer U-Boot-NG (tools/install_kernel6.py --uboot-ng): neste oppstart gjer pinnen til eit system som startar frå han.',
+    legacy_pending:
+      'Dataa ligg på ein USB-pinne av den gamle typen: huben gjer pinnen til eit system og startar på nytt frå han nokre minutt etter oppstart.',
+    legacy_held:
+      'Dataa ligg på ein USB-pinne av den gamle typen: eit verktøy eller ei oppdatering køyrer, så pinnen blir eit system ved neste oppstart.',
+    legacy_failed:
+      'Dataa ligg på ein USB-pinne av den gamle typen: det lukkast ikkje å gjere pinnen til eit system (/tmp/stick_convert.log). Neste oppstart prøver att.',
+    legacy_not_started:
+      'Systemet på USB-pinnen starta ikkje: huben køyrer med dataa på pinnen som før. Sjå docs/USB_BOOT.md.',
     title: 'Start frå USB',
     running: 'Køyrer frå USB-pinnen: {name}',
     boots_next: 'Startar neste gong',

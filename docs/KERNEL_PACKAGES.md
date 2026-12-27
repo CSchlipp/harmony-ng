@@ -161,7 +161,7 @@ new build's packages **before** it writes the kernel:
   installs `usb-wifi` for the following restart);
 - **the others** (installed, except `usb-storage` when not on a stick, or in `kpkg-wanted`, and
   nothing uses them now — plus a deferred `usb-wifi`): after the install, when there is room and
-  RAM (`kpkg_bring_optional`). One that cannot come is named in the log, and never stops an update
+  RAM (`kpkg_bring_optional`). One that cannot come is named in the log, and never stops an update.
   A refusal for lack of room
   names them with the command to remove them;
 - a package the new release does not publish is skipped: its root file system has those drivers;

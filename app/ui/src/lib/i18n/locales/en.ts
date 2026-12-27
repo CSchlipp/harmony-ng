@@ -3652,6 +3652,16 @@ const en = {
     copy_failed: 'Could not copy the timings',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'The data are on a USB stick of the old kind. Install U-Boot-NG (tools/install_kernel6.py --uboot-ng): the next start makes the stick a system that boots from it.',
+    legacy_pending:
+      'The data are on a USB stick of the old kind: the Hub makes the stick a system and restarts onto it, a few minutes after it starts.',
+    legacy_held:
+      'The data are on a USB stick of the old kind: a tool or an update is running, so the stick becomes a system at the next start.',
+    legacy_failed:
+      'The data are on a USB stick of the old kind: making the stick a system failed (/tmp/stick_convert.log). The next start tries again.',
+    legacy_not_started:
+      'The USB stick system did not start: the Hub runs with the data on the stick as before. See docs/USB_BOOT.md.',
     title: 'Boot from USB',
     running: 'Running from the USB stick: {name}',
     boots_next: 'Boots next',

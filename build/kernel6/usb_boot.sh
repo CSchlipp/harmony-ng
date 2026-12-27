@@ -257,6 +257,12 @@ convert)
     MNT=$USB
     S=$MNT/harmony/$2
     T=$MNT/harmony/.$2.new
+    # a cut between the rename and boot.env: the complete system only needs its default
+    if [ -d "$S/.convert" ] && [ -f "$S/uImage" ] && [ -f "$S/rootfs.sqfs" ]; then
+        set_default "$2"
+        echo "$ME: $2 is on the stick: its data move into it at its first boot"
+        exit 0
+    fi
     [ -e "$S" ] && die "$2 is on the stick already"
     rm -rf "$T"
     room_for "$3" "$4"

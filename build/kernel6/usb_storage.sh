@@ -7,9 +7,14 @@
 # rc.sh makes such a stick a U-Boot-NG system at the next healthy boot (update.sh stick-convert).
 #
 #   usb_storage.sh status               mode=flash|usb|usb-missing (usb also on a stick system),
-#                                       the stick and its space, package=installed|missing|builtin
+#                                       the stick and its space, package=installed|missing|builtin,
+#                                       legacy=1 in the old mode
 #   usb_storage.sh devices              the USB disks: device size_kb (host mode needed)
 #   usb_storage.sh scan                 USB host mode (the USB device side goes), then devices
+#   usb_storage.sh disable              the old mode off: the flash's own data and cache from the
+#                                       next boot (its copy from the set-up: what changed on the
+#                                       stick since is not on it). The way out of the rescue when
+#                                       the stick is dead or lost
 #   usb_storage.sh boot <uuid>          init (build/kernel6/init.c) only, chrooted in the root
 #                                       file system: USB host mode, drivers, the old mode's stick
 #                                       on /mnt
@@ -22,6 +27,7 @@
 # flash's /cache into the root file system for "boot". Without it the stick cannot mount: the
 # rescue as without the stick, and the flag usb-pkg-missing names the cause.
 FLAG=/cache/kernel6/usb-storage        # the stick's file system UUID (flash)
+MISSING=/cache/kernel6/usb-missing     # init: the stick did not come at the last boot
 PKG_MISSING=/cache/kernel6/usb-pkg-missing   # init: the package was not there at the last boot
 ROLE=/sys/bus/platform/devices/1b000000.usb/ci_hdrc.0/role
 KB=$(cat /usr/lib/kernel6/kpkg.build 2>/dev/null)
@@ -117,6 +123,18 @@ boot)
     fi
     mount -t ext4 -o noatime "$dev" /mnt || die "cannot mount $dev"
     if [ ! -d /mnt/data/upper ] || [ ! -d /mnt/data/work ] || [ ! -d /mnt/cache ]; then
+        # made a U-Boot-NG system (update.sh stick-convert) that has started once: its data moved
+        # into it (usb_root.sh convert). The old mode ends here: the flash's own data from the
+        # next boot (this one is the rescue)
+        for s in /mnt/harmony/*/data/upper; do
+            s=${s%/data/upper}
+            if [ -d "$s/data/upper" ] && [ ! -d "$s/.convert" ]; then
+                umount /mnt
+                rm -f $FLAG $MISSING $PKG_MISSING
+                sync
+                die "$dev is a U-Boot-NG stick system now (${s##*/}): the flash boots its own data from the next start"
+            fi
+        done
         umount /mnt
         die "$dev holds no Hub data"
     fi
@@ -156,10 +174,28 @@ status)
         echo mode=flash
     fi
     echo "package=$(pkg_state)"
+    # the old mode on this flash system: rc.sh makes the stick a U-Boot-NG system (state in
+    # /tmp/harmony_stick_convert)
+    [ -s $FLAG ] && ! grep -q 'harmony.usb=' /proc/cmdline && echo legacy=1
+    ;;
+
+disable)
+    [ -s $FLAG ] || die "not set up"
+    rm -f $FLAG $MISSING $PKG_MISSING
+    if [ -f /cache/kernel6/kpkg-wanted ]; then
+        grep -vx usb-storage /cache/kernel6/kpkg-wanted > /cache/kernel6/kpkg-wanted.new 2>/dev/null
+        if [ -s /cache/kernel6/kpkg-wanted.new ]; then
+            mv -f /cache/kernel6/kpkg-wanted.new /cache/kernel6/kpkg-wanted
+        else
+            rm -f /cache/kernel6/kpkg-wanted.new /cache/kernel6/kpkg-wanted
+        fi
+    fi
+    sync
+    echo "usb_storage: the flash holds data and cache from the next boot (as at the set-up)"
     ;;
 
 *)
-    sed -n '9,16p' "$0" >&2
+    sed -n '9,20p' "$0" >&2
     exit 2
     ;;
 esac

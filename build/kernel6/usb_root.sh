@@ -75,17 +75,35 @@ new_root() {
 # system by usb_boot.sh convert: its data/ and cache/ move into the system's folder $1 at the first
 # boot, with what the conversion left in $1/.convert (the flash's kernel module packages, the
 # Bluetooth PSKEY files). Again after a cut, at any point: each step only while its source is there.
+# merge <from> <into>: each entry of <from> moved into <into>, folders merged; what <into> has
+# already stays (kernel module packages put on the system before its first boot: usb_boot.sh
+# packages). <from> goes at the end. Again after a cut: what was moved is not in <from> any more.
+merge() {
+    local e t
+    mkdir -p "$2" || return 1
+    for e in "$1"/* "$1"/.[!.]*; do
+        [ -e "$e" ] || [ -L "$e" ] || continue
+        t=$2/${e##*/}
+        if [ -d "$e" ] && [ ! -L "$e" ] && [ -d "$t" ] && [ ! -L "$t" ]; then
+            merge "$e" "$t" || return 1
+        elif [ ! -e "$t" ] && [ ! -L "$t" ]; then
+            mv "$e" "$t" || return 1
+        fi
+    done
+    rm -rf "$1"
+}
+
 convert() {
     [ -d "$1/.convert" ] || return 0
     top=${1%/harmony/*}
     say "moving the data of the old USB storage into $1"
-    if [ -d "$top/data" ] && [ ! -e "$1/data" ]; then mv "$top/data" "$1/data" || die "convert: cannot move data/"; fi
-    if [ -d "$top/cache" ] && [ ! -e "$1/cache" ]; then mv "$top/cache" "$1/cache" || die "convert: cannot move cache/"; fi
+    # the flash's packages first: they replace the old mode's cache/kernel6, not what is in $1
     if [ -d "$1/.convert/kernel6" ]; then
-        mkdir -p "$1/cache"
-        rm -rf "$1/cache/kernel6"
-        mv "$1/.convert/kernel6" "$1/cache/kernel6" || die "convert: cannot move the kernel module packages"
+        rm -rf "$top/cache/kernel6"
+        merge "$1/.convert/kernel6" "$1/cache/kernel6" || die "convert: cannot move the kernel module packages"
     fi
+    if [ -d "$top/data" ]; then merge "$top/data" "$1/data" || die "convert: cannot move data/"; fi
+    if [ -d "$top/cache" ]; then merge "$top/cache" "$1/cache" || die "convert: cannot move cache/"; fi
     if [ -d "$1/.convert/firmware" ]; then
         mkdir -p "$1/data/upper/kernel6/firmware" && cp -a "$1/.convert/firmware/." "$1/data/upper/kernel6/firmware/" ||
             die "convert: cannot copy the PSKEY files"

@@ -3748,6 +3748,16 @@ const nl: Catalog = {
     copy_failed: 'De tijden konden niet worden gekopieerd',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'De gegevens staan op een USB-stick van de oude soort. Installeer U-Boot-NG (tools/install_kernel6.py --uboot-ng): de volgende start maakt van de stick een systeem dat ervan opstart.',
+    legacy_pending:
+      'De gegevens staan op een USB-stick van de oude soort: de Hub maakt van de stick een systeem en herstart ervan, enkele minuten na de start.',
+    legacy_held:
+      'De gegevens staan op een USB-stick van de oude soort: er loopt een hulpmiddel of een update, dus de stick wordt bij de volgende start een systeem.',
+    legacy_failed:
+      'De gegevens staan op een USB-stick van de oude soort: van de stick een systeem maken is mislukt (/tmp/stick_convert.log). De volgende start probeert het opnieuw.',
+    legacy_not_started:
+      'Het systeem op de USB-stick is niet gestart: de Hub draait zoals voorheen met de gegevens op de stick. Zie docs/USB_BOOT.md.',
     title: 'Opstarten vanaf USB',
     running: 'Draait vanaf de USB-stick: {name}',
     boots_next: 'Start hierna op',

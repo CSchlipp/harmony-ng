@@ -5945,13 +5945,14 @@ paths:
         longer be set up and is converted at the next healthy boot with U-Boot-NG. mode is flash,
         usb (a stick system or the old mode; device, total_kb and free_kb describe the stick) or
         usb-missing (old mode, stick not there at boot: rescue mode, no Harmony-NG). package: the
-        USB storage drivers installed (kernel module package), missing or builtin.
+        USB storage drivers installed (kernel module package), missing or builtin. legacy and convert
+        (old mode only): uboot-ng, pending, held, failed or not-started. disks: always empty.
       responses:
         '200':
           description: USB storage state
           content:
             application/json:
-              example: {ok: true, mode: usb, device: /dev/sda1, total_kb: 7800000, free_kb: 7700000, package: installed}
+              example: {ok: true, mode: usb, device: /dev/sda1, total_kb: 7800000, free_kb: 7700000, package: installed, disks: []}
 
   /api/usb-boot:
     get:

@@ -3719,6 +3719,16 @@ const it: Catalog = {
     copy_failed: 'Impossibile copiare i tempi',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'I dati sono su una chiavetta USB del vecchio tipo. Installa U-Boot-NG (tools/install_kernel6.py --uboot-ng): il prossimo avvio rende la chiavetta un sistema che si avvia da essa.',
+    legacy_pending:
+      'I dati sono su una chiavetta USB del vecchio tipo: l’Hub rende la chiavetta un sistema e si riavvia da essa qualche minuto dopo l’avvio.',
+    legacy_held:
+      'I dati sono su una chiavetta USB del vecchio tipo: è in corso uno strumento o un aggiornamento, quindi la chiavetta diventa un sistema al prossimo avvio.',
+    legacy_failed:
+      'I dati sono su una chiavetta USB del vecchio tipo: non è stato possibile rendere la chiavetta un sistema (/tmp/stick_convert.log). Il prossimo avvio riprova.',
+    legacy_not_started:
+      'Il sistema sulla chiavetta USB non si è avviato: l’Hub funziona con i dati sulla chiavetta come prima. Vedi docs/USB_BOOT.md.',
     title: 'Avvio da USB',
     running: 'In esecuzione dalla chiavetta USB: {name}',
     boots_next: 'Si avvia al prossimo avvio',

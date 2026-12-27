@@ -275,7 +275,7 @@ static cJSON *usb_boot_json(void) {
 /* GET /api/usb-storage: usb_storage.sh status: mode flash, usb (the data on a USB stick: a stick
  * system U-Boot-NG booted, or the old data-on-stick mode until rc.sh converts it) or usb-missing;
  * the stick and its space; package: the usb-storage kernel module package installed, missing or
- * builtin */
+ * builtin; legacy and convert: the old mode and what rc.sh does with it; disks: always empty */
 static cJSON *usb_storage_json(void) {
     char line[256], cmd[320];
     cJSON *o = cJSON_CreateObject();
@@ -294,9 +294,23 @@ static cJSON *usb_storage_json(void) {
             cJSON_AddStringToObject(o, line, v);
         } else if ((strcmp(line, "total_kb") == 0 || strcmp(line, "free_kb") == 0) && v[0]) {
             cJSON_AddNumberToObject(o, line, (double)atol(v));
+        } else if (strcmp(line, "legacy") == 0 && strcmp(v, "1") == 0) {
+            cJSON_AddBoolToObject(o, "legacy", 1);
         }
     }
     if (f) pclose(f);
+    /* the old mode: what rc.sh does with it (uboot-ng, pending, held, failed, not-started) */
+    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "legacy"))) {
+        char path[256], state[24] = "";
+        FILE *sf = fopen(job_path(path, sizeof(path), "harmony_stick_convert"), "r");
+        if (sf) {
+            if (fgets(state, sizeof(state), sf)) state[strcspn(state, "\r\n")] = '\0';
+            fclose(sf);
+        }
+        if (state[0] && is_safe_param(state, "-")) cJSON_AddStringToObject(o, "convert", state);
+    }
+    /* apps from before the set-up was removed read disks in flash mode */
+    cJSON_AddItemToObject(o, "disks", cJSON_CreateArray());
     return o;
 }
 

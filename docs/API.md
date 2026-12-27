@@ -309,7 +309,7 @@ when it has U-Boot-NG (`update.sh stick-convert`), and keeps running the old way
 - **Response `200 OK`**:
   ```json
   {"ok": true, "mode": "usb", "device": "/dev/sda1", "total_kb": 7800000, "free_kb": 7700000,
-   "package": "installed"}
+   "package": "installed", "disks": []}
   ```
   - `mode`: `flash`, `usb` (a stick system, or the old mode; `device`, `total_kb`, `free_kb`
     describe the stick) or `usb-missing` (the old mode, but the stick was not there at boot:
@@ -317,6 +317,11 @@ when it has U-Boot-NG (`update.sh stick-convert`), and keeps running the old way
   - `package`: the USB storage drivers, `installed` (the `usb-storage` kernel module package, see
     `GET /api/kernel-packages`), `missing` or `builtin` (the root file system has them). An older
     Hub does not report it.
+  - `legacy` (only in the old mode, `true`) and `convert`: what the Hub does with it, `uboot-ng`
+    (U-Boot-NG is missing), `pending` (it converts a few minutes after the start), `held` (a tool
+    or an update runs: at the next start), `failed` (`/tmp/stick_convert.log`) or `not-started`
+    (the stick system was made but did not start: the old mode runs).
+  - `disks`: always empty; apps from before the old set-up was removed read it.
 - `POST /api/usb-storage` (scan, set-up, back to the flash) is gone: such a request gets no route.
 
 #### `GET /api/usb-boot`
@@ -341,8 +346,8 @@ system, data and cache on the stick, the flash read-only.
 #### `GET /api/kernel-packages`
 Kernel module packages (Linux 6.18 system, [KERNEL_PACKAGES.md](KERNEL_PACKAGES.md)): drivers the
 root file system leaves out, which the Hub downloads from its update source when they are needed,
-checked against the signed release manifest. `usb-storage` (USB sticks, with `mke2fs`: data and
-cache on a USB stick) and `usb-wifi` (USB Wi-Fi 5 adapters, with their firmware). A package fits
+checked against the signed release manifest. `usb-storage` (USB sticks, with `mke2fs`: what the
+old data-on-stick mode needs until the Hub converts it to a stick system) and `usb-wifi` (USB Wi-Fi 5 adapters, with their firmware). A package fits
 only the system build it came from: the update source or an official branch must hold the release
 the Hub runs (else update first), and an update replaces the installed packages with its own.
 - **Response `200 OK`**:
@@ -534,9 +539,10 @@ Returns global hub settings from `/data/harmony/config/settings.json`.
   - `custom_icon_max_bytes` (default `16384`, bounds `4096..262144`), `custom_icon_max_count`
     (default `128`, bounds `16..2048`), `custom_icon_max_total_bytes` (default `524288`, bounds
     `131072..67108864`): custom icon upload limits (3.11 / `/api/custom-icons`). Values above the
-    internal flash defaults require active USB storage (`/cache/kernel6/usb-storage`); otherwise
-    `POST /api/settings` refuses them with `400`, and uploads fall back to the flash defaults if
-    USB storage is removed. RF remotes still enforce `RF_ICON_MAX_BYTES = 16384` (16 KB) per icon,
+    internal flash defaults require the data on a USB stick (a stick system, `harmony.usb=` in the
+    kernel arguments, or the old data-on-stick mode until it is converted); otherwise
+    `POST /api/settings` refuses them with `400`, and uploads fall back to the flash defaults on a
+    flash boot. RF remotes still enforce `RF_ICON_MAX_BYTES = 16384` (16 KB) per icon,
     so larger icons only display in the web UI.
   - `update_repo_default`: the official stable branch of the Hub's platform: `ota4` on a v4 Hub,
     `ota4-time64` on a v4-time64 Hub (uClibc-ng 1.0.59, which refuses the `ota4` manifests). A

@@ -3,7 +3,7 @@
 on that stick that U-Boot-NG boots, in the sandbox of tests/test_kernel_packages.py:
 - the USB kernel and the root file system of the release this Hub runs are fetched to the stick,
   checked against its manifest, and handed to usb_boot.sh convert (a fake that notes its arguments);
-  the flash flags go;
+  the flash flag stays until the stick system has started;
 - refused, with nothing changed, without the old mode, without U-Boot-NG, and when the release has
   no USB kernel or a file does not match the manifest.
 """
@@ -67,8 +67,8 @@ class StickConvert(unittest.TestCase):
         stick = self.root / "usb/.hng-convert"
         self.assertEqual(self.calls.read_text(),
                          f"convert main {stick}/harmony-hub-usb.uImage {stick}/harmony-hub-rootfs.sqfs\n")
-        self.assertFalse((self.root / "cache/kernel6/usb-storage").exists())
-        self.assertFalse((self.root / "cache/kernel6/usb-missing").exists())
+        # the old mode stays until the stick system has started (usb_storage.sh boot ends it)
+        self.assertTrue((self.root / "cache/kernel6/usb-storage").exists())
         self.assertFalse(stick.exists(), "the downloads on the stick go")
         self.assertFalse((self.root / "tmp/ota_update.lock").exists())
 
@@ -99,6 +99,80 @@ class StickConvert(unittest.TestCase):
         self.serve_usb(kernel=b"X" * 2048)
         self.assert_unchanged(self.k.run_it("do_stick_convert"), "could not be fetched or checked")
         self.assertFalse(self.calls.exists())
+
+
+class RcBlock(unittest.TestCase):
+    """rc.sh's block for the old mode: converts and restarts, says when U-Boot-NG is missing or the
+    stick system did not start (no second convert then), and is held off while a tool works"""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        r = self.root = pathlib.Path(self.tmp.name)
+        for d in ("cache/kernel6", "proc", "tmp", "usb/harmony", "stub", "dev"):
+            (r / d).mkdir(parents=True)
+        (r / "cache/kernel6/usb-storage").write_text("1234-abcd\n")
+        (r / "proc/mounts").write_text("/dev/sda1 /usb ext4 rw 0 0\n")
+        (r / "proc/cmdline").write_text("console=ttyS0\n")
+        (r / "proc/mtd").write_text('mtd1: 00050000 00010000 "u-boot-ng"\n')
+        self.calls = r / "calls"
+        for name, body in (("ip", "echo 'default via 10.0.0.1'"), ("sleep", ":"),
+                           ("convert", f'echo convert >> "{self.calls}"; exit ${{CONVERT_RC:-0}}'),
+                           ("reboot", f'echo reboot >> "{self.calls}"')):
+            f = r / "stub" / name
+            f.write_text(f"#!/bin/sh\n{body}\n")
+            f.chmod(0o755)
+        text = (pathlib.Path(__file__).resolve().parent.parent / "build/kernel6/rc.sh").read_text()
+        start = text.index("# The old data-on-stick mode (usb_storage.sh) is kept")
+        block = text[start:text.index('up "done (rcS.local returned)"', start)]
+        block = re.sub(r"(?<![\w/.-])/(proc|tmp|usb|dev)/", lambda m: f"{r}{m.group(0)}", block)
+        block = block.replace("HARMONY_HUB_UTIL=$T/hub_util sh $K/update.sh stick-convert", f"{r}/stub/convert")
+        block = block.replace("/data/harmony/safe_reboot.sh", f"{r}/stub/reboot")
+        block = block.replace(") &\n", ")\n")   # wait for it here
+        self.script = "ROOTFS=1\nRESCUE=0\nF=" + str(r / "cache/kernel6") + "\n" + block
+
+    def run_block(self, **env):
+        import subprocess
+        e = dict(os.environ, PATH=f"{self.root}/stub:/usr/bin:/bin", **env)
+        subprocess.run(["sh", "-c", self.script], env=e, capture_output=True, text=True, timeout=30)
+        calls = self.calls.read_text().split() if self.calls.exists() else []
+        state = (self.root / "tmp/harmony_stick_convert").read_text().strip()
+        return calls, state
+
+    def test_converts_and_restarts(self):
+        self.assertEqual(self.run_block(), (["convert", "reboot"], "pending"))
+
+    def test_failed_convert_does_not_restart(self):
+        self.assertEqual(self.run_block(CONVERT_RC="1"), (["convert"], "failed"))
+
+    def test_without_uboot_ng(self):
+        (self.root / "proc/mtd").write_text('mtd1: 00050000 00010000 "kernel"\n')
+        self.assertEqual(self.run_block(), ([], "uboot-ng"))
+
+    def test_stick_system_that_did_not_start(self):
+        (self.root / "usb/harmony/main/.convert").mkdir(parents=True)
+        (self.root / "usb/harmony/boot.env").write_text("hng_system=main\n")
+        self.assertEqual(self.run_block(), ([], "not-started"))
+
+    def test_cut_before_boot_env_is_finished(self):
+        (self.root / "usb/harmony/main/.convert").mkdir(parents=True)
+        self.assertEqual(self.run_block(), (["convert", "reboot"], "pending"))
+
+    def test_held_while_a_tool_works(self):
+        for mark in ("harmony_stop", "harmony_hold_stick_convert", "ota_update.lock"):
+            with self.subTest(mark):
+                self.calls.unlink(missing_ok=True)
+                (self.root / "tmp" / mark).write_text("")
+                self.assertEqual(self.run_block(), ([], "held"))
+                (self.root / "tmp" / mark).unlink()
+
+    def test_not_on_a_stick_system(self):
+        (self.root / "proc/cmdline").write_text("console=ttyS0 harmony.usb=main\n")
+        import subprocess
+        subprocess.run(["sh", "-c", self.script], env=dict(os.environ, PATH=f"{self.root}/stub:/usr/bin:/bin"),
+                       capture_output=True, timeout=30)
+        self.assertFalse((self.root / "tmp/harmony_stick_convert").exists())
 
 
 if __name__ == "__main__":
