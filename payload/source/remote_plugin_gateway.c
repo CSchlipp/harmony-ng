@@ -25,7 +25,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -42,6 +44,8 @@
 #include "hub_cmd.h"
 #include "hub_events.h"
 #include "hub_mqtt.h"
+#include "plugin_ipc.h"
+#include "plugin_mgr.h"
 #include "rf_proto.h"
 
 #define GW_SLOTS        6
@@ -56,6 +60,9 @@
 #define GW_STORAGE_DIR  "/data/harmony/remote_plugin_storage"
 #endif
 #define GW_STORAGE_MAX  16384
+#ifndef PLUGIN_CALL_WAIT_MS
+#define PLUGIN_CALL_WAIT_MS 5000    /* every app's calls wait as long */
+#endif
 #define GW_ANSWER_MAX   (RF_PLUGIN_MSG_MAX - RF_PLUGIN_ID_MAX - 1)
 
 typedef struct {
@@ -665,6 +672,56 @@ static int svc_storage_delete(gw_ctx_t *c, const cJSON *a, cJSON **r, char *e, s
     return storage_change(c, a, false, r, e, es);
 }
 
+/* plugin.call {"plugin": "roon", "action": "zones", "params": {...}}: a question for a Hub plugin
+ * that is running. It gets the datagram {"command":"app"} with the action, the params, the app's id
+ * and its remote's slot, and its reply's "data" is the result. A plugin that has nothing for apps
+ * refuses the command, as any it does not know. */
+static int svc_plugin_call(gw_ctx_t *c, const cJSON *a, cJSON **r, char *e, size_t es) {
+    const char *plugin = arg_str(a, "plugin"), *action = arg_str(a, "action");
+    if (!plugin || !plugin_mgr_is_safe_id(plugin) || !action || !action[0] || strlen(action) > 63) {
+        snprintf(e, es, "args.plugin and args.action (at most 63 characters) required");
+        return 400;
+    }
+    struct sockaddr_un to = { .sun_family = AF_UNIX };
+    int n = snprintf(to.sun_path, sizeof(to.sun_path), "%s/%s.sock", HARMONY_PLUGINS_RUN_DIR, plugin);
+    if (!plugin_mgr_is_running(plugin) || n >= (int)sizeof(to.sun_path)) {
+        snprintf(e, es, "the plugin %.64s is not running", plugin);
+        return 503;
+    }
+    char id[PLUGIN_IPC_REQ_ID_MAX] = "";
+    plugin_ipc_track_begin_data();
+    int rc = plugin_ipc_alloc_req(plugin, "", "app", id, sizeof(id));
+    plugin_ipc_track_end();
+    if (rc != 0) return 500;
+    cJSON *q = cJSON_CreateObject();
+    cJSON_AddStringToObject(q, "id", id);
+    cJSON_AddStringToObject(q, "request_id", id);
+    cJSON_AddStringToObject(q, "plugin_id", plugin);
+    cJSON_AddStringToObject(q, "command", "app");
+    cJSON_AddStringToObject(q, "action", action);
+    cJSON_AddStringToObject(q, "app", c->plugin);
+    cJSON_AddNumberToObject(q, "slot", c->slot);
+    const cJSON *params = cJSON_GetObjectItemCaseSensitive(a, "params");
+    if (params) cJSON_AddItemToObject(q, "params", cJSON_Duplicate(params, 1));
+    char *txt = cJSON_PrintUnformatted(q);
+    cJSON_Delete(q);
+    int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    bool sent = txt && s >= 0 && sendto(s, txt, strlen(txt), MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to)) >= 0;
+    if (s >= 0) close(s);
+    free(txt);
+    if (!sent) {
+        plugin_ipc_forget(id);
+        snprintf(e, es, "the plugin %.64s takes no messages now", plugin);
+        return 503;
+    }
+    int ok = 0;
+    char *data = NULL;
+    if (plugin_ipc_wait_reply_data(id, PLUGIN_CALL_WAIT_MS, &ok, e, es, &data) != 0) return 504;
+    if (ok && data) *r = cJSON_Parse(data);
+    free(data);
+    return ok ? 200 : 400;
+}
+
 /* The contract: a name never changes meaning; a later version only adds (hub.services). A new
  * service is one row here, its permission in docs/REMOTE_PLUGINS.md and, when it is sensitive,
  * in sensitive_permission() of http_api_remote_plugins.c. */
@@ -690,6 +747,7 @@ static const gw_service_t SERVICES[] = {
     { "rf.wake", 1, "rf.sleep", svc_rf_wake },
     { "rf.sleep", 1, "rf.sleep", svc_rf_sleep },
     { "mqtt.publish", 1, "mqtt", svc_mqtt_publish },
+    { "plugin.call", 1, "plugin.call", svc_plugin_call },
     { "events.subscribe", 1, "events", svc_events_subscribe },
     { "storage.get", 1, "storage", svc_storage_get },
     { "storage.set", 1, "storage", svc_storage_set },

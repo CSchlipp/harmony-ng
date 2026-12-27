@@ -2,12 +2,16 @@
  * permission, an app the Hub does not know, an unknown service, the fields that reach
  * hub_cmd_execute, MQTT topics (the Hub's own always refused), the rate limit, storage and its
  * limit, the caller's own slot for rf.*, event subscriptions, and an answer too large for the
- * radio. The Hub around it is stubbed below; handle() runs without the worker thread. */
+ * radio. plugin.call goes over the real plugin sockets (plugin_ipc.c) to a stand-in for a plugin.
+ * The Hub around it is stubbed below; handle() runs without the worker thread. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 static char g_storage_dir[128];
@@ -113,6 +117,10 @@ const char *hub_event_type_name(hub_event_type_t type) {
                                                  [HUB_EV_DEVICE_STATE] = "device_state" };
     return (type < HUB_EV_COUNT && n[type]) ? n[type] : "other";
 }
+
+static bool s_plugin_runs = true;
+int plugin_mgr_is_running(const char *plugin_id) { return s_plugin_runs && strcmp(plugin_id, "lamp") == 0; }
+int device_state_report(const cJSON *body, int sender, cJSON **answer) { (void)body; (void)sender; (void)answer; return 200; }
 
 char *read_file_text_alloc(const char *path, size_t max_sz, size_t *out_len) {
     FILE *f = fopen(path, "rb");
@@ -327,6 +335,99 @@ static void test_events(void) {
     CHECK(call("{\"id\":1,\"call\":\"events.subscribe\",\"args\":{\"events\":[\"activity_state\"]}}") == 403);
 }
 
+/* The plugin "lamp": takes one datagram, answers with s_answer (NULL: not at all) as the Hub's main
+ * loop reads it */
+static int s_lamp = -1;
+static char s_asked[8192];
+static const char *s_answer;
+
+static void *lamp(void *arg) {
+    (void)arg;
+    ssize_t n = recv(s_lamp, s_asked, sizeof(s_asked) - 1, 0);
+    s_asked[n > 0 ? n : 0] = '\0';
+    cJSON *q = cJSON_Parse(s_asked);
+    const char *id = arg_str(q, "id");
+    if (id && s_answer) {
+        static char msg[9000];
+        snprintf(msg, sizeof(msg), "{\"id\":\"%s\",%s}", id, s_answer);
+        struct sockaddr_un to = { .sun_family = AF_UNIX };
+        snprintf(to.sun_path, sizeof(to.sun_path), "%s/%s", HARMONY_PLUGINS_RUN_DIR, PLUGIN_IPC_SOCK_NAME);
+        CHECK(sendto(s_lamp, msg, strlen(msg), 0, (struct sockaddr *)&to, sizeof(to)) == (ssize_t)strlen(msg));
+        plugin_ipc_poll();
+    }
+    cJSON_Delete(q);
+    return NULL;
+}
+
+static int call_lamp(const char *msg, const char *answer) {
+    pthread_t t;
+    s_answer = answer;
+    s_asked[0] = '\0';
+    pthread_create(&t, NULL, lamp, NULL);
+    int code = call(msg);
+    if (!s_asked[0]) shutdown(s_lamp, SHUT_RDWR); /* nothing came: end its wait */
+    pthread_join(t, NULL);
+    return code;
+}
+
+static void lamp_open(void) {
+    struct sockaddr_un at = { .sun_family = AF_UNIX };
+    snprintf(at.sun_path, sizeof(at.sun_path), "%s/lamp.sock", HARMONY_PLUGINS_RUN_DIR);
+    unlink(at.sun_path);
+    s_lamp = socket(AF_UNIX, SOCK_DGRAM, 0);
+    CHECK(bind(s_lamp, (struct sockaddr *)&at, sizeof(at)) == 0);
+}
+
+static void test_plugin_call(void) {
+    static const char ASK[] = "{\"id\":5,\"call\":\"plugin.call\",\"args\":{\"plugin\":\"lamp\",\"action\":\"zones\",\"params\":{\"at\":3},\"command\":\"setup\"}}";
+    CHECK(plugin_ipc_init() == 0);
+    lamp_open();
+
+    app(true, "devices,activity");
+    CHECK(call(ASK) == 403);
+    CHECK(strstr(s_sent, "needs the permission plugin.call"));
+    char none[16];
+    CHECK(recv(s_lamp, none, sizeof(none), MSG_DONTWAIT) < 0); /* and the plugin heard nothing */
+
+    app(true, "plugin.call");
+    CHECK(call_lamp(ASK, "\"ok\":true,\"data\":{\"zones\":[\"Attic\"]}") == 200);
+    CHECK(strstr(s_sent, "\"id\":5") && strstr(s_sent, "\"result\":{\"zones\":[\"Attic\"]}"));
+    cJSON *q = cJSON_Parse(s_asked);
+    CHECK(q && strcmp(arg_str(q, "plugin_id"), "lamp") == 0 && strcmp(arg_str(q, "command"), "app") == 0);
+    CHECK(q && strcmp(arg_str(q, "action"), "zones") == 0 && strcmp(arg_str(q, "app"), "demo") == 0);
+    CHECK(q && strcmp(arg_str(q, "request_id"), arg_str(q, "id")) == 0);
+    CHECK(q && cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(q, "slot")) == 2);
+    CHECK(q && cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(q, "params"), "at")) == 3);
+    cJSON_Delete(q);
+
+    CHECK(call_lamp(ASK, "\"ok\":true") == 200); /* nothing to tell */
+    CHECK(strstr(s_sent, "\"result\":{}"));
+    CHECK(call_lamp(ASK, "\"ok\":false,\"reason\":\"no such zone\"") == 400);
+    CHECK(strstr(s_sent, "no such zone"));
+
+    /* what fits the plugin's datagram and not the radio */
+    static char big[6000];
+    int n = snprintf(big, sizeof(big), "\"ok\":true,\"data\":\"");
+    memset(big + n, 'x', 5000);
+    strcpy(big + n + 5000, "\"");
+    CHECK(call_lamp(ASK, big) == 413);
+
+    app(true, "plugin.call");
+    CHECK(call_lamp(ASK, NULL) == 504); /* it took the question and says nothing */
+    CHECK(call("{\"id\":5,\"call\":\"plugin.call\",\"args\":{\"plugin\":\"../lamp\",\"action\":\"x\"}}") == 400);
+    CHECK(call("{\"id\":5,\"call\":\"plugin.call\",\"args\":{\"plugin\":\"lamp\"}}") == 400);
+    CHECK(call("{\"id\":5,\"call\":\"plugin.call\",\"args\":{\"plugin\":\"other\",\"action\":\"x\"}}") == 503);
+    CHECK(recv(s_lamp, none, sizeof(none), MSG_DONTWAIT) < 0);
+    close(s_lamp); /* runs, but its socket is gone */
+    CHECK(call(ASK) == 503);
+
+    plugin_ipc_shutdown();
+    char path[128];
+    snprintf(path, sizeof(path), "%s/lamp.sock", HARMONY_PLUGINS_RUN_DIR);
+    unlink(path);
+    rmdir(HARMONY_PLUGINS_RUN_DIR);
+}
+
 int main(void) {
     const char *tmp = getenv("TMPDIR");
     snprintf(g_storage_dir, sizeof(g_storage_dir), "%s/test_gw_%d", tmp && tmp[0] ? tmp : "/tmp", (int)getpid());
@@ -339,6 +440,7 @@ int main(void) {
     test_rate_limit();
     test_storage();
     test_events();
+    test_plugin_call();
     char cmd[200];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", g_storage_dir);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", g_storage_dir);

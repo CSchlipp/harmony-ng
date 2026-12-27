@@ -376,7 +376,7 @@ static int unpack_checked(const char *archive, const char *dir, char *err, size_
 }
 
 static bool sensitive_permission(const char *p) {
-    static const char *const s[] = { "bt.pair", "plugin.pair", "ir.raw", "mqtt.any", "rf.sleep", NULL };
+    static const char *const s[] = { "bt.pair", "plugin.call", "plugin.pair", "ir.raw", "mqtt.any", "rf.sleep", NULL };
     for (int i = 0; s[i]; i++) {
         if (strcmp(p, s[i]) == 0) return true;
     }

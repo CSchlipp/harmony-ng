@@ -418,6 +418,24 @@ Two things in the Hub wait for the reply: a sequence step with `stopOnError` (up
 
 Every other step of an activity or a power sequence listens for the reply without waiting: an `ok` `false` within 5 s counts as a failed step (`failedSteps`), and a power command refused that way does not count its device as switched. A plugin that sends no replies loses nothing: its commands count as sent.
 
+#### Optional Questions of Remote Apps (the `app` command)
+An app on a screen remote with the permission `plugin.call` can ask a running plugin (`docs/REMOTE_PLUGINS.md`, section 8). The question is a datagram with `"command": "app"`:
+
+```json
+{
+  "id": "42",
+  "request_id": "42",
+  "plugin_id": "roon",
+  "command": "app",
+  "action": "zones",
+  "app": "roon",
+  "slot": 2,
+  "params": { "at": 0 }
+}
+```
+
+The answer is the reply datagram above with one more key, `data` (any JSON): `{"id": "42", "ok": true, "data": {"zones": []}}`. It has to come within 5 s, and the app gets at most 4 KB, so give a long list in parts. `app` and `slot` (the remote) come from the Hub, not from the app. A plugin without anything for apps refuses the command, as any it does not know.
+
 #### Optional Device State Datagram (to `HARMONY_HUB_SOCKET`)
 A plugin whose device has `"stateSource": "plugin"` may report device state (`available`, `power`, `input`, and display fields) to `HARMONY_HUB_SOCKET` using the exact `device_state` report format documented in `docs/API.md` section 13.4:
 
