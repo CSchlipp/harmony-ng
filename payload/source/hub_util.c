@@ -834,7 +834,7 @@ static int run_mfg(int argc, char **argv) {
  * Exit code: 0 installed; 3 refused or failed before anything was written; 4 refused, nothing
  * written: an earlier install was cut (0x10000 is erased or holds U-Boot-NG, the kernel it read
  * is gone: running it again cannot finish it); 1 failed after U-Boot-NG was written (the kernel may
- * be incomplete: the Hub starts fastboot, flash it over USB) or while it was written (serial
+ * be incomplete: the Hub starts fastboot, flash it over USB or, a Pro 2400, the network) or while it was written (serial
  * recovery); 2 usage. Each write step is tried UBOOTNG_TRIES times before it fails.
  * ========================================================================= */
 /* sysfs, or under TEST_HARNESS a stand-in tree (HUB_UTIL_TEST_ROOT/sys/...) */
@@ -984,14 +984,6 @@ static int run_ubootng_install(int argc, char **argv) {
     }
     ulen = ubootng_uimage_len(ung, ulen);
 
-    /* U-Boot-NG is built for the Harmony Hub (AR9330) only: never on a Hub Pro 2400 */
-    uint8_t skin;
-    if (mfg_read_skin(NULL, &skin) == 0 && skin == 115) {
-        fprintf(stderr, "ubootng-install: this is a Hub Pro 2400 (skin 115); U-Boot-NG is for the Harmony Hub "
-                "only (nothing written)\n");
-        goto out;
-    }
-
     /* installed already: a newer U-Boot-NG over the old one, nothing else changes */
     int ngp = mtd_by_name("u-boot-ng");
     if (ngp >= 0) {
@@ -1067,7 +1059,8 @@ static int run_ubootng_install(int argc, char **argv) {
                 hdr[0] == 0xFF ? "The Hub does not start without the serial console: restore it from there "
                                  "(docs/OFFLINE_UNBRICK_AND_ROOT_GUIDE.md)"
                                : "Restart the Hub: U-Boot-NG finds no kernel and starts fastboot (amber); "
-                                 "flash the kernel and root over USB (the installer app's repair)");
+                                 "flash the kernel and root over USB, or a Pro 2400 over the network "
+                                 "(the installer app's repair)");
         rc = 4;
         goto out;
     }
@@ -1179,7 +1172,8 @@ static int run_ubootng_install(int argc, char **argv) {
     } else if (wr == -3) {
         fprintf(stderr, "ubootng-install: U-Boot-NG is written, the kernel is not (%d tries: %s). Do not run "
                         "it again. Restart the Hub: U-Boot-NG finds no kernel and starts fastboot (amber); "
-                        "flash the kernel and root over USB (the installer app's repair)\n", UBOOTNG_TRIES, err);
+                        "flash the kernel and root over USB, or a Pro 2400 over the network (the installer app's "
+                        "repair)\n", UBOOTNG_TRIES, err);
         rc = 1;
     } else {
         printf("ubootng-install: done, %d blocks rewritten and verified. Restart the Hub "

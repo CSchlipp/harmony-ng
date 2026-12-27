@@ -31,7 +31,7 @@ const en = {
       'Leaves the previous owner’s Logitech setup out of Harmony-NG. Choose it before the first install: it cannot be undone from this app.',
     uboot_ng: 'Also install USB recovery (U-Boot-NG)',
     uboot_ng_hint:
-      'Adds a boot loader that lets a Hub that no longer starts be repaired over USB, with no serial cable. Harmony Hub only, not the Pro 2400. Optional: the Hub runs the same without it. With it, the Pair button held at power-on starts USB recovery instead of the factory reset.',
+      'Adds a boot loader that lets a Hub that no longer starts be repaired over USB, or over the network for a Hub Pro 2400, with no serial cable. Optional: the Hub runs the same without it. With it, the Pair button held at power-on starts USB recovery instead of the factory reset.',
     stopped: 'The install was stopped.',
     network: 'Hubs on your network',
     searching: 'Looking for Hubs on your network…',
@@ -197,7 +197,10 @@ const en = {
     enter:
       'Unplug the Hub. Hold Pair while you plug it into this computer with a USB data cable, until its light turns amber.',
     auto: 'A Hub that keeps restarting by itself enters USB recovery on its own after seven tries: its light is amber. A Hub that hangs or was unplugged does not: use Pair.',
-    pro: 'A Hub Pro 2400, or a Hub with a USB Ethernet adapter plugged in before it starts, is repaired over the network: connect it to this network with Ethernet.',
+    pro: 'A Hub Pro 2400, or a Hub with a USB Ethernet adapter plugged in before it starts, is repaired over the network: connect it to this network with Ethernet. For Pair, hold it while the Hub gets power, until its light turns amber.',
+    address: 'IP address of the Hub in recovery (optional)',
+    address_hint:
+      'Leave it empty to look on USB and on this network. Your router lists the address: a Hub Pro 2400 keeps its usual one, unless a fixed address was set on the Hub.',
     remote:
       'A screen remote with USB recovery is repaired over USB: connect it to this computer and hold OK and Mute while it starts, until its screen shows the fastboot band. A remote whose system does not start shows it by itself.',
     steps: 'Steps',

@@ -28,7 +28,7 @@ const es: InstallerCatalog = {
       'Deja fuera de Harmony-NG la configuración Logitech del dueño anterior. Elíjalo antes de la primera instalación: no se puede deshacer desde esta aplicación.',
     uboot_ng: 'Instalar también la recuperación por USB (U-Boot-NG)',
     uboot_ng_hint:
-      'Añade un cargador de arranque que permite reparar por USB un Hub que ya no arranca, sin cable serie. Solo Harmony Hub, no el Pro 2400. Opcional: el Hub funciona igual sin él. Con él, mantener pulsado Pair al encender inicia la recuperación por USB en lugar del restablecimiento de fábrica.',
+      'Añade un cargador de arranque que permite reparar por USB, o por la red en un Hub Pro 2400, un Hub que ya no arranca, sin cable serie. Opcional: el Hub funciona igual sin él. Con él, mantener pulsado Pair al encender inicia la recuperación por USB en lugar del restablecimiento de fábrica.',
     stopped: 'La instalación se detuvo.',
     network: 'Hubs en su red',
     searching: 'Buscando Hubs en su red…',
@@ -195,7 +195,10 @@ const es: InstallerCatalog = {
     enter:
       'Desconecte el Hub. Mantenga pulsado Pair mientras lo conecta a este ordenador con un cable USB de datos, hasta que su luz se ponga ámbar.',
     auto: 'Un Hub que se reinicia solo una y otra vez entra en recuperación por USB por sí mismo tras siete intentos: su luz es ámbar. Un Hub que se cuelga o se desenchufó no lo hace: use Pair.',
-    pro: 'Un Hub Pro 2400, o un Hub con un adaptador Ethernet USB conectado antes de arrancar, se repara por la red: conéctelo a esta red por Ethernet.',
+    pro: 'Un Hub Pro 2400, o un Hub con un adaptador Ethernet USB conectado antes de arrancar, se repara por la red: conéctelo a esta red por Ethernet. Con Pair: manténgalo pulsado mientras el Hub recibe corriente, hasta que su luz se ponga ámbar.',
+    address: 'Dirección IP del Hub en recuperación (opcional)',
+    address_hint:
+      'Déjelo vacío para buscar por USB y en esta red. Su router muestra la dirección: un Hub Pro 2400 conserva la habitual, salvo que se haya fijado una dirección en el Hub.',
     remote:
       'Un mando con pantalla con recuperación por USB se repara por USB: conéctelo a este ordenador y mantenga pulsados OK y Silencio mientras arranca, hasta que su pantalla muestre la banda de fastboot. Un mando cuyo sistema no arranca la muestra por sí solo.',
     steps: 'Pasos',

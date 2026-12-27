@@ -69,6 +69,13 @@ stays there until it is restarted.
   [set one](#a-password-for-recovery-on-the-network).
 - Built, not yet tried on a Hub.
 
+### When the installer app does not find a Hub on the network
+
+The app looks with a broadcast, which does not reach another network or VLAN, and can leave a
+computer with a VPN or several network cards on the wrong one. Read the Hub's address from your
+router (DHCP name `harmony-fastboot`), and type it in the **Repair** screen of the app. On the command
+line: `hng fastboot --udp <address> getvar version-bootloader`.
+
 ### A password for recovery on the network
 
 Set it over SSH while the Hub runs (8 to 55 letters, digits and signs, no spaces). It needs the
@@ -371,6 +378,9 @@ echo 'ssh-ed25519 AAAA...' > /home/root/.ssh/authorized_keys && chmod 600 /home/
 The Pro 2400's micro-USB port is for power only, so the USB network (192.168.7.1), `set_wifi_usb.py`
 and step 3 of section 6 do not work on it.
 
+- **With U-Boot-NG installed** (`--uboot-ng`), a Pro whose system does not start is repaired over Ethernet: hold
+  Pair while it gets power, until its light turns amber, then use the installer app's **Repair**. This needs a
+  DHCP server on that network.
 - **Try SSH over Ethernet first.** An emergency boot (section 2) and the 6.18 base system (before
   `deploy_hub.py`, or after a hardware factory reset) ask for an address on Ethernet as well as Wi-Fi.
   Kernels built before the fix for [#758](https://github.com/Harmony-NG/harmony-ng/issues/758) asked on Wi-Fi only,

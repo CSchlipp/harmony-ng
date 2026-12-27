@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use hng_core::fastboot::{udp, usb, Client, FastbootError, Transport};
+use hng_core::fastboot::{resolve, udp, usb, Client, FastbootError, Transport};
 use zeroize::Zeroizing;
 
 use crate::contract::{
@@ -102,11 +102,21 @@ pub trait Hardware: Send + Sync {
     fn started(&self, found: &Found, device: Device) -> bool;
 }
 
-/// The USB, then a broadcast query on the local network.
-pub struct RealHardware;
+/// The USB, then a broadcast query on the local network; with an `address`, only the Hub there (a
+/// broadcast does not reach another network, and leaves a computer with several on one of them).
+pub struct RealHardware {
+    pub address: Option<String>,
+}
 
 impl Hardware for RealHardware {
     fn look(&self) -> Result<Vec<Found>, FastbootError> {
+        if let Some(address) = &self.address {
+            let peer = resolve(address)?;
+            return Ok(udp::discover(&[peer], Duration::from_secs(1))?
+                .into_iter()
+                .map(|peer| Found::Udp { peer })
+                .collect());
+        }
         let mut found: Vec<Found> = usb::list()?
             .into_iter()
             .map(|device| Found::Usb {
@@ -1212,6 +1222,23 @@ mod tests {
         let (_run, rx) = run(hardware, dir.path());
         let all = outputs(rx);
         assert_eq!(result(&all).hub.as_ref().unwrap().address, "192.0.2.9");
+    }
+
+    #[test]
+    fn looks_only_at_the_address_given() {
+        let hub = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer = hub.local_addr().unwrap();
+        thread::spawn(move || {
+            let mut buf = [0u8; 64];
+            while let Ok((_, from)) = hub.recv_from(&mut buf) {
+                // the answer to a query: the next sequence number
+                let _ = hub.send_to(&[1, 0, 0, 0, 0, 1], from);
+            }
+        });
+        let hardware = RealHardware {
+            address: Some(peer.to_string()),
+        };
+        assert_eq!(hardware.look().unwrap(), [Found::Udp { peer }]);
     }
 
     #[test]

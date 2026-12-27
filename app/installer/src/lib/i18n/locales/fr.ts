@@ -28,7 +28,7 @@ const fr: InstallerCatalog = {
       'Laisse hors de Harmony-NG la configuration Logitech de l’ancien propriétaire. À choisir avant la première installation : impossible de revenir en arrière depuis cette application.',
     uboot_ng: 'Installer aussi la récupération USB (U-Boot-NG)',
     uboot_ng_hint:
-      'Ajoute un chargeur d’amorçage qui permet de réparer par USB un Hub qui ne démarre plus, sans câble série. Harmony Hub uniquement, pas le Pro 2400. Facultatif : le Hub fonctionne de la même façon sans lui. Avec lui, maintenir Pair à la mise sous tension lance la récupération USB au lieu de la réinitialisation d’usine.',
+      'Ajoute un chargeur d’amorçage qui permet de réparer par USB, ou par le réseau pour un Hub Pro 2400, un Hub qui ne démarre plus, sans câble série. Facultatif : le Hub fonctionne de la même façon sans lui. Avec lui, maintenir Pair à la mise sous tension lance la récupération USB au lieu de la réinitialisation d’usine.',
     stopped: 'L’installation a été arrêtée.',
     network: 'Hubs sur votre réseau',
     searching: 'Recherche des Hubs sur votre réseau…',
@@ -196,7 +196,10 @@ const fr: InstallerCatalog = {
     enter:
       'Débranchez le Hub. Maintenez Pair enfoncé pendant que vous le branchez à cet ordinateur avec un câble USB de données, jusqu’à ce que son voyant devienne orange.',
     auto: 'Un Hub qui redémarre sans cesse de lui-même passe seul en récupération USB après sept essais : son voyant est orange. Un Hub figé ou débranché ne le fait pas : utilisez Pair.',
-    pro: 'Un Hub Pro 2400, ou un Hub avec un adaptateur Ethernet USB branché avant son démarrage, se répare par le réseau : reliez-le à ce réseau en Ethernet.',
+    pro: 'Un Hub Pro 2400, ou un Hub avec un adaptateur Ethernet USB branché avant son démarrage, se répare par le réseau : reliez-le à ce réseau en Ethernet. Avec Pair : maintenez-le enfoncé pendant la mise sous tension du Hub, jusqu’à ce que son voyant devienne orange.',
+    address: 'Adresse IP du Hub en récupération (facultatif)',
+    address_hint:
+      'Laissez vide pour chercher par USB et sur ce réseau. Votre routeur indique l’adresse : un Hub Pro 2400 garde son adresse habituelle, sauf si une adresse fixe a été réglée sur le Hub.',
     remote:
       'Une télécommande à écran avec récupération USB se répare par USB : branchez-la à cet ordinateur et maintenez OK et Muet pendant son démarrage, jusqu’à ce que son écran affiche la bande fastboot. Une télécommande dont le système ne démarre pas l’affiche d’elle-même.',
     steps: 'Étapes',

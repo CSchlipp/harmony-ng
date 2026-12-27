@@ -28,7 +28,7 @@ const it: InstallerCatalog = {
       'Lascia fuori da Harmony-NG la configurazione Logitech del proprietario precedente. Sceglilo prima della prima installazione: da questa app non si può annullare.',
     uboot_ng: 'Installa anche il ripristino via USB (U-Boot-NG)',
     uboot_ng_hint:
-      'Aggiunge un bootloader che permette di riparare via USB un Hub che non si avvia più, senza cavo seriale. Solo Harmony Hub, non il Pro 2400. Facoltativo: l’Hub funziona allo stesso modo anche senza. Con esso, tenere premuto Pair all’accensione avvia il ripristino via USB invece del ripristino di fabbrica.',
+      'Aggiunge un bootloader che permette di riparare via USB, o via rete per un Hub Pro 2400, un Hub che non si avvia più, senza cavo seriale. Facoltativo: l’Hub funziona allo stesso modo anche senza. Con esso, tenere premuto Pair all’accensione avvia il ripristino via USB invece del ripristino di fabbrica.',
     stopped: 'L’installazione è stata interrotta.',
     network: 'Hub sulla tua rete',
     searching: 'Ricerca degli Hub sulla tua rete…',
@@ -195,7 +195,10 @@ const it: InstallerCatalog = {
     enter:
       'Scollega l’Hub. Tieni premuto Pair mentre lo colleghi a questo computer con un cavo USB dati, finché la sua luce diventa ambra.',
     auto: 'Un Hub che continua a riavviarsi da solo entra da sé in ripristino USB dopo sette tentativi: la sua luce è ambra. Un Hub bloccato o scollegato no: usa Pair.',
-    pro: "Un Hub Pro 2400, o un Hub con un adattatore Ethernet USB collegato prima dell'avvio, si ripara via rete: collegalo a questa rete via Ethernet.",
+    pro: "Un Hub Pro 2400, o un Hub con un adattatore Ethernet USB collegato prima dell'avvio, si ripara via rete: collegalo a questa rete via Ethernet. Con Pair: tienilo premuto mentre l’Hub riceve corrente, finché la sua luce diventa ambra.",
+    address: 'Indirizzo IP dell’Hub in ripristino (facoltativo)',
+    address_hint:
+      'Lascialo vuoto per cercare via USB e su questa rete. Il router mostra l’indirizzo: un Hub Pro 2400 mantiene quello abituale, a meno che sull’Hub sia stato impostato un indirizzo fisso.',
     remote:
       'Un telecomando con schermo con ripristino via USB si ripara via USB: collegalo a questo computer e tieni premuti OK e Muto mentre si avvia, finché lo schermo mostra la banda fastboot. Un telecomando il cui sistema non si avvia la mostra da solo.',
     steps: 'Passaggi',

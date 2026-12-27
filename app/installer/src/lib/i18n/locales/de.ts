@@ -28,7 +28,7 @@ const de: InstallerCatalog = {
       'Lässt die Logitech-Einrichtung des Vorbesitzers aus Harmony-NG heraus. Vor der ersten Installation wählen: in dieser App nicht rückgängig zu machen.',
     uboot_ng: 'Auch USB-Wiederherstellung installieren (U-Boot-NG)',
     uboot_ng_hint:
-      'Fügt einen Bootloader hinzu, mit dem ein Hub, der nicht mehr startet, über USB repariert werden kann, ohne serielles Kabel. Nur Harmony Hub, nicht der Pro 2400. Optional: Der Hub läuft auch ohne ihn genauso. Damit startet die beim Einschalten gehaltene Pair-Taste die USB-Wiederherstellung statt des Zurücksetzens auf Werkseinstellungen.',
+      'Fügt einen Bootloader hinzu, mit dem ein Hub, der nicht mehr startet, über USB oder, beim Hub Pro 2400, über das Netzwerk repariert werden kann, ohne serielles Kabel. Optional: Der Hub läuft auch ohne ihn genauso. Damit startet die beim Einschalten gehaltene Pair-Taste die USB-Wiederherstellung statt des Zurücksetzens auf Werkseinstellungen.',
     stopped: 'Die Installation wurde angehalten.',
     network: 'Hubs in Ihrem Netzwerk',
     searching: 'Hubs in Ihrem Netzwerk werden gesucht…',
@@ -197,7 +197,10 @@ const de: InstallerCatalog = {
     enter:
       'Trennen Sie den Hub. Halten Sie Pair gedrückt, während Sie ihn mit einem USB-Datenkabel an diesen Computer anschließen, bis seine Leuchte gelb wird.',
     auto: 'Ein Hub, der sich immer wieder selbst neu startet, wechselt nach sieben Versuchen von selbst in die USB-Wiederherstellung: Seine Leuchte ist gelb. Ein Hub, der hängt oder vom Strom getrennt wurde, nicht: Verwenden Sie Pair.',
-    pro: 'Ein Hub Pro 2400 oder ein Hub mit einem USB-Ethernet-Adapter, der vor dem Start eingesteckt ist, wird über das Netzwerk repariert: verbinden Sie ihn per Ethernet mit diesem Netzwerk.',
+    pro: 'Ein Hub Pro 2400 oder ein Hub mit einem USB-Ethernet-Adapter, der vor dem Start eingesteckt ist, wird über das Netzwerk repariert: verbinden Sie ihn per Ethernet mit diesem Netzwerk. Mit Pair: Halten Sie die Taste gedrückt, während der Hub Strom bekommt, bis seine Leuchte gelb wird.',
+    address: 'IP-Adresse des Hubs in Wiederherstellung (optional)',
+    address_hint:
+      'Leer lassen, um über USB und in diesem Netzwerk zu suchen. Ihr Router zeigt die Adresse an: Ein Hub Pro 2400 behält seine übliche, außer wenn am Hub eine feste Adresse eingestellt war.',
     remote:
       'Eine Bildschirm-Fernbedienung mit USB-Wiederherstellung wird über USB repariert: Schließen Sie sie an diesen Computer an und halten Sie beim Start OK und Stumm gedrückt, bis ihr Bildschirm das Fastboot-Band zeigt. Eine Fernbedienung, deren System nicht startet, zeigt es von selbst.',
     steps: 'Schritte',

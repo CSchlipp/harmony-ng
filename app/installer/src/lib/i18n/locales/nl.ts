@@ -28,7 +28,7 @@ const nl: InstallerCatalog = {
       'Laat de Logitech-instellingen van de vorige eigenaar buiten Harmony-NG. Kies dit vóór de eerste installatie: in deze app kan het niet ongedaan worden gemaakt.',
     uboot_ng: 'Installeer ook USB-herstel (U-Boot-NG)',
     uboot_ng_hint:
-      'Voegt een bootloader toe waarmee een Hub die niet meer start via USB hersteld kan worden, zonder seriële kabel. Alleen Harmony Hub, niet de Pro 2400. Optioneel: de Hub werkt zonder net zo. Daarmee start Pair ingedrukt bij het aanzetten het USB-herstel in plaats van de fabrieksreset.',
+      'Voegt een bootloader toe waarmee een Hub die niet meer start via USB, of via het netwerk bij een Hub Pro 2400, hersteld kan worden, zonder seriële kabel. Optioneel: de Hub werkt zonder net zo. Daarmee start Pair ingedrukt bij het aanzetten het USB-herstel in plaats van de fabrieksreset.',
     stopped: 'De installatie is gestopt.',
     network: 'Hubs op uw netwerk',
     searching: 'Hubs op uw netwerk zoeken…',
@@ -196,7 +196,10 @@ const nl: InstallerCatalog = {
     enter:
       'Koppel de Hub los. Houd Pair ingedrukt terwijl u hem met een USB-datakabel op deze computer aansluit, tot het lampje oranje wordt.',
     auto: 'Een Hub die steeds vanzelf herstart, gaat na zeven pogingen vanzelf in USB-herstel: het lampje is oranje. Een Hub die vastloopt of werd losgekoppeld niet: gebruik Pair.',
-    pro: 'Een Hub Pro 2400, of een Hub met een USB-ethernetadapter die voor de start is aangesloten, wordt via het netwerk hersteld: verbind hem via Ethernet met dit netwerk.',
+    pro: 'Een Hub Pro 2400, of een Hub met een USB-ethernetadapter die voor de start is aangesloten, wordt via het netwerk hersteld: verbind hem via Ethernet met dit netwerk. Met Pair: houd de knop ingedrukt terwijl de Hub stroom krijgt, tot het lampje oranje wordt.',
+    address: 'IP-adres van de Hub in herstel (optioneel)',
+    address_hint:
+      'Laat dit leeg om via USB en op dit netwerk te zoeken. Uw router toont het adres: een Hub Pro 2400 houdt zijn gewone adres, tenzij op de Hub een vast adres was ingesteld.',
     remote:
       'Een afstandsbediening met scherm en USB-herstel wordt via USB hersteld: sluit hem aan op deze computer en houd OK en Dempen ingedrukt terwijl hij start, tot het scherm de fastboot-balk toont. Een afstandsbediening waarvan het systeem niet start, toont die vanzelf.',
     steps: 'Stappen',

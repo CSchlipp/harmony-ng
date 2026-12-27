@@ -28,7 +28,7 @@ const nb: InstallerCatalog = {
       'Holder den forrige eierens Logitech-oppsett utenfor Harmony-NG. Velg dette før den første installasjonen: det kan ikke angres fra denne appen.',
     uboot_ng: 'Installer også USB-gjenoppretting (U-Boot-NG)',
     uboot_ng_hint:
-      'Legger til en oppstartslaster som lar en Hub som ikke lenger starter, repareres over USB, uten seriekabel. Bare Harmony Hub, ikke Pro 2400. Valgfritt: Huben virker likt uten. Med den starter Pair holdt inne ved oppstart USB-gjenoppretting i stedet for tilbakestilling til fabrikkinnstillinger.',
+      'Legger til en oppstartslaster som lar en Hub som ikke lenger starter, repareres over USB, eller over nettverket for en Hub Pro 2400, uten seriekabel. Valgfritt: Huben virker likt uten. Med den starter Pair holdt inne ved oppstart USB-gjenoppretting i stedet for tilbakestilling til fabrikkinnstillinger.',
     stopped: 'Installasjonen ble stoppet.',
     network: 'Huber på nettverket ditt',
     searching: 'Ser etter huber på nettverket ditt…',
@@ -194,7 +194,10 @@ const nb: InstallerCatalog = {
     enter:
       'Koble fra Huben. Hold inne Pair mens du kobler den til denne datamaskinen med en USB-datakabel, til lampen blir gul.',
     auto: 'En Hub som stadig starter på nytt av seg selv, går i USB-gjenoppretting etter sju forsøk: lampen er gul. En Hub som henger eller ble koblet fra, gjør ikke det: bruk Pair.',
-    pro: 'En Hub Pro 2400, eller en Hub med en USB-Ethernet-adapter satt i før den starter, repareres over nettverket: koble den til dette nettverket med Ethernet.',
+    pro: 'En Hub Pro 2400, eller en Hub med en USB-Ethernet-adapter satt i før den starter, repareres over nettverket: koble den til dette nettverket med Ethernet. Med Pair: hold den inne mens Huben får strøm, til lampen blir gul.',
+    address: 'IP-adressen til Huben i gjenoppretting (valgfritt)',
+    address_hint:
+      'La feltet stå tomt for å lete på USB og på dette nettverket. Ruteren viser adressen: en Hub Pro 2400 beholder den vanlige, med mindre en fast adresse var satt på Huben.',
     remote:
       'En fjernkontroll med skjerm og USB-gjenoppretting repareres over USB: koble den til denne datamaskinen og hold OK og Demp mens den starter, til skjermen viser fastboot-båndet. En fjernkontroll der systemet ikke starter, viser det av seg selv.',
     steps: 'Trinn',
