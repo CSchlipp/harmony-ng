@@ -388,6 +388,21 @@ static void review_cases(void) {
     cJSON_Delete(remap);
     CHECK(!build(devs, "[\"2\",\"3\"]", &remap, err) && strstr(err, "through a menu"), err);
     CHECK(!build(devs, "[\"2\",\"1\"]", &remap, err) && strstr(err, "power toggle"), err);
+    /* a command in both power sequences is a toggle, but not beside PowerOn and PowerOff */
+    cJSON_AddItemToArray(devs, cJSON_Parse(
+        "{\"id\":\"5\",\"name\":\"Amp\",\"commands\":[{\"name\":\"Flip\"}],\"powerOnSequence\":[{\"command\":\"Flip\"},"
+        "{\"deviceId\":\"3\",\"command\":\"PowerOn\"}],\"powerOffSequence\":[{\"command\":\"Flip\"},"
+        "{\"deviceId\":\"3\",\"command\":\"PowerOff\"}]}"));
+    cJSON_AddItemToArray(devs, cJSON_Parse(
+        "{\"id\":\"6\",\"name\":\"Deck\",\"commands\":[{\"name\":\"CheckPower\"},{\"name\":\"PowerOn\"},{\"name\":\"PowerOff\"}],"
+        "\"powerOnSequence\":[{\"command\":\"CheckPower\"},{\"command\":\"PowerOn\"}],"
+        "\"powerOffSequence\":[{\"command\":\"CheckPower\"},{\"command\":\"PowerOff\"}]}"));
+    CHECK(!build(devs, "[\"2\",\"5\"]", &remap, err) && strstr(err, "power toggle"), err);
+    err[0] = '\0';
+    dev = build(devs, "[\"2\",\"6\"]", &remap, err);
+    CHECK(dev, err);
+    cJSON_Delete(dev);
+    cJSON_Delete(remap);
     /* the other device has PowerOn and PowerOff, but an activity uses its toggle */
     cJSON *tdevs = cJSON_Parse("[{\"id\":\"1\",\"name\":\"TV\",\"stateSource\":\"probe\",\"commands\":[]},"
                                "{\"id\":\"3\",\"name\":\"Bar\",\"commands\":[{\"name\":\"PowerOn\"},{\"name\":\"PowerOff\"},"
@@ -429,6 +444,40 @@ int main(void) {
     CHECK(!build(devs, "[\"3\",\"4\"]", &remap, err) && strstr(err, "both use Bluetooth"), "two Bluetooth devices");
     CHECK(!build(devs, "[\"6\",\"7\"]", &remap, err) && strstr(err, "plugin kodi"), "the same plugin twice");
     CHECK(remap == NULL, "no remap after a refusal");
+
+    printf("[-] links\n");
+    {
+        /* 1 is linked to 2 and 20 to 28, 2 to 1 and `from` to 35: without the sources themselves 16 or 17 */
+        for (int from = 28; from >= 27; from--) {
+            cJSON *two = cJSON_Duplicate(devs, 1), *l1 = cJSON_CreateArray(), *l2 = cJSON_CreateArray();
+            char id[16];
+            cJSON_AddItemToArray(l1, cJSON_CreateString("2"));
+            cJSON_AddItemToArray(l2, cJSON_CreateString("1"));
+            for (int i = 20; i <= 28; i++) {
+                snprintf(id, sizeof(id), "%d", i);
+                cJSON_AddItemToArray(l1, cJSON_CreateString(id));
+            }
+            for (int i = from; i <= (from == 28 ? 35 : 36); i++) {
+                snprintf(id, sizeof(id), "%d", i);
+                cJSON_AddItemToArray(l2, cJSON_CreateString(id));
+            }
+            cJSON_AddItemToObject(cJSON_GetArrayItem(two, 0), "linkedDevices", l1);
+            cJSON_AddItemToObject(cJSON_GetArrayItem(two, 1), "linkedDevices", l2);
+            cJSON *both = build(two, "[\"1\",\"2\"]", &remap, err);
+            const cJSON *links = cJSON_GetObjectItemCaseSensitive(both, "linkedDevices");
+            if (from == 28) {
+                CHECK(cJSON_GetArraySize(links) == 16 && strcmp(cJSON_GetArrayItem(links, 0)->valuestring, "20") == 0 &&
+                          strcmp(cJSON_GetArrayItem(links, 15)->valuestring, "35") == 0,
+                      "the links of both, each once, without the sources");
+            } else {
+                CHECK(!both && strstr(err, "at most 16"), "17 together are refused");
+            }
+            cJSON_Delete(both);
+            cJSON_Delete(remap);
+            remap = NULL;
+            cJSON_Delete(two);
+        }
+    }
 
     printf("[-] two infrared devices, a Bluetooth one and a plugin\n");
     cJSON *dev = build(devs, "[\"1\",\"2\",\"3\",\"6\"]", &remap, err);

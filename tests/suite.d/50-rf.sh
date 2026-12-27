@@ -56,6 +56,12 @@ build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -DRF
     -Wl,--wrap=sleep -Wl,--wrap=pthread_create $RF50_SRCS "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && \
     HARMONY_MOCK_DIR="$RF50_MOCK/pairing_window" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_pairing_window"
 
+# RF_MSG_IR_PLAY names the code the asked remote holds, also when the command list changed
+mkdir -p "$RF50_MOCK/ir_push/data/harmony/config"
+build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_ir_push" "$SCRIPT_DIR/test_rf_ir_push.c" \
+    -Wl,--wrap=rf_blob_send_buf -Wl,--wrap=rf_send_frame_acked -Wl,--wrap=rf_get_activities_cache $RF50_SRCS "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && \
+    HARMONY_MOCK_DIR="$RF50_MOCK/ir_push" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_ir_push"
+
 # #935: the CC2544's reports for a pipe it took out do not bring the slot back as an empty remote
 build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_released_slot" "$SCRIPT_DIR/test_rf_released_slot.c" \
     $RF50_SRCS "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_released_slot"
@@ -81,6 +87,10 @@ rm -rf "$RF50_MOCK"
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_sleep" "$SCRIPT_DIR/test_rf_sleep.c" \
     "$REPO_ROOT/payload/source/rf_sleep.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_sleep"
 
+# The reported state of commands on the remotes' buttons (RF_MSG_UI_STATE): the daemon's state
+# file to the buttons and device rows of each remote's config, acknowledged, again when heard
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_cmdstate" "$SCRIPT_DIR/test_rf_cmdstate.c" \
+    "$REPO_ROOT/payload/source/rf_cmdstate.c" -lpthread && "$BUILD_DIR/test_rf_cmdstate"
 # The step of a running switch for the remotes' switch screen: hub_daemon's file, and the
 # RF_MSG_STEP_STATE frames hub_rf makes of it (who gets one, when, and what it says)
 build_test -Wall -Wextra -O2 -fsanitize=address,undefined -fno-sanitize-recover=undefined -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_step_state" \

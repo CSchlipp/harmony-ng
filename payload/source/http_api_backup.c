@@ -9,10 +9,13 @@
 #include "config_sanitize.h"
 #include "resource_cache.h"
 #include "bt_common.h"
+#include "bt_route.h"
 #include "hub_cmd.h"
 #include "cJSON.h"
 #include "rf_slot_table.h"
 #include "http_api_ota.h"
+#include "http_api_system.h"
+#include "hub_mqtt.h"
 #include "remote_slots.h"
 
 #include <stdio.h>
@@ -235,6 +238,25 @@ static int import_commit(const struct import_file *files, int n) {
     return rc;
 }
 
+static int import_has(const struct import_file *files, int n, const char *path) {
+    for (int i = 0; i < n; i++)
+        if (strcmp(files[i].path, path) == 0) return 1;
+    return 0;
+}
+
+/* The restored settings and MQTT connection run from now on, as after their own saves (1.9, 8.1).
+ * Without the config store's lock: the settings have one of their own. */
+static void import_apply(int settings_in, int mqtt_in) {
+    if (settings_in) {
+        struct hub_settings s;
+        config_store_settings_lock();
+        config_store_get_settings(&s);
+        apply_hub_settings(&s);
+        config_store_settings_unlock();
+    }
+    if (mqtt_in) daemon_sync_mqtt();
+}
+
 static void import_free(struct import_file *files, int n) {
     for (int i = 0; i < n; i++) {
         free(files[i].text);
@@ -260,6 +282,13 @@ static int import_finish_devices(struct import_file *f, int *took, struct import
     if (hrc == 0) backup_secrets_merge_devices(f->devices_tree, stored, secrets->left_out, &secrets->report);
     config_store_release(&snap);
     if (hrc != 0) return -1;
+    /* the merge kept the Hub's own Home Assistant devices, whose links may name a device the import
+     * removed, or another one that has its id now, and left out some of the file's (3.12) */
+    cJSON *devs = cJSON_GetObjectItemCaseSensitive(f->devices_tree, "devices"), *d = NULL;
+    cJSON_ArrayForEach(d, devs) {
+        if (stored_ha > 0 && ha_is_device(d)) device_links_agreed(devs, d);
+    }
+    device_links_clean(devs);
     /* the devices' inputs (3.2), on the devices the import writes (after the merge, which leaves
      * out the file's devices it ignores): a list that a save would refuse refuses the import,
      * naming the device and the entry; the others are stored in their checked form */
@@ -719,6 +748,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
          * between them; refused at once while a catalog is applied (API.md 12.1). */
         int locked = 0, gate_refused = 0, devices_in = 0;
         int ha_taken = 0; /* the import took Home Assistant devices (12.3 "Import on a Hub without them") */
+        int settings_in = 0, mqtt_in = 0; /* these files were restored: applied before the answer */
         g_import_refusal[0] = '\0';
         cJSON *params = parse_request_params(body);
         int success = 0;
@@ -863,7 +893,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                             config_store_init();
                             notify_rf_push_config();
                             hub_rf_request("POST", "/api/rf/ha-icons", "{}"); /* reads the chosen icons again */
-                            hub_send_btstack_cmd("reload_map");
+                            bt_route_send_all("reload_map");
                             /* hub_rf reads the slot table at its start: it restarts once idle */
                             if (slot_map_restored && hub_rf_request("POST", "/api/rf/restart", "{}") != 202)
                                 printf("[-] Import: hub_rf not reached, the slot table applies at its next start\n");
@@ -930,7 +960,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                             notify_rf_push_config();
                         }
                         if (strcmp(tgt, "remote-mapping") == 0 || strcmp(tgt, "bt_remote_map") == 0) {
-                            hub_send_btstack_cmd("reload_map");
+                            bt_route_send_all("reload_map");
                         }
                         /* as for a bundle: hub_rf reads the table at its start */
                         if (slot_map_restored && hub_rf_request("POST", "/api/rf/restart", "{}") != 202)
@@ -951,6 +981,8 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                     }
                 }
             }
+            settings_in = success && import_has(files, nfiles, HARMONY_SETTINGS_FILE);
+            mqtt_in = success && import_has(files, nfiles, HARMONY_MQTT_FILE);
             import_free(files, nfiles);
             if (gate_refused) {
                 cJSON_Delete(params);
@@ -993,6 +1025,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
         int pruned = 0;
         if (success && !ha_taken) pruned = ha_bridge_prune_after_save() > 0;
         if (locked) config_store_unlock();
+        import_apply(settings_in, mqtt_in);
         ha_bridge_drop_pages();
         if (success && devices_in && !pruned) ha_bridge_changed(); /* devices, notExported (12.6) */
         cJSON *resp = cJSON_CreateObject();

@@ -30,6 +30,8 @@ uint8_t g_hub_rf_addr[4] = {0};
 uint8_t g_remote_slot = 0x01;
 bool g_has_paired_device = false;
 uint8_t g_fw_version = 0;
+volatile bool g_radio_heard;
+bool g_radio_silent;
 volatile bool g_pairing_mode = false;
 volatile bool g_config_push_running = false;
 uint8_t g_config_version = 1;
@@ -459,6 +461,8 @@ void rf_battery_restore(void) {
     rf_battery_fix_times();
 }
 
+void (*g_rf_slot_forget_hook)(uint8_t slot) = NULL;
+
 void rf_slot_forget(uint8_t slot) {
     if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
     int i = slot - 1;
@@ -491,6 +495,7 @@ void rf_slot_forget(uint8_t slot) {
     battery_cache_path(slot, path, sizeof(path));
     unlink(path);
     rf_state_save_version_file(slot);
+    if (g_rf_slot_forget_hook) g_rf_slot_forget_hook(slot);
 }
 
 /* [slot]: released (unpaired, moved, or gone from the CC2544's table) and no remote paired into it
