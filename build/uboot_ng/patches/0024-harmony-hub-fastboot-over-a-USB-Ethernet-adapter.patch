@@ -4,7 +4,7 @@ Date: Sun, 27 Dec 2026 12:00:00 +0000
 Subject: [PATCH] harmony-hub: fastboot over a USB Ethernet adapter
 
 A Hub has no Ethernet jack, so its recovery needed a PC on its USB
-port. With a USB Ethernet adapter at start (RTL8152/8153, ASIX AX8817X,
+port. With a USB Ethernet adapter at start (RTL8152/8153, ASIX AX88772,
 AX88179; on an OTG Y cable or a powered hub), fastboot now runs over UDP
 on the adapter first, as on the Hub Pro 2400, in every fastboot case
 (Pair held, "reboot fastboot", bootlimit, a kernel that does not boot).
@@ -14,6 +14,10 @@ registered too, but have no jack. ethrotate=no keeps DHCP on the
 adapter. Five DHCP tries, then USB fastboot as before, so an adapter
 without a network does not block the USB recovery. The Pro keeps its
 endless DHCP loop.
+
+"usb start" now binds and probes the Ethernet drivers too, so the probe
+also runs at a normal start whenever boot_usb looks for a stick (the
+first start after a power cut or a healthy boot), not only in recovery.
 
 Built, not tried on a Hub (no adapter at hand).
 ---
@@ -84,7 +88,7 @@ diff --git a/include/configs/harmony-hub.h b/include/configs/harmony-hub.h
   * Ethernet with an address from DHCP, asked again until a server answers; "fastboot continue"
 - * restarts the Hub in both (see bootlimit below). autoload=no: DHCP only takes the address, it loads no boot file.
 + * restarts the Hub in both (see bootlimit below). A Hub with a USB Ethernet adapter at start
-+ * (RTL8152/8153, ASIX AX8817X, AX88179; on a Y cable or a powered hub) runs fastboot over UDP on
++ * (RTL8152/8153, ASIX AX88772, AX88179; on a Y cable or a powered hub) runs fastboot over UDP on
 + * it first (fastboot_usbnet): ethact set to the adapter by hubusbeth, ethrotate=no so DHCP stays
 + * on it, five DHCP tries; no adapter or no DHCP answer: USB fastboot as before. autoload=no: DHCP only takes the address, it loads no boot file.
   * u-boot-ng and u-boot-env stay writable for Linux: hub_util updates U-Boot-NG there. The way back

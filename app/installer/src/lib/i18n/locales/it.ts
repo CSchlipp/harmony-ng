@@ -4,7 +4,7 @@ const it: InstallerCatalog = {
   start: {
     repair: 'Un Hub che non si avvia più',
     repair_hint:
-      'Un Hub con il ripristino via USB (U-Boot-NG): riscrivi il suo sistema, via USB o, per un Hub Pro 2400, via rete.',
+      'Un Hub con il ripristino via USB (U-Boot-NG): riscrivi il suo sistema, via USB, o via rete per un Hub Pro 2400 o un Hub con un adattatore Ethernet USB.',
     title: 'Cosa vuoi installare?',
     intro:
       'Harmony-NG sostituisce il software del Logitech Harmony Hub e dei suoi telecomandi con schermo. I file originali vengono salvati e verificati prima di installare Harmony-NG.',
@@ -195,7 +195,7 @@ const it: InstallerCatalog = {
     enter:
       'Scollega l’Hub. Tieni premuto Pair mentre lo colleghi a questo computer con un cavo USB dati, finché la sua luce diventa ambra.',
     auto: 'Un Hub che continua a riavviarsi da solo entra da sé in ripristino USB dopo sette tentativi: la sua luce è ambra. Un Hub bloccato o scollegato no: usa Pair.',
-    pro: 'Un Hub Pro 2400 si ripara via rete: collegalo a questa rete via Ethernet.',
+    pro: 'Un Hub Pro 2400, o un Hub con un adattatore Ethernet USB collegato prima dell\'avvio, si ripara via rete: collegalo a questa rete via Ethernet.',
     remote:
       'Un telecomando con schermo con ripristino via USB si ripara via USB: collegalo a questo computer e tieni premuti OK e Muto mentre si avvia, finché lo schermo mostra la banda fastboot. Un telecomando il cui sistema non si avvia la mostra da solo.',
     steps: 'Passaggi',
@@ -537,6 +537,8 @@ const it: InstallerCatalog = {
         'Lascia l’Hub collegato e ricomincia: resta in ripristino USB finché non viene scritto un sistema.',
       recovery_no_start:
         'Se la sua luce è ambra, è di nuovo in ripristino USB: ricomincia e invia il log esportato se succede di nuovo.',
+      recovery_no_start_net:
+        'Il sistema è stato scritto. Un Hub con indirizzo fisso risponde a quell\'indirizzo, non a quello che aveva in ripristino, e un Hub con Ethernet disattivata non risponde in rete: cercalo lì. Se la sua luce è ambra, è di nuovo in ripristino: ricomincia.',
       recovery_remote_no_start:
         'Se mostra il logo con la banda fastboot, è di nuovo in ripristino via USB: ricomincia e invia il log esportato se succede di nuovo.',
       host_key_changed:

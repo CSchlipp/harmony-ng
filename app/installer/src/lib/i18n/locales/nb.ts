@@ -4,7 +4,7 @@ const nb: InstallerCatalog = {
   start: {
     repair: 'En Hub som ikke starter lenger',
     repair_hint:
-      'En Hub med USB-gjenoppretting (U-Boot-NG): skriv systemet på nytt, over USB eller, for en Hub Pro 2400, over nettverket.',
+      'En Hub med USB-gjenoppretting (U-Boot-NG): skriv systemet på nytt, over USB, eller over nettverket for en Hub Pro 2400 eller en Hub med en USB-Ethernet-adapter.',
     title: 'Hva vil du installere?',
     intro:
       'Harmony-NG erstatter programvaren i Logitech Harmony Hub og i fjernkontrollene med skjerm. De opprinnelige filene tas vare på og kontrolleres før Harmony-NG installeres.',
@@ -194,7 +194,7 @@ const nb: InstallerCatalog = {
     enter:
       'Koble fra Huben. Hold inne Pair mens du kobler den til denne datamaskinen med en USB-datakabel, til lampen blir gul.',
     auto: 'En Hub som stadig starter på nytt av seg selv, går i USB-gjenoppretting etter sju forsøk: lampen er gul. En Hub som henger eller ble koblet fra, gjør ikke det: bruk Pair.',
-    pro: 'En Hub Pro 2400 repareres over nettverket: koble den til dette nettverket med Ethernet.',
+    pro: 'En Hub Pro 2400, eller en Hub med en USB-Ethernet-adapter satt i før den starter, repareres over nettverket: koble den til dette nettverket med Ethernet.',
     remote:
       'En fjernkontroll med skjerm og USB-gjenoppretting repareres over USB: koble den til denne datamaskinen og hold OK og Demp mens den starter, til skjermen viser fastboot-båndet. En fjernkontroll der systemet ikke starter, viser det av seg selv.',
     steps: 'Trinn',
@@ -539,6 +539,8 @@ const nb: InstallerCatalog = {
         'La Huben være tilkoblet og start på nytt: den blir i USB-gjenoppretting til et system er skrevet.',
       recovery_no_start:
         'Er lampen gul, er den i USB-gjenoppretting igjen: start på nytt, og send den eksporterte loggen hvis det skjer igjen.',
+      recovery_no_start_net:
+        'Systemet er skrevet. En Hub med fast adresse svarer på den adressen, ikke på den den hadde i gjenoppretting, og en Hub med Ethernet slått av svarer ikke på nettverket: se etter den der. Er lampen gul, er den i gjenoppretting igjen: start på nytt.',
       recovery_remote_no_start:
         'Hvis den viser logoen med fastboot-båndet, er den i USB-gjenoppretting igjen: start på nytt, og send den eksporterte loggen hvis det skjer igjen.',
       host_key_changed:

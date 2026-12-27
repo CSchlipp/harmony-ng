@@ -4,7 +4,7 @@ const es: InstallerCatalog = {
   start: {
     repair: 'Un Hub que ya no arranca',
     repair_hint:
-      'Un Hub con recuperación por USB (U-Boot-NG): volver a escribir su sistema, por USB o, en un Hub Pro 2400, por la red.',
+      'Un Hub con recuperación por USB (U-Boot-NG): volver a escribir su sistema, por USB, o por la red en un Hub Pro 2400 o un Hub con un adaptador Ethernet USB.',
     title: '¿Qué quiere instalar?',
     intro:
       'Harmony-NG sustituye el software del Logitech Harmony Hub y de sus mandos con pantalla. Los archivos originales se guardan y se comprueban antes de instalar Harmony-NG.',
@@ -195,7 +195,7 @@ const es: InstallerCatalog = {
     enter:
       'Desconecte el Hub. Mantenga pulsado Pair mientras lo conecta a este ordenador con un cable USB de datos, hasta que su luz se ponga ámbar.',
     auto: 'Un Hub que se reinicia solo una y otra vez entra en recuperación por USB por sí mismo tras siete intentos: su luz es ámbar. Un Hub que se cuelga o se desenchufó no lo hace: use Pair.',
-    pro: 'Un Hub Pro 2400 se repara por la red: conéctelo a esta red por Ethernet.',
+    pro: 'Un Hub Pro 2400, o un Hub con un adaptador Ethernet USB conectado antes de arrancar, se repara por la red: conéctelo a esta red por Ethernet.',
     remote:
       'Un mando con pantalla con recuperación por USB se repara por USB: conéctelo a este ordenador y mantenga pulsados OK y Silencio mientras arranca, hasta que su pantalla muestre la banda de fastboot. Un mando cuyo sistema no arranca la muestra por sí solo.',
     steps: 'Pasos',
@@ -532,6 +532,8 @@ const es: InstallerCatalog = {
         'Mantenga el Hub conectado y vuelva a empezar: sigue en recuperación por USB hasta que se escriba un sistema.',
       recovery_no_start:
         'Si su luz es ámbar, vuelve a estar en recuperación por USB: vuelva a empezar y envíe el registro exportado si vuelve a ocurrir.',
+      recovery_no_start_net:
+        'El sistema se ha escrito. Un Hub con dirección fija responde en esa dirección, no en la que tenía en recuperación, y un Hub con Ethernet desactivado no responde en la red: búsquelo allí. Si su luz es ámbar, vuelve a estar en recuperación: vuelva a empezar.',
       recovery_remote_no_start:
         'Si muestra el logotipo con la banda de fastboot, vuelve a estar en recuperación por USB: empiece de nuevo y envíe el registro exportado si vuelve a ocurrir.',
       host_key_changed:

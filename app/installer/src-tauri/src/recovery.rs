@@ -34,7 +34,9 @@ pub const ROOT_IMAGE: &str = "harmony-hub-rootfs.sqfs";
 const KERNEL_SIZE: usize = 0x1e_0000;
 const ROOT_SIZE: usize = 0x3a_0000;
 /// The Hub's SSH port, which answers once a Hub on the network (a Pro 2400, or a Hub with a USB
-/// Ethernet adapter) runs its system.
+/// Ethernet adapter) runs its system, at the address recovery found it only while the Hub takes
+/// its address from DHCP: a fixed address (`ETH_MODE=static`) answers elsewhere, and a Hub with
+/// `ETH_ENABLED=0` not at all.
 const SSH_PORT: u16 = 22;
 /// The kernel of a screen remote in the remote bundle's `kernel6/`: its UBI volume `linux`.
 pub const REMOTE_KERNEL_IMAGE: &str = "harmony-remote.uImage";
@@ -551,9 +553,11 @@ impl Repair {
             if elapsed >= self.timing.start {
                 let limit = self.timing.start.as_secs();
                 return Ok(match device {
-                    Device::Hub => {
-                        self.fail(StepId::Verify, "recovery_no_start", texts::no_start(limit))
-                    }
+                    Device::Hub => self.fail(
+                        StepId::Verify,
+                        "recovery_no_start",
+                        texts::no_start(limit, matches!(found, Found::Udp { .. })),
+                    ),
                     Device::Remote => self.fail(
                         StepId::Verify,
                         "recovery_remote_no_start",
@@ -1181,6 +1185,20 @@ mod tests {
             result(&outputs(rx)).error.as_ref().unwrap().code,
             "recovery_no_start"
         );
+    }
+
+    #[test]
+    fn a_hub_on_the_network_that_does_not_answer_gets_the_fixed_address_hint() {
+        // a fixed address or Ethernet turned off: written and running, only not where recovery was
+        let dir = images();
+        let peer: SocketAddr = "192.0.2.9:5554".parse().unwrap();
+        let mut hardware = FakeHardware::new(vec![vec![Found::Udp { peer }]]);
+        hardware.starts = false;
+        let (_run, rx) = run(Arc::new(hardware), dir.path());
+        let all = outputs(rx);
+        let error = result(&all).error.as_ref().unwrap();
+        assert_eq!(error.code, "recovery_no_start");
+        assert_eq!(error.hint_key.as_deref(), Some("hint.recovery_no_start_net"));
     }
 
     #[test]

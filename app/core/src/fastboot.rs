@@ -1,7 +1,7 @@
 //! A fastboot client for U-Boot-NG, the recovery boot loader of the Hub and the Hub Pro 2400.
 //!
-//! U-Boot-NG (`build/uboot_ng`) answers fastboot over USB on the Hub (18d1:4ee0) and over UDP on
-//! the Pro 2400's Ethernet (port 5554). The protocol is the same on both: the host sends a command
+//! U-Boot-NG (`build/uboot_ng`) answers fastboot over USB on the Hub (18d1:4ee0) and over UDP
+//! (port 5554) on the Pro 2400's Ethernet or a Hub's USB Ethernet adapter. The protocol is the same on both: the host sends a command
 //! of at most 64 bytes, and the device answers with `INFO` and `TEXT` messages and ends with
 //! `OKAY`, `FAIL` or, for `download:`, `DATA` followed by the data and an `OKAY`.
 //!

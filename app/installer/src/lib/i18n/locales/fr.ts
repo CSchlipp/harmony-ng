@@ -4,7 +4,7 @@ const fr: InstallerCatalog = {
   start: {
     repair: 'Un Hub qui ne démarre plus',
     repair_hint:
-      'Un Hub avec la récupération USB (U-Boot-NG) : réécrire son système, par USB ou, pour un Hub Pro 2400, par le réseau.',
+      'Un Hub avec la récupération USB (U-Boot-NG) : réécrire son système, par USB, ou par le réseau pour un Hub Pro 2400 ou un Hub avec un adaptateur Ethernet USB.',
     title: 'Que voulez-vous installer ?',
     intro:
       'Harmony-NG remplace le logiciel du Logitech Harmony Hub et de ses télécommandes à écran. Les fichiers d’origine sont sauvegardés et vérifiés avant l’installation de Harmony-NG.',
@@ -196,7 +196,7 @@ const fr: InstallerCatalog = {
     enter:
       'Débranchez le Hub. Maintenez Pair enfoncé pendant que vous le branchez à cet ordinateur avec un câble USB de données, jusqu’à ce que son voyant devienne orange.',
     auto: 'Un Hub qui redémarre sans cesse de lui-même passe seul en récupération USB après sept essais : son voyant est orange. Un Hub figé ou débranché ne le fait pas : utilisez Pair.',
-    pro: 'Un Hub Pro 2400 se répare par le réseau : reliez-le à ce réseau en Ethernet.',
+    pro: 'Un Hub Pro 2400, ou un Hub avec un adaptateur Ethernet USB branché avant son démarrage, se répare par le réseau : reliez-le à ce réseau en Ethernet.',
     remote:
       'Une télécommande à écran avec récupération USB se répare par USB : branchez-la à cet ordinateur et maintenez OK et Muet pendant son démarrage, jusqu’à ce que son écran affiche la bande fastboot. Une télécommande dont le système ne démarre pas l’affiche d’elle-même.',
     steps: 'Étapes',
@@ -543,6 +543,8 @@ const fr: InstallerCatalog = {
         'Laissez le Hub branché et recommencez : il reste en récupération USB jusqu’à ce qu’un système soit écrit.',
       recovery_no_start:
         'Si son voyant est orange, il est de nouveau en récupération USB : recommencez, et envoyez le journal exporté si cela se reproduit.',
+      recovery_no_start_net:
+        'Le système a été écrit. Un Hub à adresse fixe répond à cette adresse, pas à celle qu\'il avait en récupération, et un Hub dont l\'Ethernet est désactivé ne répond pas sur le réseau : cherchez-le là. Si son voyant est orange, il est de nouveau en récupération : recommencez.',
       recovery_remote_no_start:
         'Si elle affiche le logo avec la bande fastboot, elle est de nouveau en récupération USB : recommencez, et envoyez le journal exporté si cela se reproduit.',
       host_key_changed:

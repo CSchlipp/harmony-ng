@@ -7,7 +7,7 @@ const en = {
   start: {
     repair: 'A Hub that no longer starts',
     repair_hint:
-      'A Hub with USB recovery (U-Boot-NG): write its system again, over USB or, for a Hub Pro 2400, over the network.',
+      'A Hub with USB recovery (U-Boot-NG): write its system again, over USB, or over the network for a Hub Pro 2400 or a Hub with a USB Ethernet adapter.',
     title: 'What do you want to install?',
     intro:
       'Harmony-NG replaces the software of the Logitech Harmony Hub and of its screen remotes. The original files are saved and checked before Harmony-NG is installed.',
@@ -197,7 +197,7 @@ const en = {
     enter:
       'Unplug the Hub. Hold Pair while you plug it into this computer with a USB data cable, until its light turns amber.',
     auto: 'A Hub that keeps restarting by itself enters USB recovery on its own after seven tries: its light is amber. A Hub that hangs or was unplugged does not: use Pair.',
-    pro: 'A Hub Pro 2400 is repaired over the network: connect it to this network with Ethernet.',
+    pro: 'A Hub Pro 2400, or a Hub with a USB Ethernet adapter plugged in before it starts, is repaired over the network: connect it to this network with Ethernet.',
     remote:
       'A screen remote with USB recovery is repaired over USB: connect it to this computer and hold OK and Mute while it starts, until its screen shows the fastboot band. A remote whose system does not start shows it by itself.',
     steps: 'Steps',
@@ -527,6 +527,8 @@ const en = {
         'Keep the Hub plugged in and start again: it stays in USB recovery until a system is written.',
       recovery_no_start:
         'If its light is amber, it is in USB recovery again: start again, and send the exported log if it happens again.',
+      recovery_no_start_net:
+        'The system was written. A Hub set to a fixed address answers at that address, not at the one it had in recovery, and a Hub with its Ethernet turned off does not answer on the network: look for it there. If its light is amber, it is in recovery again: start again.',
       recovery_remote_no_start:
         'If it shows the logo with the fastboot band, it is in USB recovery again: start again, and send the exported log if it happens again.',
       host_key_changed:

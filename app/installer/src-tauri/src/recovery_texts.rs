@@ -248,17 +248,28 @@ pub fn write_failed(part: &str, detail: &str) -> (Text, Text) {
     )
 }
 
-pub fn no_start(limit_s: u64) -> (Text, Text) {
+/// `net`: the Hub was repaired on the network (a Pro 2400, or a Hub with a USB Ethernet adapter).
+/// Its system was written; a fixed address or Ethernet turned off keeps it from answering where
+/// recovery found it.
+pub fn no_start(limit_s: u64, net: bool) -> (Text, Text) {
     (
         text(
             "error.recovery_no_start",
             "The Hub did not start its system within {limit} s.",
             &[("limit", limit_s.into())],
         ),
-        text(
-            "hint.recovery_no_start",
-            "If its light is amber, it is in USB recovery again: start again, and send the exported log if it happens again.",
-            &[],
-        ),
+        if net {
+            text(
+                "hint.recovery_no_start_net",
+                "The system was written. A Hub set to a fixed address answers at that address, not at the one it had in recovery, and a Hub with its Ethernet turned off does not answer on the network: look for it there. If its light is amber, it is in recovery again: start again.",
+                &[],
+            )
+        } else {
+            text(
+                "hint.recovery_no_start",
+                "If its light is amber, it is in USB recovery again: start again, and send the exported log if it happens again.",
+                &[],
+            )
+        },
     )
 }

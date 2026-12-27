@@ -1,10 +1,12 @@
 # Testing U-Boot-NG on a Harmony Pro 2400 (network fastboot)
 
 U-Boot-NG is the recovery boot loader of Harmony-NG: a Hub that no longer starts can be repaired with
-`fastboot`, without a serial cable. On the regular Hub fastboot runs over USB. The Pro 2400's micro-USB
+`fastboot`, without a serial cable. On the regular Hub fastboot runs over USB, or over a USB Ethernet
+adapter plugged in at start (see [OFFLINE_UNBRICK_AND_ROOT_GUIDE.md](OFFLINE_UNBRICK_AND_ROOT_GUIDE.md)). The Pro 2400's micro-USB
 carries power only, so on the Pro it runs over Ethernet: U-Boot-NG gets an address from your router (DHCP)
 and listens for fastboot on UDP port 5554. One image, `u-boot-ng-hub.uImage`, serves both models: it reads
-the factory skin number (115 on the Pro) and picks USB or network by it.
+the factory skin number (115 on the Pro) and picks the network on the Pro by it; a regular Hub tries a
+USB Ethernet adapter first, then USB.
 
 This test runs U-Boot-NG **from RAM only**. Nothing is written to the flash, and the next power cycle
 starts the Pro exactly as before.

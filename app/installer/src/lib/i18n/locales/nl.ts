@@ -4,7 +4,7 @@ const nl: InstallerCatalog = {
   start: {
     repair: 'Een Hub die niet meer start',
     repair_hint:
-      'Een Hub met USB-herstel (U-Boot-NG): schrijf zijn systeem opnieuw, via USB of, bij een Hub Pro 2400, via het netwerk.',
+      'Een Hub met USB-herstel (U-Boot-NG): schrijf zijn systeem opnieuw, via USB, of via het netwerk bij een Hub Pro 2400 of een Hub met een USB-ethernetadapter.',
     title: 'Wat wilt u installeren?',
     intro:
       'Harmony-NG vervangt de software van de Logitech Harmony Hub en van zijn afstandsbedieningen met scherm. De originele bestanden worden bewaard en gecontroleerd voordat Harmony-NG wordt geïnstalleerd.',
@@ -196,7 +196,7 @@ const nl: InstallerCatalog = {
     enter:
       'Koppel de Hub los. Houd Pair ingedrukt terwijl u hem met een USB-datakabel op deze computer aansluit, tot het lampje oranje wordt.',
     auto: 'Een Hub die steeds vanzelf herstart, gaat na zeven pogingen vanzelf in USB-herstel: het lampje is oranje. Een Hub die vastloopt of werd losgekoppeld niet: gebruik Pair.',
-    pro: 'Een Hub Pro 2400 wordt via het netwerk hersteld: verbind hem via Ethernet met dit netwerk.',
+    pro: 'Een Hub Pro 2400, of een Hub met een USB-ethernetadapter die voor de start is aangesloten, wordt via het netwerk hersteld: verbind hem via Ethernet met dit netwerk.',
     remote:
       'Een afstandsbediening met scherm en USB-herstel wordt via USB hersteld: sluit hem aan op deze computer en houd OK en Dempen ingedrukt terwijl hij start, tot het scherm de fastboot-balk toont. Een afstandsbediening waarvan het systeem niet start, toont die vanzelf.',
     steps: 'Stappen',
@@ -544,6 +544,8 @@ const nl: InstallerCatalog = {
         'Laat de Hub aangesloten en begin opnieuw: hij blijft in USB-herstel tot er een systeem is geschreven.',
       recovery_no_start:
         'Is het lampje oranje, dan staat hij weer in USB-herstel: begin opnieuw en stuur het geëxporteerde logboek als het opnieuw gebeurt.',
+      recovery_no_start_net:
+        'Het systeem is geschreven. Een Hub met een vast adres antwoordt op dat adres, niet op het adres dat hij in herstel had, en een Hub met Ethernet uit antwoordt niet op het netwerk: zoek hem daar. Is het lampje oranje, dan staat hij weer in herstel: begin opnieuw.',
       recovery_remote_no_start:
         'Toont hij het logo met de fastboot-balk, dan staat hij weer in USB-herstel: begin opnieuw en stuur het geëxporteerde logboek als het weer gebeurt.',
       host_key_changed:

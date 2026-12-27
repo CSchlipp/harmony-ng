@@ -48,13 +48,22 @@ v4.0.0; with an older bundle, download them from `main` into the bundle's `tools
 
 A Hub with USB recovery can also be repaired over the network, without a computer on its USB port:
 plug a USB Ethernet adapter into the Hub before it starts, on an OTG Y cable or a powered USB hub that
-also powers the Hub ([USB_BOOT.md](USB_BOOT.md#power)), and connect the adapter to your network.
-In recovery (amber), U-Boot-NG asks DHCP for an address on the adapter and waits for the installer
-app there, as on a Pro 2400. Without a DHCP answer after five tries it falls back to USB recovery.
+also powers the Hub ([USB_BOOT.md](USB_BOOT.md#what-you-need)), and connect the adapter to your
+network. In recovery (amber), U-Boot-NG asks DHCP for an address on the adapter and waits for the
+installer app there, as on a Pro 2400. Without a DHCP answer after five tries (about 3 minutes) it
+falls back to USB recovery and no longer uses the adapter: a cable or a router that comes later
+does not help then, while the light stays amber. Unplug the Hub and start it again.
 
-- Adapters U-Boot-NG drives: Realtek RTL8152 and RTL8153, ASIX AX88772 (AX8817X family) and AX88179.
-  It has no driver for generic CDC (ECM/NCM) adapters, DM9601, RTL8150 or RTL8156 (2.5 Gbit).
+A Hub that uses such an adapter as its normal network gets there by itself: after seven failed
+starts, or when its kernel does not start, it opens recovery on your network with nobody at it, and
+stays there until it is restarted.
+
+- Adapters U-Boot-NG drives: Realtek RTL8152 and RTL8153, ASIX AX88772/A/B and AX88179. It has no
+  driver for generic CDC (ECM/NCM) adapters, ASIX AX88178, SMSC/Microchip LAN95xx, DM9601, RTL8150
+  or RTL8156 (2.5 Gbit): these work under Linux only.
 - An adapter plugged in after the start counts from the next power on.
+- U-Boot-NG sets the adapter up at a normal start too, whenever it looks for a USB stick (the first
+  start after a power cut or a healthy boot), so such a start can take a little longer.
 - Recovery on the network has no password: anyone on the network can write the Hub's flash while
   it is amber. Use a network you trust.
 - Built, not yet tried on a Hub.
