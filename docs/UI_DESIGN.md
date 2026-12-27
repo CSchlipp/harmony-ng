@@ -404,6 +404,16 @@ sent with that device's "It's off".
   that nothing ends, or for a state the device cannot show, shows as an error, in the folded
   line too, and as a warning of the review step. A device's own turn-on and turn-off steps have
   the same line, and the transition preview shows the rules under each step.
+- **Suggested wait** (same Hubs): a command step without a rule of its own, followed by a fixed wait of at
+  least a second (its own and the Delay steps right after it), has a line above its rules when the
+  device's state can show what the command did: how long the Hub only waits now, what it can also wait
+  for, and "Also wait for the state". A click sets that condition, for at most 45 seconds, and unfolds the
+  rules; nothing changes before the click, and nothing is stored before Save. The fixed wait stays: a
+  device can need it after it says that it is on. Suggested for a power command and for an input of the
+  device's list, and only while the source shows the device's power, or its input. Not suggested: a power
+  toggle outside the device's own turn-on and turn-off steps, where the way it leads is not sure; the
+  power of a device known by its Bluetooth link, and Off by a network check, which show the change too
+  late.
 - **Condition step** (Hubs with the capability `step_conditions`, activity sequences only): "Add a
   condition" below the list adds one, first with "was this device on when the switch began?" for a
   device whose state the Hub knows. Its card has, from top to bottom: the state (device, "Is" or "Is

@@ -2,9 +2,11 @@
   import Button from '../../../lib/components/Button.svelte';
   import { t } from '../../../lib/i18n/index.svelte';
   import type { ActivityStep, Device } from '../../../lib/services/types';
+  import type { DeviceStates } from '../../../lib/services/wsProtocol';
   import { moveItem } from '../../../lib/util/list';
   import { conditionStep } from '../conditions';
   import { commandStep, delayStep, stepKind, switchedStep } from '../sequence';
+  import { fixedWait } from '../step-rules';
   import StepRow from './StepRow.svelte';
 
   /**
@@ -24,6 +26,8 @@
     turnsOff?: boolean;
     /** Offers when a step is done and what its failure does (capability `fsm`). */
     rules?: boolean;
+    /** The states of the devices, for the waits the rules suggest; none without them. */
+    states?: DeviceStates;
     /** Offers If steps, and lets those there be edited (capability `step_conditions`). */
     conditions?: boolean;
     /**
@@ -43,6 +47,7 @@
     switched = true,
     turnsOff = false,
     rules = false,
+    states,
     conditions = false,
     branchOf,
     background = false,
@@ -88,6 +93,8 @@
         background={background || (switchedAt >= 0 && index > switchedAt)}
         {turnsOff}
         {rules}
+        {states}
+        wait={fixedWait(steps, index)}
         bind:unfolded={() => unfolded[index] ?? false, (open) => (unfolded[index] = open)}
         onchange={(next) => replace(index, next)}
         onmove={(delta) => rearrange((list) => moveItem(list, index, index + delta))}

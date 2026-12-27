@@ -108,6 +108,8 @@ for (const theme of ['light', 'dark', 'signature', 'signature-glass'] as const) 
         await page.route('**/api/inventory', (route) => route.fulfill({ json: { devices } }));
         await page.goto('/#/activities/1001/edit');
         await page.getByRole('button', { name: 'Steps', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Also wait for the state' })).toBeVisible();
+        expect(await seriousViolations(page)).toEqual([]);
         await page.getByText('When it is done, and if it fails').first().click();
         await page
           .getByRole('combobox', { name: 'The step is done' })

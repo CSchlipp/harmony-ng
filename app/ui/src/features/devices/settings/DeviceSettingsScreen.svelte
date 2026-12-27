@@ -55,7 +55,8 @@
    */
   interface Props extends ScreenProps {
     inventory?: Pick<InventoryStore, 'devices' | 'error' | 'load' | 'follow' | 'device'>;
-    hub?: Pick<HubStore, 'btStatus'> & Partial<Pick<HubStore, 'snapshot' | 'rfStatus'>>;
+    hub?: Pick<HubStore, 'btStatus'> &
+      Partial<Pick<HubStore, 'snapshot' | 'rfStatus' | 'deviceStates'>>;
     http?: Pick<HubHttpClient, 'get' | 'post'>;
     snackbar?: Pick<SnackbarService, 'show'>;
   }
@@ -211,6 +212,7 @@
         bind:form
         inventory={inventory.devices ?? []}
         rules={hasStepRules(hub)}
+        states={hub.deviceStates}
       />
 
       <section aria-labelledby="ds-timing">

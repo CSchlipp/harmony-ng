@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
+import { deviceStateOnFixture } from '../../src/test/fixtures/deviceState.ts';
 import { snapshotWith } from '../../src/test/fixtures/snapshot.ts';
 import { rfStatus } from './support/rf-hub.ts';
 import { pendingPushEvent } from './support/rf-status.ts';
@@ -412,6 +413,44 @@ test('waits for the state of a device that has a source, on a phone', async ({ p
   await expect(page).toHaveURL(/#\/activities$/);
   expect(hub.posts[0]!.body.startSequence).toEqual([
     { ...step, complete: 'verified', verify: { condition: 'input=HDMI 1', timeout_ms: 20000 } },
+  ]);
+});
+
+test('suggests to wait for the state beside a fixed wait, on a small phone', async ({ page }) => {
+  const hub = await fakeHub(page);
+  const step = { type: 'Command', deviceId: '3', command: 'PowerOn', delay: 5000 };
+  hub.activities[0]!.startSequence = [step];
+  await page.route('**/api/inventory', (route) =>
+    route.fulfill({
+      json: { devices: devices.map((device) => ({ ...device, stateSource: 'ha' })) },
+    }),
+  );
+  const state = { ...deviceStateOnFixture, device: '3' };
+  await page.routeWebSocket('**/ws', (socket) =>
+    socket.send(JSON.stringify({ ...snapshotWith('fsm'), device_state: [state] })),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/#/activities/2/edit');
+  await page.getByRole('button', { name: 'Steps', exact: true }).click();
+  await expect(page.getByText(/^After this command the Hub only waits 5 s/)).toBeVisible();
+  const take = page.getByRole('button', { name: 'Also wait for the state' });
+  await take.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(take).toHaveCount(0);
+  await expect(page.locator('summary')).toBeFocused();
+  await expect(page.locator('summary')).toHaveText('Waits for the state “On”');
+  await expect(page.getByRole('spinbutton', { name: 'Wait after (ms)' })).toHaveValue('5000');
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+  expect(hub.posts).toEqual([]);
+
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/#\/activities$/);
+  expect(hub.posts[0]!.body.startSequence).toEqual([
+    { ...step, complete: 'verified', verify: { condition: 'on', timeout_ms: 45000 } },
   ]);
 });
 

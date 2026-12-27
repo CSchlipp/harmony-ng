@@ -2,10 +2,16 @@ import { t, type MessageKey } from '../../lib/i18n/index.svelte';
 import { isMacro } from '../../lib/services/commands';
 import { commandIndex, commandOf, POWER_NAMES } from '../../lib/services/devices';
 import type { HubStore } from '../../lib/services/hub.svelte';
-import type { ActivityStep, Device, DeviceCommand } from '../../lib/services/types';
+import type {
+  ActivityStep,
+  Device,
+  DeviceCommand,
+  DeviceStateEntry,
+  StepVerify,
+} from '../../lib/services/types';
 import { canConfirm, stateSource } from '../devices/devices';
 import { readInputs } from '../devices/settings/device-inputs';
-import { readSequence, stepUsesCommand } from './sequence';
+import { DEFAULT_DELAY_MS, readSequence, stepKind, stepUsesCommand } from './sequence';
 
 /**
  * When a command step is over and what its failure does: its `complete` and `on_fail`
@@ -97,6 +103,59 @@ export function withCondition(step: ActivityStep, device: Device, condition: str
   const late = condition === 'off' && stateSource(device) === 'bt_link';
   const verify = { ...(late && { timeout_ms: LINK_OFF_MS }), ...step.verify, condition };
   return { ...step, complete: 'verified', verify };
+}
+
+/** The fixed wait after a command step: its own delay and that of the Delay steps right after it. */
+export function fixedWait(steps: readonly ActivityStep[], index: number): number {
+  let wait = steps[index]?.delay ?? 0;
+  for (const step of steps.slice(index + 1)) {
+    if (stepKind(step) !== 'delay') break;
+    wait += step.delay ?? DEFAULT_DELAY_MS;
+  }
+  return wait;
+}
+
+interface SuggestOptions {
+  /** The fixed wait after the step (`fixedWait`). */
+  wait: number;
+  /** The device's state as the Hub has it now. */
+  state: DeviceStateEntry | undefined;
+  powerSteps: boolean;
+  turnsOff: boolean;
+}
+
+/**
+ * The step waiting for its device's state too, where that is safe to suggest beside its fixed wait
+ * (docs/UI_DESIGN.md 7.4), else undefined. The wait stays: the Hub counts the step's own delay from
+ * the send, while it waits for the state (orchestrator.c, `main_step_send`), so nothing goes out
+ * earlier than before.
+ */
+export function suggestedWait(
+  step: ActivityStep,
+  device: Device | undefined,
+  { wait, state, powerSteps, turnsOff }: SuggestOptions,
+): (ActivityStep & { verify: Required<StepVerify> }) | undefined {
+  if (!device || step.complete || step.on_fail || wait < VERIFY_MS.min) return undefined;
+  const command = stepCommand(step, device);
+  const [condition, other] = stateConditions(step, device, turnsOff);
+  if (!command || !condition) return undefined;
+
+  if (condition.startsWith(INPUT)) {
+    // A source that shows no input now may never show one, and a command two inputs share says
+    // nothing about which.
+    if (!state?.input || other?.startsWith(INPUT)) return undefined;
+  } else {
+    // Which way a toggle leads is sure only in the device's own steps.
+    const known = ['power_on', 'power_off', ...(powerSteps ? ['power_toggle'] : [])];
+    if (!known.includes(commandClass(device, command))) return undefined;
+    if (!state || state.power === 'unknown') return undefined;
+    // The link often opens only after the switch, and closes some 20 s after the device went off;
+    // a probe needs two failures, 10 s apart, for `off` (docs/API.md 13.2, 13.3).
+    const source = stateSource(device);
+    if (source === 'bt_link' || (source === 'probe' && condition === 'off')) return undefined;
+  }
+  // Until then the state can be the old one, which would fail a step that worked.
+  return { ...step, complete: 'verified', verify: { condition, timeout_ms: OLD_STATE_MS } };
 }
 
 /** Whether a `verified` power toggle is over before a state that would send it again counts. */
