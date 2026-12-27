@@ -199,6 +199,16 @@ const nb: Catalog = {
       'Et tall fra {low} til {high}. Til da lagres den uten verdi, og Huben sender ingenting.',
     not_an_option:
       '{value} tilbys ikke nå. Verdien blir lagret, og Huben sender ingenting før enheten tilbyr den igjen.',
+    way: 'Hva et trykk gjør',
+    set: 'Sett til',
+    increase: 'Øk med',
+    decrease: 'Reduser med',
+    amount: 'Mengde ({unit})',
+    amount_hint: 'I trinn på {step}, opptil {max} {unit}, fra verdien enheten har da.',
+    by_range:
+      'Et tall opptil {max} {unit}, større enn 0. Til da lagres den uten verdi, og Huben sender ingenting.',
+    no_by:
+      'Home Assistant tilbyr ikke trinn for denne kommandoen nå. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til enhet',
@@ -1425,6 +1435,7 @@ const nb: Catalog = {
     state_stopped: 'Stoppet',
     state_disabled: 'Av',
     state_incompatible: 'Må oppdateres',
+    state_on_demand: 'Ved behov',
     version: 'Versjon {version}',
     restarts: {
       one: 'startet på nytt {count} gang',
@@ -2676,6 +2687,8 @@ const nb: Catalog = {
     problem_step_command_missing: '{sequence}, trinn {step}: velg en kommando.',
     problem_step_command_unknown:
       '{sequence}, trinn {step}: {device} har ingen kommando {command}.',
+    problem_step_value_missing:
+      '{sequence}, trinn {step}: {command} på {device} har ingen verdi ennå, så huben sender ingenting. Velg en i trinnet.',
     problem_step_device_outside:
       '{sequence}, trinn {step}: {device} er ikke en av aktivitetens enheter, så huben slår den ikke på.',
     problem_step_unconfirmed:

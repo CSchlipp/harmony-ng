@@ -198,6 +198,17 @@ const es: Catalog = {
       'Un número de {low} a {high}. Mientras tanto se guarda sin valor y el Hub no envía nada.',
     not_an_option:
       '{value} no se ofrece ahora. Sigue guardado y el Hub no envía nada hasta que el dispositivo lo vuelva a ofrecer.',
+    way: 'Qué hace una pulsación',
+    set: 'Fijar en',
+    increase: 'Aumentar',
+    decrease: 'Disminuir',
+    amount: 'Cantidad ({unit})',
+    amount_hint:
+      'En pasos de {step}, hasta {max} {unit}, a partir del valor que tenga entonces el dispositivo.',
+    by_range:
+      'Un número de hasta {max} {unit}, mayor que 0. Mientras tanto se guarda sin valor y el Hub no envía nada.',
+    no_by:
+      'Home Assistant no ofrece pasos para este comando ahora. El Hub no envía nada hasta que los ofrezca.',
   },
   device_new: {
     add: 'Añadir dispositivo',
@@ -1428,6 +1439,7 @@ const es: Catalog = {
     state_stopped: 'Detenido',
     state_disabled: 'Desactivado',
     state_incompatible: 'Necesita una actualización',
+    state_on_demand: 'Bajo demanda',
     version: 'Versión {version}',
     restarts: {
       one: 'reiniciado {count} vez',
@@ -2688,6 +2700,8 @@ const es: Catalog = {
     problem_step_command_missing: '{sequence}, paso {step}: elige un comando.',
     problem_step_command_unknown:
       '{sequence}, paso {step}: {device} no tiene el comando {command}.',
+    problem_step_value_missing:
+      '{sequence}, paso {step}: {command} de {device} aún no tiene valor, así que el Hub no envía nada. Elige uno en el paso.',
     problem_step_device_outside:
       '{sequence}, paso {step}: {device} no es uno de los dispositivos de la actividad, así que el Hub no lo enciende.',
     problem_step_unconfirmed:

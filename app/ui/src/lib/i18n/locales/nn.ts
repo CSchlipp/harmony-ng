@@ -200,6 +200,16 @@ const nn: Catalog = {
       'Eit tal frå {low} til {high}. Til då blir han lagra utan verdi, og Huben sender ingenting.',
     not_an_option:
       '{value} er ikkje tilboden no. Verdien blir lagra, og Huben sender ingenting før eininga tilbyr han igjen.',
+    way: 'Kva eit trykk gjer',
+    set: 'Set til',
+    increase: 'Auk med',
+    decrease: 'Reduser med',
+    amount: 'Mengd ({unit})',
+    amount_hint: 'I steg på {step}, opptil {max} {unit}, frå verdien eininga har då.',
+    by_range:
+      'Eit tal opptil {max} {unit}, større enn 0. Til då blir han lagra utan verdi, og Huben sender ingenting.',
+    no_by:
+      'Home Assistant tilbyr ikkje steg for denne kommandoen no. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til eining',
@@ -1431,6 +1441,7 @@ const nn: Catalog = {
     state_stopped: 'Stoppa',
     state_disabled: 'Av',
     state_incompatible: 'Må oppdaterast',
+    state_on_demand: 'Ved behov',
     version: 'Versjon {version}',
     restarts: {
       one: 'starta på nytt {count} gong',
@@ -2683,6 +2694,8 @@ const nn: Catalog = {
       '{sequence}, steg {step}: eininga finst ikkje lenger på huben ({command}).',
     problem_step_command_missing: '{sequence}, steg {step}: vel ein kommando.',
     problem_step_command_unknown: '{sequence}, steg {step}: {device} har ingen kommando {command}.',
+    problem_step_value_missing:
+      '{sequence}, steg {step}: {command} på {device} har ingen verdi enno, så huben sender ingenting. Vel ein i steget.',
     problem_step_device_outside:
       '{sequence}, steg {step}: {device} er ikkje ei av einingane i aktiviteten, så huben slår ho ikkje på.',
     problem_step_unconfirmed:

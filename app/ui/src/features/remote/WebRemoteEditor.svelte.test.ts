@@ -7,7 +7,7 @@ import { createRouter } from '../../lib/router/router.svelte';
 import type { HubHttpClient } from '../../lib/services/http';
 import { InventoryStore, type InventoryHttp } from '../../lib/services/inventory.svelte';
 import type { RemoteLayout } from '../../lib/services/remote-layouts';
-import type { Device } from '../../lib/services/types';
+import type { Device, RemoteSlotMap } from '../../lib/services/types';
 import {
   lamp,
   movieActivity,
@@ -28,11 +28,14 @@ const stops: (() => void)[] = [];
 /** The editor opened on "Watch a Movie", in a window with room for its panel beside the remote. */
 async function setup({
   layouts = {},
+  map,
   devices = remoteDevicesFixture,
   width = 1440,
   id = movieActivity.id,
 }: {
   layouts?: Record<string, unknown>;
+  /** The buttons of the Hub's one remote, if it has one. */
+  map?: RemoteSlotMap;
   devices?: Device[];
   width?: number;
   id?: string;
@@ -48,7 +51,8 @@ async function setup({
   harness.http.get.mockImplementation(async (path: string) => {
     if (path === '/api/inventory') return { devices: structuredClone(devices) };
     if (path === '/api/ui-remote-layout') return structuredClone(file);
-    if (path === '/api/rf/status') return { slots: [] };
+    if (path === '/api/rf/status') return { slots: map ? [{ slot: 1, active: true }] : [] };
+    if (path === '/api/rf-mapping?slot=1') return structuredClone(map);
     return { activities: [movieActivity, radioActivity], currentId: '-1', state: 0 };
   });
   harness.http.post.mockImplementation(async (path: string, body?: unknown) => {
@@ -403,14 +407,14 @@ describe('the web remote’s editor', () => {
     const undo = () => button('Undo');
 
     /** The panel of a button that sends Brightness. */
-    async function open(fields: WebKey = {}) {
+    async function open(fields: WebKey = {}, light = lounge) {
       const brightness = { deviceId: '21', command: 'Brightness' };
       const keys = [
         { ...brightness, ...fields },
         { ...brightness, value: 0.2 },
       ];
       const harness = await setup({
-        devices: [...remoteDevicesFixture, lounge, hall],
+        devices: [...remoteDevicesFixture, light, hall],
         layouts: { [MOVIE]: { sections: [{ keys }] } },
       });
       await harness.user.click(at('slot-0-0'));
@@ -434,6 +438,86 @@ describe('the web remote’s editor', () => {
       await user.click(screen.getByRole('option', { name: 'Scene' }));
       expect(screen.getByRole('combobox', { name: 'Value' })).toHaveValue('');
       expect(await saved()).toEqual({ deviceId: '22', command: 'Scene' });
+    });
+
+    const lamp: Device = {
+      ...lounge,
+      commands: [{ name: 'Brightness', kind: 'slider', by: true, ha: { key: 'brightness' } }],
+    };
+
+    it('replaces a step again, without keeping both', async () => {
+      const { user, saved } = await open({ by: 10 }, lamp);
+      await user.selectOptions(screen.getByLabelText('What a press does'), 'Set to');
+      await user.type(level(), '40');
+      expect(await saved()).toEqual({ deviceId: '21', command: 'Brightness', value: 0.4 });
+    });
+
+    it('has nothing against a stored step above the present range, and names it', async () => {
+      const { user } = await open({ by: 120 }, lamp);
+      expect(screen.getByText('Lounge › Brightness +120 %')).toBeInTheDocument();
+      const field = screen.getByRole('spinbutton', { name: 'Amount (%)' });
+      expect(field).toHaveValue(120);
+      expect(screen.queryByText(/saved without a value/)).toBeNull();
+      await user.type(field, '1');
+      expect(screen.getByText(/saved without a value/)).toBeInTheDocument();
+    });
+
+    it('names the step of a key that follows a remote, through a Combined device too', async () => {
+      const heating: Device = {
+        id: '23',
+        name: 'Heating',
+        type: 'HomeAssistant',
+        commands: [
+          {
+            name: 'Temperature',
+            kind: 'slider',
+            by: true,
+            range: [15, 32],
+            step: 0.5,
+            unit: '°C',
+            ha: { key: 'temperature' },
+          },
+        ],
+      };
+      const room: Device = {
+        id: '24',
+        name: 'Room',
+        type: 'Combined',
+        commands: [{ name: 'Warmer', transport: 'ha', ha: { device: '23', key: 'temperature' } }],
+      };
+      const step = (deviceId: string, command: string, by: number) => ({
+        action: 'device_cmd',
+        deviceId,
+        command,
+        by,
+      });
+      const { user } = await setup({
+        devices: [...remoteDevicesFixture, lamp, heating, room],
+        map: {
+          activities: {
+            [movieActivity.id]: {
+              VolumeUp: step('21', 'Brightness', 5),
+              VolumeDown: step('24', 'Warmer', -0.5),
+            },
+          },
+        },
+      });
+
+      await user.click(button('Volume up, Lounge, Brightness +5 %'));
+      expect(screen.getByText('Lounge › Brightness +5 % · Buttons step')).toBeInTheDocument();
+      await user.click(button('Volume down, Room, Warmer -0.5 °C'));
+      expect(screen.getByText('Room › Warmer -0.5 °C · Buttons step')).toBeInTheDocument();
+    });
+
+    it('is replaced by a step where the slider takes one', async () => {
+      const { user, saved, sends } = await open({ value: 0.3 }, lamp);
+      expect(screen.getByRole('option', { name: /one press/ })).toBeInTheDocument();
+      await user.selectOptions(screen.getByLabelText('What a press does'), 'Increase by');
+      await user.type(screen.getByRole('spinbutton', { name: 'Amount (%)' }), '10');
+      expect(screen.getByRole('option', { name: /repeats/ })).toBeInTheDocument();
+      await user.click(button('Try it'));
+      expect(sends()).toEqual([expect.objectContaining({ command: 'Brightness', by: 10 })]);
+      expect(await saved()).toEqual({ deviceId: '21', command: 'Brightness', by: 10 });
     });
 
     it('stays as it is stored when only the label changes', async () => {

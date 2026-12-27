@@ -200,6 +200,17 @@ const nl: Catalog = {
       'Een getal van {low} tot {high}. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
     not_an_option:
       '{value} wordt nu niet aangeboden. De waarde blijft bewaard en de Hub verstuurt niets tot het apparaat haar weer aanbiedt.',
+    way: 'Wat een druk doet',
+    set: 'Instellen op',
+    increase: 'Verhogen met',
+    decrease: 'Verlagen met',
+    amount: 'Hoeveelheid ({unit})',
+    amount_hint:
+      'In stappen van {step}, tot {max} {unit}, vanaf de waarde die het apparaat dan heeft.',
+    by_range:
+      'Een getal tot {max} {unit}, groter dan 0. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
+    no_by:
+      'Home Assistant biedt nu geen stappen aan voor deze opdracht. De Hub verstuurt niets tot dat wel zo is.',
   },
   device_new: {
     add: 'Apparaat toevoegen',
@@ -1436,6 +1447,7 @@ const nl: Catalog = {
     state_stopped: 'Gestopt',
     state_disabled: 'Uitgeschakeld',
     state_incompatible: 'Update nodig',
+    state_on_demand: 'Op aanvraag',
     version: 'Versie {version}',
     restarts: {
       one: '{count} keer herstart',
@@ -2713,6 +2725,8 @@ const nl: Catalog = {
     problem_step_command_missing: '{sequence}, stap {step}: kies een commando.',
     problem_step_command_unknown:
       '{sequence}, stap {step}: {device} heeft geen commando {command}.',
+    problem_step_value_missing:
+      '{sequence}, stap {step}: {command} van {device} heeft nog geen waarde, dus de Hub verstuurt niets. Kies er een in de stap.',
     problem_step_device_outside:
       '{sequence}, stap {step}: {device} hoort niet bij de apparaten van de activiteit, dus de Hub zet het niet aan.',
     problem_step_unconfirmed:

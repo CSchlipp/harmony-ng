@@ -201,6 +201,17 @@ const de: Catalog = {
       'Eine Zahl von {low} bis {high}. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
     not_an_option:
       '{value} wird gerade nicht angeboten. Der Wert bleibt gespeichert, und der Hub sendet nichts, bis das Gerät ihn wieder anbietet.',
+    way: 'Was ein Tastendruck tut',
+    set: 'Setzen auf',
+    increase: 'Erhöhen um',
+    decrease: 'Verringern um',
+    amount: 'Betrag ({unit})',
+    amount_hint:
+      'In Schritten von {step}, bis {max} {unit}, ausgehend vom Wert, den das Gerät dann hat.',
+    by_range:
+      'Eine Zahl bis {max} {unit}, größer als 0. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
+    no_by:
+      'Home Assistant bietet für diesen Befehl gerade keine Schritte an. Der Hub sendet nichts, bis es das tut.',
   },
   device_new: {
     add: 'Gerät hinzufügen',
@@ -1449,6 +1460,7 @@ const de: Catalog = {
     state_stopped: 'Gestoppt',
     state_disabled: 'Deaktiviert',
     state_incompatible: 'Update nötig',
+    state_on_demand: 'Bei Bedarf',
     version: 'Version {version}',
     restarts: {
       one: '{count}-mal neu gestartet',
@@ -2731,6 +2743,8 @@ const de: Catalog = {
     problem_step_command_missing: '{sequence}, Schritt {step}: wähle einen Befehl.',
     problem_step_command_unknown:
       '{sequence}, Schritt {step}: {device} hat keinen Befehl {command}.',
+    problem_step_value_missing:
+      '{sequence}, Schritt {step}: {command} von {device} hat noch keinen Wert, der Hub sendet also nichts. Im Schritt einen wählen.',
     problem_step_device_outside:
       '{sequence}, Schritt {step}: {device} gehört nicht zu den Geräten der Aktion, der Hub schaltet es also nicht ein.',
     problem_step_unconfirmed:

@@ -315,9 +315,9 @@ name"). Ctrl/Cmd+Z in the label field undoes the whole label, as one change of t
 
 A key says what it sends. It may get a label of its own. Without one, it keeps its name and icon
 while it sends one of its own commands (any device's `Menu` on Menu); given another command (a
-set-top box's `TVGuide` on Menu), it shows that command's name. The key's caption, its accessible
-name and the "what it sends" line say the same. Reset to default gives the key its name and icon
-back.
+set-top box's `TVGuide` on Menu), it shows that command's name, with the step for one that changes a
+slider by a step (`Brightness +5 %`). The key's accessible name and the "what it sends" line name the
+command in the same way. Reset to default gives the key its name and icon back.
 
 **Control layout** (Settings → App) defaults to Standard, the keypad above. The optional
 Navigation + playback layout has two tabs, with the volume keys above both. Navigation shows the
@@ -405,9 +405,11 @@ sent with that device's "It's off".
   not know the state after it closed the Bluetooth link itself. A condition with groups in groups
   shows as one line of text and is kept; its lists can be edited, and so can an `If` step that came
   in a branch. The Inputs step proposes no input for a device that has one under a condition: there
-  and in Review it reads "Only under a condition". A sequence with a condition cannot be tested
-  live, and the transition preview shows a condition as one line. An older Hub, or one whose
-  capabilities are not read yet, shows the step as a line that can be moved and deleted.
+  and in Review it reads "Only under a condition". Nor does it propose a command that needs a value
+  (a Home Assistant source list): Review warns of every step whose command has no value yet. A
+  sequence with a condition cannot be tested live, and the transition preview shows a condition as
+  one line. An older Hub, or one whose capabilities are not read yet, shows the step as a line that
+  can be moved and deleted.
 - **Buttons editor:** three tabs, On-screen (ordered list, add, reorder), Hard keys (list by
   group, each row "key → device · command", with a hold action where supported), Gestures
   (where the remote supports them). Per-remote differences are shown per row ("Elite differs").
