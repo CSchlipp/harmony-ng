@@ -59,6 +59,8 @@ void ui_clear_panel(void);
 void ui_empty(const char *title, const char *hint, const char *detail);
 /* The press highlight waits this long with the finger still before it shows */
 #define UI_PRESS_DELAY_MS 100
+/* A quick tap's press is drawn after its action only within this time */
+#define UI_TAP_PRESS_MS 250
 void ui_press_begin(void);
 void ui_press_cancel(void);
 /* ms until an armed press should show (0: now), -1 when none is waiting */
@@ -68,6 +70,8 @@ void ui_press_tick(uint64_t now_ms);
 /* A tap lifting before the delay: show its press now so the release ink can fade it.
  * Returns whether a frame is needed. */
 bool ui_press_show_for_tap(void);
+/* The action replaced the controls without changing screen_place(). */
+void ui_press_drop_tap(void);
 bool ui_press_was_drawn(void);
 bool ui_pressed(int x, int y, int w, int h);
 /* Overlay renderers already hold their own locks, so skip modal checks. */
