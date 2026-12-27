@@ -3132,7 +3132,7 @@ const nl: Catalog = {
       'Een computer die op de USB-poort van de Hub is aangesloten, kan het wifi-netwerk lezen en instellen. Schakel dit uit als anderen een kabel kunnen aansluiten.',
     usb_adapter: 'USB-wifi-adapter',
     usb_adapter_hint:
-      'Een USB-adapter met Wi-Fi 5 die bij het opstarten is aangesloten, wordt de wifi van de Hub, met netwerken op 5 GHz.',
+      'Een USB-adapter met Wi-Fi 5, 6 of 7 die bij het opstarten is aangesloten, wordt de wifi van de Hub, met netwerken op 5 GHz.',
     usb_adapter_in_use: 'De adapter is nu de wifi van de Hub.',
     usb_adapter_not_found: 'Aan, maar bij de laatste start is geen adapter gevonden.',
     save_apply: 'Opslaan en toepassen',

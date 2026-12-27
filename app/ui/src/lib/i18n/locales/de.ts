@@ -3160,7 +3160,7 @@ const de: Catalog = {
       'Ein Computer am USB-Anschluss des Hubs kann sein WLAN lesen und festlegen. Schalten Sie das aus, wenn andere ein Kabel einstecken können.',
     usb_adapter: 'USB-WLAN-Adapter',
     usb_adapter_hint:
-      'Ein USB-WLAN-Adapter mit Wi-Fi 5, der beim Start eingesteckt ist, wird das WLAN des Hubs, mit Netzen auf 5 GHz.',
+      'Ein USB-WLAN-Adapter mit Wi-Fi 5, 6 oder 7, der beim Start eingesteckt ist, wird das WLAN des Hubs, mit Netzen auf 5 GHz.',
     usb_adapter_in_use: 'Der Adapter ist jetzt das WLAN des Hubs.',
     usb_adapter_not_found: 'Ein, aber beim letzten Start wurde kein Adapter gefunden.',
     save_apply: 'Speichern und anwenden',

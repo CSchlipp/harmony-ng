@@ -92,7 +92,8 @@
         return t('kpkg.installing');
       case 'installed':
         // a refused Remove (a driver of it is loaded)
-        return st.failed && st.message.includes(pkg.name)
+        // the whole name: "usb-wifi6" holds "usb-wifi"
+        return st.failed && new RegExp(`\\b${pkg.name}(?![\\w-])`).test(st.message)
           ? t('kpkg.installed') + '. ' + t('kpkg.failed', { message: st.message })
           : t('kpkg.installed');
       case 'restart':

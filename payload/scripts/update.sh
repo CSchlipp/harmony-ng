@@ -3021,13 +3021,28 @@ kpkg_wanted() {
       kpkg_name_ok "$_kw" && echo "$_kw"
     done
     [ -s /cache/kernel6/usb-storage ] && echo usb-storage
-    kpkg_adapter_on && echo usb-wifi
+    kpkg_adapter_on && kpkg_adapter_pkg
   } | sort -u
 }
 
 kpkg_adapter_on() {
   [ -f /data/harmony/ethernet.conf ] || return 1
   tr -d '\r"' < /data/harmony/ethernet.conf 2>/dev/null | grep -qx 'USB_WIFI_ADAPTER=1'
+}
+
+# kpkg_adapter_pkg: the package that holds the USB Wi-Fi adapter's driver (the one rc.sh took, or
+# found without its package), from kpkg.index as rc.sh kpkg_of does; usb-wifi when none is known
+kpkg_adapter_pkg() {
+  _kad=$(cat /tmp/harmony_wifi_adapter /tmp/harmony_usb_wifi_pkg_missing 2>/dev/null | sed -n 1p)
+  _kap=""
+  [ -n "$_kad" ] && _kap=$(awk -v m="/$_kad.ko" 'substr($2, length($2) - length(m) + 1) == m { print $1; exit }' "$KPKG_INDEX" 2>/dev/null)
+  echo "${_kap:-usb-wifi}"
+}
+
+# kpkg_is_wifi NAME: 0 for a USB Wi-Fi adapter package
+kpkg_is_wifi() {
+  case "$1" in usb-wifi|usb-wifi6) return 0 ;; esac
+  return 1
 }
 
 # kpkg_wifi_24_fallback: 0 when an active stored SSID is seen on 2.4 GHz (2412-2484 MHz) in a
@@ -3126,23 +3141,24 @@ kpkg_platform() {
 }
 
 # kpkg_required NAME: 0 when the Hub cannot do without it: usb-storage with the data on a stick
-# (init needs it), usb-wifi with the USB Wi-Fi adapter switch on (USB_WIFI_ADAPTER=1).
+# (init needs it), the adapter's package (usb-wifi or usb-wifi6, kpkg_adapter_pkg) with the USB
+# Wi-Fi adapter switch on (USB_WIFI_ADAPTER=1).
 kpkg_required() {
   case "$1" in
     usb-storage) kpkg_stick ;;
-    usb-wifi) kpkg_adapter_on ;;
+    usb-wifi|usb-wifi6) kpkg_adapter_on && [ "$1" = "$(kpkg_adapter_pkg)" ] ;;
     *) return 1 ;;
   esac
 }
 
-# kpkg_pre_reboot_required NAME: 0 when NAME must be on flash before the restart; usb-wifi can
+# kpkg_pre_reboot_required NAME: 0 when NAME must be on flash before the restart; the adapter's can
 # wait when an active stored SSID is seen on 2.4 GHz (in a fresh 2.4 GHz scan or in the last
 # 3 minutes) so built-in ath9k can connect after reboot while rc.sh installs it.
 # Decided once per run (KPKG_WIFI_DEFER) so the required and optional passes never disagree.
 KPKG_WIFI_DEFER=""
 kpkg_pre_reboot_required() {
   kpkg_required "$1" || return 1
-  if [ "$1" = usb-wifi ]; then
+  if kpkg_is_wifi "$1"; then
     if [ -z "$KPKG_WIFI_DEFER" ]; then
       if kpkg_wifi_24_fallback; then KPKG_WIFI_DEFER=1; else KPKG_WIFI_DEFER=0; fi
     fi
@@ -3349,7 +3365,7 @@ kpkg_bring_optional() {
       ''|*[!0-9]*) ;;
       *)
         if [ "$_kbf" -lt "$_kbk" ]; then
-          if [ "$_kbn" = usb-wifi ] && kpkg_required "$_kbn"; then
+          if kpkg_is_wifi "$_kbn" && kpkg_required "$_kbn"; then
             echo "[!] No room for the $_kbn package of the new system (${_kbk} KB needed, ${_kbf} KB free). The Hub will use built-in 2.4 GHz Wi-Fi after the restart while rc.sh installs it (the adapter is used at the following restart)."
           else
             echo "[!] No room for the $_kbn package of the new system (${_kbk} KB needed, ${_kbf} KB free). Nothing uses it now: install it again after the update if you need it."
@@ -3365,7 +3381,7 @@ kpkg_bring_optional() {
     sed 's/^\[-\]/[!]/' "$TMPDIR/kpkg-get.log" 2>/dev/null
     rm -f "$TMPDIR/kpkg-get.log"
     if [ $_kbr != 0 ]; then
-      if [ "$_kbn" = usb-wifi ] && kpkg_required "$_kbn"; then
+      if kpkg_is_wifi "$_kbn" && kpkg_required "$_kbn"; then
         echo "[!] The new system will use built-in 2.4 GHz Wi-Fi after the restart while rc.sh installs $_kbn (the adapter is used at the following restart)."
       else
         echo "[!] The new system comes without the $_kbn package. Nothing uses it now: install it again after the update if you need it."
@@ -3566,7 +3582,7 @@ do_kpkg_install() {
   rm -f /cache/kernel6/usb-pkg-missing 2>/dev/null
   /cache/bin/sync 2>/dev/null || sync 2>/dev/null || true
   echo "[+] Installed the $_n package (build $KPKG_BUILD)."
-  [ "$_n" = usb-wifi ] && echo "[*] A USB Wi-Fi adapter is taken at the next restart."
+  kpkg_is_wifi "$_n" && echo "[*] A USB Wi-Fi adapter is taken at the next restart."
   kpkg_end 0
 }
 
@@ -3585,7 +3601,7 @@ do_kpkg_remove() {
     echo "[-] The Hub's data are on a USB stick, which it reaches only with the $_n package: move them back to the flash first."
     return 1
   fi
-  if [ "$_n" = usb-wifi ] && kpkg_adapter_on; then
+  if kpkg_is_wifi "$_n" && kpkg_required "$_n"; then
     echo "[-] The USB Wi-Fi adapter switch is on: turn it off first."
     return 1
   fi

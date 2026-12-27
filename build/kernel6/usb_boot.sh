@@ -26,6 +26,7 @@
 #                                       on the system, installed as update.sh kpkg-install does
 #                                       (cache/kernel6/pkg/<build>/<package>): a stick has room
 #                                       for all of them, and updates keep the installed ones
+#                                       (not usb-storage, which a stick system does not use)
 #
 # Booted from the stick, it is /usb; booted from the flash, the port goes to host mode
 # (usb_storage.sh scan: the USB device side goes until the next boot) and the stick is mounted on
@@ -295,7 +296,7 @@ list)
     ;;
 
 *)
-    sed -n '8,27p' "$0" >&2
+    sed -n '8,29p' "$0" >&2
     exit 2
     ;;
 esac

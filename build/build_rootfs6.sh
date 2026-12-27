@@ -193,8 +193,14 @@ FW_DIR="$HOME/kbuild6/linux-firmware-$LINUX_FW_TAG"
 mkdir -p "$FW_DIR"
 while read -r pkg sum src dst; do
     f="$FW_DIR/$(basename "$src")"
-    [ -f "$f" ] || curl -fsSL -o "$f" \
-        "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/$src?h=$LINUX_FW_TAG"
+    # two hosts (git.kernel.org refused a request with 403 on CI, #1207), each with retries; to a
+    # temporary name, so that a cut download does not stay as a bad file
+    for url in "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/$src?h=$LINUX_FW_TAG" \
+               "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/$LINUX_FW_TAG/$src"; do
+        [ -f "$f" ] && break
+        curl -fsSL --retry 3 --retry-all-errors -o "$f.part" "$url" && mv "$f.part" "$f" || rm -f "$f.part"
+    done
+    [ -f "$f" ] || { echo "Error: could not download $src" >&2; exit 1; }
     echo "$sum  $f" | sha256sum -c --quiet - || { echo "Error: $f is not the expected file" >&2; exit 1; }
     d="$(pkgdir "$pkg" firmware usr/lib/kernel6/firmware)/$dst"
     mkdir -p "$(dirname "$d")"

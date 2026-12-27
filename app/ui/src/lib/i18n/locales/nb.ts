@@ -3091,7 +3091,7 @@ const nb: Catalog = {
       'En datamaskin som er koblet til hubens USB-port, kan lese og angi Wi-Fi-nettverket. Slå det av hvis andre kan koble til en kabel.',
     usb_adapter: 'USB Wi-Fi-adapter',
     usb_adapter_hint:
-      'En USB Wi-Fi 5-adapter som er koblet til ved oppstart, blir hubens Wi-Fi, med 5 GHz-nettverk.',
+      'En USB-adapter med Wi-Fi 5, 6 eller 7 som er koblet til ved oppstart, blir hubens Wi-Fi, med 5 GHz-nettverk.',
     usb_adapter_in_use: 'Adapteren er hubens Wi-Fi nå.',
     usb_adapter_not_found: 'På, men ingen adapter ble funnet ved forrige oppstart.',
     save_apply: 'Lagre og bruk',

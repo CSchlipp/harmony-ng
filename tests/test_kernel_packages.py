@@ -45,7 +45,7 @@ PORT = 8937
 BUILD = "0123456789abcdef"
 NEW_BUILD = "fedcba9876543210"
 OFFICIAL = {"OTA_V4_STABLE": "ota4", "OTA_V4_BETA": "ota-beta", "OTA_T64_STABLE": "ota4-time64", "OTA_T64_BETA": "ota-beta-time64"}
-FUNCS = ("kpkg_name_ok", "kpkg_field", "kpkg_manifest_sha", "kpkg_flash_kb", "kpkg_wanted", "kpkg_adapter_on",
+FUNCS = ("kpkg_name_ok", "kpkg_field", "kpkg_manifest_sha", "kpkg_flash_kb", "kpkg_wanted", "kpkg_adapter_on", "kpkg_adapter_pkg", "kpkg_is_wifi",
          "kpkg_wifi_24_fallback",
          "kpkg_want", "kpkg_unwant", "kpkg_manifest_kb", "kpkg_tmp_ok", "kpkg_stick", "kpkg_platform", "kpkg_required",
          "kpkg_pre_reboot_required",
@@ -339,6 +339,23 @@ verify_files() {{
         (self.root / "usr/lib/kernel6/kpkg.build").unlink()
         (self.root / "cache/kernel6/usb-storage").write_text("1234-abcd\n")
         self.assertEqual(self.run_it("kpkg_wanted").stdout.split(), ["usb-storage", "usb-wifi"])
+
+    def test_wifi6_adapter_wants_and_requires_its_own_package(self):
+        # the switch on and a Wi-Fi 6 adapter taken at boot: usb-wifi6 is the adapter's package
+        with open(self.root / "usr/lib/kernel6/kpkg.index", "a") as f:
+            f.write("usb-wifi6 kernel/drivers/net/wireless/mediatek/mt76/mt7921/mt7921u.ko\n")
+        (self.root / "data/harmony/ethernet.conf").write_text("USB_WIFI_ADAPTER=1\n")
+        (self.root / "tmp/harmony_wifi_adapter").write_text("mt7921u\n")
+        self.assertEqual(self.run_it("kpkg_wanted").stdout.split(), ["usb-wifi6"])
+        self.assertEqual(self.run_it("kpkg_required", "usb-wifi6").returncode, 0)
+        self.assertNotEqual(self.run_it("kpkg_required", "usb-wifi").returncode, 0)
+        # found at boot without its package: the same
+        (self.root / "tmp/harmony_wifi_adapter").unlink()
+        (self.root / "tmp/harmony_usb_wifi_pkg_missing").write_text("mt7921u\n")
+        self.assertEqual(self.run_it("kpkg_adapter_pkg").stdout.split(), ["usb-wifi6"])
+        # no adapter known: usb-wifi
+        (self.root / "tmp/harmony_usb_wifi_pkg_missing").unlink()
+        self.assertEqual(self.run_it("kpkg_adapter_pkg").stdout.split(), ["usb-wifi"])
 
     def test_usb_storage_not_wanted_off_usb(self):
         self.installed("usb-storage")
@@ -908,6 +925,16 @@ class RcPackages(unittest.TestCase):
         self.assertEqual((links / "rtw88/rtw8822b_fw.bin").read_text(), "fw")
         self.assertEqual((links / "regulatory.db").read_text(), "db")
 
+    def test_firmware_of_two_packages_in_one_folder(self):
+        # mediatek/ in usb-wifi and usb-wifi6: a link to one folder hid the other's files
+        for name, file in (("usb-wifi", "mediatek/mt7610u.bin"), ("usb-wifi6", "mediatek/mt7925/fw.bin")):
+            f = self.pkg(BUILD, name) / "firmware" / file
+            f.parent.mkdir(parents=True)
+            f.write_text(name)
+        _, links = self.firmware()
+        self.assertEqual((links / "mediatek/mt7610u.bin").read_text(), "usb-wifi")
+        self.assertEqual((links / "mediatek/mt7925/fw.bin").read_text(), "usb-wifi6")
+
     def rescue(self, missing: str, update_sh: str | None) -> pathlib.Path:
         block = rc_block("# The stick could not mount because the usb-storage package", "up \"USB device side\"")
         block = self.sandbox(block).replace("/dev/kmsg", f"'{self.root}/kmsg'")
@@ -962,6 +989,35 @@ class RcPackages(unittest.TestCase):
         return self.run_sh(f"up() {{ :; }}\nkpkg_ok() {{ [ \"$1\" = {package} ] && {'true' if installed else 'false'}; }}\n"
                            f"kpkg_bg_install() {{ echo \"install $1\"; }}\n{kpkg_of}WIFI_DRV={driver}\n{block}\n"
                            'echo "drv=$WIFI_DRV"\n')
+
+    def test_kpkg_of_names_the_package_or_usb_wifi(self):
+        (self.root / "usr/lib/kernel6/kpkg.index").write_text(
+            "usb-wifi6 kernel/drivers/net/wireless/mediatek/mt76/mt7921/mt7921u.ko\n")
+        fn = self.sandbox(re.search(r"^kpkg_of\(\) \{\n.*?^\}\n", RC.read_text(), re.S | re.M).group(0))
+        res = self.run_sh(f"{fn}kpkg_of mt7921u; kpkg_of rtw88_8822bu; kpkg_of 7921u\n")
+        self.assertEqual(res.stdout.split(), ["usb-wifi6", "usb-wifi", "usb-wifi"], res.stderr)
+
+    def test_usb_wifi_driver_names_the_wifi6_drivers(self):
+        rel = "6.18-test"
+        fn = self.sandbox(re.search(r"^usb_wifi_driver\(\) \{\n.*?^\}\n", RC.read_text(), re.S | re.M).group(0))
+        fn = fn.replace("/lib/modules/$(uname -r)/", f"{self.root}/lib/modules/{rel}/")
+        mods = self.root / "lib/modules" / rel
+        mods.mkdir(parents=True)
+        (mods / "modules.alias").write_text(
+            "alias usb:v0E8Dp7961d*dc*dsc*dp*icFFiscFFipFFin* mt7921u\n"
+            "alias usb:v0E8Dp7925d*dc*dsc*dp*icFFiscFFipFFin* mt7925u\n"
+            "alias usb:v0BDApB832d*dc*dsc*dp*icFFiscFFipFFin* rtw89_8852bu\n"
+            "alias usb:v0BDApB851d*dc*dsc*dp*icFFiscFFipFFin* rtw89_8851bu\n"
+            "alias usb:v0BDAp8152d*dc*dsc*dp*ic*isc*ip*in* r8152\n")
+        devs = self.root / "sys/bus/usb/devices"
+        for vid, pid, drv in (("0E8D", "7961", "mt7921u"), ("0E8D", "7925", "mt7925u"),
+                              ("0BDA", "B832", "rtw89_8852bu"), ("0BDA", "B851", "rtw89_8851bu"),
+                              ("0BDA", "8152", "")):
+            with self.subTest(drv or "r8152"):
+                d = devs / "1-1:1.0"
+                d.mkdir(parents=True, exist_ok=True)
+                (d / "modalias").write_text(f"usb:v{vid}p{pid}d0100dc00dsc00dp00icFFiscFFipFFin00\n")
+                self.assertEqual(self.run_sh(f"{fn}usb_wifi_driver\n").stdout.strip(), drv)
 
     def test_wifi6_adapter_installs_its_own_package(self):
         res = self.adapter(False, "mt7921u", "usb-wifi6")
@@ -1083,6 +1139,31 @@ class KpkgApi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         build_hub_daemon_test()
+
+    def test_api_wifi6_adapter(self):
+        """an adapter whose driver is in usb-wifi6: that package is the used and restart one, not usb-wifi"""
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            lib, pkg = t / "lib", t / "cache/kernel6/pkg"
+            lib.mkdir()
+            pkg.mkdir(parents=True)
+            (lib / "kpkg.build").write_text(BUILD + "\n")
+            (lib / "kpkg.index").write_text("usb-wifi kernel/rtw88/rtw88_8822bu.ko\n"
+                                            "usb-wifi6 kernel/mt76/mt7921/mt7921u.ko\n")
+            for n in ("usb-wifi", "usb-wifi6"):
+                (pkg / BUILD / n).mkdir(parents=True)
+                (pkg / BUILD / n / "PACKAGE").write_text(f"name={n}\n")
+            (t / "harmony_usb_wifi_pkg_missing").write_text("mt7921u\n")
+            env = {"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_KPKG_LIB": str(lib), "HARMONY_KPKG_DIR": str(pkg),
+                   "HARMONY_UPDATE_SH": str(t / "update.sh")}
+            with HubHarness(port=PORT, env=env) as hub:
+                st, r = hub.http_post("/api/ethernet-save", {"eth_enabled": True, "eth_mode": "dhcp",
+                                                             "usb_wifi_adapter": True})
+                self.assertEqual(st, 200, r)
+                st, r = hub.http_get("/api/kernel-packages")
+                self.assertEqual(r["packages"], [
+                    {"name": "usb-wifi", "installed": True, "needed": False, "used": False},
+                    {"name": "usb-wifi6", "installed": True, "needed": False, "used": True, "restart_needed": True}])
 
     def test_api(self):
         with tempfile.TemporaryDirectory() as tmp:

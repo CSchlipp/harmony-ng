@@ -123,9 +123,10 @@ class UsbBoot(unittest.TestCase):
         d = self.usb / "harmony/test/cache/kernel6/pkg/0123456789abcdef"
         self.assertEqual(sorted(p.name for p in d.iterdir()), ["usb-bt", "usb-wifi"])
         self.assertEqual((d / "usb-wifi/firmware/x.bin").read_bytes(), b"fw")
-        # again: the package is replaced, nothing left aside
+        # again: the package is replaced (not put inside the old one), nothing left aside
         self.assertEqual(self.run_script("packages", "test", str(self.package("usb-wifi"))).returncode, 0)
         self.assertEqual(sorted(p.name for p in d.parent.iterdir()), ["0123456789abcdef"])
+        self.assertEqual(sorted(p.name for p in (d / "usb-wifi").iterdir()), [".sha256", "PACKAGE", "firmware"])
 
     def test_packages_refusals(self):
         self.install("test")

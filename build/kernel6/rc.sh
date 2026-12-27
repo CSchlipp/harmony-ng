@@ -268,27 +268,35 @@ fi
 [ $USBDATA = 1 ] && echo host > /tmp/harmony_usb_port_mode   # init.sh: no USB device side
 # The root file system's firmware first (regulatory.db for cfg80211, which loads it with the
 # Wi-Fi driver) and the installed packages' (the USB Wi-Fi adapters' firmware: one path only, so
-# links to both in RAM); /lib/firmware (the data partition: PSKEY files) stays the fallback
+# links to both in RAM); /lib/firmware (the data partition: PSKEY files) stays the fallback.
+# Files, not folders: two packages can have the same folder (mediatek/ in usb-wifi and usb-wifi6),
+# and a link to the first one's would hide the other's files.
 FW=/usr/lib/kernel6/firmware
 if [ -n "$KP" ] && ls -d $KP/*/firmware > /dev/null 2>&1; then
     FW=/var/volatile/firmware
     mkdir -p $FW
-    for e in /usr/lib/kernel6/firmware/* $KP/*/firmware/*; do
-        [ -e "$e" ] && [ ! -e "$FW/${e##*/}" ] && ln -s "$e" "$FW/${e##*/}"
+    for p in /usr/lib/kernel6/firmware $KP/*/firmware; do
+        for e in $p/* $p/*/* $p/*/*/*; do
+            [ -f "$e" ] || continue
+            l=$FW/${e#$p/}
+            [ -e "$l" ] || { mkdir -p "${l%/*}" && ln -s "$e" "$l"; }
+        done
     done
 fi
 [ -f /usr/lib/kernel6/firmware/regulatory.db ] &&
     echo $FW > /sys/module/firmware_class/parameters/path
 
-# USB Wi-Fi adapter (MediaTek MT7610U, MT7612U: mt76x0u, mt76x2u; Realtek RTL8821CU/8811CU,
-# RTL8821AU/8811AU, RTL8812AU, RTL8812BU/8822BU: rtw88_8821cu, rtw88_8821au, rtw88_8812au,
-# rtw88_8822bu), looked for only when turned on in the web UI (USB_WIFI_ADAPTER=1 in
+# USB Wi-Fi adapter (Wi-Fi 5, package usb-wifi: MediaTek MT7610U, MT7612U: mt76x0u, mt76x2u;
+# Realtek RTL8821CU/8811CU, RTL8821AU/8811AU, RTL8812AU, RTL8812BU/8822BU, RTL8822CU:
+# rtw88_8821cu, rtw88_8821au, rtw88_8812au, rtw88_8822bu, rtw88_8822cu. Wi-Fi 6/7, package
+# usb-wifi6: MediaTek MT7921AU, MT7925: mt7921u, mt7925u; Realtek RTL8851BU, RTL8852BU:
+# rtw89_8851bu, rtw89_8852bu), looked for only when turned on in the web UI (USB_WIFI_ADAPTER=1 in
 # ethernet.conf; off by default, then the boot does not touch the USB port for it). One plugged
 # in at boot is the Hub's Wi-Fi in place of the built-in radio (ath9k not loaded), under the same
 # name ath0. The port stays in host mode for the boot then: no USB device side (Wi-Fi setup and
 # network over USB), USB Ethernet and sticks through a USB hub. /tmp/harmony_wifi_adapter names
 # its driver (network_manager.sh keeps host mode for it). Root file system boot only, and only
-# with the usb-wifi package installed (drivers and firmware; without it the adapter's driver goes
+# with the package of its driver installed (kpkg_of: drivers and firmware; without it the driver goes
 # to /tmp/harmony_usb_wifi_pkg_missing for the web UI, and the built-in radio stays); the rescue
 # keeps the built-in radio and the USB device side.
 # The driver for a plugged-in adapter: the interfaces' modaliases against these drivers' aliases.

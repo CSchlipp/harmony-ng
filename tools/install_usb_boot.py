@@ -19,8 +19,8 @@ usb-storage kernel module package (the Hub fetches it; tools/install_kernel6.py 
 images: harmony-hub-usb.uImage and harmony-hub-rootfs.sqfs of one build (build/build_kernel6.sh
 with BUSYBOX, then build/build_rootfs6.sh), or kernel6/ of a release bundle.
 
-Every kernel module package of the build (kpkg/ beside the images: USB Wi-Fi, Bluetooth and the
-others) is put on the system too, so that a stick system has all the drivers from its first boot.
+Every kernel module package of the build (kpkg/ beside the images: USB storage, USB Wi-Fi 5 and
+Wi-Fi 6/7) is put on the system too, so that a stick system has all the drivers from its first boot.
 
 A system that is on the stick already is not installed again (that would erase its data):
 --update puts a new build on it and keeps its data, --replace starts it anew.
@@ -72,8 +72,9 @@ def usb_boot(hub, args: str, timeout: int = 900) -> str:
 
 def push_packages(hub, files: pathlib.Path, system: str) -> None:
     """Every kernel module package of the build (kpkg/<name>.tar.gz beside the images) on the
-    system: a stick has room for all the drivers (USB Wi-Fi, Bluetooth, ...), which the flash
-    system downloads only when it needs one. Updates keep them (update.sh kpkg_wanted)."""
+    system: a stick has room for all the drivers (USB Wi-Fi, ...), which the flash
+    system downloads only when it needs one. Updates keep them (update.sh kpkg_wanted), except
+    usb-storage, which a stick system does not use."""
     for pkg in sorted((files / "kpkg").glob("*.tar.gz")):
         print(f"  kernel module package {pkg.name[:-len('.tar.gz')]}")
         hub.push(pkg, "/tmp/usbboot-pkg.tar.gz")
