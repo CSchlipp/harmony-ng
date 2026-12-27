@@ -43,6 +43,7 @@ const en = {
     route_error: 'This screen could not be loaded.',
   },
   screen: {
+    combine_devices: 'Combine devices',
     device_settings: 'Device settings',
     activity_editor: 'Edit activity',
     activity_new: 'New activity',
@@ -70,8 +71,10 @@ const en = {
     retry: 'Retry',
     delete: 'Delete',
     back: 'Back',
+    done: 'Done',
     show_password: 'Show password',
     hide_password: 'Hide password',
+    reorder: 'Reorder',
   },
   counts: {
     activities: {
@@ -127,6 +130,8 @@ const en = {
     command: 'Command',
     delay: 'Delay',
     deferred_badge: 'Deferred',
+    condition: 'Condition',
+    condition_row: 'The Hub checks a device and runs one of two lists of steps',
     device_id: 'Device {id}',
   },
   devices: {
@@ -194,13 +199,27 @@ const en = {
   ha_value: {
     level: 'Value (%)',
     level_hint: 'From 0 to 100, such as a brightness of 60 %, kept to a tenth.',
+    degrees: 'Value ({unit})',
+    degrees_hint: 'From {low} to {high}, in steps of {step}.',
     option: 'Value',
     none: 'No value',
     missing: 'No value yet: the Hub sends nothing until one is set.',
     range:
       'A percentage from 0 to 100. Until then it is saved without a value, and the Hub sends nothing.',
+    degrees_range:
+      'A number from {low} to {high}. Until then it is saved without a value, and the Hub sends nothing.',
     not_an_option:
       '{value} is not offered right now. It stays saved, and the Hub sends nothing until the device offers it again.',
+    way: 'What a press does',
+    set: 'Set to',
+    increase: 'Increase by',
+    decrease: 'Decrease by',
+    amount: 'Amount ({unit})',
+    amount_hint: 'In steps of {step}, up to {max} {unit}, from the value the device has then.',
+    by_range:
+      'A number up to {max} {unit}, more than 0. Until then it is saved without a value, and the Hub sends nothing.',
+    no_by:
+      'Home Assistant does not offer steps for this command right now. The Hub sends nothing until it does.',
   },
   device_new: {
     add: 'Add device',
@@ -223,6 +242,19 @@ const en = {
     template_help: 'Templates come with their commands, ready to use.',
     setup_question: 'Finish the setup',
     setup_help: 'Check the name, keep the transports you want and fill in the fields.',
+    commands_question: 'How do you want to add its commands?',
+    commands_help: '{name} is created. Add its commands now, or later from its Commands tab.',
+    commands_ways: 'Ways to add commands',
+    commands_learn: 'Learn from its remote',
+    commands_learn_help: 'Press each key of the remote in front of the Hub.',
+    commands_search: 'Search the databases',
+    commands_search_help: 'Find its maker and model, then import its codes.',
+    commands_paste: 'Paste a code',
+    commands_paste_help: 'A code or a list of codes you already have.',
+    commands_add: 'Add {transport} commands',
+    commands_net_help: 'Enter its address, then its commands.',
+    commands_plugin_help: 'From the plugin’s catalogue, or with a code of your own.',
+    commands_later: 'Later',
     kinds: 'Device types',
     chosen: 'Chosen',
     kind_ir: 'Infrared',
@@ -518,6 +550,37 @@ const en = {
     revoke_title: 'Revoke {name}?',
     revoke_message: 'Whatever uses this token, such as Home Assistant or a script, stops working.',
     revoked: 'Access token {name} revoked',
+  },
+  ssh_keys: {
+    title: 'SSH keys',
+    intro:
+      'Public keys that may log in to the Hub over SSH as root. The Hub’s SSH server takes Ed25519 keys only.',
+    need_sign_in: 'Turn sign-in on to add or remove SSH keys: a key gives a root shell on the Hub.',
+    load_failed: 'The SSH keys could not be read.',
+    none: 'No SSH keys',
+    not_for_server: 'not taken by the Hub’s SSH server',
+    has_options: 'with key options',
+    add: 'Add an SSH key',
+    add_detail: 'Paste a public key, such as the line in ~/.ssh/id_ed25519.pub',
+    add_message: 'Whoever holds the private key of this public key can log in to the Hub as root.',
+    add_submit: 'Add',
+    key: 'Public key',
+    key_hint: 'One line: ssh-ed25519 AAAA… and an optional comment.',
+    key_required: 'Paste a public key.',
+    key_one_line: 'Paste one key on one line.',
+    key_type:
+      'Start with the key type (ssh-ed25519, ssh-rsa or ecdsa-sha2-nistp256/384/521), with no options before it.',
+    added: 'SSH key {name} added',
+    remove: 'Remove',
+    remove_named: 'Remove {name}',
+    remove_title: 'Remove {name}?',
+    remove_message: 'Computers that log in with this key can no longer use SSH on the Hub.',
+    removed: 'SSH key {name} removed',
+    keep_last: 'The last SSH key stays: add another one first.',
+    keep_last_ed25519:
+      'The last Ed25519 key stays: the Hub’s SSH server takes only those. Add another one first.',
+    ed25519_first:
+      'Add an Ed25519 key first: the Hub’s SSH server takes only those, and its password login ends once the file holds a key.',
   },
   access_check: {
     banner: 'Sign-in was turned on: check the accounts and access tokens that could use the Hub.',
@@ -975,7 +1038,6 @@ const en = {
     changed_elsewhere:
       'The key map changed on the Hub. Reload it to see the change; your unsaved changes are then lost.',
     reload: 'Reload',
-    copy: 'Copy from a slot',
     copy_title: 'Copy to slot {slot}',
     copy_message: "The Hub replaces this slot's stored key map with the other slot's.",
     copy_drops_changes:
@@ -993,6 +1055,27 @@ const en = {
       'Key mappings of slot {from} copied to slot {to}; slot {from} has no stored settings.',
     copy_empty: 'Nothing copied. The source has no button mappings this remote can use.',
     copy_failed: 'The Hub did not copy the slot: {error}',
+    copy_web: 'Web remote · {activity}',
+    copy_web_title: 'Copy to the web remote',
+    copy_keys_message:
+      'Copies the device commands of the keys both remotes have, in this activity only. Nothing reaches the Hub before you save.',
+    copy_keys_none: 'Nothing to copy: no key would change.',
+    copy_keys_changed: {
+      one: '{count} key will change: {keys}',
+      other: '{count} keys will change: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} key already sends the same: {keys}',
+      other: '{count} keys already send the same: {keys}',
+    },
+    copy_skipped_source: 'Skipped, no device command on the source: {keys}',
+    copy_skipped_kept: 'Skipped, used for something else on this remote: {keys}',
+    copy_skipped_absent: 'Skipped, not shown on the web remote: {keys}',
+    keys_copied: {
+      one: '{count} key copied. Save to keep it.',
+      other: '{count} keys copied. Save to keep them.',
+    },
+    copy_web_failed: 'The web remote could not be read: {error}',
     picture_label: 'Remote keys',
     live_hint: 'Press a key on the remote to find it here.',
     live_last: 'Last pressed on the remote: {key}',
@@ -1090,6 +1173,57 @@ const en = {
     preset_apply: {
       one: 'Bind {count} key',
       other: 'Bind {count} keys',
+    },
+  },
+  favorites_import: {
+    open: 'Import channels',
+    title: 'Import channels',
+    message:
+      'Paste a channel list or pick a file. Each channel becomes a favourite that sends its number: a sequence “Channel <number>” of the device, saved on the Hub at once. The favourites themselves go to the Hub with “Save to the Hub”.',
+    list: 'Channel list',
+    list_hint:
+      'One channel a line: number, name and optionally an icon id (comma, semicolon or tab between). M3U playlists with tvg-chno also work.',
+    file: 'Or read a file (CSV, text, M3U)',
+    device: 'Device that tunes',
+    enter: 'Send {command} after the number',
+    mode: 'Favourites',
+    append: {
+      one: 'Add after the {count} present favourite',
+      other: 'Add after the {count} present favourites',
+    },
+    replace: 'Replace the present favourites',
+    preview: 'Channels found',
+    summary: {
+      one: '{count} channel to import, {skipped} skipped.',
+      other: '{count} channels to import, {skipped} skipped.',
+    },
+    no_number: 'Line {line}: no channel number',
+    too_long: 'Line {line}: too many digits for one sequence',
+    duplicate: 'Line {line}: listed before',
+    over_limit: 'Line {line}: past the 48 favourites',
+    name_taken: 'Line {line}: the device has a command of this name that is no sequence',
+    replaces: 'replaces the sequence of this name',
+    device_page:
+      'The sequences also show on the remote’s page of the device, unless that page has a list of its own.',
+    no_device: 'No device has the digit commands 0 to 9: add them to the channel device first.',
+    nothing: 'No channel in the list can be imported.',
+    submit: 'Import',
+    submit_count: { one: 'Import {count} channel', other: 'Import {count} channels' },
+    saving: 'Saving sequences: {done} of {total}',
+    failed: 'The import stopped after {done} sequences: {error}',
+    match_icons: 'Match icons from the online catalog',
+    match_icons_hint:
+      'Downloads the Harmony-NG icon catalog once. A channel without an icon gets the TV logo of its name, saved on the Hub as a custom icon.',
+    catalog_loading: 'Loading the icon catalog…',
+    catalog_failed: 'The icon catalog could not be loaded: {error}',
+    country: 'Prefer logos of',
+    country_any: 'Any country',
+    icons_found: 'Icons found for {count} of {total} channels.',
+    icon_match: 'icon: {name}',
+    icons_saving: 'Adding icons: {done} of {total}',
+    icons_missed: {
+      one: '{count} matched icon could not be added: the Hub’s icon room may be full.',
+      other: '{count} matched icons could not be added: the Hub’s icon room may be full.',
     },
   },
   screen_buttons: {
@@ -1309,6 +1443,7 @@ const en = {
     state_stopped: 'Stopped',
     state_disabled: 'Disabled',
     state_incompatible: 'Needs an update',
+    state_on_demand: 'On demand',
     version: 'Version {version}',
     restarts: {
       one: 'restarted {count} time',
@@ -1487,6 +1622,59 @@ const en = {
     ha_icons: 'Home Assistant icons',
     btstack_keys: 'Bluetooth link keys',
   },
+  backup_gist: {
+    title: 'Backups to GitHub (encrypted)',
+    intro:
+      'The Hub uploads its configuration, passwords and keys included, to a secret gist of your GitHub account, encrypted with your passphrase. Only someone with the passphrase can open a backup.',
+    token: 'GitHub token',
+    token_hint:
+      'A classic token with only the gist scope, or a fine-grained token with Gists read and write.',
+    token_saved: 'A token is saved (account {account}). Enter a new one to replace it.',
+    passphrase: 'Passphrase',
+    passphrase_hint:
+      'At least 8 characters. Without it the backups cannot be opened, also not by the Hub: keep it somewhere safe.',
+    passphrase_saved: 'A passphrase is saved. Enter a new one to change it.',
+    passphrase_short: 'The passphrase needs at least {min} characters.',
+    passphrase_repeat: 'Passphrase again',
+    passphrase_mismatch: 'The two passphrases differ.',
+    passphrase_change:
+      'The backups already in the gist stay encrypted with the old passphrase: to restore one of them, you enter that passphrase.',
+    auto: 'Automatic backup',
+    auto_hint:
+      'The newest {keep} automatic backups are kept; one is made only when the configuration changed.',
+    schedule: 'How often',
+    daily: 'Every day',
+    weekly: 'Every week',
+    running: 'A backup is running…',
+    last_ok: 'Last backup: {when}',
+    none_yet: 'No backup yet.',
+    last_error: 'The last backup failed: {error}',
+    label: 'Name of the backup (optional)',
+    manual_count: 'Manual backups: {used} of {max}. They are never replaced or removed by the Hub.',
+    back_up_now: 'Back up now',
+    manual_full: '{max} manual backups are kept: delete one before you make another.',
+    open_gist: 'Open the gist on GitHub',
+    kind_manual: 'Manual backup',
+    kind_auto: 'Automatic backup',
+    size_kb: '{size} KB',
+    restore: 'Restore',
+    delete_title: 'Delete this backup?',
+    delete_message:
+      "It is removed from the gist. GitHub keeps the gist's earlier versions: delete the whole gist on GitHub to remove them too.",
+    delete_message_last:
+      'It is the last backup: the whole gist is deleted on GitHub, with its earlier versions. A gist that also holds other files stays.',
+    forget: 'Forget token and passphrase',
+    forget_title: 'Forget the token and passphrase?',
+    forget_message:
+      'The Hub stops the automatic backups and forgets the list. The gist and its backups stay on GitHub.',
+    other_passphrase_title: 'Another passphrase',
+    other_passphrase_message:
+      'This backup was made with another passphrase. Enter that one to open it.',
+    wrong_passphrase: 'Wrong passphrase, or the file was changed.',
+    encrypted_file:
+      'This is an encrypted backup. The Hub opens it with its passphrase; then it is checked as any other file.',
+    decrypt: 'Open',
+  },
   rf: {
     service_off: 'The RF service is off: remotes do not pair and their keys do nothing.',
     service_stopped: 'The RF service is not running: remotes come back once it has started.',
@@ -1584,6 +1772,15 @@ const en = {
     banner_push: 'Push to remote',
     push_save_first: 'Save the changes on this page first.',
     pending_details: 'Pending changes',
+    banner_changes: 'To send: {changes}',
+    pending_device_added: '{name} added',
+    pending_device_changed: '{name} changed',
+    pending_device_removed: '{name} removed',
+    pending_activity_added: '{name} activity added',
+    pending_activity_changed: '{name} activity changed',
+    pending_activity_removed: '{name} activity removed',
+    pending_other_settings: 'other settings',
+    pending_more: { one: '{count} more change', other: '{count} more changes' },
   },
   remote_settings: {
     long_press_shorter: 'Shorter long press',
@@ -1754,6 +1951,7 @@ const en = {
     keypad_hint:
       'Arrow keys move, Enter is OK, Backspace is Back; media keys play, pause and seek.',
     volume_overline: 'Vol',
+    below_arrows: 'Below the arrows',
     modes: 'Remote mode',
     mode_buttons: 'Buttons',
     mode_keyboard: 'Keyboard',
@@ -1978,26 +2176,16 @@ const en = {
     power_off: 'Power Off',
     power_off_detail: 'Turns everything off',
     turn_off_all: 'Turn everything off',
-    edit_power_off: 'Edit the power-off steps',
     start_name: 'Start {name}',
     turn_off_name: 'Turn off {name}',
     more: 'More for {name}',
-    edit: 'Edit',
-    edit_name: 'Edit {name}',
-    buttons: 'Buttons',
     buttons_name: 'Buttons of {name}',
-    change_icon: 'Change icon',
     duplicate: 'Duplicate',
-    duplicate_name: 'Duplicate {name}',
-    move_up: 'Move up',
     move_up_name: 'Move {name} up',
-    move_down: 'Move down',
     move_down_name: 'Move {name} down',
     delete_title: 'Delete {name}?',
-    delete_name: 'Delete {name}',
     delete_message: 'Its steps are deleted with it; its devices stay.',
     deleted: '{name} deleted',
-    icon_saved: 'Icon of {name} changed',
     save_failed: 'Could not save the change: {reason}',
     delete_failed: 'Could not delete {name}: {reason}',
     save_failed_named: 'Could not save {name}: {reason}',
@@ -2162,6 +2350,7 @@ const en = {
     bt_delay: 'Wait before reconnecting (s)',
     bt_delay_hint: 'After the command above. A key sent to the device reconnects at once.',
     bt_duration: 'Keep trying for (s)',
+    bt_duration_hint: '0: as long as the activity runs.',
     calibrate: 'Measure the delay',
     calibrate_intro:
       'Turn the device off, then start: the Hub sends the command below and times how long the host takes to connect.',
@@ -2296,6 +2485,7 @@ const en = {
     proposed: 'We filled these in from the devices you picked. {set} of {total} set.',
     undo: 'Undo',
     no_input: 'No input change',
+    input_in_condition: 'Only under a condition',
     no_inputs_at_all: 'None of these devices has inputs.',
     without_inputs: 'No inputs: {names}',
     sequences: 'Turn-on and turn-off steps',
@@ -2323,6 +2513,8 @@ const en = {
       'No answer from the Hub: it may still be sending the steps. “Test live” comes back once they would be over.',
     test_incomplete:
       'Choose a command for every step to test them: the Hub skips a step without one.',
+    test_condition:
+      'Steps with a condition cannot be tested: the Hub decides it only during a switch.',
     step_buttons: 'Buttons',
     buttons_question: 'Which device does each set of keys control?',
     buttons_help:
@@ -2356,6 +2548,7 @@ const en = {
     no_steps: 'No steps.',
     add_command: 'Add a command',
     add_delay: 'Add a delay',
+    add_condition: 'Add a condition',
     add_switched: 'Add the Switched point',
     step_kind: 'Step {position}',
     step_command: 'Command',
@@ -2370,6 +2563,52 @@ const en = {
     wait_after: 'Wait after (ms)',
     delay_ms: 'Wait (ms)',
     switched_note: 'The activity counts as started here; the steps after it run in the background.',
+    step_if: 'Step {position}: condition',
+    if_note:
+      'The Hub checks a device here, then runs one of two lists of steps. You can move or delete it; editing it needs a Hub that runs conditions.',
+    if_help:
+      'The Hub checks this when the switch gets here, then sends the steps of one of the two lists.',
+    condition_mode: 'It is true when',
+    condition_all: 'All of these are true',
+    condition_any: 'One of these is true',
+    condition_row: 'Condition {position}',
+    condition_compare: 'Comparison',
+    condition_is: 'Is',
+    condition_is_not: 'Is not',
+    condition_state: 'State',
+    condition_when: 'When',
+    condition_at_start: 'When the switch began',
+    condition_now: 'Now, at this step',
+    condition_wait: 'Wait for a known state (seconds)',
+    condition_wait_hint:
+      'A device that was just switched needs a moment until the Hub knows its state.',
+    condition_add: 'Check one more state',
+    condition_delete: 'Delete condition {position}',
+    condition_kept: 'This condition has groups the app cannot edit: it is kept as it is.',
+    condition_broken:
+      'It names a device or a state that is no longer there, so the activity cannot be saved with it: delete this step.',
+    condition_branch: 'Step {position}: {branch}',
+    condition_unknown: 'If the state is not known',
+    condition_unknown_pick: 'Choose what to do',
+    condition_unknown_then: 'Run “Then”',
+    condition_unknown_else: 'Run “Otherwise”',
+    condition_unknown_hint:
+      'For example when a device does not answer. Choose the list that does no harm.',
+    condition_then: 'Then',
+    condition_else: 'Otherwise',
+    condition_state_refused: 'The device cannot have this state: choose another one.',
+    condition_never_known:
+      'The Hub does not know this state of the device, so it counts as not known. “Where its state comes from” in the device’s settings can change that.',
+    condition_assumed:
+      'When the state is not known, the Hub goes by the commands it sent, which can be wrong.',
+    condition_bt_link:
+      'This state comes from the Bluetooth link: after the Hub has closed the link itself, as when it turns the device off, it does not know whether the device is on.',
+    condition_power:
+      'The Hub turns the devices on and off itself, whichever list runs: choose another command.',
+    condition_text: '{device}: {state}',
+    condition_text_not: 'not ({part})',
+    condition_text_any: 'one of ({parts})',
+    condition_text_all: 'all of ({parts})',
     rules: 'When it is done, and if it fails',
     done_when: 'The step is done',
     done_sent: 'Once the command is sent',
@@ -2388,6 +2627,7 @@ const en = {
     state_shows: 'Its state shows',
     state_input: 'Input {input}',
     state_link: 'Bluetooth link open',
+    state_available: 'Reachable',
     state_never: 'The device’s state never shows this after this command: choose another one.',
     state_seconds: 'For at most (seconds)',
     state_seconds_hint: 'A network check or Home Assistant can notice a change some seconds late.',
@@ -2431,12 +2671,25 @@ const en = {
       '{sequence}, step {step}: its device is no longer on the Hub ({command}).',
     problem_step_command_missing: '{sequence}, step {step}: choose a command.',
     problem_step_command_unknown: '{sequence}, step {step}: {device} has no command {command}.',
+    problem_step_value_missing:
+      '{sequence}, step {step}: {command} of {device} has no value yet, so the Hub sends nothing. Choose one in the step.',
     problem_step_device_outside:
       '{sequence}, step {step}: {device} is not one of the activity’s devices, so the Hub does not turn it on.',
     problem_step_unconfirmed:
       '{sequence}, step {step}: nothing confirms {command}. Choose “Once the command is sent”.',
     problem_step_unverified:
       '{sequence}, step {step}: the state of {device} cannot show what the step waits for. Choose something else.',
+    problem_condition_device_missing:
+      '{sequence}, step {step}: the condition names a device that is no longer on the Hub.',
+    problem_condition_state_missing:
+      '{sequence}, step {step}: {device} cannot have the state the condition names.',
+    problem_condition_never_known:
+      '{sequence}, step {step}: the Hub does not know the state of {device} that the condition checks.',
+    problem_condition_unknown_missing:
+      '{sequence}, step {step}: choose what to do if the state is not known.',
+    problem_condition_empty: '{sequence}, step {step}: add a step under “Then” or “Otherwise”.',
+    problem_condition_power:
+      '{sequence}, step {step}: {command} turns {device} on or off, which a step under a condition cannot do.',
     problem_input_twice: '{sequence}, step {step}: {device} changes input again ({command}).',
     problem_switched_twice: '{sequence}, step {step}: only the first Switched point counts.',
     save_failed: 'The Hub did not save the activity: {reason}',
@@ -2469,6 +2722,13 @@ const en = {
     led_ack: 'Blink on command',
     led_ack_hint:
       'Briefly blinks the front light dark when a command is accepted (inactive when the light is off).',
+    led_night: 'Off at night',
+    led_night_hint:
+      'The front light is off between the times below, in the Hub’s time zone. Pairing and updates still use it.',
+    led_night_now: 'The front light is off now: it is night.',
+    led_night_start: 'Off from',
+    led_night_end: 'On again at',
+    led_night_same: 'Pick an end time other than the start time.',
     source: 'Update source',
     source_address: 'Address',
     source_hint: 'Empty: the official source. A mirror is an http:// or https:// address.',
@@ -3360,6 +3620,7 @@ const en = {
     saved: 'Mappings saved on the Hub.',
   },
   ir_tools: {
+    combine_subtitle: 'Make several devices into one',
     title: 'Tools',
     lab_subtitle: "Send some of a device's commands one after another",
     capture_subtitle: 'See the infrared codes the Hub receives',
@@ -3423,6 +3684,46 @@ const en = {
     copied: 'Timings copied',
     copy_failed: 'Could not copy the timings',
   },
+  usb_boot: {
+    title: 'Boot from USB',
+    running: 'Running from the USB stick: {name}',
+    boots_next: 'Boots next',
+    boot_next: 'Boot next',
+    flash: "The Hub's flash",
+    flash_note: 'Boots when the stick is out, or when no system is picked',
+    use_flash: 'Use the flash',
+    note: 'The pick takes effect at the next restart. If a system does not start, the flash starts instead. The stick is tried again after the next good start of the flash, and after a power cut.',
+    action_failed: 'The Hub refused: {error}',
+  },
+  combine: {
+    intro:
+      'Make two or more devices into one device that sends each command its own way: infrared, Bluetooth, network or plugin. Activities, remote keys, favorites and layouts move to it, and the old devices are deleted.',
+    backup_first:
+      'Download a full backup first: the old devices cannot be brought back without it.',
+    backup_done: 'Backup downloaded. Keep the file private: it holds passwords and keys.',
+    backup: 'Download a full backup',
+    devices: 'Devices to combine',
+    order_note:
+      'Tick 2 to {max} devices. The first one ticked leads: its delays and settings stay. Each device keeps its own power commands and inputs.',
+    name: 'Name of the new device',
+    name_long: 'The name is too long.',
+    refused: 'The Hub refused: {error}. Nothing was changed.',
+    preview: 'Preview',
+    combine: 'Combine',
+    preview_title: 'What will change',
+    new_device: '{commands} commands · {transports}',
+    moves: 'Activities: {activities} · Other devices: {devices} · Remote maps and layouts: {maps}',
+    renamed: '“{from}” becomes “{to}”',
+    confirm_title: { one: 'Combine {count} device?', other: 'Combine {count} devices?' },
+    confirm_message:
+      '{names} become one device and are deleted. Without the backup this cannot be undone.',
+    done: '{name} is ready.',
+    unknown:
+      'The Hub did not answer: {error}. It may have combined the devices: check the device list before you try again.',
+    input_renamed: 'Input “{from}” becomes “{to}”',
+    input_steps: 'Activities where an input becomes a start step: {count}',
+    power_steps: 'Activities whose power steps change: {count}',
+  },
   usb: {
     title: 'USB storage',
     data_on: 'Data, icons and plugins',
@@ -3467,6 +3768,9 @@ const en = {
     theme: 'Theme',
     theme_system: 'System',
     theme_system_hint: 'Follows the device’s light or dark setting.',
+    theme_plugin_hint: 'A theme plugin of this Hub.',
+    theme_plugin_missing:
+      'This Hub does not list this theme now. It comes back when the Hub has it again.',
     about: 'About',
     version: 'Version',
     licences: 'Licences',
@@ -3606,6 +3910,7 @@ const en = {
     fan: 'Fans',
     media_player: 'Media players',
     scene: 'Scenes and scripts',
+    climate: 'Thermostats',
     standard: 'Standard icon',
     reset: 'Default',
     use: 'Use this icon',
