@@ -325,7 +325,7 @@ const de: InstallerCatalog = {
       recovery_searching:
         'Suche nach einem Hub in der USB-Wiederherstellung, über USB und im Netzwerk',
       recovery_usb: 'Hub in der USB-Wiederherstellung über USB gefunden ({version})',
-      recovery_udp: 'Hub Pro 2400 in der Wiederherstellung unter {address} gefunden ({version})',
+      recovery_udp: 'Hub in der Wiederherstellung im Netzwerk unter {address} gefunden ({version})',
       recovery_remote: 'Fernbedienung in USB-Wiederherstellung über USB gefunden ({version})',
       looking: 'Hub wird gesucht',
       ssh_system: 'Der Hub unter {ip} antwortet per SSH (Linux-6.18-System)',
@@ -536,7 +536,7 @@ const de: InstallerCatalog = {
     },
     hint: {
       recovery_not_found:
-        'Halten Sie Pair gedrückt, während Sie den Hub anschließen, bis seine Leuchte gelb wird, und starten Sie erneut. Ein Hub Pro 2400 muss per Ethernet in diesem Netzwerk sein.',
+        'Halten Sie Pair gedrückt, während Sie den Hub anschließen, bis seine Leuchte gelb wird, und starten Sie erneut. Ein Hub Pro 2400 oder ein Hub mit USB-Ethernet-Adapter muss per Ethernet in diesem Netzwerk sein.',
       recovery_several: 'Schließen Sie nur den zu reparierenden Hub an und starten Sie erneut.',
       recovery_images: 'Verwenden Sie den Installer eines vollständigen Harmony-NG-Releases.',
       recovery_usb_access:

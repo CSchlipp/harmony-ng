@@ -59,7 +59,7 @@ pub fn found_remote(version: &str) -> Text {
 pub fn found_udp(address: &str, version: &str) -> Text {
     text(
         "detect.recovery_udp",
-        "Found a Hub Pro 2400 in recovery at {address} ({version})",
+        "Found a Hub in recovery on the network at {address} ({version})",
         &[("address", address.into()), ("version", version.into())],
     )
 }
@@ -152,7 +152,7 @@ pub fn not_found(limit_s: u64) -> (Text, Text) {
         ),
         text(
             "hint.recovery_not_found",
-            "Hold Pair while you plug in the Hub, until its light turns amber, then start again. A Hub Pro 2400 must be on this network over Ethernet.",
+            "Hold Pair while you plug in the Hub, until its light turns amber, then start again. A Hub Pro 2400, or a Hub with a USB Ethernet adapter, must be on this network over Ethernet.",
             &[],
         ),
     )

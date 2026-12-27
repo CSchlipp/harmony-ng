@@ -318,7 +318,7 @@ const es: InstallerCatalog = {
     detect: {
       recovery_searching: 'Buscando un Hub en recuperación por USB, por USB y en la red',
       recovery_usb: 'Se encontró un Hub en recuperación por USB ({version})',
-      recovery_udp: 'Se encontró un Hub Pro 2400 en recuperación en {address} ({version})',
+      recovery_udp: 'Se encontró un Hub en recuperación en la red en {address} ({version})',
       recovery_remote: 'Se encontró un mando en recuperación por USB ({version})',
       looking: 'Buscando el Hub',
       ssh_system: 'El Hub en {ip} responde por SSH (sistema Linux 6.18)',
@@ -519,7 +519,7 @@ const es: InstallerCatalog = {
     },
     hint: {
       recovery_not_found:
-        'Mantenga pulsado Pair al conectar el Hub, hasta que su luz se ponga ámbar, y vuelva a empezar. Un Hub Pro 2400 debe estar en esta red por Ethernet.',
+        'Mantenga pulsado Pair al conectar el Hub, hasta que su luz se ponga ámbar, y vuelva a empezar. Un Hub Pro 2400, o un Hub con un adaptador Ethernet USB, debe estar en esta red por Ethernet.',
       recovery_several: 'Conecte solo el Hub que quiere reparar y vuelva a empezar.',
       recovery_images: 'Use el instalador de una versión completa de Harmony-NG.',
       recovery_usb_access:

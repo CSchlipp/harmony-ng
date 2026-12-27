@@ -319,7 +319,7 @@ const nn: InstallerCatalog = {
     detect: {
       recovery_searching: 'Ser etter ein Hub i USB-gjenoppretting, over USB og på nettverket',
       recovery_usb: 'Fann ein Hub i USB-gjenoppretting over USB ({version})',
-      recovery_udp: 'Fann ein Hub Pro 2400 i gjenoppretting på {address} ({version})',
+      recovery_udp: 'Fann ein Hub i gjenoppretting på nettverket på {address} ({version})',
       recovery_remote: 'Fann ein fjernkontroll i USB-gjenoppretting på USB ({version})',
       looking: 'Leitar etter Huben',
       ssh_system: 'Huben på {ip} svarar over SSH (Linux 6.18-systemet)',
@@ -524,7 +524,7 @@ const nn: InstallerCatalog = {
     },
     hint: {
       recovery_not_found:
-        'Hald inne Pair medan du koplar til Huben, til lampa vert gul, og start på nytt. Ein Hub Pro 2400 må vera på dette nettverket via Ethernet.',
+        'Hald inne Pair medan du koplar til Huben, til lampa vert gul, og start på nytt. Ein Hub Pro 2400, eller ein Hub med ein USB Ethernet-adapter, må vera på dette nettverket via Ethernet.',
       recovery_several: 'Kopla til berre Huben som skal reparerast, og start på nytt.',
       recovery_images: 'Bruk installasjonsprogrammet frå ei komplett Harmony-NG-utgåve.',
       recovery_usb_access:

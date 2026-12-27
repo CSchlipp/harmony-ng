@@ -16,7 +16,7 @@ For the screen remotes, see [section 8](#8-screen-remotes).
 
 | What you see | What to do |
 |---|---|
-| The Hub has USB recovery (U-Boot-NG, installed with `--uboot-ng`) and does not start, or a kernel write was cut | Hold Pair while you plug the Hub into a computer over USB (the light turns amber), then the installer app's **Repair**. A Hub that keeps restarting by itself gets there on its own after seven tries. No serial console, and no factory reset: Pair starts USB recovery instead. A Hub Pro 2400 is repaired over the network. |
+| The Hub has USB recovery (U-Boot-NG, installed with `--uboot-ng`) and does not start, or a kernel write was cut | Hold Pair while you plug the Hub into a computer over USB (the light turns amber), then the installer app's **Repair**. A Hub that keeps restarting by itself gets there on its own after seven tries. No serial console, and no factory reset: Pair starts USB recovery instead. A Hub Pro 2400 is repaired over the network, and so is a Hub with a USB Ethernet adapter ([below](#repair-over-a-usb-ethernet-adapter)). |
 | The Hub runs, but is not on your network (new router, changed password) | Set the Wi-Fi over USB: [ETHERNET_AND_NETWORK_SETUP.md](ETHERNET_AND_NETWORK_SETUP.md), section 5. Nothing is erased. |
 | The web UI is gone | Log in over SSH and deploy again ([section 2, step 4](#2-emergency-boot-ssh-without-harmony-ng)) |
 | No SSH either, or the Hub keeps restarting | Wait for the emergency boot and log in over SSH: [section 2](#2-emergency-boot-ssh-without-harmony-ng) |
@@ -43,6 +43,21 @@ differ, the text says so. `tools/uboot_catch.py` is not in the bundle: run it fr
 v4.0.0; with an older bundle, download them from `main` into the bundle's `tools/` folder.
 
 ---
+
+### Repair over a USB Ethernet adapter
+
+A Hub with USB recovery can also be repaired over the network, without a computer on its USB port:
+plug a USB Ethernet adapter into the Hub before it starts, on an OTG Y cable or a powered USB hub that
+also powers the Hub ([USB_BOOT.md](USB_BOOT.md#power)), and connect the adapter to your network.
+In recovery (amber), U-Boot-NG asks DHCP for an address on the adapter and waits for the installer
+app there, as on a Pro 2400. Without a DHCP answer after five tries it falls back to USB recovery.
+
+- Adapters U-Boot-NG drives: Realtek RTL8152 and RTL8153, ASIX AX88772 (AX8817X family) and AX88179.
+  It has no driver for generic CDC (ECM/NCM) adapters, DM9601, RTL8150 or RTL8156 (2.5 Gbit).
+- An adapter plugged in after the start counts from the next power on.
+- Recovery on the network has no password: anyone on the network can write the Hub's flash while
+  it is amber. Use a network you trust.
+- Built, not yet tried on a Hub.
 
 ## 2. Emergency boot: SSH without Harmony-NG
 

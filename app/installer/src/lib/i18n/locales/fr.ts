@@ -321,7 +321,7 @@ const fr: InstallerCatalog = {
     detect: {
       recovery_searching: 'Recherche d’un Hub en récupération USB, par USB et sur le réseau',
       recovery_usb: 'Hub en récupération USB trouvé par USB ({version})',
-      recovery_udp: 'Hub Pro 2400 en récupération trouvé à {address} ({version})',
+      recovery_udp: 'Hub en récupération trouvé sur le réseau à {address} ({version})',
       recovery_remote: 'Télécommande en récupération USB trouvée sur USB ({version})',
       looking: 'Recherche du Hub',
       ssh_system: 'Le Hub à {ip} répond en SSH (système Linux 6.18)',
@@ -530,7 +530,7 @@ const fr: InstallerCatalog = {
     },
     hint: {
       recovery_not_found:
-        'Maintenez Pair enfoncé en branchant le Hub, jusqu’à ce que son voyant devienne orange, puis recommencez. Un Hub Pro 2400 doit être sur ce réseau en Ethernet.',
+        'Maintenez Pair enfoncé en branchant le Hub, jusqu’à ce que son voyant devienne orange, puis recommencez. Un Hub Pro 2400, ou un Hub avec un adaptateur Ethernet USB, doit être sur ce réseau en Ethernet.',
       recovery_several: 'Ne branchez que le Hub à réparer, puis recommencez.',
       recovery_images: 'Utilisez l’installeur d’une version complète de Harmony-NG.',
       recovery_usb_access:

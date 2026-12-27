@@ -320,7 +320,7 @@ const en = {
     detect: {
       recovery_searching: 'Looking for a Hub in USB recovery, on USB and on the network',
       recovery_usb: 'Found a Hub in USB recovery on USB ({version})',
-      recovery_udp: 'Found a Hub Pro 2400 in recovery at {address} ({version})',
+      recovery_udp: 'Found a Hub in recovery on the network at {address} ({version})',
       recovery_remote: 'Found a remote in USB recovery on USB ({version})',
       looking: 'Looking for the Hub',
       ssh_system: 'The Hub at {ip} answers over SSH (Linux 6.18 system)',
@@ -515,7 +515,7 @@ const en = {
     },
     hint: {
       recovery_not_found:
-        'Hold Pair while you plug in the Hub, until its light turns amber, then start again. A Hub Pro 2400 must be on this network over Ethernet.',
+        'Hold Pair while you plug in the Hub, until its light turns amber, then start again. A Hub Pro 2400, or a Hub with a USB Ethernet adapter, must be on this network over Ethernet.',
       recovery_several: 'Connect only the Hub to repair, then start again.',
       recovery_images: 'Use the installer of a complete Harmony-NG release.',
       recovery_usb_access:

@@ -1,5 +1,5 @@
 //! Repairs a Hub in USB recovery: U-Boot-NG in fastboot, on USB (Hub) or on the network (Hub Pro
-//! 2400). It writes the kernel and the root file system of the release's Linux 6.18 system
+//! 2400, or a Hub with a USB Ethernet adapter). It writes the kernel and the root file system of the release's Linux 6.18 system
 //! (`kernel6/` of the bundle) and starts the Hub. The Hub's settings in its data partition stay.
 //! A screen remote in USB recovery (its U-Boot-NG answers the product `harmony-remote`) gets the
 //! kernel of the remote bundle's `kernel6/` in its UBI volume `linux`: its root file system and
@@ -33,7 +33,8 @@ pub const ROOT_IMAGE: &str = "harmony-hub-rootfs.sqfs";
 /// U-Boot-NG's partitions (`fastboot_raw_partition_*` of build/uboot_ng).
 const KERNEL_SIZE: usize = 0x1e_0000;
 const ROOT_SIZE: usize = 0x3a_0000;
-/// The Hub's SSH port, which answers once a Hub Pro 2400 on the network runs its system.
+/// The Hub's SSH port, which answers once a Hub on the network (a Pro 2400, or a Hub with a USB
+/// Ethernet adapter) runs its system.
 const SSH_PORT: u16 = 22;
 /// The kernel of a screen remote in the remote bundle's `kernel6/`: its UBI volume `linux`.
 pub const REMOTE_KERNEL_IMAGE: &str = "harmony-remote.uImage";
@@ -44,7 +45,7 @@ pub const REMOTE_PRODUCT: &str = "harmony-remote";
 /// A remote on USB always answers at this address.
 const REMOTE_ADDRESS: &str = "192.168.2.1";
 
-/// What is in USB recovery: a Hub (or Hub Pro 2400), or a screen remote.
+/// What is in USB recovery: a Hub (or Hub Pro 2400, on USB or the network), or a screen remote.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Device {
     Hub,
