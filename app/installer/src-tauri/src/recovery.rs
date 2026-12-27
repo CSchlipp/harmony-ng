@@ -17,10 +17,12 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use hng_core::fastboot::{udp, usb, Client, FastbootError, Transport};
+use zeroize::Zeroizing;
 
 use crate::contract::{
-    Event, HubAddress, LogEvent, LogLevel, LogSource, RemoteAddress, Reply, ReplyError,
-    ResultError, ResultEvent, ResultStatus, StepEvent, StepId, StepStatus,
+    AnswerValue, Event, HubAddress, LogEvent, LogLevel, LogSource, PromptEvent, PromptKind,
+    RemoteAddress, Reply, ReplyError, ResultError, ResultEvent, ResultStatus, StepEvent, StepId,
+    StepStatus,
 };
 use crate::recovery_texts::{self as texts, Text};
 use crate::runner::{Installer, Output, Run, Sink};
@@ -232,6 +234,8 @@ struct Shared {
     session: Mutex<Session>,
     running: AtomicBool,
     cancel: AtomicBool,
+    /// The password the user gave; None: the question was cancelled.
+    password: Mutex<Option<Option<Zeroizing<String>>>>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -243,6 +247,7 @@ impl Installer for RecoveryInstaller {
             session: Mutex::new(Session::default()),
             running: AtomicBool::new(true),
             cancel: AtomicBool::new(false),
+            password: Mutex::new(None),
             thread: Mutex::new(None),
         });
         let mut repair = Repair {
@@ -272,8 +277,16 @@ impl Installer for RecoveryInstaller {
 
 impl Run for RecoveryRun {
     fn answer(&self, reply: &Reply) -> Result<(), ReplyError> {
-        // the repair asks nothing
-        Err(ReplyError::NoSuchPrompt(reply.id().into()))
+        // the password is the repair's only question
+        lock(&self.0.session).take_reply(reply)?;
+        *lock(&self.0.password) = Some(match reply {
+            Reply::Answer {
+                value: AnswerValue::Text(text),
+                ..
+            } => Some(Zeroizing::new(text.clone())),
+            _ => None,
+        });
+        Ok(())
     }
 
     fn cancel(&self) {
@@ -431,6 +444,25 @@ impl Repair {
                 &format!("not a {device:?} in USB recovery: version-bootloader {version:?}"),
             );
             return Ok(self.fail(StepId::Detect, "recovery_not_hub", texts::not_hub(&version)));
+        }
+        // a Hub on the network can have a password (hub_util fastboot-password)
+        let mut wrong = false;
+        while fb.needs_password() {
+            let Some(password) = self.ask_password(wrong) else {
+                return Err(Stop);
+            };
+            match fb.auth(&password) {
+                Ok(()) => {}
+                // the Hub refused it, or it is too long to send: ask again
+                Err(FastbootError::Failed { .. } | FastbootError::BadRequest(_)) => wrong = true,
+                Err(error) => {
+                    return Ok(self.fail(
+                        StepId::Detect,
+                        "recovery_device",
+                        texts::device(&error.to_string()),
+                    ))
+                }
+            }
         }
         let address = match &found {
             Found::Usb { location } => {
@@ -596,6 +628,33 @@ impl Repair {
         })
     }
 
+    /// Asks for the Hub's password; `wrong`: the last one was refused. None: the user cancelled.
+    fn ask_password(&mut self, wrong: bool) -> Option<Zeroizing<String>> {
+        let text = if wrong {
+            texts::password_again()
+        } else {
+            texts::password()
+        };
+        self.send(Event::Prompt(PromptEvent {
+            id: "fastboot_password".to_owned(),
+            kind: PromptKind::Secret,
+            label: text.message,
+            key: Some(text.key),
+            params: None,
+            choices: Vec::new(),
+            default: None,
+        }));
+        loop {
+            if let Some(answer) = lock(&self.shared.password).take() {
+                return answer;
+            }
+            if self.cancelled() {
+                return None;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     fn cancelled(&self) -> bool {
         self.shared.cancel.load(Ordering::SeqCst)
     }
@@ -690,6 +749,8 @@ mod tests {
         bootloader: &'static str,
         /// What `getvar product` answers; None: the variable is not set.
         product: Option<&'static str>,
+        /// The password it wants, until it is given.
+        password: Option<&'static str>,
     }
 
     impl Transport for FakeTransport {
@@ -703,7 +764,21 @@ mod tests {
                 return Ok(());
             }
             let command = String::from_utf8_lossy(data).into_owned();
-            if let Some(size) = command.strip_prefix("download:") {
+            if command == "getvar:auth" {
+                self.pending.push_back(match self.password {
+                    Some(_) => b"OKAYrequired".to_vec(),
+                    None => b"OKAYdone".to_vec(),
+                });
+            } else if let Some(given) = command.strip_prefix("oem auth ") {
+                self.pending.push_back(if self.password == Some(given) {
+                    self.password = None;
+                    b"OKAY".to_vec()
+                } else {
+                    b"FAILwrong password".to_vec()
+                });
+            } else if self.password.is_some() && !command.starts_with("getvar:") {
+                self.pending.push_back(b"FAILpassword needed".to_vec());
+            } else if let Some(size) = command.strip_prefix("download:") {
                 let size = usize::from_str_radix(size, 16).unwrap();
                 self.download = Some(size);
                 self.received = 0;
@@ -761,6 +836,7 @@ mod tests {
         /// What `version-bootloader` answers.
         bootloader: &'static str,
         product: Option<&'static str>,
+        password: Option<&'static str>,
         /// The device each check of a start was asked for.
         started_as: Mutex<Vec<Device>>,
     }
@@ -775,6 +851,7 @@ mod tests {
                 look_fails: false,
                 bootloader: "U-Boot 2026.10",
                 product: Some("harmony-hub"),
+                password: None,
                 started_as: Mutex::default(),
             }
         }
@@ -802,6 +879,7 @@ mod tests {
                 fail_flash: self.fail_flash,
                 bootloader: self.bootloader,
                 product: self.product,
+                password: self.password,
             }))
         }
 
@@ -956,6 +1034,65 @@ mod tests {
         for output in &all {
             serde_json::to_string(output).unwrap();
         }
+    }
+
+    /// A Hub on the network that wants the password `correct-horse`.
+    fn hardware_with_password() -> Arc<FakeHardware> {
+        let mut hardware = FakeHardware::new(vec![vec![Found::Udp {
+            peer: "192.0.2.7:5554".parse().unwrap(),
+        }]]);
+        hardware.password = Some("correct-horse");
+        Arc::new(hardware)
+    }
+
+    /// The key of the next question.
+    fn next_prompt(rx: &Receiver<Output>) -> String {
+        loop {
+            if let Output::Event {
+                event: Event::Prompt(prompt),
+            } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
+            {
+                assert_eq!(prompt.kind, PromptKind::Secret);
+                return prompt.key.unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn asks_for_the_password_until_it_is_right() {
+        let dir = images();
+        let hardware = hardware_with_password();
+        let (run, rx) = run(Arc::clone(&hardware), dir.path());
+        let answer = |text: &str| {
+            run.answer(&Reply::Answer {
+                id: "fastboot_password".into(),
+                value: AnswerValue::Text(text.into()),
+            })
+            .unwrap();
+        };
+        assert_eq!(next_prompt(&rx), "prompt.fastboot_password");
+        answer("wrong-horse");
+        assert_eq!(next_prompt(&rx), "prompt.fastboot_password_again");
+        assert!(hardware.flashed.lock().unwrap().is_empty());
+        answer("correct-horse");
+        assert_eq!(result(&outputs(rx)).status, ResultStatus::Ok);
+        assert_eq!(hardware.flashed.lock().unwrap().len(), 3);
+        assert!(!run.log().iter().any(|line| line.contains("-horse")));
+    }
+
+    #[test]
+    fn a_cancelled_password_stops_with_nothing_written() {
+        let dir = images();
+        let hardware = hardware_with_password();
+        let (run, rx) = run(Arc::clone(&hardware), dir.path());
+        next_prompt(&rx);
+        run.answer(&Reply::Cancel {
+            id: "fastboot_password".into(),
+            cancel: true,
+        })
+        .unwrap();
+        assert!(matches!(outputs(rx).last(), Some(Output::Stopped)));
+        assert!(hardware.flashed.lock().unwrap().is_empty());
     }
 
     #[test]

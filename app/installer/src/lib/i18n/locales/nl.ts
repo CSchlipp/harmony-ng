@@ -443,6 +443,8 @@ const nl: InstallerCatalog = {
       fallback_wifi_ssid:
         'Naam van het reserve-wifinetwerk (leeg laten om over te slaan, alleen Ethernet)',
       fallback_wifi_password: 'Wachtwoord van het reserve-wifinetwerk (leeg voor een open netwerk)',
+      fastboot_password: 'Het herstelwachtwoord van deze Hub',
+      fastboot_password_again: 'Dat wachtwoord is onjuist. Het herstelwachtwoord van deze Hub',
       method_update: '{name} op {address} bijwerken via het netwerk (Harmony-NG)',
       method_install: 'Installeren op {name} op {address} (originele firmware)',
       remote_driver:

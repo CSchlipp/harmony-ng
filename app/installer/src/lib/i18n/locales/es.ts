@@ -438,6 +438,9 @@ const es: InstallerCatalog = {
       fallback_wifi_ssid:
         'Nombre de la red Wi-Fi de reserva (déjelo vacío para omitirla, solo Ethernet)',
       fallback_wifi_password: 'Contraseña de la red Wi-Fi de reserva (vacía para una red abierta)',
+      fastboot_password: 'La contraseña de recuperación de este Hub',
+      fastboot_password_again:
+        'Esa contraseña no es correcta. La contraseña de recuperación de este Hub',
       method_update: 'Actualizar {name} en {address} por la red (Harmony-NG)',
       method_install: 'Instalar en {name} en {address} (firmware original)',
       remote_driver:

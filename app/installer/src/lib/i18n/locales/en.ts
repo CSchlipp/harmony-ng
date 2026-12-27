@@ -438,6 +438,8 @@ const en = {
         '{file} was not found. Build it now (about 1,350 device and activity icons, from a remote backup on this computer when there is one, else from Logitech’s remote firmware)?',
       fallback_wifi_ssid: 'Fallback Wi-Fi network name (leave it empty to skip, for Ethernet only)',
       fallback_wifi_password: 'Fallback Wi-Fi password (empty for an open network)',
+      fastboot_password: 'The recovery password of this Hub',
+      fastboot_password_again: 'That password is wrong. The recovery password of this Hub',
       method_update: 'Update {name} at {address} over the network (Harmony-NG)',
       method_install: 'Install on {name} at {address} (original firmware)',
       remote_driver:

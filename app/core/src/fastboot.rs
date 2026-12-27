@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use thiserror::Error;
+use zeroize::Zeroizing;
 
 use crate::output::Output;
 
@@ -321,6 +322,20 @@ impl<T: Transport> Client<T> {
             .message)
     }
 
+    /// Whether the device wants [`Client::auth`] first: a Hub on the network with a password. An
+    /// older U-Boot-NG and fastboot over USB do not know the variable: no password.
+    pub fn needs_password(&mut self) -> bool {
+        matches!(self.getvar("auth").as_deref(), Ok("required"))
+    }
+
+    /// Gives the password for fastboot over the network (`oem auth`). The device then takes
+    /// commands from this computer until it leaves fastboot, in later sessions too. The password
+    /// goes over the network in plain text, and is in no error.
+    pub fn auth(&mut self, password: &str) -> Result<(), FastbootError> {
+        self.send(&Zeroizing::new(format!("oem auth {password}")))?;
+        self.answer("oem auth", COMMAND_TIMEOUT).map(|_| ())
+    }
+
     /// Runs a U-Boot command line through `oem run:` (U-Boot-NG has `FASTBOOT_OEM_RUN`). Its
     /// output goes to the serial console only: the answer says whether it succeeded.
     pub fn oem_run(&mut self, command: &str, timeout: Duration) -> Result<Reply, FastbootError> {
@@ -485,6 +500,33 @@ mod tests {
         assert_eq!(
             fb.into_inner().written,
             [b"getvar:version-bootloader".to_vec()]
+        );
+    }
+
+    #[test]
+    fn only_required_needs_a_password() {
+        let cases: [(&'static [u8], bool); 4] = [
+            (b"OKAYrequired", true),
+            (b"OKAYdone", false),
+            (b"OKAYnone", false),
+            (b"FAILValue not set", false),
+        ];
+        for (answer, needed) in cases {
+            assert_eq!(client(&[answer]).needs_password(), needed);
+        }
+    }
+
+    #[test]
+    fn a_wrong_password_is_not_in_the_error() {
+        let mut fb = client(&[b"FAILwrong password"]);
+        let error = fb.auth("hunter2hunter2").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "the device refused oem auth: wrong password"
+        );
+        assert_eq!(
+            fb.into_inner().written,
+            [b"oem auth hunter2hunter2".to_vec()]
         );
     }
 

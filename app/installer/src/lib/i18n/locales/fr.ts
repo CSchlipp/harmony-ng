@@ -444,6 +444,9 @@ const fr: InstallerCatalog = {
       fallback_wifi_ssid:
         'Nom du réseau Wi-Fi de secours (laisser vide pour passer, Ethernet seulement)',
       fallback_wifi_password: 'Mot de passe Wi-Fi de secours (vide pour un réseau ouvert)',
+      fastboot_password: 'Le mot de passe de récupération de ce Hub',
+      fastboot_password_again:
+        'Ce mot de passe est incorrect. Le mot de passe de récupération de ce Hub',
       method_update: 'Mettre à jour {name} à {address} par le réseau (Harmony-NG)',
       method_install: 'Installer sur {name} à {address} (firmware d’origine)',
       remote_driver:

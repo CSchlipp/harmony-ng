@@ -64,9 +64,36 @@ stays there until it is restarted.
 - An adapter plugged in after the start counts from the next power on.
 - U-Boot-NG sets the adapter up at a normal start too, whenever it looks for a USB stick (the first
   start after a power cut or a healthy boot), so such a start can take a little longer.
-- Recovery on the network has no password: anyone on the network can write the Hub's flash while
-  it is amber. Use a network you trust.
+- Without a password, anyone on the network can write the Hub's flash while it is amber:
+  [set one](#a-password-for-recovery-on-the-network).
 - Built, not yet tried on a Hub.
+
+### A password for recovery on the network
+
+Set it over SSH while the Hub runs (8 to 55 letters, digits and signs, no spaces). It needs the
+U-Boot-NG of this release or newer; an older one ignores it, and an update keeps it:
+
+```bash
+ssh root@<HUB_IP> "hub_util fastboot-password set"      # type the password, then Enter
+ssh root@<HUB_IP> "hub_util fastboot-password status"   # set, or not set
+ssh root@<HUB_IP> "hub_util fastboot-password clear"
+```
+
+In recovery on the network, the Hub then answers only questions (`getvar`) until it gets the password.
+The installer app asks for it. By hand:
+
+```bash
+fastboot -s udp:<HUB_IP> oem auth <password>            # or: hng fastboot --udp <HUB_IP> auth
+fastboot -s udp:<HUB_IP> flash kernel harmony-hub-flash.uImage
+```
+
+After that the Hub takes commands from that computer only, until it leaves recovery.
+
+- Fastboot over USB never asks: whoever holds the Hub can always repair it. Forgot the password? Repair
+  over USB, or clear it over SSH once the Hub runs.
+- The password goes over the network in plain text, so someone who can listen on your network while you
+  repair can read it. Use one you use nowhere else.
+- Without a password, or when its place in the flash is erased or damaged, recovery is open.
 
 ## 2. Emergency boot: SSH without Harmony-NG
 

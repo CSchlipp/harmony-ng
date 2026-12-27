@@ -447,6 +447,9 @@ const de: InstallerCatalog = {
         '{file} wurde nicht gefunden. Jetzt erstellen (etwa 1.350 Geräte- und Aktivitätssymbole, aus einer Fernbedienungssicherung auf diesem Computer, falls vorhanden, sonst aus der Fernbedienungs-Firmware von Logitech)?',
       fallback_wifi_ssid: 'Name des Ersatz-WLANs (leer lassen zum Überspringen, nur Ethernet)',
       fallback_wifi_password: 'Passwort des Ersatz-WLANs (leer für ein offenes Netzwerk)',
+      fastboot_password: 'Das Wiederherstellungspasswort dieses Hubs',
+      fastboot_password_again:
+        'Dieses Passwort ist falsch. Das Wiederherstellungspasswort dieses Hubs',
       method_update: '{name} unter {address} über das Netzwerk aktualisieren (Harmony-NG)',
       method_install: 'Auf {name} unter {address} installieren (Original-Firmware)',
       remote_driver:

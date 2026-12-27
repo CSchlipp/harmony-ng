@@ -439,6 +439,8 @@ const nn: InstallerCatalog = {
       fallback_wifi_ssid:
         'Namnet på reserve-Wi-Fi-nettverket (la det stå tomt for å hoppe over, berre Ethernet)',
       fallback_wifi_password: 'Passordet til reserve-Wi-Fi-nettverket (tomt for eit ope nettverk)',
+      fastboot_password: 'Gjenopprettingspassordet til denne Huben',
+      fastboot_password_again: 'Passordet er feil. Gjenopprettingspassordet til denne Huben',
       method_update: 'Oppdater {name} på {address} over nettverket (Harmony-NG)',
       method_install: 'Installer på {name} på {address} (opphavleg fastvare)',
       remote_driver:

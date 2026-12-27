@@ -64,6 +64,22 @@ pub fn found_udp(address: &str, version: &str) -> Text {
     )
 }
 
+pub fn password() -> Text {
+    text(
+        "prompt.fastboot_password",
+        "The recovery password of this Hub",
+        &[],
+    )
+}
+
+pub fn password_again() -> Text {
+    text(
+        "prompt.fastboot_password_again",
+        "That password is wrong. The recovery password of this Hub",
+        &[],
+    )
+}
+
 pub fn writing() -> Text {
     text(
         "kernel6.recovery_writing",
