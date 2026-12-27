@@ -67,7 +67,9 @@ stays there until it is restarted.
 - Without a password, or when Pair started recovery, anyone on the network can write the Hub's
   flash while it is amber:
   [set one](#a-password-for-recovery-on-the-network).
-- Built, not yet tried on a Hub.
+- In recovery the Hub does not answer `ping`. Look for it with the installer app or `hng fastboot`.
+- Tried on a Hub with an ASIX AX88772B adapter and a USB stick on one USB hub. The other adapters
+  are not tried yet, and neither is the fall back to USB recovery without a DHCP answer.
 
 ### When the installer app does not find a Hub on the network
 
