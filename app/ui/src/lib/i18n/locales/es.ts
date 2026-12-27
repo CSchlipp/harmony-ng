@@ -2390,14 +2390,15 @@ const es: Catalog = {
       'Un ID de fabricante o producto tiene de 1 a 4 dígitos hexadecimales, por ejemplo 0x000D.',
     bt_trigger: 'Reconectar tras',
     bt_trigger_hint:
-      'El comando que despierta al host, como el PowerOn del enchufe inteligente al que está conectado. El Hub lo espera entonces en lugar del inicio de la actividad. Al arrancar desde apagado solo cuenta después del punto Switched.',
+      'El comando que despierta al host, como el PowerOn del enchufe inteligente al que está conectado. El Hub lo espera entonces en lugar del inicio de la actividad.',
     bt_trigger_any: 'El inicio de la actividad o cualquier tecla enviada a este dispositivo',
     bt_trigger_any_device: '{command} en cualquier dispositivo',
     bt_delay: 'Espera antes de reconectar (s)',
     bt_delay_hint:
-      'Tras el comando de arriba. Una tecla enviada al dispositivo reconecta enseguida.',
+      'Tras el comando de arriba. El inicio de la actividad y una tecla enviada al dispositivo conectan enseguida.',
     bt_duration: 'Seguir intentando durante (s)',
-    bt_duration_hint: '0: mientras la actividad esté en marcha.',
+    bt_duration_hint:
+      '0: mientras la actividad esté en marcha, pero como máximo 120 s para la conexión al inicio de la actividad.',
     calibrate: 'Medir el retardo',
     calibrate_intro:
       'Apague el dispositivo e inicie: el Hub envía el comando de abajo y mide cuánto tarda el host en conectarse.',

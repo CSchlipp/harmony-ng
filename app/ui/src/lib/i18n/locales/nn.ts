@@ -2387,14 +2387,15 @@ const nn: Catalog = {
       'Ein leverandør- eller produkt-ID har 1 til 4 heksadesimale siffer, til dømes 0x000D.',
     bt_trigger: 'Kople til att etter',
     bt_trigger_hint:
-      'Kommandoen som vekkjer verten, til dømes PowerOn for smartpluggen han står i. Huben ventar då på han i staden for på at aktiviteten startar. Ved start frå avslått tel han først etter punktet «Bytt».',
+      'Kommandoen som vekkjer verten, til dømes PowerOn for smartpluggen han står i. Huben ventar då på han i staden for på at aktiviteten startar.',
     bt_trigger_any: 'Start av aktiviteten eller kva tast som helst sendt til denne eininga',
     bt_trigger_any_device: '{command} på kva eining som helst',
     bt_delay: 'Vent før ny tilkopling (s)',
     bt_delay_hint:
-      'Etter kommandoen ovanfor. Ein tast sendt til eininga koplar til att med ein gong.',
+      'Etter kommandoen ovanfor. Start av aktiviteten og ein tast sendt til eininga koplar til med ein gong.',
     bt_duration: 'Hald fram med å prøve i (s)',
-    bt_duration_hint: '0: så lenge aktiviteten køyrer.',
+    bt_duration_hint:
+      '0: så lenge aktiviteten køyrer, men høgst 120 s for tilkoplinga når aktiviteten startar.',
     calibrate: 'Mål forseinkinga',
     calibrate_intro:
       'Slå av eininga, og start så: huben sender kommandoen nedanfor og måler kor lang tid verten brukar på å kople til.',

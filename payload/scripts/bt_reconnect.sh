@@ -1,7 +1,8 @@
 #!/bin/sh
 # Hub BT Reconnect: fast reconnect tries for 30 seconds after activity start
-# bt_reconnect.sh <target> [duration] [delay] [instance]: instance is the hub_btstack of the
-# host's Bluetooth adapter (docs/API.md 6.10); left out or "default": the only one with one adapter
+# bt_reconnect.sh <target> [duration] [delay] [instance] [once]: instance is the hub_btstack of the
+# host's Bluetooth adapter (docs/API.md 6.10); left out or "default": the only one with one adapter.
+# once: the duration counts for this connect only (an activity start), a later key tries without a limit
 INSTANCE="$4"
 case "$INSTANCE" in
   ""|default) SUFFIX=""; DATA_DIR="/data/harmony" ;;
@@ -44,6 +45,8 @@ LIMIT="${2:-0}"   # seconds hub_btstack keeps trying; 0: no limit, watched here 
 DURATION="$LIMIT"
 [ "$DURATION" -gt 0 ] || DURATION=60
 DELAY="${3:-0}"
+ONCE=""
+[ "$5" = "once" ] && ONCE=" once"
 if [ "$DELAY" -gt 0 ]; then
     log "BT reconnect: waiting ${DELAY}s before starting supervision"
     sleep "$DELAY"
@@ -94,7 +97,7 @@ log "BT reconnect supervision started for $TARGET (window=${DURATION}s, attempts
 # Trigger BTstack connection once
 if pidof hub_btstack >/dev/null 2>&1; then
     # written whole, then renamed: hub_btstack polls this file and must never read it half written
-    echo "connect_host $TARGET $LIMIT" > "$CMD_FILE.new.$$" && mv -f "$CMD_FILE.new.$$" "$CMD_FILE"
+    echo "connect_host $TARGET $LIMIT$ONCE" > "$CMD_FILE.new.$$" && mv -f "$CMD_FILE.new.$$" "$CMD_FILE"
 fi
 
 ATTEMPT=1

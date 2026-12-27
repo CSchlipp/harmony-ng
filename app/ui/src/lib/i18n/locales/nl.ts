@@ -2411,13 +2411,15 @@ const nl: Catalog = {
       'Een vendor- of product-ID heeft 1 tot 4 hexadecimale cijfers, bijvoorbeeld 0x000D.',
     bt_trigger: 'Opnieuw verbinden na',
     bt_trigger_hint:
-      'Het commando dat de host wekt, zoals de PowerOn van de slimme stekker waar hij aan hangt. De Hub wacht dan daarop en niet op de start van de activiteit. Bij een start vanuit uit telt het pas na het Switched-punt.',
+      'Het commando dat de host wekt, zoals de PowerOn van de slimme stekker waar hij aan hangt. De Hub wacht dan daarop en niet op de start van de activiteit.',
     bt_trigger_any: 'De start van de activiteit of elke toets die naar dit apparaat gaat',
     bt_trigger_any_device: '{command} op elk apparaat',
     bt_delay: 'Wachten voor verbinden (s)',
-    bt_delay_hint: 'Na het commando hierboven. Een toets naar het apparaat verbindt meteen.',
+    bt_delay_hint:
+      'Na het commando hierboven. De start van de activiteit en een toets naar het apparaat verbinden meteen.',
     bt_duration: 'Blijven proberen gedurende (s)',
-    bt_duration_hint: '0: zolang de activiteit loopt.',
+    bt_duration_hint:
+      '0: zolang de activiteit loopt, maar hoogstens 120 s voor het verbinden bij de start van de activiteit.',
     calibrate: 'Vertraging meten',
     calibrate_intro:
       'Zet het apparaat uit en start: de Hub stuurt het commando hieronder en meet hoe lang de host nodig heeft om te verbinden.',

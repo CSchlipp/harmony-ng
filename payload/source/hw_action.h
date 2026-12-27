@@ -467,8 +467,8 @@ int hw_device_bt_host_inst(const char *device_id, char *out, size_t outlen, char
  * stock firmware does after a Bluetooth device's power-off command. 0 when sent, -1 without a host. */
 int hw_device_bt_disconnect(const char *device_id);
 /* Connects a device's host when an activity with the device starts (connect_host to hub_btstack, for
- * its btReconnectDurationSec). Not for a device with btAutoReconnect 0 or one that waits for its own
- * command (btTriggerCommandName), nor when the host is connected already. 0 when sent, else -1. */
+ * its btReconnectDurationSec, 120 s without one). Not for a device with btAutoReconnect 0 or one that
+ * waits for its own command (btTriggerCommandName). 0 when sent, else -1. */
 int hw_device_bt_connect(const char *device_id);
 /*
  * Plugin socket command dispatcher: sends formatted command JSON to /tmp/plugins/<plugin_id>.sock

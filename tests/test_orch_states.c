@@ -23,7 +23,7 @@
  * 12. the time a device-power job still runs counts the step's wait only while Timed
  * 13. the Bluetooth hosts of an activity are connected at the event that names it as current: once,
  *     not while the Hub is busy, not for a power off, not when a stop or a switch has begun since;
- *     again after every transition that ends in it
+ *     again after every transition that ends in it; not after a restart of hub_daemon in it
  */
 #include "orch_sandbox.h"
 
@@ -418,6 +418,16 @@ static void test_bt_hosts(void) {
           "13. and it ends in the same activity: its hosts");
 }
 
+/* hub_btstack's own start connects the hosts of an activity that runs already */
+static void test_bt_hosts_restart(void) {
+    printf("[*] hub_daemon starts while an activity runs\n");
+    save_current_activity("B");
+    g_bt_act[0] = '\0';
+    check(orch_init() == 0 && !strcmp(orch_get_current_activity(), "B"), "13. the saved activity runs");
+    check(!bt_event("B", ORCH_STATE_RUNNING)[0], "13. its first event connects nothing");
+    check(!strcmp(bt_event("A", ORCH_STATE_RUNNING), "tv "), "13. another activity after it: its hosts");
+}
+
 int main(void) {
     sandbox_make();
     s_acts = cJSON_Parse("{\"activities\":[{\"id\":\"A\"},{\"id\":\"B\"}]}");
@@ -427,6 +437,7 @@ int main(void) {
     test_tail_track();
     test_cancel_and_job();
     test_bt_hosts();
+    test_bt_hosts_restart();
     check(sandbox_remove(), "every file the orchestrator wrote was in the test's own folder, under a known name");
     cJSON_Delete(s_acts);
     if (g_fails) {

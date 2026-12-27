@@ -2392,13 +2392,15 @@ const it: Catalog = {
     bt_id_invalid: 'Un ID produttore o prodotto ha da 1 a 4 cifre esadecimali, per esempio 0x000D.',
     bt_trigger: 'Riconnetti dopo',
     bt_trigger_hint:
-      'Il comando che risveglia l’host, come il PowerOn della presa smart a cui è collegato. L’Hub attende allora questo comando e non l’avvio dell’attività. Se si parte da spento, conta solo dopo il punto Switched.',
+      'Il comando che risveglia l’host, come il PowerOn della presa smart a cui è collegato. L’Hub attende allora questo comando e non l’avvio dell’attività.',
     bt_trigger_any: 'L’avvio dell’attività o qualsiasi tasto inviato a questo dispositivo',
     bt_trigger_any_device: '{command} su qualsiasi dispositivo',
     bt_delay: 'Attesa prima di riconnettere (s)',
-    bt_delay_hint: 'Dopo il comando qui sopra. Un tasto inviato al dispositivo riconnette subito.',
+    bt_delay_hint:
+      'Dopo il comando qui sopra. L’avvio dell’attività e un tasto inviato al dispositivo connettono subito.',
     bt_duration: 'Continua a provare per (s)',
-    bt_duration_hint: '0: finché l’attività è in corso.',
+    bt_duration_hint:
+      '0: finché l’attività è in corso, ma al massimo 120 s per la connessione all’avvio dell’attività.',
     calibrate: 'Misura il ritardo',
     calibrate_intro:
       'Spegni il dispositivo, poi avvia: l’Hub invia il comando qui sotto e misura quanto tempo impiega l’host a connettersi.',

@@ -1771,7 +1771,7 @@ paths:
                 powerOffSequence: {type: array, items: {type: object}}
                 bdaddr: {type: string, description: "Bluetooth host address of a Bluetooth device (older name btHost)"}
                 btAutoReconnect: {type: boolean, default: true, description: "Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent"}
-                btReconnectDurationSec: {type: integer, description: "The Hub tries to connect the host for this many seconds (0 or missing: as long as the activity runs)"}
+                btReconnectDurationSec: {type: integer, description: "The Hub tries to connect the host for this many seconds (0 or missing: as long as the activity runs, at most 120 s for the connect at the activity start)"}
                 btReconnectDelaySec: {type: integer, description: "Seconds before the reconnect starts after the trigger command (2 when missing)"}
                 btTriggerDeviceId: {type: string, description: "Device whose command starts the reconnect"}
                 btTriggerCommandName: {type: string, description: "Command that starts the reconnect (also deviceId:Command)"}

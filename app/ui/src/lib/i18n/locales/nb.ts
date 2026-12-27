@@ -2381,14 +2381,15 @@ const nb: Catalog = {
       'En leverandør- eller produkt-ID har 1 til 4 heksadesimale sifre, for eksempel 0x000D.',
     bt_trigger: 'Koble til igjen etter',
     bt_trigger_hint:
-      'Kommandoen som vekker verten, for eksempel PowerOn for smartpluggen den står i. Huben venter da på den i stedet for på at aktiviteten starter. Ved start fra avslått teller den først etter punktet «Byttet».',
+      'Kommandoen som vekker verten, for eksempel PowerOn for smartpluggen den står i. Huben venter da på den i stedet for på at aktiviteten starter.',
     bt_trigger_any: 'Start av aktiviteten eller hvilken som helst tast sendt til denne enheten',
     bt_trigger_any_device: '{command} på hvilken som helst enhet',
     bt_delay: 'Vent før ny tilkobling (s)',
     bt_delay_hint:
-      'Etter kommandoen ovenfor. En tast sendt til enheten kobler til igjen med en gang.',
+      'Etter kommandoen ovenfor. Start av aktiviteten og en tast sendt til enheten kobler til med en gang.',
     bt_duration: 'Fortsett å prøve i (s)',
-    bt_duration_hint: '0: så lenge aktiviteten kjører.',
+    bt_duration_hint:
+      '0: så lenge aktiviteten kjører, men høyst 120 s for tilkoblingen når aktiviteten starter.',
     calibrate: 'Mål forsinkelsen',
     calibrate_intro:
       'Slå av enheten, og start så: huben sender kommandoen nedenfor og måler hvor lang tid verten bruker på å koble til.',

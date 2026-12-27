@@ -714,9 +714,9 @@ static void orch_check_current_known(void) {
 }
 
 /* Another activity became the current one: its devices' Bluetooth hosts are connected, as
- * hub_btstack does itself for the running activity when it starts. A command connects a host too,
- * but not while the Hub is off, and during a start from off it still is until the Switched marker;
- * most starts send the host nothing after it. */
+ * hub_btstack does itself for the running activity when it starts. A step that sends the Bluetooth
+ * device a command connects its host earlier, but many starts send it none: a box that is always on
+ * or that a smart plug switches on, for example. */
 static char g_bt_act[32]; /* the activity whose hosts were connected last, "" since a transition began (main loop only) */
 static void bt_hosts_connect(const char *act_id);
 

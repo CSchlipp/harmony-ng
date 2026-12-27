@@ -2429,13 +2429,15 @@ const de: Catalog = {
     bt_id_invalid: 'Eine Hersteller- oder Produkt-ID hat 1 bis 4 Hexadezimalziffern, etwa 0x000D.',
     bt_trigger: 'Neu verbinden nach',
     bt_trigger_hint:
-      'Der Befehl, der den Host weckt, etwa PowerOn der smarten Steckdose, an der er hängt. Der Hub wartet dann auf ihn statt auf den Start der Aktivität. Beim Start aus dem ausgeschalteten Zustand zählt er erst nach dem Switched-Punkt.',
+      'Der Befehl, der den Host weckt, etwa PowerOn der smarten Steckdose, an der er hängt. Der Hub wartet dann auf ihn statt auf den Start der Aktivität.',
     bt_trigger_any: 'Start der Aktivität oder jede an dieses Gerät gesendete Taste',
     bt_trigger_any_device: '{command} auf einem beliebigen Gerät',
     bt_delay: 'Warten vor dem Verbinden (s)',
-    bt_delay_hint: 'Nach dem Befehl oben. Eine an das Gerät gesendete Taste verbindet sofort.',
+    bt_delay_hint:
+      'Nach dem Befehl oben. Der Start der Aktivität und eine an das Gerät gesendete Taste verbinden sofort.',
     bt_duration: 'Versuchen für (s)',
-    bt_duration_hint: '0: solange die Aktivität läuft.',
+    bt_duration_hint:
+      '0: solange die Aktivität läuft, beim Verbinden zum Start der Aktivität aber höchstens 120 s.',
     calibrate: 'Verzögerung messen',
     calibrate_intro:
       'Schalten Sie das Gerät aus und starten Sie: Der Hub sendet den Befehl unten und misst, wie lange der Host zum Verbinden braucht.',

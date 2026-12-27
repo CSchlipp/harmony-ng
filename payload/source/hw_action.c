@@ -930,11 +930,29 @@ static int bt_reconnect_secs(const cJSON *dev) {
     return secs > 0 ? secs : 0;
 }
 
+/* A device without btReconnectDurationSec: the connect of an activity start, by one of its steps or at
+ * its Switched point, ends after this time. Each try pauses the Bluetooth LE scan, and a host that
+ * stays off would be tried for the whole activity */
+#define BT_ACTIVITY_START_SECS 120
+
+/* The seconds of connect_host. once is " once" for the limit of an activity start, which the next key does
+ * not start anew, else "" */
+static int bt_connect_secs(const cJSON *dev, int activity_start, const char **once) {
+    int secs = bt_reconnect_secs(dev);
+    int limit = activity_start && secs == 0;
+    *once = limit ? " once" : "";
+    return limit ? BT_ACTIVITY_START_SECS : secs;
+}
+
 static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const char *executed_dev_id, const char *executed_dev_name, const char *executed_cmd) {
     if (!devs || !executed_cmd || !executed_cmd[0]) return;
 
-    /* Do not trigger BT reconnect while stopping or in PowerOff */
-    if (orch_get_state() == ORCH_STATE_STOPPING || strcmp(orch_get_current_activity(), "-1") == 0) {
+    /* Do not trigger BT reconnect while stopping or in PowerOff. A start from off counts, though the
+     * current activity is still PowerOff until its Switched marker: the command a device waits for
+     * is often one of the first steps, such as the PowerOn of the plug its host is on */
+    orch_state_t state = orch_get_state();
+    if (state == ORCH_STATE_STOPPING ||
+        (state != ORCH_STATE_STARTING && strcmp(orch_get_current_activity(), "-1") == 0)) {
         return;
     }
 
@@ -946,6 +964,9 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
         strcasecmp(executed_cmd, "Standby") == 0) {
         return;
     }
+
+    /* a step of an activity, or of Help, which sends them again; not a key pressed meanwhile */
+    int is_step = g_ha_ctx && (g_ha_ctx->origin == HA_ORIGIN_ACTIVITY || g_ha_ctx->origin == HA_ORIGIN_REPAIR);
 
     const cJSON *item = NULL;
     cJSON_ArrayForEach(item, devs) {
@@ -997,7 +1018,8 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
             else if (cJSON_IsString(jd_dly) && jd_dly->valuestring && jd_dly->valuestring[0]) target_dev_delay = atoi(jd_dly->valuestring);
         }
 
-        int dur = bt_reconnect_secs(dev);
+        const char *once;
+        int dur = bt_connect_secs(dev, is_step, &once);
 
         char trig_did_buf[64] = {0};
         cJSON *j_trig_dev = cJSON_GetObjectItemCaseSensitive(dev, "btTriggerDeviceId");
@@ -1090,8 +1112,8 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
         } else if (dly > 0) {
             char sh_cmd[256];
             snprintf(sh_cmd, sizeof(sh_cmd),
-                     "/data/harmony/bt_reconnect.sh %s %d %d %s >/dev/null 2>&1 &",
-                     target_bdaddr[0] ? target_bdaddr : "\"\"", dur, dly, inst);
+                     "/data/harmony/bt_reconnect.sh %s %d %d %s%s >/dev/null 2>&1 &",
+                     target_bdaddr[0] ? target_bdaddr : "\"\"", dur, dly, inst, once);
             system(sh_cmd);
         } else {
             if (target_bdaddr[0] && is_bt_device_connected(inst, target_bdaddr)) {
@@ -1099,8 +1121,8 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
                        cur_name[0] ? cur_name : "BT-Device", target_bdaddr);
             } else {
                 char cmd[128];
-                if (target_bdaddr[0]) snprintf(cmd, sizeof(cmd), "connect_host %s %d\n", target_bdaddr, dur);
-                else snprintf(cmd, sizeof(cmd), "connect_host %d\n", dur);
+                if (target_bdaddr[0]) snprintf(cmd, sizeof(cmd), "connect_host %s %d%s\n", target_bdaddr, dur, once);
+                else snprintf(cmd, sizeof(cmd), "connect_host %d%s\n", dur, once);
                 hub_send_btstack_cmd_to(inst, cmd);
             }
         }
@@ -3049,11 +3071,15 @@ int hw_device_bt_connect(const char *device_id) {
     char addr[32];
     bt_inst_id_t inst;
     int rc = -1;
+    /* A host that is connected gets the command too: hub_btstack leaves its link alone, but goes back
+     * to this host if it closes the link before the first key */
     if (dev && !own_command && !bt_reconnect_is_off(dev) &&
-        device_bt_host_in(root, device_id, addr, sizeof(addr), inst) && !is_bt_device_connected(inst, addr)) {
+        device_bt_host_in(root, device_id, addr, sizeof(addr), inst)) {
         HUB_LOG_DEV("BT connect at activity start: device=%s target=%s", device_id, addr);
         char cmd[64];
-        snprintf(cmd, sizeof(cmd), "connect_host %s %d\n", addr, bt_reconnect_secs(dev));
+        const char *once;
+        int secs = bt_connect_secs(dev, 1, &once);
+        snprintf(cmd, sizeof(cmd), "connect_host %s %d%s\n", addr, secs, once);
         rc = hub_send_btstack_cmd_to(inst, cmd);
     }
     release_device_list(&snap);
