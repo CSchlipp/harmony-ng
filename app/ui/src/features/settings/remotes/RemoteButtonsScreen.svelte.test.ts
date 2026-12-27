@@ -270,8 +270,7 @@ describe('RemoteButtonsScreen', () => {
 
   describe('a theme the remote does not have', () => {
     const SAVED = 'Saved. A remote that is asleep gets the settings when it wakes.';
-    const LACKS_KNOWN =
-      'Saved, but the remote does not have the Dark theme and kept Colourful.';
+    const LACKS_KNOWN = 'Saved, but the remote does not have the Dark theme and kept Colourful.';
     const LACKS_UNKNOWN =
       'Saved, but the remote does not have the Dark theme and kept the one it had.';
 
