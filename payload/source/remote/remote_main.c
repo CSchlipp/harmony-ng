@@ -1,4 +1,5 @@
 #include "remote_ir.h"
+#include "remote_system.h"
 #include "remote_blob.h"
 #include "remote_state.h"
 #include "remote_fb.h"
@@ -309,9 +310,9 @@ static void touch_released(void) {
     /* An evdev read burst can include movement and lift. Present the
      * newest pending position while the finger still owns the page. */
     if (s_page_drag && g_screen_dirty) render_screen();
-    /* A tap quicker than the press delay: show the press now, while the finger still counts as
-     * down, so the release ink after the action shows which row or key acted */
-    if (!s_page_drag && !s_touch_swallowed && ui_press_show_for_tap()) render_screen();
+    /* A tap quicker than the press delay: its command goes out first, with no frame in front
+     * of it. The frame after the action draws the press, and the release ink fades it. */
+    if (!s_page_drag && !s_touch_swallowed) ui_press_show_for_tap();
     g_touch_is_down = false;
     g_touch_need_down_latch = false;
     ui_press_cancel();
@@ -706,6 +707,7 @@ int main(int argc, char **argv) {
     pthread_t th_power, th_repeat;
     start_thread(&th_power, power_manager, "power manager"); /* without it: no blank, no suspend */
     start_thread(&th_repeat, key_repeat_thread, "key repeat"); /* without it: held keys do not repeat */
+    remote_system_init();
     remote_ir_init(); /* the IR config the Hub sent before, and the IR worker */
 
     if (!is_remote_paired() && g_current_view != VIEW_PAIRING) {
@@ -901,6 +903,7 @@ int main(int argc, char **argv) {
         ui_sleep_tick(now_ms);
         remote_stream_tick(now_ms);
         remote_blob_tick(now_ms);
+        remote_system_tick(now_ms);
         remote_ir_tick(now_ms);
         ui_ir_learn_tick(now_ms);
         if (g_touch_is_down) screen_btn_touch_tick(now_ms);

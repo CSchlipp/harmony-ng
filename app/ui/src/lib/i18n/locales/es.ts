@@ -198,6 +198,17 @@ const es: Catalog = {
       'Un número de {low} a {high}. Mientras tanto se guarda sin valor y el Hub no envía nada.',
     not_an_option:
       '{value} no se ofrece ahora. Sigue guardado y el Hub no envía nada hasta que el dispositivo lo vuelva a ofrecer.',
+    way: 'Qué hace una pulsación',
+    set: 'Fijar en',
+    increase: 'Aumentar',
+    decrease: 'Disminuir',
+    amount: 'Cantidad ({unit})',
+    amount_hint:
+      'En pasos de {step}, hasta {max} {unit}, a partir del valor que tenga entonces el dispositivo.',
+    by_range:
+      'Un número de hasta {max} {unit}, mayor que 0. Mientras tanto se guarda sin valor y el Hub no envía nada.',
+    no_by:
+      'Home Assistant no ofrece pasos para este comando ahora. El Hub no envía nada hasta que los ofrezca.',
   },
   device_new: {
     add: 'Añadir dispositivo',
@@ -384,6 +395,8 @@ const es: Catalog = {
     install: 'Instalar',
     remove: 'Quitar',
     update: 'Actualizar el Hub',
+    usb_bluetooth: 'Adaptador Bluetooth USB',
+    needed_bt: 'Hay un adaptador Bluetooth USB configurado: instale sus controladores',
   },
   session: {
     title: 'Iniciar sesión',
@@ -1035,7 +1048,6 @@ const es: Catalog = {
     changed_elsewhere:
       'El mapa de teclas cambió en el Hub. Recárguelo para ver el cambio; sus cambios sin guardar se perderán.',
     reload: 'Recargar',
-    copy: 'Copiar de una ranura',
     copy_title: 'Copiar a la ranura {slot}',
     copy_message: 'El Hub sustituye el mapa de teclas guardado de esta ranura por el de la otra.',
     copy_drops_changes:
@@ -1054,6 +1066,27 @@ const es: Catalog = {
     copy_empty:
       'No se ha copiado nada. El origen no tiene asignaciones de botones compatibles con este mando.',
     copy_failed: 'El Hub no copió la ranura: {error}',
+    copy_web: 'Mando web · {activity}',
+    copy_web_title: 'Copiar al mando web',
+    copy_keys_message:
+      'Copia los comandos de dispositivo de las teclas que tienen ambos mandos, solo en esta actividad. No se envía nada al Hub antes de guardar.',
+    copy_keys_none: 'Nada que copiar: ninguna tecla cambiaría.',
+    copy_keys_changed: {
+      one: '{count} tecla cambiará: {keys}',
+      other: '{count} teclas cambiarán: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} tecla ya envía lo mismo: {keys}',
+      other: '{count} teclas ya envían lo mismo: {keys}',
+    },
+    copy_skipped_source: 'Omitidas, sin comando de dispositivo en el origen: {keys}',
+    copy_skipped_kept: 'Omitidas, usadas para otra cosa en este mando: {keys}',
+    copy_skipped_absent: 'Omitidas, no se muestran en el mando web: {keys}',
+    keys_copied: {
+      one: '{count} tecla copiada. Guarde para conservarla.',
+      other: '{count} teclas copiadas. Guarde para conservarlas.',
+    },
+    copy_web_failed: 'No se pudo leer el mando web: {error}',
     picture_label: 'Teclas del mando',
     live_hint: 'Pulsa una tecla del mando para encontrarla aquí.',
     live_last: 'Última tecla pulsada en el mando: {key}',
@@ -1428,6 +1461,7 @@ const es: Catalog = {
     state_stopped: 'Detenido',
     state_disabled: 'Desactivado',
     state_incompatible: 'Necesita una actualización',
+    state_on_demand: 'Bajo demanda',
     version: 'Versión {version}',
     restarts: {
       one: 'reiniciado {count} vez',
@@ -2692,6 +2726,8 @@ const es: Catalog = {
     problem_step_command_missing: '{sequence}, paso {step}: elige un comando.',
     problem_step_command_unknown:
       '{sequence}, paso {step}: {device} no tiene el comando {command}.',
+    problem_step_value_missing:
+      '{sequence}, paso {step}: {command} de {device} aún no tiene valor, así que el Hub no envía nada. Elige uno en el paso.',
     problem_step_device_outside:
       '{sequence}, paso {step}: {device} no es uno de los dispositivos de la actividad, así que el Hub no lo enciende.',
     problem_step_unconfirmed:
@@ -3386,6 +3422,42 @@ const es: Catalog = {
     theme_dark: 'Oscuro',
     theme_light: 'Claro',
   },
+  bt_adapters: {
+    title: 'Adaptadores Bluetooth',
+    intro:
+      'Con un segundo adaptador (una llave USB) cada tarea puede usar su propia radio. Guardar reinicia Bluetooth.',
+    running: 'En marcha',
+    stopped: 'Detenido',
+    default_label: 'Integrado',
+    label: 'Nombre',
+    found: 'Conectado: {hci} ({bus})',
+    add: 'Añadir',
+    remove: 'Quitar',
+    roles: 'Tareas',
+    role_ble_remote: 'Mando Bluetooth',
+    role_hid_host: 'Teclado y ratón para hosts',
+    role_page: 'Activar la consola',
+    role_adv: 'Anuncios para plugins',
+    page_unsupported:
+      'Este adaptador no puede cambiar su dirección: activar la consola no funciona con él.',
+    save: 'Guardar adaptadores',
+    saved: 'Adaptadores guardados: Bluetooth se reinicia.',
+    failed: 'Adaptadores no guardados: {error}',
+    device_adapter: 'Adaptador Bluetooth',
+    device_adapter_default: 'Predeterminado ({name})',
+    device_adapter_hint: 'Un host emparejado que pasa a otro adaptador debe emparejarse de nuevo.',
+    repair:
+      'Guardado. Este dispositivo usa ahora otro adaptador Bluetooth: vuelva a emparejar su host.',
+    usb: 'Adaptador Bluetooth USB',
+    usb_hint: 'Configurar una llave USB junto a la radio integrada',
+    waiting: 'Esperando el adaptador USB',
+    waiting_help:
+      'Guarde, deje que se instalen los controladores, reinicie el Hub con el adaptador conectado y añádalo aquí. Desde ese reinicio el puerto USB queda en modo host: sin conexión USB a un ordenador.',
+    hid_host_moved:
+      'Los hosts emparejados sin adaptador propio también cambian: vuelva a emparejarlos.',
+    saved_restart:
+      'Adaptadores guardados. Reinicie el Hub cuando los controladores estén instalados: después funcionará el adaptador USB.',
+  },
   bt: {
     status: 'Estado',
     service: 'Servicio Bluetooth',
@@ -3857,12 +3929,32 @@ const es: Catalog = {
     source_picons: 'Picons',
     search_placeholder: 'Buscar marcas o canales…',
     country_all: 'Todos los países',
-    online_notice:
-      'La búsqueda en línea se conecta a Harmony-NG/icon-catalog y servidores externos. Los logotipos pertenecen a sus respectivos propietarios.',
     online_enable: 'Buscar iconos en línea',
     online_loading: 'Cargando catálogo de iconos…',
     online_empty: 'Ningún icono coincide con la búsqueda.',
     online_error: 'No se pudo cargar el catálogo: {error}',
+    match_open: 'Iconos del catálogo',
+    match_subtitle: 'Imágenes para los elementos sin imagen propia',
+    match_title: 'Iconos del catálogo',
+    match_intro:
+      'Las imágenes del catálogo de iconos en línea para los elementos sin imagen propia. Cada una marcada se sube al Hub y se muestra en la app y en los mandos.',
+    match_none: 'El catálogo no tiene imagen para los elementos sin imagen propia.',
+    match_unreadable: '{name}: no se pudo leer',
+    match_apply: {
+      one: 'Usar {count} imagen',
+      other: 'Usar {count} imágenes',
+    },
+    match_failed: {
+      one: '{count} imagen no se estableció: {error}',
+      other: '{count} imágenes no se establecieron: {error}',
+    },
+    archive_title: 'Archivo de iconos de Logitech',
+    archive_installed: 'En el Hub ({size} MB).',
+    archive_absent:
+      'No está en el Hub: los iconos en uso se guardan como archivos y los nuevos iconos vienen del catálogo en línea.',
+    archive_keep: 'Conservar el archivo',
+    archive_keep_hint:
+      'Desactivado, el Hub guarda los iconos en uso como archivos y elimina el archivo para liberar memoria flash. Para volver a ponerlo, despliegue desde un PC con deploy_hub.py --icon-archive.',
     upload_file: 'Elegir archivo de imagen',
     upload_url_label: 'URL de la imagen',
     upload_url_placeholder: 'https://…',

@@ -393,7 +393,9 @@ static inline int rf_plugin_id_valid(const char *id) {
  * RF_BLOB_KIND_*, [1] = RF_BLOB_FMT_*, [2..5] = size, [6..9] = CRC32 of the whole blob (both
  * little endian; with the size it names the transfer for a resume). Its ACK: payload[1] =
  * RF_BLOB_* status; a remote that takes the windowed data frames (RF_OTA_HDR_DATA, 26 bytes each,
- * the OTA's) puts RF_OTA_WINDOWED in payload[4] and the chunk to resume from in payload[6..7]. The
+ * the OTA's) puts RF_OTA_WINDOWED in payload[4] and the chunk to resume from in payload[6..7] and,
+ * its bits 16-23, in [8]; its data ACKs have the bits 16-23 of the contiguous count in payload[5]
+ * (both 0 from a remote that takes at most 1 MB: it refuses more with RF_BLOB_TOO_LARGE). The
  * data then comes as RF_OTA_HDR_DATA frames exactly as in an OTA (the remote takes them while a
  * blob is open), or as RF_MSG_BLOB_CHUNK frames (stop-and-wait, payload[0..1] = chunk index, [2] =
  * length, [3..24] = up to 22 bytes). RF_MSG_BLOB_END (ACK'd): payload[0] = 1 (SHA-256), [1..20] =
@@ -407,9 +409,13 @@ static inline int rf_plugin_id_valid(const char *id) {
 #define RF_BLOB_KIND_IR_PROTOCOLS  0x02  /* Hub -> Remote: the IR protocol table (ir_tables.h, "HIRT" 1) */
 #define RF_BLOB_KIND_IR_CONFIG     0x03  /* Hub -> Remote: the codes and bindings the remote sends (ir_remote_config.h) */
 #define RF_BLOB_KIND_IR_LEARNED    0x04  /* Remote -> Hub: a code learned on the remote (raw timings, text) */
+#define RF_BLOB_KIND_SYSTEM        0x05  /* Hub -> Remote: kernel, root file system and their installer (remote_system.h) */
 #define RF_BLOB_FMT_TGZ            0x01  /* tar.gz */
 #define RF_BLOB_FMT_RAW            0x02  /* as it is (the IR kinds: the blob names its own format) */
-#define RF_BLOB_MAX_BYTES          (1024u * 1024u) /* the largest blob either side takes */
+#define RF_BLOB_FMT_TAR            0x03  /* tar, not compressed (what is in it is) */
+#define RF_BLOB_MAX_BYTES          (16u * 1024u * 1024u) /* the largest blob either side takes */
+#define RF_PLUGIN_MAX_BYTES        (4u * 1024u * 1024u)  /* the largest plugin package (received in RAM) */
+#define RF_BLOB_STOP_WAIT_MAX_BYTES (65535u * RF_BLOB_CHUNK_BYTES) /* RF_MSG_BLOB_CHUNK has a 16-bit index */
 #define RF_BLOB_CHUNK_BYTES        22    /* data bytes of one RF_MSG_BLOB_CHUNK */
 #define RF_BLOB_OK                 0x00
 #define RF_BLOB_BUSY               0x01  /* an update or another blob runs */
@@ -419,6 +425,15 @@ static inline int rf_plugin_id_valid(const char *id) {
 #define RF_BLOB_BAD_DIGEST         0x06  /* the same value as the OTA's SHA-256 failure */
 #define RF_BLOB_INSTALL_FAILED     0x07  /* payload[2] says why (RF_PLUGIN_ERR_*) */
 #define RF_BLOB_HAVE               0x08  /* START: the receiver holds this blob (size and CRC32) already: nothing follows */
+#define RF_BLOB_NO_POWER           0x09  /* RF_BLOB_KIND_SYSTEM: only on the cradle or a charger */
+/* RF_BLOB_KIND_SYSTEM, payload[2] of RF_BLOB_INSTALL_FAILED: the exit status of the bundle's
+ * install.sh (build/kernel6_remote/system_install.sh) */
+#define RF_SYS_ERR_BUNDLE          0x01  /* a file is missing or damaged */
+#define RF_SYS_ERR_SYSTEM          0x02  /* no Linux 6.18 system to update */
+#define RF_SYS_ERR_UBOOTNG         0x03  /* the remote has U-Boot-NG, the bundle does not support it */
+#define RF_SYS_ERR_UNCONFIRMED     0x04  /* the last update is not confirmed yet */
+#define RF_SYS_ERR_VOLUME          0x05  /* the kernel does not fit its volume */
+#define RF_SYS_ERR_SPACE           0x06
 /* Hub -> Remote: send a code of the IR config from the remote's own emitter (ACK'd).
  *   [0] the IR config's version, [1..2] the code's index (little endian), [3] RF_IR_ACT_*,
  *   [4] the toggle bit to send (0/1, 0xFF: the remote's own)
@@ -479,6 +494,9 @@ static inline int rf_plugin_id_valid(const char *id) {
  * map). Context "-1" is the one used with no activity running. A remote that predates the bit
  * ignores it and the bytes. */
 #define RF_ACT_FLAG_NAV_KEYS           0x20
+/* Bit 6: a music activity (rf_activity_is_music()), for the Watch and Music pages of the activity
+ * list. A remote that predates it ignores it and keeps one list. */
+#define RF_ACT_FLAG_MUSIC              0x40
 
 /* The screen actions a physical key can do (navKeys in the remote map, RF_ACT_FLAG_NAV_KEYS) */
 #define RF_NAV_ROLE_UP                 0
@@ -772,6 +790,25 @@ static inline int rf_icon_id_valid(const char *id) {
     return 1;
 }
 
+/* The chunk counts of a windowed transfer in an ACK: 24 bits, the high byte apart (0 from older
+ * remotes, whose transfers stay below 65536 chunks) */
+static inline void rf_put_contig(uint8_t *payload, uint32_t c) { /* a data ACK */
+    payload[2] = (uint8_t)c;
+    payload[3] = (uint8_t)(c >> 8);
+    payload[5] = (uint8_t)(c >> 16);
+}
+static inline uint32_t rf_get_contig(const uint8_t *payload) {
+    return (uint32_t)payload[2] | (uint32_t)payload[3] << 8 | (uint32_t)payload[5] << 16;
+}
+static inline void rf_put_resume(uint8_t *payload, uint32_t c) { /* the ACK of a BLOB_START */
+    payload[6] = (uint8_t)c;
+    payload[7] = (uint8_t)(c >> 8);
+    payload[8] = (uint8_t)(c >> 16);
+}
+static inline uint32_t rf_get_resume(const uint8_t *payload) {
+    return (uint32_t)payload[6] | (uint32_t)payload[7] << 8 | (uint32_t)payload[8] << 16;
+}
+
 static inline void rf_build_ack(rf_frame_t *f, uint8_t dev_slot, uint8_t acked_seq, uint8_t status) {
     memset(f, 0, sizeof(*f));
     f->report_id = RF_REPORT_ID;
@@ -915,6 +952,36 @@ static inline uint8_t rf_activity_icon_type(const char *icon, const char *name, 
     if (!t) t = rf_activity_icon_match(name);
     if (!t) t = rf_activity_icon_match(type);
     return t ? t : 1;
+}
+
+/* "Music" in the remote's other languages, for an activity's name; rf_activity_icon_match() knows
+   "music", which "musica" holds */
+static inline int rf_names_music(const char *name) {
+    static const char *const words[] = {
+        "musik", "musique", "muziek",
+        "m\xc3\xbasica", "m\xc3\x9asica",                     /* música, with a small and a capital u */
+        "\xd7\x9e\xd7\x95\xd7\x96\xd7\x99\xd7\xa7\xd7\x94", /* Hebrew */
+    };
+    char low[64] = {0};
+    for (int k = 0; name && name[k] && k < 63; k++) low[k] = (char)tolower((unsigned char)name[k]);
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
+        if (strstr(low, words[i])) return 1;
+    }
+    return 0;
+}
+
+/* Whether an activity is for listening. Its type decides ("ListenToMusic", the stock "VirtualCdMulti");
+   a type that names no kind (none, "Custom", "VirtualGeneric") leaves it to the icon, and an icon that
+   names none (Custom, an own picture) to the name: music, Sonos or hi-fi. */
+static inline int rf_activity_is_music(const char *icon, const char *name, const char *type) {
+    if (type && strncmp(type, "VirtualCd", 9) == 0) return 1;
+    uint8_t t = rf_activity_icon_match(type);
+    if (!t) t = rf_activity_icon_from_icon(icon);
+    if (!t) {
+        t = rf_activity_icon_match(name);
+        if (t != 21 && rf_names_music(name)) return 1; /* a soundbar stays one, as "Soundbar Music" does */
+    }
+    return t == 3 || t == 14 || t == 22;
 }
 
 /* Short button name mapping (key_code -> 12-byte short name) */

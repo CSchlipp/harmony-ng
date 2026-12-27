@@ -200,6 +200,17 @@ const fr: Catalog = {
       'Un nombre de {low} à {high}. D’ici là, la valeur n’est pas enregistrée et le Hub n’envoie rien.',
     not_an_option:
       '{value} n’est pas proposé pour le moment. La valeur reste enregistrée et le Hub n’envoie rien tant que l’appareil ne la propose pas à nouveau.',
+    way: 'Effet d’un appui',
+    set: 'Régler sur',
+    increase: 'Augmenter de',
+    decrease: 'Diminuer de',
+    amount: 'Quantité ({unit})',
+    amount_hint:
+      'Par pas de {step}, jusqu’à {max} {unit}, à partir de la valeur de l’appareil à ce moment-là.',
+    by_range:
+      'Un nombre jusqu’à {max} {unit}, supérieur à 0. D’ici là, la valeur n’est pas enregistrée et le Hub n’envoie rien.',
+    no_by:
+      'Home Assistant ne propose pas de pas pour cette commande pour le moment. Le Hub n’envoie rien d’ici là.',
   },
   device_new: {
     add: 'Ajouter un appareil',
@@ -387,6 +398,8 @@ const fr: Catalog = {
     install: 'Installer',
     remove: 'Supprimer',
     update: 'Mettre le Hub à jour',
+    usb_bluetooth: 'Adaptateur Bluetooth USB',
+    needed_bt: 'Un adaptateur Bluetooth USB est configuré : installez ses pilotes',
   },
   session: {
     title: 'Connexion',
@@ -1048,7 +1061,6 @@ const fr: Catalog = {
     changed_elsewhere:
       'La carte des touches a changé sur le Hub. Rechargez-la pour voir le changement ; vos modifications non enregistrées seront alors perdues.',
     reload: 'Recharger',
-    copy: "Copier d'un emplacement",
     copy_title: "Copier vers l'emplacement {slot}",
     copy_message:
       "Le Hub remplace la carte des touches enregistrée de cet emplacement par celle de l'autre.",
@@ -1069,6 +1081,27 @@ const fr: Catalog = {
     copy_empty:
       'Aucune copie. La source ne contient aucune affectation de touche utilisable par cette télécommande.',
     copy_failed: "Le Hub n'a pas copié l'emplacement : {error}",
+    copy_web: 'Télécommande web · {activity}',
+    copy_web_title: 'Copier vers la télécommande web',
+    copy_keys_message:
+      'Copie les commandes d’appareil des touches que les deux télécommandes ont en commun, dans cette activité seulement. Rien n’est envoyé au Hub avant l’enregistrement.',
+    copy_keys_none: 'Rien à copier : aucune touche ne changerait.',
+    copy_keys_changed: {
+      one: '{count} touche va changer : {keys}',
+      other: '{count} touches vont changer : {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} touche envoie déjà la même commande : {keys}',
+      other: '{count} touches envoient déjà la même commande : {keys}',
+    },
+    copy_skipped_source: 'Ignorées, aucune commande d’appareil sur la source : {keys}',
+    copy_skipped_kept: 'Ignorées, utilisées pour autre chose sur cette télécommande : {keys}',
+    copy_skipped_absent: 'Ignorées, absentes de la télécommande web : {keys}',
+    keys_copied: {
+      one: '{count} touche copiée. Enregistrez pour la conserver.',
+      other: '{count} touches copiées. Enregistrez pour les conserver.',
+    },
+    copy_web_failed: 'La télécommande web n’a pas pu être lue : {error}',
     picture_label: 'Touches de la télécommande',
     live_hint: 'Appuyez sur une touche de la télécommande pour la trouver ici.',
     live_last: 'Dernière touche pressée sur la télécommande : {key}',
@@ -1443,6 +1476,7 @@ const fr: Catalog = {
     state_stopped: 'Arrêté',
     state_disabled: 'Désactivé',
     state_incompatible: 'Mise à jour requise',
+    state_on_demand: 'À la demande',
     version: 'Version {version}',
     restarts: {
       one: 'redémarré {count} fois',
@@ -2722,6 +2756,8 @@ const fr: Catalog = {
     problem_step_command_missing: '{sequence}, étape {step} : choisissez une commande.',
     problem_step_command_unknown:
       '{sequence}, étape {step} : {device} n’a pas de commande {command}.',
+    problem_step_value_missing:
+      '{sequence}, étape {step} : {command} de {device} n’a pas encore de valeur, le Hub n’envoie donc rien. Choisissez-en une dans l’étape.',
     problem_step_device_outside:
       '{sequence}, étape {step} : {device} ne fait pas partie des appareils de l’activité, le Hub ne l’allume donc pas.',
     problem_step_unconfirmed:
@@ -3422,6 +3458,43 @@ const fr: Catalog = {
     theme_dark: 'Sombre',
     theme_light: 'Clair',
   },
+  bt_adapters: {
+    title: 'Adaptateurs Bluetooth',
+    intro:
+      'Avec un second adaptateur (une clé USB), chaque tâche peut utiliser sa propre radio. Enregistrer redémarre le Bluetooth.',
+    running: 'Actif',
+    stopped: 'Arrêté',
+    default_label: 'Intégré',
+    label: 'Nom',
+    found: 'Branché : {hci} ({bus})',
+    add: 'Ajouter',
+    remove: 'Retirer',
+    roles: 'Tâches',
+    role_ble_remote: 'Télécommande Bluetooth',
+    role_hid_host: 'Clavier et souris pour les hôtes',
+    role_page: 'Réveil de la console',
+    role_adv: 'Annonces pour les plugins',
+    page_unsupported:
+      'Cet adaptateur ne peut pas changer son adresse : le réveil de la console ne fonctionne pas avec lui.',
+    save: 'Enregistrer les adaptateurs',
+    saved: 'Adaptateurs enregistrés : le Bluetooth redémarre.',
+    failed: 'Adaptateurs non enregistrés : {error}',
+    device_adapter: 'Adaptateur Bluetooth',
+    device_adapter_default: 'Par défaut ({name})',
+    device_adapter_hint:
+      'Un hôte appairé déplacé vers un autre adaptateur doit être appairé à nouveau.',
+    repair:
+      'Enregistré. Cet appareil utilise maintenant un autre adaptateur Bluetooth : appairez à nouveau son hôte.',
+    usb: 'Adaptateur Bluetooth USB',
+    usb_hint: 'Configurer une clé USB en plus de la radio intégrée',
+    waiting: 'En attente de l’adaptateur USB',
+    waiting_help:
+      'Enregistrez, laissez les pilotes s’installer, puis redémarrez le Hub avec l’adaptateur branché et ajoutez-le ici. Dès ce redémarrage, le port USB reste en mode hôte : pas de connexion USB à un ordinateur.',
+    hid_host_moved:
+      'Les hôtes appairés sans adaptateur propre changent aussi : appairez-les à nouveau.',
+    saved_restart:
+      'Adaptateurs enregistrés. Redémarrez le Hub une fois les pilotes installés : l’adaptateur USB fonctionnera ensuite.',
+  },
   bt: {
     status: 'État',
     service: 'Service Bluetooth',
@@ -3891,12 +3964,32 @@ const fr: Catalog = {
     source_picons: 'Picons',
     search_placeholder: 'Rechercher des marques ou chaînes…',
     country_all: 'Tous les pays',
-    online_notice:
-      'La recherche en ligne contacte Harmony-NG/icon-catalog et des hôtes externes. Les logos appartiennent à leurs propriétaires respectifs.',
     online_enable: 'Rechercher des icônes en ligne',
     online_loading: 'Chargement du catalogue…',
     online_empty: 'Aucune icône ne correspond.',
     online_error: 'Impossible de charger le catalogue : {error}',
+    match_open: 'Icônes du catalogue',
+    match_subtitle: 'Des images pour les éléments sans image propre',
+    match_title: 'Icônes du catalogue',
+    match_intro:
+      'Les images du catalogue d’icônes en ligne pour les éléments sans image propre. Chaque image cochée est envoyée au Hub et affichée dans l’application et sur les télécommandes.',
+    match_none: 'Le catalogue n’a aucune image pour les éléments sans image propre.',
+    match_unreadable: '{name} : lecture impossible',
+    match_apply: {
+      one: 'Utiliser {count} image',
+      other: 'Utiliser {count} images',
+    },
+    match_failed: {
+      one: '{count} image n’a pas été définie : {error}',
+      other: '{count} images n’ont pas été définies : {error}',
+    },
+    archive_title: 'Archive d’icônes Logitech',
+    archive_installed: 'Sur le Hub ({size} Mo).',
+    archive_absent:
+      'Absente du Hub : les icônes utilisées sont conservées comme fichiers, et les nouvelles icônes viennent du catalogue en ligne.',
+    archive_keep: 'Conserver l’archive',
+    archive_keep_hint:
+      'Désactivé, le Hub conserve les icônes utilisées comme fichiers et supprime l’archive pour libérer de la mémoire flash. Pour la remettre, déployez depuis un PC avec deploy_hub.py --icon-archive.',
     upload_file: 'Choisir un fichier image',
     upload_url_label: "URL de l'image",
     upload_url_placeholder: 'https://…',

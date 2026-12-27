@@ -173,7 +173,7 @@ static uint32_t s_gap_cod = 0xffffffff;
 static void gap_identity(const char *name, uint32_t cod) {
     if (strcmp(name, s_gap_name) != 0) {
         snprintf(s_gap_name, sizeof(s_gap_name), "%s", name);
-        gap_set_local_name(name);
+        gap_set_local_name(s_gap_name);
     }
     if (cod != s_gap_cod) {
         s_gap_cod = cod;
@@ -475,6 +475,7 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
             char msg[128];
             snprintf(msg, sizeof(msg), "Classic BT: Connection Complete: %s handle=0x%04x status=0x%02x", bd_addr_to_str(conn_addr), handle, status);
             log_msg(msg);
+            host_page_ended(conn_addr);
             /* Generic bt_page: restore spoof, disconnect if needed */
             bt_page_on_complete(conn_addr, status, handle);
             if (status == 0) {
