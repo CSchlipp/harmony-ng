@@ -15,6 +15,18 @@ import {
 /** The most adapters the Hub takes (bt_adapters.h). */
 export const BT_ADAPTERS_MAX = 4;
 
+/**
+ * The address of a USB adapter set up before the Hub can see it: the Hub loads the USB driver only
+ * at a boot whose `bt_adapters.json` names a second adapter. The broadcast address is never a
+ * controller's, so its `hub_btstack` waits as for one that is not plugged in. Not an `hciN`: a
+ * dongle plugged in at boot can be `hci0` and the Hub's own radio `hci1`.
+ */
+export const BT_WAITING_ADDR = 'FF:FF:FF:FF:FF:FF';
+
+/** Set up, but not bound to a plugged-in adapter yet. */
+export const isWaiting = (adapter: Pick<BtAdapterConfig, 'addr'>) =>
+  adapter.addr === BT_WAITING_ADDR;
+
 /** Controllers that can take another address for a while, which `page` needs (bt_cmd.c). */
 const PAGE_MANUFACTURERS = new Set([10, 15, 305, 9]);
 
@@ -53,13 +65,28 @@ export function nextAdapterId(config: BtAdaptersConfig): string {
   for (let n = 1; ; n++) if (!taken.has(`usb${n}`)) return `usb${n}`;
 }
 
+/**
+ * The `hciN` of the `default` adapter. Without `addr` and `hci` it is the controller on the UART,
+ * as `hub_btstack` picks it (bt_instance.c); else the one the Hub names.
+ */
+function defaultHci(
+  config: BtAdaptersConfig,
+  present: readonly BtPresentAdapter[],
+): string | undefined {
+  const own = config.adapters.find((each) => each.id === 'default');
+  const uart = own?.addr || own?.hci ? undefined : present.find((each) => each.bus === 'uart');
+  return (uart ?? present.find((each) => each.adapter === 'default'))?.hci;
+}
+
 /** The plugged-in adapters no configured one is (by address, else by `hciN`). */
 export function unlistedAdapters(
   config: BtAdaptersConfig,
   present: readonly BtPresentAdapter[],
 ): BtPresentAdapter[] {
+  const own = defaultHci(config, present);
   return present.filter(
     (each) =>
+      each.hci !== own &&
       !config.adapters.some((adapter) =>
         adapter.addr
           ? adapter.addr.toUpperCase() === each.addr.toUpperCase()
@@ -68,12 +95,31 @@ export function unlistedAdapters(
   );
 }
 
-/** Adds a plugged-in adapter, found again by its address however the kernel numbers it. */
-export function addAdapter(config: BtAdaptersConfig, found: BtPresentAdapter): BtAdaptersConfig {
-  if (config.adapters.length >= BT_ADAPTERS_MAX) return config;
+/** Whether another plugged-in adapter can be added: a waiting one takes it, else a free place. */
+export const canAdd = (config: BtAdaptersConfig) =>
+  config.adapters.some(isWaiting) || config.adapters.length < BT_ADAPTERS_MAX;
+
+/** Sets up a USB adapter the Hub cannot see yet. */
+export function addWaiting(config: BtAdaptersConfig): BtAdaptersConfig {
   return {
     ...config,
-    adapters: [...config.adapters, { id: nextAdapterId(config), addr: found.addr.toUpperCase() }],
+    adapters: [...config.adapters, { id: nextAdapterId(config), addr: BT_WAITING_ADDR }],
+  };
+}
+
+/**
+ * Adds a plugged-in adapter, found again by its address however the kernel numbers it: as the one
+ * that waits for it, else as a new one.
+ */
+export function addAdapter(config: BtAdaptersConfig, found: BtPresentAdapter): BtAdaptersConfig {
+  if (!canAdd(config)) return config;
+  const addr = found.addr.toUpperCase();
+  const waiting = config.adapters.find(isWaiting);
+  return {
+    ...config,
+    adapters: waiting
+      ? config.adapters.map((each) => (each === waiting ? { ...each, addr } : each))
+      : [...config.adapters, { id: nextAdapterId(config), addr }],
   };
 }
 

@@ -399,6 +399,8 @@ const nn: Catalog = {
     install: 'Installer',
     remove: 'Fjern',
     update: 'Oppdater huben',
+    usb_bluetooth: 'USB Bluetooth-adapter',
+    needed_bt: 'Ein USB Bluetooth-adapter er sett opp: installer drivarane',
   },
   session: {
     title: 'Logg på',
@@ -3431,6 +3433,14 @@ const nn: Catalog = {
     device_adapter_default: 'Standard ({name})',
     device_adapter_hint: 'Ein para vert som blir flytta til ein annan adapter, må parast på nytt.',
     repair: 'Lagra. Denne eininga brukar no ein annan Bluetooth-adapter: par verten på nytt.',
+    usb: 'USB Bluetooth-adapter',
+    usb_hint: 'Set opp ein USB-dongle ved sida av den innebygde radioen',
+    waiting: 'Ventar på USB-adapteren',
+    waiting_help:
+      'Lagre, la drivarane bli installerte, start så huben på nytt med adapteren tilkopla og legg han til her. Frå den omstarten blir USB-porten i vertsmodus: inga USB-tilkopling til ei datamaskin.',
+    hid_host_moved: 'Para vertar utan eigen adapter blir òg flytta: par dei på nytt.',
+    saved_restart:
+      'Adapterar lagra. Start huben på nytt når drivarane er installerte: deretter verkar USB-adapteren.',
   },
   bt: {
     status: 'Status',

@@ -4462,6 +4462,9 @@ of them. `/data/harmony/config/bt_adapters.json` lists the adapters:
   adapter has it, unless that `hciN` has another address. A named adapter that is not found is
   never opened on a guess: its `hub_btstack` exits (code 3) and is started again later.
   `BT_HCI_DEV` in the environment still wins over both.
+  The app stores `FF:FF:FF:FF:FF:FF`, never a controller's address, for a USB adapter set up before
+  the Hub can see it (`btusb` loads only at a boot whose file names one), and replaces it with the
+  address of the adapter the user then picks from `present`.
   `default` alone may leave out both: it then takes the controller on the UART (the Hub's own
   CSR chip, which `btusb` may have numbered after a USB adapter that was plugged in at boot), else
   a controller no other adapter claims, else it waits as a missing adapter does; one adapter alone

@@ -43,6 +43,7 @@
     adapterName,
     defaultDeviceAdapter,
     isAdaptersInfo,
+    isWaiting,
   } from '../../settings/bluetooth/bt-adapters';
   import BtPairingForm from '../../settings/bluetooth/BtPairingForm.svelte';
   import BtPinPrompt from '../../settings/bluetooth/BtPinPrompt.svelte';
@@ -86,9 +87,16 @@
           name: fallback ? adapterName(fallback) : 'default',
         }),
       },
-      ...adapters.adapters.map((each) => ({ value: each.id, label: adapterName(each) })),
+      ...adapters.adapters
+        .filter((each) => !isWaiting(each))
+        .map((each) => ({ value: each.id, label: adapterName(each) })),
     ];
   });
+
+  /** An adapter that was removed is ignored by the Hub: the default serves the device. */
+  const adapterValue = $derived(
+    adapterOptions.some((each) => each.value === form.btAdapter) ? form.btAdapter : '',
+  );
 
   // A pushed status is newer than the one read when the page opened.
   const status = $derived(hub.btStatus ?? read);
@@ -348,7 +356,8 @@
           label={t('bt_adapters.device_adapter')}
           options={adapterOptions}
           hint={t('bt_adapters.device_adapter_hint')}
-          bind:value={form.btAdapter}
+          value={adapterValue}
+          onchange={(id) => (form.btAdapter = id)}
         />
       </li>
     {/if}

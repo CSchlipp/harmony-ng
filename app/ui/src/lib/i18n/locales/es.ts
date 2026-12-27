@@ -395,6 +395,8 @@ const es: Catalog = {
     install: 'Instalar',
     remove: 'Quitar',
     update: 'Actualizar el Hub',
+    usb_bluetooth: 'Adaptador Bluetooth USB',
+    needed_bt: 'Hay un adaptador Bluetooth USB configurado: instale sus controladores',
   },
   session: {
     title: 'Iniciar sesión',
@@ -3442,6 +3444,15 @@ const es: Catalog = {
     device_adapter_hint: 'Un host emparejado que pasa a otro adaptador debe emparejarse de nuevo.',
     repair:
       'Guardado. Este dispositivo usa ahora otro adaptador Bluetooth: vuelva a emparejar su host.',
+    usb: 'Adaptador Bluetooth USB',
+    usb_hint: 'Configurar una llave USB junto a la radio integrada',
+    waiting: 'Esperando el adaptador USB',
+    waiting_help:
+      'Guarde, deje que se instalen los controladores, reinicie el Hub con el adaptador conectado y añádalo aquí. Desde ese reinicio el puerto USB queda en modo host: sin conexión USB a un ordenador.',
+    hid_host_moved:
+      'Los hosts emparejados sin adaptador propio también cambian: vuelva a emparejarlos.',
+    saved_restart:
+      'Adaptadores guardados. Reinicie el Hub cuando los controladores estén instalados: después funcionará el adaptador USB.',
   },
   bt: {
     status: 'Estado',

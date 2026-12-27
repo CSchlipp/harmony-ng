@@ -957,6 +957,22 @@ describe('DeviceSettingsScreen, Bluetooth', () => {
     );
   });
 
+  it('shows the default for a device whose adapter was removed', async () => {
+    btAdapters = {
+      ok: true,
+      multi: true,
+      configured: true,
+      adapters: [
+        { id: 'default', roles: ['ble_remote', 'hid_host', 'page', 'adv'], running: true },
+        { id: 'usb2', roles: [], running: true },
+      ],
+      roles: { ble_remote: 'default', hid_host: 'default', page: 'default', adv: 'default' },
+      present: [],
+    };
+    setup('2002', undefined, (device) => ({ ...device, btAdapter: 'usb1' }));
+    expect(await screen.findByRole('combobox', { name: 'Bluetooth adapter' })).toHaveValue('');
+  });
+
   it('shows no adapter picker with one adapter', async () => {
     setup('2002');
     await screen.findByRole('link', { name: /Bluetooth HID codes/ });

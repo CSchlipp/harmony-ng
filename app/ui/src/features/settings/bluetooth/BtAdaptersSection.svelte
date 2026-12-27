@@ -13,20 +13,26 @@
     saveBtAdapters,
     type BluetoothHttp,
   } from '../../../lib/services/bluetooth';
+  import { getKernelPackages, kernelPackageAction } from '../../../lib/services/kernelPackages';
   import {
     BT_ROLES,
     type BtAdaptersConfig,
     type BtAdaptersInfo,
+    type BtRole,
+    type KernelPackage,
   } from '../../../lib/services/types';
   import { errorMessage } from '../../../lib/util/errors';
+  import KernelPackagesPanel from '../KernelPackagesPanel.svelte';
   import {
-    BT_ADAPTERS_MAX,
     adapterName,
     adaptersConfig,
     adaptersShown,
     addAdapter,
+    addWaiting,
+    canAdd,
     canPage,
     isAdaptersInfo,
+    isWaiting,
     removeAdapter,
     sameAdapters,
     setLabel,
@@ -36,7 +42,9 @@
 
   /**
    * Settings, Bluetooth, adapters (docs/API.md 6.10): with a second adapter plugged in or
-   * configured, which adapter does which job. Shown only then; saving restarts Bluetooth.
+   * configured, which adapter does which job. Saving restarts Bluetooth. A Hub that needs the
+   * `usb-bluetooth` package sees no USB adapter before one is set up and the Hub restarted: there
+   * the section also shows with one adapter, to set up the first.
    */
   interface Props {
     http: BluetoothHttp;
@@ -48,13 +56,37 @@
   let info = $state.raw<BtAdaptersInfo | null>(null);
   let config = $state.raw<BtAdaptersConfig | null>(null);
   let saving = $state(false);
+  /** The Hub's USB Bluetooth drivers; undefined on a system that does not take them as a package. */
+  let drivers = $state.raw<KernelPackage | undefined>();
+  let saves = $state(0);
 
   const stored = $derived(info ? adaptersConfig(info) : null);
   const dirty = $derived(Boolean(config && stored && !sameAdapters(config, stored)));
   const unlisted = $derived(config && info ? unlistedAdapters(config, info.present) : []);
   const options = $derived(
-    (config?.adapters ?? []).map((each) => ({ value: each.id, label: adapterName(each) })),
+    (config?.adapters ?? [])
+      .filter((each) => !isWaiting(each))
+      .map((each) => ({ value: each.id, label: adapterName(each) })),
   );
+
+  const shown = $derived(adaptersShown(info));
+  const waiting = $derived(Boolean(config?.adapters.some(isWaiting)));
+
+  function roleHint(role: BtRole): string | undefined {
+    if (role === 'page' && canPage(info, config!.roles.page) === false) {
+      return t('bt_adapters.page_unsupported');
+    }
+    // the link keys stay with the old adapter
+    if (role === 'hid_host' && config!.roles.hid_host !== stored?.roles.hid_host) {
+      return t('bt_adapters.hid_host_moved');
+    }
+    return undefined;
+  }
+
+  async function readDrivers(): Promise<void> {
+    const status = await getKernelPackages(http).catch(() => null); // an older Hub: no packages
+    drivers = status?.packages?.find((each) => each.name === 'usb-bluetooth');
+  }
 
   async function load(): Promise<void> {
     try {
@@ -72,6 +104,7 @@
   function detail(id: string): string {
     const live = info?.adapters.find((each) => each.id === id);
     const own = config?.adapters.find((each) => each.id === id);
+    if (own && isWaiting(own)) return t('bt_adapters.waiting');
     const where = [own?.addr ?? live?.local_addr, own?.hci].filter(Boolean).join(' · ');
     const state = live ? t(live.running ? 'bt_adapters.running' : 'bt_adapters.stopped') : '';
     return [where, state].filter(Boolean).join(' · ');
@@ -82,8 +115,18 @@
     saving = true;
     try {
       await saveBtAdapters(http, config);
-      snackbar.show(t('bt_adapters.saved'));
-      await load();
+      await Promise.all([load(), readDrivers()]);
+      const restart = Boolean(
+        info?.multi && drivers && (!drivers.installed || drivers.restart_needed),
+      );
+      if (restart && !drivers?.installed) {
+        // else the next boot installs it, and the adapter works only after one more restart;
+        // the drivers row shows a failed install
+        await kernelPackageAction(http, 'install', 'usb-bluetooth').catch(() => undefined);
+      }
+      saves += 1;
+      if (restart) snackbar.show(t('bt_adapters.saved_restart'), { duration: 10000 });
+      else snackbar.show(t('bt_adapters.saved'));
     } catch (error) {
       showFailure(snackbar, t('bt_adapters.failed', { error: errorMessage(error) }));
     } finally {
@@ -91,10 +134,13 @@
     }
   }
 
-  onMount(() => void load());
+  onMount(() => {
+    void load();
+    void readDrivers();
+  });
 </script>
 
-{#if config && adaptersShown(info)}
+{#if config && (shown || drivers)}
   <section aria-labelledby="bt-adapters">
     <SectionLabel label={t('bt_adapters.title')} id="bt-adapters" />
     <p class="help">{t('bt_adapters.intro')}</p>
@@ -137,7 +183,7 @@
             <Button
               size="small"
               variant="tonal"
-              disabled={config!.adapters.length >= BT_ADAPTERS_MAX}
+              disabled={!canAdd(config!)}
               onclick={() => (config = addAdapter(config!, found))}
             >
               {t('bt_adapters.add')}
@@ -145,24 +191,41 @@
           {/snippet}
         </ListRow>
       {/each}
+      {#if drivers && config.adapters.length === 1 && !unlisted.length}
+        <ListRow title={t('bt_adapters.usb')} subtitle={t('bt_adapters.usb_hint')}>
+          {#snippet trailing()}
+            <Button size="small" variant="tonal" onclick={() => (config = addWaiting(config!))}>
+              {t('bt_adapters.add')}
+            </Button>
+          {/snippet}
+        </ListRow>
+      {/if}
     </ListGroup>
+    {#if waiting}
+      <p class="help">{t('bt_adapters.waiting_help')}</p>
+    {/if}
+    {#if info?.multi && drivers}
+      {#key saves}
+        <KernelPackagesPanel names={['usb-bluetooth']} {http} />
+      {/key}
+    {/if}
 
-    <SectionLabel label={t('bt_adapters.roles')} id="bt-adapter-roles" level={3} />
-    <ListGroup labelledby="bt-adapter-roles">
-      {#each BT_ROLES as role (role)}
-        <li class="field">
-          <SelectField
-            label={t(`bt_adapters.role_${role}`)}
-            {options}
-            value={config.roles[role]}
-            hint={role === 'page' && canPage(info, config.roles.page) === false
-              ? t('bt_adapters.page_unsupported')
-              : undefined}
-            onchange={(id) => (config = setRole(config!, role, id))}
-          />
-        </li>
-      {/each}
-    </ListGroup>
+    {#if shown}
+      <SectionLabel label={t('bt_adapters.roles')} id="bt-adapter-roles" level={3} />
+      <ListGroup labelledby="bt-adapter-roles">
+        {#each BT_ROLES as role (role)}
+          <li class="field">
+            <SelectField
+              label={t(`bt_adapters.role_${role}`)}
+              {options}
+              value={config.roles[role]}
+              hint={roleHint(role)}
+              onchange={(id) => (config = setRole(config!, role, id))}
+            />
+          </li>
+        {/each}
+      </ListGroup>
+    {/if}
     <div class="actions">
       <Button size="small" disabled={!dirty || saving} onclick={() => void save()}>
         {t('bt_adapters.save')}

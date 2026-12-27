@@ -401,6 +401,8 @@ const de: Catalog = {
     install: 'Installieren',
     remove: 'Entfernen',
     update: 'Hub aktualisieren',
+    usb_bluetooth: 'USB-Bluetooth-Adapter',
+    needed_bt: 'Ein USB-Bluetooth-Adapter ist eingerichtet: Treiber installieren',
   },
   session: {
     title: 'Anmelden',
@@ -3502,6 +3504,14 @@ const de: Catalog = {
       'Ein gekoppelter Host, der zu einem anderen Adapter wechselt, muss neu gekoppelt werden.',
     repair:
       'Gespeichert. Dieses Gerät nutzt jetzt einen anderen Bluetooth-Adapter: Koppeln Sie seinen Host neu.',
+    usb: 'USB-Bluetooth-Adapter',
+    usb_hint: 'Einen USB-Dongle neben dem eingebauten Funkmodul einrichten',
+    waiting: 'Wartet auf den USB-Adapter',
+    waiting_help:
+      'Speichern Sie, lassen Sie die Treiber installieren, starten Sie dann den Hub mit eingestecktem Adapter neu und fügen Sie ihn hier hinzu. Ab diesem Neustart bleibt der USB-Anschluss im Host-Modus: keine USB-Verbindung zu einem Computer.',
+    hid_host_moved: 'Gekoppelte Hosts ohne eigenen Adapter wechseln mit: Koppeln Sie sie neu.',
+    saved_restart:
+      'Adapter gespeichert. Starten Sie den Hub neu, wenn die Treiber installiert sind: Danach funktioniert der USB-Adapter.',
   },
   bt: {
     status: 'Status',

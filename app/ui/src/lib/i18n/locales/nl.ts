@@ -397,6 +397,8 @@ const nl: Catalog = {
     install: 'Installeren',
     remove: 'Verwijderen',
     update: 'Hub bijwerken',
+    usb_bluetooth: 'USB-Bluetooth-adapter',
+    needed_bt: "Er is een USB-Bluetooth-adapter ingesteld: installeer de stuurprogramma's",
   },
   session: {
     title: 'Aanmelden',
@@ -3473,6 +3475,14 @@ const nl: Catalog = {
       'Een gekoppelde host die naar een andere adapter gaat, moet opnieuw gekoppeld worden.',
     repair:
       'Opgeslagen. Dit apparaat gebruikt nu een andere Bluetooth-adapter: koppel de host opnieuw.',
+    usb: 'USB-Bluetooth-adapter',
+    usb_hint: 'Stel een USB-dongle in naast de ingebouwde radio',
+    waiting: 'Wacht op de USB-adapter',
+    waiting_help:
+      "Sla op, laat de stuurprogramma's installeren, herstart daarna de Hub met de adapter aangesloten en voeg hem hier toe. Vanaf die herstart blijft de USB-poort in hostmodus: geen USB-verbinding met een computer.",
+    hid_host_moved: 'Gekoppelde hosts zonder eigen adapter gaan mee: koppel ze opnieuw.',
+    saved_restart:
+      "Adapters opgeslagen. Herstart de Hub als de stuurprogramma's geïnstalleerd zijn: daarna werkt de USB-adapter.",
   },
   bt: {
     status: 'Status',

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { BtAdaptersInfo } from '../../../lib/services/types';
+import type { BtAdaptersInfo, BtPresentAdapter } from '../../../lib/services/types';
 import {
   adapterName,
   adaptersConfig,
   adaptersShown,
   addAdapter,
+  addWaiting,
   canPage,
   defaultDeviceAdapter,
   isAdaptersInfo,
@@ -100,6 +101,41 @@ describe('bt adapters', () => {
     for (let i = 0; i < 5; i++)
       full = addAdapter(full, { ...unlisted[0]!, addr: `00:00:00:00:00:0${i}` });
     expect(full.adapters).toHaveLength(4);
+  });
+
+  it('never offers the radio of an implicit default adapter', () => {
+    // the Hub sends no hci for a default that names neither addr nor hci
+    const config = {
+      adapters: [{ id: 'default' }],
+      roles: ROLES_DEFAULT,
+    };
+    const [uart, usb] = two.present.map((each) => ({ ...each, adapter: null })) as [
+      BtPresentAdapter,
+      BtPresentAdapter,
+    ];
+    const offered = (present: BtPresentAdapter[]) =>
+      unlistedAdapters(config, present).map((each) => each.addr);
+    expect(offered([{ ...uart, adapter: 'default' }, usb])).toEqual([usb.addr]);
+    // a dongle plugged in at boot is hci0, also while the Hub takes hci0 for the default one
+    expect(
+      offered([
+        { ...usb, hci: 'hci0', adapter: 'default' },
+        { ...uart, hci: 'hci1' },
+      ]),
+    ).toEqual([usb.addr]);
+    // no UART controller (a Linux box): the one the Hub names
+    expect(offered([{ ...usb, hci: 'hci0', adapter: 'default' }, usb])).toEqual([usb.addr]);
+  });
+
+  it('binds the adapter that waits to the plugged-in one', () => {
+    const waiting = addWaiting(adaptersConfig(single));
+    const named = setLabel(waiting, 'usb1', 'Dongle');
+    const offered = unlistedAdapters(named, two.present);
+    expect(offered.map((each) => each.hci)).toEqual(['hci1']);
+    expect(addAdapter(named, offered[0]!).adapters).toEqual([
+      { id: 'default', hci: 'hci0' },
+      { id: 'usb1', addr: '00:1B:DC:00:00:02', label: 'Dongle' },
+    ]);
   });
 
   it('gives the jobs of a removed adapter back to default, never removes default', () => {

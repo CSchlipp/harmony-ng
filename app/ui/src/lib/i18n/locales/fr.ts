@@ -398,6 +398,8 @@ const fr: Catalog = {
     install: 'Installer',
     remove: 'Supprimer',
     update: 'Mettre le Hub à jour',
+    usb_bluetooth: 'Adaptateur Bluetooth USB',
+    needed_bt: 'Un adaptateur Bluetooth USB est configuré : installez ses pilotes',
   },
   session: {
     title: 'Connexion',
@@ -3479,6 +3481,15 @@ const fr: Catalog = {
       'Un hôte appairé déplacé vers un autre adaptateur doit être appairé à nouveau.',
     repair:
       'Enregistré. Cet appareil utilise maintenant un autre adaptateur Bluetooth : appairez à nouveau son hôte.',
+    usb: 'Adaptateur Bluetooth USB',
+    usb_hint: 'Configurer une clé USB en plus de la radio intégrée',
+    waiting: 'En attente de l’adaptateur USB',
+    waiting_help:
+      'Enregistrez, laissez les pilotes s’installer, puis redémarrez le Hub avec l’adaptateur branché et ajoutez-le ici. Dès ce redémarrage, le port USB reste en mode hôte : pas de connexion USB à un ordinateur.',
+    hid_host_moved:
+      'Les hôtes appairés sans adaptateur propre changent aussi : appairez-les à nouveau.',
+    saved_restart:
+      'Adaptateurs enregistrés. Redémarrez le Hub une fois les pilotes installés : l’adaptateur USB fonctionnera ensuite.',
   },
   bt: {
     status: 'État',

@@ -403,6 +403,8 @@ const en = {
     install: 'Install',
     remove: 'Remove',
     update: 'Update the Hub',
+    usb_bluetooth: 'USB Bluetooth adapter',
+    needed_bt: 'A USB Bluetooth adapter is set up: install its drivers',
   },
   session: {
     title: 'Sign in',
@@ -3380,6 +3382,14 @@ const en = {
     device_adapter_default: 'Default ({name})',
     device_adapter_hint: 'A paired host moved to another adapter has to pair again.',
     repair: 'Saved. This device now uses another Bluetooth adapter: pair its host again.',
+    usb: 'USB Bluetooth adapter',
+    usb_hint: 'Set up a USB dongle next to the built-in radio',
+    waiting: 'Waiting for the USB adapter',
+    waiting_help:
+      'Save, let the drivers install, then restart the Hub with the adapter plugged in and add it here. From that restart the USB port stays in host mode: no USB connection to a computer.',
+    hid_host_moved: 'Paired hosts without an adapter of their own move too: pair them again.',
+    saved_restart:
+      'Adapters saved. Restart the Hub when the drivers are installed: the USB adapter works after that.',
   },
   bt: {
     status: 'Status',

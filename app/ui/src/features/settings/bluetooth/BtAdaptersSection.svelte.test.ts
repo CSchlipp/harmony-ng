@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { BtAdaptersInfo } from '../../../lib/services/types';
+import type { BtAdaptersConfig, BtAdaptersInfo, KernelPackage } from '../../../lib/services/types';
 import { mockHubHttp } from '../../../test/mock-hub-http';
 import BtAdaptersSection from './BtAdaptersSection.svelte';
 
@@ -31,9 +31,29 @@ const single: BtAdaptersInfo = {
   present: [internal],
 };
 
-function setup(info: BtAdaptersInfo) {
-  const post = vi.fn(async () => ({ ok: true }));
-  const http = mockHubHttp(async () => info, post);
+const bluetoothPackage = { name: 'usb-bluetooth', installed: false, needed: false, used: false };
+
+function setup(info: BtAdaptersInfo, packages: KernelPackage[] = []) {
+  const post = vi.fn(async (path: string, body: unknown) => {
+    // the Hub stores what it is sent
+    if (path === '/api/bt/adapters') {
+      const { adapters, roles } = body as BtAdaptersConfig;
+      info = {
+        ...info,
+        multi: adapters.length > 1,
+        adapters: adapters.map((each) => ({ ...each, roles: [], running: false })),
+        roles,
+      };
+    }
+    return { ok: true };
+  });
+  const http = mockHubHttp(
+    async (path: string): Promise<unknown> =>
+      path === '/api/kernel-packages'
+        ? { ok: true, build: packages.length ? 'abc' : '', packages, busy: false, message: '' }
+        : info,
+    post,
+  );
   const snackbar = { show: vi.fn(() => 0) };
   render(BtAdaptersSection, { http, snackbar });
   return { http, post, snackbar };
@@ -74,6 +94,46 @@ describe('BtAdaptersSection', () => {
       }),
     );
     expect(snackbar.show).toHaveBeenCalledWith('Adapters saved: Bluetooth restarts.');
+  });
+
+  it('sets up the first USB adapter on a Hub that cannot see it yet', async () => {
+    const own = { ...single.adapters[0]!, hci: undefined };
+    const { post, snackbar } = setup({ ...single, adapters: [own] }, [bluetoothPackage]);
+    await screen.findByRole('heading', { name: 'Bluetooth adapters' });
+    expect(screen.queryByLabelText('Console wake')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText(/restart the Hub with the adapter plugged in/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save adapters' }));
+
+    await waitFor(() =>
+      expect(post.mock.calls).toEqual([
+        [
+          '/api/bt/adapters',
+          {
+            adapters: [{ id: 'default' }, { id: 'usb1', addr: 'FF:FF:FF:FF:FF:FF' }],
+            roles: single.roles,
+          },
+        ],
+        ['/api/kernel-packages', { action: 'install', name: 'usb-bluetooth' }],
+      ]),
+    );
+    await waitFor(() =>
+      expect(snackbar.show).toHaveBeenCalledWith(expect.stringMatching(/Restart the Hub/), {
+        duration: 10000,
+      }),
+    );
+    // no job can go to an adapter that is not there yet
+    const wake = screen.getByLabelText('Console wake');
+    expect(within(wake).getAllByRole('option')).toHaveLength(1);
+  });
+
+  it('says that hosts pair again when their job moves', async () => {
+    setup({ ...single, present: [internal, dongle] });
+    await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.queryByText(/pair them again/)).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Keyboard and mouse for hosts'), 'usb1');
+    expect(screen.getByText(/pair them again/)).toBeInTheDocument();
   });
 
   it('removes an adapter and gives its jobs back to the built-in one', async () => {

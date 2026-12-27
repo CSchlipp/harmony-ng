@@ -398,6 +398,8 @@ const it: Catalog = {
     install: 'Installa',
     remove: 'Rimuovi',
     update: "Aggiorna l'Hub",
+    usb_bluetooth: 'Adattatore Bluetooth USB',
+    needed_bt: 'È configurato un adattatore Bluetooth USB: installa i suoi driver',
   },
   session: {
     title: 'Accedi',
@@ -3444,6 +3446,15 @@ const it: Catalog = {
     device_adapter_hint: 'Un host associato spostato su un altro adattatore va associato di nuovo.',
     repair:
       'Salvato. Questo dispositivo ora usa un altro adattatore Bluetooth: associa di nuovo il suo host.',
+    usb: 'Adattatore Bluetooth USB',
+    usb_hint: 'Configura una chiavetta USB accanto alla radio integrata',
+    waiting: 'In attesa dell’adattatore USB',
+    waiting_help:
+      'Salva, lascia installare i driver, poi riavvia l’Hub con l’adattatore collegato e aggiungilo qui. Da quel riavvio la porta USB resta in modalità host: nessun collegamento USB a un computer.',
+    hid_host_moved:
+      'Anche gli host associati senza un adattatore proprio cambiano: associali di nuovo.',
+    saved_restart:
+      'Adattatori salvati. Riavvia l’Hub quando i driver sono installati: poi l’adattatore USB funzionerà.',
   },
   bt: {
     status: 'Stato',
