@@ -625,6 +625,9 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_CAP9_HA_CLIMATE         0x20  /* knows a thermostat (5.3): a slider with a range and a step
                                             (RF_HA_TEXT_RANGE), the state fields mode and fan mode and the
                                             room's temperature; an update to it brings a push */
+/* 0x40 is asked for by #1208 */
+#define RF_CAP9_ACT_MUSIC          0x80  /* knows RF_ACT_FLAG_MUSIC: an update to it brings a push, an older
+                                            remote did not store the flag */
 
 /* The keys of the touch remotes' gesture screen (RF_MSG_BUTTON_PRESS), named by the Hub as the stock
  * remote named them (rf_keymap.c map_button_code()): a key map binds them like any other key */
