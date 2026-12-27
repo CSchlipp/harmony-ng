@@ -387,10 +387,14 @@ void stock_label(int x,int y,int w,int h,const char *label,uint16_t color) {
     fb_draw_text_aa(x,top,first,color,f);fb_draw_text_aa(x,top+f->height+2,second,color,f);
 }
 
+static const char *home_title(ui_view_t page) {
+    return tr(!home_has_pages() ? STR_ACTIVITIES : page == VIEW_MUSIC ? STR_PAGE_MUSIC : STR_PAGE_WATCH);
+}
+
 static void render_footer_title(const header_layout_t *l) {
     const font_aa_t *font = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
     char title[64], fit[64];
-    snprintf(title,sizeof(title),"%s",tr(STR_ACTIVITIES));
+    snprintf(title,sizeof(title),"%s",home_title(ui_current_page()));
     if (g_current_view == VIEW_DEVICES) {
         for (int i=0; i<g_activity_count; i++)
             if (!strcmp(g_activities[i].id, g_active_activity_id)) snprintf(title,sizeof(title),"%s",g_activities[i].name);
@@ -643,7 +647,7 @@ static void draw_header(ui_view_t page, bool live) {
 }
 
 void render_header(void) {
-    draw_header(g_current_view, true);
+    draw_header(ui_current_page(), true);
 }
 
 /* Pixels the Row Height setting adds to every list row and screen button */
@@ -709,6 +713,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         bool has_acts = has_configured_activities();
         bool running = remote_activity_running();
         if (has_acts) list[n++] = VIEW_ACTIVITIES;
+        if (home_has_pages()) list[n++] = VIEW_MUSIC;
         if (running) {
             list[n++] = VIEW_DEVICES;
             if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
@@ -720,7 +725,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         for (int i = 0; i < n && i < max; i++) out[i] = list[i];
     }
     if (cur_idx) {
-        ui_view_t target = g_current_view;
+        ui_view_t target = ui_current_page();
         if (target == VIEW_PAIRING) target = VIEW_SETTINGS;
         else if (target == VIEW_GESTURES) target = VIEW_DEVICES;
         *cur_idx = -1;
@@ -777,7 +782,8 @@ static const char *page_title(ui_view_t page) {
     if (page == VIEW_PAIRING || page == VIEW_NOT_PAIRED) return tr(STR_RF_PAIRING_LINK);
     if (ui_help_active() || ui_sleep_active()) return NULL;
     switch (page) {
-        case VIEW_ACTIVITIES:     return tr(STR_ACTIVITIES);
+        case VIEW_ACTIVITIES:
+        case VIEW_MUSIC:          return home_title(page);
         case VIEW_DEVICE_BROWSER: return tr(STR_DEVICES);
         case VIEW_SETTINGS:       return tr(STR_SETTINGS);
         case VIEW_DEVICES:
@@ -796,7 +802,7 @@ static const char *page_title(ui_view_t page) {
 }
 
 const char *ui_page_title(void) {
-    return page_title(g_current_view);
+    return page_title(ui_current_page());
 }
 
 ui_heading_t ui_heading(void) { return s_heading; }
@@ -894,7 +900,7 @@ void ui_blend_heading(const uint16_t *from, const uint16_t *to, ui_heading_t a, 
 static void draw_page_title(const header_layout_t *l, ui_view_t page) {
     int cur = 0;
     int pages = activity_pages(&cur);
-    if (page != g_current_view && page != VIEW_GESTURES) {
+    if (page != ui_current_page() && page != VIEW_GESTURES) {
         ui_view_t views[8];
         pages = ui_top_nav_pages(views, 8, NULL);
         for (int i = 0; i < pages; i++) if (views[i] == page) cur = i;
@@ -1205,7 +1211,8 @@ void render_adjacent_page(ui_view_t page) {
     fb_background();
     draw_header(page, false);
     switch (page) {
-        case VIEW_ACTIVITIES:     render_activities_screen(); break;
+        case VIEW_ACTIVITIES:
+        case VIEW_MUSIC:          render_activities_page(page); break;
         case VIEW_DEVICES:        render_devices_screen(); break;
         case VIEW_GESTURES:       render_gestures_screen(); break;
         case VIEW_NUMPAD:         render_numpad_screen(); break;
