@@ -1867,6 +1867,8 @@ const nl: Catalog = {
     debug_detail: 'Geschreven naar /tmp/power_debug.log op de afstandsbediening',
     saved:
       'Opgeslagen. Een afstandsbediening in slaapstand krijgt de instellingen bij het ontwaken.',
+    theme_missing_after_save:
+      'Opgeslagen, maar de afstandsbediening heeft het thema {theme} niet en heeft {current} behouden.',
     save_failed: 'De instellingen zijn niet opgeslagen: {error}',
   },
   equipment: {

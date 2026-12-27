@@ -1846,6 +1846,8 @@ const nb: Catalog = {
     debug: 'Feilsøkingslogg for strøm',
     debug_detail: 'Skrives til /tmp/power_debug.log på fjernkontrollen',
     saved: 'Lagret. En fjernkontroll som sover, får innstillingene når den våkner.',
+    theme_missing_after_save:
+      'Lagret, men fjernkontrollen har ikke temaet {theme} og beholdt {current}.',
     save_failed: 'Innstillingene ble ikke lagret: {error}',
   },
   equipment: {

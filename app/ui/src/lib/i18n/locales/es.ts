@@ -1849,6 +1849,8 @@ const es: Catalog = {
     debug: 'Registro de depuración de energía',
     debug_detail: 'Se escribe en /tmp/power_debug.log en el mando',
     saved: 'Guardado. Un mando suspendido recibe los ajustes al despertar.',
+    theme_missing_after_save:
+      'Guardado, pero el mando no tiene el tema {theme} y mantuvo {current}.',
     save_failed: 'Los ajustes no se han guardado: {error}',
   },
   equipment: {

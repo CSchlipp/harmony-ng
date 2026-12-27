@@ -1851,6 +1851,8 @@ const it: Catalog = {
     debug: 'Registro di debug dell’alimentazione',
     debug_detail: 'Scritto in /tmp/power_debug.log sul telecomando',
     saved: 'Salvato. Un telecomando in sospensione riceve le impostazioni al risveglio.',
+    theme_missing_after_save:
+      'Salvato, ma il telecomando non ha il tema {theme} e ha mantenuto {current}.',
     save_failed: 'Le impostazioni non sono state salvate: {error}',
   },
   equipment: {
