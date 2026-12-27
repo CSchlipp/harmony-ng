@@ -401,6 +401,7 @@ typedef enum {
     STR_STEP_STOP_OLD_ACT,
     STR_STEP_ACTIVITY_SWITCHED,
     STR_PAIR_REMOTE_RF,
+    STR_APP_PAGE,
     STR_MUTED,
     STR_COUNT
 } remote_str_id_t;
