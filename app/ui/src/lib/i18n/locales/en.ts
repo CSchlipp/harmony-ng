@@ -1414,6 +1414,7 @@ const en = {
     state_stopped: 'Stopped',
     state_disabled: 'Disabled',
     state_incompatible: 'Needs an update',
+    state_on_demand: 'On demand',
     version: 'Version {version}',
     restarts: {
       one: 'restarted {count} time',

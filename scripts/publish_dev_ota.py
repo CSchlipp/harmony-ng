@@ -81,6 +81,7 @@ ALLOWED = {
     "kernel6/pkg/usb-storage.tar.gz": False,
     "kernel6/pkg/usb-wifi.tar.gz": False,
     "kernel6/pkg/usb-wifi6.tar.gz": False,
+    "kernel6/pkg/usb-bluetooth.tar.gz": False,
     # the kernel build they fit (update.sh finds the release of the running system by it)
     "kernel6/kbuild-id": False,
 }
