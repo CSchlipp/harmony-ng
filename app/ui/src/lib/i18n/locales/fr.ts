@@ -1877,7 +1877,7 @@ const fr: Catalog = {
     debug_detail: 'Écrit dans /tmp/power_debug.log sur la télécommande',
     saved: 'Enregistré. Une télécommande en veille reçoit les réglages à son réveil.',
     theme_missing_after_save:
-      'Enregistré, mais la télécommande n\'a pas le thème {theme} et a gardé {current}.',
+      'Enregistré, mais la télécommande n’a pas le thème {theme} et a gardé {current}.',
     save_failed: 'Les réglages n’ont pas été enregistrés : {error}',
   },
   equipment: {
