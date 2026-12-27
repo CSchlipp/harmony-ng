@@ -1198,7 +1198,10 @@ mod tests {
         let all = outputs(rx);
         let error = result(&all).error.as_ref().unwrap();
         assert_eq!(error.code, "recovery_no_start");
-        assert_eq!(error.hint_key.as_deref(), Some("hint.recovery_no_start_net"));
+        assert_eq!(
+            error.hint_key.as_deref(),
+            Some("hint.recovery_no_start_net")
+        );
     }
 
     #[test]

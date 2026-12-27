@@ -544,7 +544,7 @@ const fr: InstallerCatalog = {
       recovery_no_start:
         'Si son voyant est orange, il est de nouveau en récupération USB : recommencez, et envoyez le journal exporté si cela se reproduit.',
       recovery_no_start_net:
-        'Le système a été écrit. Un Hub à adresse fixe répond à cette adresse, pas à celle qu\'il avait en récupération, et un Hub dont l\'Ethernet est désactivé ne répond pas sur le réseau : cherchez-le là. Si son voyant est orange, il est de nouveau en récupération : recommencez.',
+        "Le système a été écrit. Un Hub à adresse fixe répond à cette adresse, pas à celle qu'il avait en récupération, et un Hub dont l'Ethernet est désactivé ne répond pas sur le réseau : cherchez-le là. Si son voyant est orange, il est de nouveau en récupération : recommencez.",
       recovery_remote_no_start:
         'Si elle affiche le logo avec la bande fastboot, elle est de nouveau en récupération USB : recommencez, et envoyez le journal exporté si cela se reproduit.',
       host_key_changed:
