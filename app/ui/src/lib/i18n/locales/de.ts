@@ -3163,7 +3163,8 @@ const de: Catalog = {
     usb_adapter_hint:
       'Ein USB-WLAN-Adapter mit Wi-Fi 5, 6 oder 7, der beim Start eingesteckt ist, wird das WLAN des Hubs, mit Netzen auf 5 GHz. Wi-Fi 6 und 7 gehen nur, wenn das System auf einem USB-Stick ist.',
     usb_adapter_in_use: 'Der Adapter ist jetzt das WLAN des Hubs.',
-    usb_adapter_not_found: 'Ein, aber beim letzten Start wurde kein Adapter gefunden.',
+    usb_adapter_not_found:
+      'Ein, aber beim letzten Start wurde kein Adapter übernommen. Wi-Fi-6- und -7-Adapter funktionieren nur, wenn das System auf einem USB-Stick läuft.',
     save_apply: 'Speichern und anwenden',
     save_reboot: 'Speichern und neu starten',
     ethernet_saved: 'Gespeichert: gilt ab dem nächsten Start des Hubs.',

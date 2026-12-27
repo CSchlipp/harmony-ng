@@ -19,8 +19,9 @@ usb-storage kernel module package (the Hub fetches it; tools/install_kernel6.py 
 images: harmony-hub-usb.uImage and harmony-hub-rootfs.sqfs of one build (build/build_kernel6.sh
 with BUSYBOX, then build/build_rootfs6.sh), or kernel6/ of a release bundle.
 
-Every kernel module package of the build (kpkg/ beside the images: USB storage, USB Wi-Fi 5 and
-Wi-Fi 6/7) is put on the system too, so that a stick system has all the drivers from its first boot.
+Every kernel module package of the build (kpkg/ beside the images: USB storage, USB Wi-Fi 5,
+Wi-Fi 6/7 and USB Bluetooth) is put on the system too, so that a stick system has all the drivers
+from its first boot.
 
 A system that is on the stick already is not installed again (that would erase its data):
 --update puts a new build on it and keeps its data, --replace starts it anew.

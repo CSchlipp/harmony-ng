@@ -3094,7 +3094,8 @@ const nb: Catalog = {
     usb_adapter_hint:
       'En USB-adapter med Wi-Fi 5, 6 eller 7 som er koblet til ved oppstart, blir hubens Wi-Fi, med 5 GHz-nettverk. Wi-Fi 6 og 7 virker bare når systemet er på en USB-pinne.',
     usb_adapter_in_use: 'Adapteren er hubens Wi-Fi nå.',
-    usb_adapter_not_found: 'På, men ingen adapter ble funnet ved forrige oppstart.',
+    usb_adapter_not_found:
+      'På, men ingen adapter ble brukt ved forrige oppstart. Wi-Fi 6- og 7-adaptere fungerer bare når systemet er på en USB-minnepinne.',
     save_apply: 'Lagre og bruk',
     save_reboot: 'Lagre og start på nytt',
     ethernet_saved: 'Lagret: brukes fra neste oppstart av huben.',

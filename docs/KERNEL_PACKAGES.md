@@ -151,9 +151,10 @@ The user never has to install a package by hand:
 
 ## 7. When a package is missing
 
-- **USB Wi-Fi**: an adapter at boot without its package (`usb-wifi` or `usb-wifi6`): `rc.sh` keeps the built-in Wi-Fi, notes
-  the driver (`/tmp/harmony_usb_wifi_pkg_missing`) and installs the package (5.1);
-  `GET /api/kernel-packages` reports it `needed` (`reason: adapter`), then `restart_needed`.
+- **USB Wi-Fi**: an adapter at boot without its package (`usb-wifi`, or `usb-wifi6` on a stick
+  system): `rc.sh` keeps the built-in Wi-Fi, notes the driver (`/tmp/harmony_usb_wifi_pkg_missing`)
+  and installs the package (5.1); `GET /api/kernel-packages` reports it `needed` (`reason: adapter`),
+  then `restart_needed`. On a flash system `usb-wifi6` is neither installed nor reported `needed`.
 - **USB Bluetooth**: `bt_adapters.json` names an adapter besides `default` and the package is not
   there: `rc.sh` installs it (5.1); `GET /api/kernel-packages` reports it `needed`
   (`reason: bt-adapter`), then `restart_needed` until a boot loads `btusb` for the file

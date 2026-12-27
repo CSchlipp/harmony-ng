@@ -3135,7 +3135,8 @@ const nl: Catalog = {
     usb_adapter_hint:
       'Een USB-adapter met Wi-Fi 5, 6 of 7 die bij het opstarten is aangesloten, wordt de wifi van de Hub, met netwerken op 5 GHz. Wifi 6 en 7 werken alleen als het systeem op een USB-stick staat.',
     usb_adapter_in_use: 'De adapter is nu de wifi van de Hub.',
-    usb_adapter_not_found: 'Aan, maar bij de laatste start is geen adapter gevonden.',
+    usb_adapter_not_found:
+      'Aan, maar bij de laatste start is geen adapter gebruikt. Wi-Fi 6- en 7-adapters werken alleen als het systeem op een USB-stick staat.',
     save_apply: 'Opslaan en toepassen',
     save_reboot: 'Opslaan en herstarten',
     ethernet_saved: 'Opgeslagen: gebruikt vanaf de volgende start van de Hub.',

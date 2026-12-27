@@ -5921,7 +5921,7 @@ paths:
       description: |
         Linux 6.18 system (docs/KERNEL_PACKAGES.md): drivers the root file system leaves out,
         downloaded from the update source and checked against the signed release manifest:
-        usb-storage (USB sticks, with mke2fs), usb-wifi (USB Wi-Fi 5 adapters, with firmware) and
+        usb-storage (USB sticks, with mke2fs), usb-wifi (USB Wi-Fi 5 adapters, with firmware),
         usb-wifi6 (USB Wi-Fi 6/7 adapters, with firmware; only on a system on a USB stick) and
         usb-bluetooth (a USB Bluetooth adapter next to the Hub's own radio, docs/API.md 6.10).
         build is the system's kernel build (empty, and no packages, when the root file system

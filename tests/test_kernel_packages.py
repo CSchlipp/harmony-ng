@@ -238,6 +238,24 @@ verify_files() {{
         self.assertIn("switch is on", res.stdout)
         self.assertTrue(self.pkg("usb-wifi").exists())
 
+    def test_wifi6_adapter_package_in_use(self):
+        """on a stick usb-wifi6 follows the rules usb-wifi has: the removal, and the wait with a 2.4 GHz network"""
+        with open(self.root / "usr/lib/kernel6/kpkg.index", "a") as f:
+            f.write("usb-wifi6 kernel/drivers/net/wireless/mediatek/mt76/mt7921/mt7921u.ko\n")
+        (self.root / "proc/cmdline").write_text("harmony.usb=main\n")
+        (self.root / "data/harmony/ethernet.conf").write_text("USB_WIFI_ADAPTER=1\n")
+        (self.root / "tmp/harmony_wifi_adapter").write_text("mt7921u\n")
+        for name in ("usb-wifi", "usb-wifi6"):
+            self.installed(name)
+        self.assertEqual(self.run_it("kpkg_pre_reboot_required", "usb-wifi6").returncode, 0)
+        (self.root / "etc/wpa_supplicant.conf").write_text('network={\n\tssid="Home2G"\n}\n')
+        cli = self.root / "stub/wpa_cli"
+        cli.write_text("#!/bin/sh\nprintf 'aa:bb:cc:dd:ee:ff\\t2437\\t-45\\t[ESS]\\tHome2G\\n'\n")
+        cli.chmod(0o755)
+        self.assertEqual(self.run_it("kpkg_pre_reboot_required", "usb-wifi6").returncode, 1, "it can wait")
+        self.assertIn("switch is on", self.run_it("do_kpkg_remove", "usb-wifi6").stdout)
+        self.assertEqual(self.run_it("do_kpkg_remove", "usb-wifi").returncode, 0, "not the adapter's")
+
     def test_package_of_another_platform_is_refused(self):
         # the manifest names this platform, the package another one
         self.serve(BUILD, platform="v4-time64")

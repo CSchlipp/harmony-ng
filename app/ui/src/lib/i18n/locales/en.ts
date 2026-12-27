@@ -3055,7 +3055,8 @@ const en = {
     usb_adapter_hint:
       'A USB Wi-Fi 5, 6 or 7 adapter plugged in at start becomes the Hub’s Wi-Fi, with 5 GHz networks. Wi-Fi 6 and 7 work only when the system is on a USB stick.',
     usb_adapter_in_use: 'The adapter is the Hub’s Wi-Fi now.',
-    usb_adapter_not_found: 'On, but no adapter was found at the last start.',
+    usb_adapter_not_found:
+      'On, but no adapter was taken at the last start. Wi-Fi 6 and 7 adapters work only when the system is on a USB stick.',
     save_apply: 'Save and apply',
     save_reboot: 'Save and restart',
     ethernet_saved: 'Saved: used from the next start of the Hub.',

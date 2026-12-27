@@ -3144,7 +3144,8 @@ const fr: Catalog = {
     usb_adapter_hint:
       'Un adaptateur USB Wi-Fi 5, 6 ou 7 branché au démarrage devient le Wi-Fi du Hub, avec les réseaux 5 GHz. Le Wi-Fi 6 et 7 ne fonctionne que si le système est sur une clé USB.',
     usb_adapter_in_use: 'L’adaptateur est maintenant le Wi-Fi du Hub.',
-    usb_adapter_not_found: 'Activé, mais aucun adaptateur trouvé au dernier démarrage.',
+    usb_adapter_not_found:
+      'Activé, mais aucun adaptateur pris au dernier démarrage. Les adaptateurs Wi-Fi 6 et 7 fonctionnent uniquement quand le système est sur une clé USB.',
     save_apply: 'Enregistrer et appliquer',
     save_reboot: 'Enregistrer et redémarrer',
     ethernet_saved: 'Enregistré : utilisé dès le prochain démarrage du Hub.',

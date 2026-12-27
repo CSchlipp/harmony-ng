@@ -413,7 +413,8 @@ the Hub runs (else update first), and an update replaces the installed packages 
     on the source: `update_required`). A USB Wi-Fi adapter is taken at the next restart; the USB stick
     drivers work at once.
   - `remove`: refused for `usb-storage` while the data are on a stick, for the adapter's package
-    (`usb-wifi` or `usb-wifi6`) while the adapter switch is on, and for a package whose driver is
+    (`usb-wifi` or `usb-wifi6`) while the adapter switch is on, for `usb-bluetooth` while
+    `bt_adapters.json` names an adapter besides `default`, and for a package whose driver is
     loaded.
 - **Response `202 Accepted`**: `{"ok": true, "status": "running", "action": "install", "name": "usb-wifi"}`;
   follow `busy` in `GET /api/kernel-packages`. **`400`**: unknown action, or a name that is not a
