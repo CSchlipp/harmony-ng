@@ -570,6 +570,15 @@ learning at all. Until that is found, a remote offers learning (and reports
 and polarity without a new build. A capture with no samples for 1 s ends with "The infrared
 receiver gives no signal".
 
+## Faster Radio Transfers (CC2544)
+The stock firmware of the remote's radio needs about 2.4 ms for each frame from the Hub, which limits
+updates and plugins to about 10 KB/s. `tools/remote_cc2544.py fast BACKUP`, over the remote's USB cable,
+saves the radio's flash as `BACKUP` and adds a faster receive loop to its firmware
+(`tools/cc2544/fast_v72.asm`). Measured on a Harmony Elite with an nRF52840 dongle as the Hub's radio:
+36 KB/s with dongle firmware that takes two frames per USB report, 23 to 25 KB/s without. `restore BACKUP` puts the stock firmware back.
+Pairings are kept. Linux 6.18 remotes with radio firmware 72 only; the tool refuses any other. The
+loop only runs during a transfer (power mode `0x30`); everything else stays with the stock code.
+
 ## Hub-to-Remote Settings Configuration & Sync
 
 Settings on the remote can be inspected and updated remotely from the Harmony Hub via REST API and over-the-air RF frames.

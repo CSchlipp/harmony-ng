@@ -1,5 +1,6 @@
 #include "remote_ir.h"
 #include "remote_system.h"
+#include "remote_picture.h"
 #include "remote_blob.h"
 #include "remote_state.h"
 #include "remote_fb.h"
@@ -42,6 +43,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <dirent.h>
 #include <linux/fb.h>
 #include <linux/input.h>
@@ -343,7 +345,7 @@ static void touch_released(void) {
         reset_idle_timer();
         return;
     }
-    if (remote_plugin_app_touch_up(g_touch_down_x, g_touch_down_y, g_touch_cur_x, g_touch_cur_y)) {
+    if (remote_picture_close() || remote_plugin_app_touch_up(g_touch_down_x, g_touch_down_y, g_touch_cur_x, g_touch_cur_y)) {
         reset_idle_timer();
         return;
     }
@@ -726,6 +728,7 @@ int main(int argc, char **argv) {
     start_thread(&th_power, power_manager, "power manager"); /* without it: no blank, no suspend */
     start_thread(&th_repeat, key_repeat_thread, "key repeat"); /* without it: held keys do not repeat */
     remote_system_init();
+    remote_picture_init();
     remote_blob_register(&g_icon_blob_kind);
     remote_blob_register(&g_config_blob_kind);
     remote_ir_init(); /* the IR config the Hub sent before, and the IR worker */
@@ -925,6 +928,7 @@ int main(int argc, char **argv) {
         remote_blob_tick(now_ms);
         touch_inhibit_sync();
         remote_system_tick(now_ms);
+        remote_picture_tick();
         remote_ir_tick(now_ms);
         ui_ir_learn_tick(now_ms);
         if (g_touch_is_down) screen_btn_touch_tick(now_ms);
@@ -1180,6 +1184,12 @@ int main(int argc, char **argv) {
                     int nav_role = nav_role_of_key(rf_code);
                     int ov_code = nav_role >= 0 ? nav_role_overlay_code(nav_role) : ev.code;
                     bool ok_key = ov_code == 148 || ov_code == 352 || ov_code == 28;
+                    /* Back closes a camera picture; every other key goes to the Hub (below) */
+                    if (ev.value == 1 && (nav_role == RF_NAV_ROLE_BACK || ov_code == 158 || ov_code == 174) &&
+                        remote_picture_close()) {
+                        key_set_swallowed(ev.code, true);
+                        continue;
+                    }
                     /* The open menu takes the D-pad, OK and Back; releases pass through. Left and
                      * Right as navigation keys do nothing there, not a step of the page behind */
                     if (g_menu_open && ev.value != 0 &&
@@ -1224,8 +1234,9 @@ int main(int argc, char **argv) {
                      * without touch, and in Settings and Pairing, the old keys for the roles left
                      * without one (nav_role_of_key()). With an app in front, a key it does not take
                      * goes to the Hub as always, role or not; only the Back role leaves the app
-                     * (docs/REMOTE_PLUGINS.md, Keys) */
-                    if (nav_role >= 0 && (nav_role == RF_NAV_ROLE_BACK || !remote_plugin_app_foreground())) {
+                     * (docs/REMOTE_PLUGINS.md, Keys). Behind a picture no page moves unseen: the Hub gets
+                     * those keys too, for the activity or the picture's source (PS5 Remote Play) */
+                    if (nav_role >= 0 && !remote_picture_active() && (nav_role == RF_NAV_ROLE_BACK || !remote_plugin_app_foreground())) {
                         nav_key_event(ev.code, nav_role, ev.value);
                         continue;
                     }

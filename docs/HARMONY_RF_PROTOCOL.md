@@ -1366,8 +1366,8 @@ bit `0x80` ("RF remote", `IR_PORT_REMOTE`) is sent from the remote, not from the
 docs/REMOTE_PLUGINS.md describes the packages; these frames carry them. Only a remote that reports
 a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; `0x43` is not used.
 - `RF_MSG_BLOB_START` (`0x40`, ACK'd): `payload[0]` kind (`0x01` plugin package, `0x05` the remote's
-  Linux 6.18 system, see below; a kind the remote does not know is refused with `0x05`), `payload[1]`
-  format (`0x01` tar.gz, `0x03` tar), `payload[2..5]` size (1 to 16,777,216 bytes, `RF_BLOB_MAX_BYTES`;
+  Linux 6.18 system, `0x06` a picture for the screen, see below; a kind the remote does not know is
+  refused with `0x05`), `payload[1]` format (`0x01` tar.gz, `0x02` raw, `0x03` tar), `payload[2..5]` size (1 to 16,777,216 bytes, `RF_BLOB_MAX_BYTES`;
   a plugin package at most 4,194,304, and 1,048,576 for both on remotes up to 4.1.0, which answer
   `0x04`), `payload[6..9]` CRC32 (with the size it names the blob for a resume). The
   ACK's `payload[1]`: `0x00` ready, `0x01` busy (an update runs), `0x03` no room in `/tmp`, `0x04`
@@ -1407,6 +1407,12 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   `payload[2]` an `RF_PLUGIN_ERR_*` (`rf_proto.h`: archive, manifest, id, reserved name, missing
   feature, file check, space, type, API, platform). The Hub sends the same frame up to 3 times,
   waiting 8 s each; a remote answers a repeated END with the result of the first.
+- Kind `0x06`, a picture for the screen (`POST /api/rf/picture`): at most 64 KB, format `0x02`, shown full
+  screen: a baseline JPEG, or one or more whole pictures of an MPEG-1 video stream without B pictures (at most
+  240x320, even sides; drawn at twice the size when that fits). A stream starts with a sequence header; after a
+  refused END it has to start again with one. The END is answered while it is decoded (a picture that cannot be decoded fails the END of the next one). START is refused with `0x0A` for 5 s after the user
+  closed the view, counted from the last START, so a stream learns of it. A view without a new picture for 15 s
+  closes. Nothing is kept.
 - Kind `0x05`, a system update: the tar of `build/build_remote_system.sh` (kernel, root file system,
   `init` and the `install.sh` that installs them). START is refused with `0x09` when the remote is not on
   external power, `0x01` while its last system update is not confirmed, `0x03` without room on the data

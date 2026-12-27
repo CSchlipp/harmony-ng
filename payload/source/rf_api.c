@@ -3,6 +3,7 @@
 #include "rf_spi.h"
 #include "rf_keymap.h"
 #include "rf_ota.h"
+#include "rf_blob.h"
 #include "rf_sync.h"
 #include "rf_pairing.h"
 #include "rf_config_push.h"
@@ -20,6 +21,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -674,6 +676,53 @@ int rf_api_body_status(const char *buf, size_t n, size_t cap) {
 #define REQ_SEND_MAX (2 * RF_PLUGIN_MSG_MAX + 1024)
 static size_t req_cap(const char *buf) {
     return (route_is(buf, "POST /api/rf/plugin-send") ? REQ_SEND_MAX : REQ_MAX) - 1;
+}
+
+/* POST /api/rf/picture: the JPEG in RF_PICTURE_FILE to a remote's screen. On a thread of its own, which
+ * answers once the remote has it and decoded the one before, so a video source sends its next frame at the pace of the radio. */
+#define RF_PICTURE_FILE "/tmp/rf_picture.jpg"
+typedef struct {
+    int fd;
+    uint8_t slot;
+} picture_req_t;
+
+static void *picture_worker(void *arg) {
+    picture_req_t r = *(picture_req_t *)arg;
+    free(arg);
+    char err[96] = "no picture", res[320];
+    uint8_t status = 0;
+    rf_blob_result_t rc = RF_BLOB_LOCAL;
+    int fd = open(RF_PICTURE_FILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    FILE *f = fd >= 0 ? fdopen(fd, "rb") : NULL;
+    struct stat st;
+    if (f && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= (off_t)RF_PICTURE_MAX_BYTES)
+        rc = rf_blob_send(f, (uint32_t)st.st_size, r.slot, RF_BLOB_KIND_PICTURE, RF_BLOB_FMT_RAW, NULL, "picture",
+                          &status, NULL, err, sizeof(err));
+    if (f) fclose(f);
+    else if (fd >= 0) close(fd);
+    bool ok = rc == RF_BLOB_SENT;
+    int n = snprintf(res, sizeof(res),
+        "HTTP/1.1 %s\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
+        "{\"ok\":%s,\"closed\":%s,\"error\":\"%s\"}",
+        ok ? "200 OK" : "409 Conflict", ok ? "true" : "false", status == RF_BLOB_CLOSED ? "true" : "false", ok ? "" : err);
+    if (write(r.fd, res, (size_t)n) < 0) { /* the caller left */ }
+    close(r.fd);
+    return NULL;
+}
+
+/* true: the thread has the connection and closes it */
+static bool picture_start(int fd, int slot) {
+    picture_req_t *r = malloc(sizeof(*r));
+    if (!r) return false;
+    r->fd = fd;
+    r->slot = (uint8_t)slot;
+    pthread_t t;
+    if (pthread_create(&t, NULL, picture_worker, r) != 0) {
+        free(r);
+        return false;
+    }
+    pthread_detach(t);
+    return true;
 }
 
 void *api_server_worker(void *arg) {
@@ -1394,6 +1443,12 @@ void *api_server_worker(void *arg) {
                         ok ? "202 Accepted" : "500 Internal Server Error", ok ? "waking" : "error", slot, ok ? "true" : "false");
                 }
                 write(cli, res, rlen);
+            } else if (route_is(buf, "POST /api/rf/picture")) {
+                char keys[RF_PICTURE_KEYS_MAX];
+                rf_picture_keys_set((uint8_t)(qslot > 0 ? qslot : 1), query_param(buf, "keys", keys, sizeof(keys)) ? keys : NULL);
+                if (picture_start(cli, qslot > 0 ? qslot : 1)) continue;
+                const char *res = "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"no memory\"}";
+                write(cli, res, strlen(res));
             } else if (route_is(buf, "POST /api/rf/ota-start") || route_is(buf, "POST /api/rf/system-ota-start")) {
                 /* system-ota-start: the remote's kernel and root file system instead of remote_ui */
                 void *(*ota_worker)(void *) = route_is(buf, "POST /api/rf/ota-start") ? rf_ota_sender_worker : rf_system_ota_worker;
