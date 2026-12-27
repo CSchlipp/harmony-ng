@@ -685,6 +685,11 @@ plugin_runs() {
   return 1
 }
 
+# ram_total_kb: total system RAM in KB from /proc/meminfo (0 if unknown).
+ram_total_kb() {
+  awk '/^MemTotal:/ { t = $2 } END { print t + 0 }' /proc/meminfo 2>/dev/null
+}
+
 # ram_free_kb: the KB the system can still give (MemAvailable; MemFree plus Cached on a kernel
 # without it)
 ram_free_kb() {
@@ -1703,6 +1708,7 @@ kernel6_fetch() {
   K6_USB=0
   K6_STICK=""
   K6_KERNEL=harmony-hub-flash.uImage
+  K6_KERNEL_DEFERRED=0
   K6_ROOT_NEW=/cache/kernel6/rootfs.sqfs.new
   K6_DEFER_KB=0
   KPKG_KB=0
@@ -1775,6 +1781,11 @@ kernel6_fetch() {
         return 1
       fi
       rm -f "$TMPDIR/$_f"
+    elif [ "$K6_USB" = 0 ] && [ "$_f" = "$K6_KERNEL" ] && [ "$(ram_total_kb)" -gt 0 ] && [ "$(ram_total_kb)" -lt 48000 ]; then
+      # On a 32 MB Hub, free the verified kernel image from tmpfs so the OTA download has room;
+      # apply_kernel6() fetches and verifies it again once the package is installed (#1215).
+      rm -f "$TMPDIR/$_f"
+      K6_KERNEL_DEFERRED=1
     fi
   done
   # the kernel module packages this Hub cannot do without, of the new system's kernel build: their
@@ -2120,6 +2131,18 @@ apply_kernel6() {
     kernel6_stick
     return $?
   fi
+  if [ "${K6_KERNEL_DEFERRED:-0}" = 1 ]; then
+    echo "[*] Re-fetching verified kernel image for flash..."
+    if ! download_retry "${REPO}/kernel6/${K6_KERNEL}?_=${TIMESTAMP}" "$TMPDIR/$K6_KERNEL" 35 3 signed ||
+       ! verify_files "kernel6/$K6_KERNEL=$TMPDIR/$K6_KERNEL"; then
+      k6_tmp_drop
+      rm -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel
+      stage_drop
+      kernel6_not_written "[-] kernel6/$K6_KERNEL could not be re-fetched or verified: the kernel was not written and the old system stays. Run the update again."
+      return $?
+    fi
+    K6_KERNEL_DEFERRED=0
+  fi
   # the kernel this root goes with: the data CRC of its uImage header (build/kernel6/init.c drops
   # a staged root whose kernel is not in flash, as after a cut update repaired with another release)
   { $BB od -An -tx1 -j24 -N4 "$TMPDIR/harmony-hub-flash.uImage" | tr -d ' \n'; echo; } \
@@ -2312,9 +2335,19 @@ do_apply() {
   fi
 
   # 2. Attempt unified RAM bundle update (hub_ota.tar.gz)
+  # On a 32 MB Hub, unpacking hub_ota.tar.gz alongside the archive in tmpfs can exhaust RAM and
+  # trigger a watchdog reset (#1215). Skip the monolithic bundle (unless crossing platforms) so
+  # the modular download path below installs smaller files directly.
   OTA_BUNDLE_OK=0
-  echo "[*] Checking for unified Hub package (hub_ota.tar.gz)..."
-  if download_retry "${REPO}/hub_ota.tar.gz?_=${TIMESTAMP}" "$TMPDIR/hub_ota.tar.gz" 35 3 signed; then
+  _use_bundle=1
+  if [ -z "$STAGE" ] && [ "$(ram_total_kb)" -gt 0 ] && [ "$(ram_total_kb)" -lt 48000 ]; then
+    echo "[*] Low-RAM Hub ($(ram_total_kb) KB total, $(ram_free_kb) KB free): using modular download instead of unified bundle."
+    _use_bundle=0
+  fi
+  if [ "$_use_bundle" = 1 ]; then
+    echo "[*] Checking for unified Hub package (hub_ota.tar.gz)..."
+  fi
+  if [ "$_use_bundle" = 1 ] && download_retry "${REPO}/hub_ota.tar.gz?_=${TIMESTAMP}" "$TMPDIR/hub_ota.tar.gz" 35 3 signed; then
     echo "[+] Downloaded unified OTA package to RAM ($TMPDIR/hub_ota.tar.gz)."
 
     # The package must match the SHA-256 in the signed manifest
@@ -2510,13 +2543,18 @@ do_apply() {
     # Prune redundant/bloated binaries to ensure flash space
     rm -f /cache/bin/hub_portal /cache/bin/hub_dhcpd /cache/bin/hub_sntp 2>/dev/null || true
     for b in $FB_BINS; do
-      link_kept "$TMPDIR/$b" "/data/harmony/bin/$b" "$FB_PKG" && continue
+      if link_kept "$TMPDIR/$b" "/data/harmony/bin/$b" "$FB_PKG"; then
+        rm -f "$TMPDIR/$b" "$FB_PKG/bin/$b" 2>/dev/null || true
+        continue
+      fi
       if ! pend_file "$TMPDIR/$b" "/data/harmony/bin/$b" 755; then
         rm -rf "$TMPDIR" 2>/dev/null
         echo "[-] Software update stopped: a file could not be written to flash. The installed programs were not changed: free space and run the update again."
         return 1
       fi
+      rm -f "$TMPDIR/$b" "$FB_PKG/bin/$b" 2>/dev/null || true
     done
+    rm -rf "$FB_PKG/bin" 2>/dev/null || true
     if [ -n "$FB_LIB" ]; then
       mkdir -p "$HUB_LIB" 2>/dev/null
       if ! pend_file "$TMPDIR/libbearssl.so.0" "$HUB_LIB/libbearssl.so.0" 755; then
@@ -2524,6 +2562,8 @@ do_apply() {
         echo "[-] Software update stopped: a file could not be written to flash. The installed programs were not changed: free space and run the update again."
         return 1
       fi
+      rm -f "$TMPDIR/libbearssl.so.0" "$FB_PKG/lib/libbearssl.so.0" 2>/dev/null || true
+      rm -rf "$FB_PKG/lib" 2>/dev/null || true
     fi
     if [ -f "$TMPDIR/www.tar.gz" ]; then
       mkdir -p /cache/www 2>/dev/null
@@ -2534,6 +2574,7 @@ do_apply() {
       mkdir -p "$FB_PKG/www" 2>/dev/null
       FB_WWW_OK=0
       if $TAR -xzf "$TMPDIR/www.tar.gz" -C "$FB_PKG/www" 2>/dev/null; then
+        rm -f "$TMPDIR/www.tar.gz" 2>/dev/null || true
         (cd "$FB_PKG/www" && find . -type f) | sed 's#^\./##' > "$TMPDIR/www.names"
         {
           grep -vxE '(app/)?index\.html(\.gz)?' "$TMPDIR/www.names"

@@ -1297,12 +1297,19 @@ class Installer:
             # the root partition holds this image: only the rescue scripts are staged (a different
             # image staged earlier is removed by stage(), prepare_staged counted it as stale)
             self.rootfs_staged = True
-        need = (32 if self.rootfs_staged else self.rootfs.stat().st_size // 1024 + 128) + self.plan_packages()
+        rootfs_need = 32 if self.rootfs_staged else self.rootfs.stat().st_size // 1024 + 128
+        pkg_need = self.plan_packages()
+        need = rootfs_need + pkg_need
         free = self.room_kb("/cache/kernel6")
         if free < need:
-            raise SystemExit((f"Error: /cache has {free} KB free, the root file system image needs {need} KB"
-                              if free >= 0 else "Error: the free space of /cache could not be measured")
-                             + ". Nothing was changed.")
+            if free >= 0:
+                what = (f"the root file system image ({rootfs_need} KB) and kernel packages ({pkg_need} KB) "
+                        f"need {need} KB" if pkg_need else f"the root file system image needs {need} KB")
+                largest = self.largest_files(("/data/harmony/bin", "/data/harmony/www", "/data/harmony/lib",
+                                              "/cache/kernel6"))
+                detail = f"\nLargest files on /data:\n{largest}" if largest else ""
+                raise SystemExit(f"Error: /cache has {free} KB free, {what}. Nothing was changed.{detail}")
+            raise SystemExit("Error: the free space of /cache could not be measured. Nothing was changed.")
         print("=== Stopping Harmony-NG ===")
         self.stop_services()
         print("=== Staging the root file system and the rescue scripts ===")
