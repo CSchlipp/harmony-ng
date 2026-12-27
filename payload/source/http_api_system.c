@@ -1111,8 +1111,7 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                 }
                 snprintf(s.update_repo, sizeof(s.update_repo), "%s", repo);
             }
-            struct stat usb_sb;
-            int usb_active = stat("/cache/kernel6/usb-storage", &usb_sb) == 0 && usb_sb.st_size > 0;
+            int usb_active = custom_icons_data_on_usb();
             item = cJSON_GetObjectItemCaseSensitive(p, "custom_icon_max_bytes");
             if (item && cJSON_IsNumber(item)) {
                 int v = (int)item->valuedouble;

@@ -3720,6 +3720,16 @@ const en = {
     copy_failed: 'Could not copy the timings',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'The data are on a USB stick of the old kind. Install U-Boot-NG (tools/install_kernel6.py --uboot-ng): the next start makes the stick a system that boots from it.',
+    legacy_pending:
+      'The data are on a USB stick of the old kind: the Hub makes the stick a system and restarts onto it, a few minutes after it starts.',
+    legacy_held:
+      'The data are on a USB stick of the old kind: a tool or an update is running, so the stick becomes a system at the next start.',
+    legacy_failed:
+      'The data are on a USB stick of the old kind: making the stick a system failed (/tmp/stick_convert.log). The next start tries again.',
+    legacy_not_started:
+      'The USB stick system did not start: the Hub runs with the data on the stick as before. See docs/USB_BOOT.md.',
     title: 'Boot from USB',
     running: 'Running from the USB stick: {name}',
     boots_next: 'Boots next',
@@ -3758,30 +3768,6 @@ const en = {
     input_renamed: 'Input “{from}” becomes “{to}”',
     input_steps: 'Activities where an input becomes a start step: {count}',
     power_steps: 'Activities whose power steps change: {count}',
-  },
-  usb: {
-    title: 'USB storage',
-    data_on: 'Data, icons and plugins',
-    busy: 'An action is running on the Hub…',
-    on_stick: 'On the USB stick {device}: {free} free of {total}',
-    stick_missing: 'Set up on a USB stick that was missing at start: the Hub runs in rescue mode',
-    on_flash: "On the Hub's flash",
-    scan: 'Scan',
-    scan_title: 'Look for USB sticks?',
-    scan_message:
-      'The USB port switches to host mode until the next restart: a USB network to a computer stops.',
-    scan_note: "A stick on the Hub's USB port, through a USB hub cable, shows here after a scan.",
-    drivers_missing: 'The USB storage drivers are downloaded first.',
-    setup: 'Set up',
-    setup_title: 'Erase {device} ({size})?',
-    setup_message:
-      'Everything on the disk is erased. The Hub stops its services, formats the disk, copies its data and cache onto it and restarts on it. Without the stick at start, it runs in rescue mode.',
-    disable: 'Use the flash',
-    disable_title: 'Go back to the flash?',
-    disable_message:
-      'From the next restart the Hub uses its flash again, with the data as they were at the set-up. Later changes stay on the stick.',
-    load_failed: 'Could not read the USB storage: {error}',
-    action_failed: 'The Hub refused: {error}',
   },
   connection: {
     connected: '{name} · connected',

@@ -3776,6 +3776,16 @@ const nn: Catalog = {
     copy_failed: 'Kunne ikkje kopiere tidsverdiane',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'Dataa ligg på ein USB-pinne av den gamle typen. Installer U-Boot-NG (tools/install_kernel6.py --uboot-ng): neste oppstart gjer pinnen til eit system som startar frå han.',
+    legacy_pending:
+      'Dataa ligg på ein USB-pinne av den gamle typen: huben gjer pinnen til eit system og startar på nytt frå han nokre minutt etter oppstart.',
+    legacy_held:
+      'Dataa ligg på ein USB-pinne av den gamle typen: eit verktøy eller ei oppdatering køyrer, så pinnen blir eit system ved neste oppstart.',
+    legacy_failed:
+      'Dataa ligg på ein USB-pinne av den gamle typen: det lukkast ikkje å gjere pinnen til eit system (/tmp/stick_convert.log). Neste oppstart prøver att.',
+    legacy_not_started:
+      'Systemet på USB-pinnen starta ikkje: huben køyrer med dataa på pinnen som før. Sjå docs/USB_BOOT.md.',
     title: 'Start frå USB',
     running: 'Køyrer frå USB-pinnen: {name}',
     boots_next: 'Startar neste gong',
@@ -3814,32 +3824,6 @@ const nn: Catalog = {
     input_renamed: 'Inngangen «{from}» vert «{to}»',
     input_steps: 'Aktivitetar der ein inngang vert eit startsteg: {count}',
     power_steps: 'Aktivitetar der av/på-stega blir endra: {count}',
-  },
-  usb: {
-    title: 'USB-lagring',
-    data_on: 'Data, ikon og utvidingar',
-    busy: 'Ei handling køyrer på huben…',
-    on_stick: 'På USB-pinnen {device}: {free} ledig av {total}',
-    stick_missing:
-      'Sett opp på ein USB-pinne som mangla ved oppstart: huben køyrer i redningsmodus',
-    on_flash: 'På flashminnet i huben',
-    scan: 'Søk',
-    scan_title: 'Leite etter USB-pinnar?',
-    scan_message:
-      'USB-porten byter til vertsmodus fram til neste omstart: eit USB-nettverk til ei datamaskin stoppar.',
-    scan_note:
-      'Ein pinne i USB-porten på huben, gjennom ein USB-hubkabel, blir vist her etter eit søk.',
-    drivers_missing: 'Drivarane for USB-lagring blir lasta ned først.',
-    setup: 'Set opp',
-    setup_title: 'Slette {device} ({size})?',
-    setup_message:
-      'Alt på disken blir sletta. Huben stoppar tenestene sine, formaterer disken, kopierer data og mellomlager over på han og startar på nytt frå han. Utan pinnen ved oppstart køyrer han i redningsmodus.',
-    disable: 'Bruk flashminnet',
-    disable_title: 'Gå tilbake til flashminnet?',
-    disable_message:
-      'Frå neste omstart brukar huben flashminnet att, med dataa slik dei var ved oppsettet. Seinare endringar blir liggjande på pinnen.',
-    load_failed: 'Kunne ikkje lese USB-lagringa: {error}',
-    action_failed: 'Huben avviste: {error}',
   },
   connection: {
     connected: '{name} · tilkopla',

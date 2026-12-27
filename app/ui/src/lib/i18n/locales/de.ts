@@ -3850,6 +3850,16 @@ const de: Catalog = {
     copy_failed: 'Die Zeiten konnten nicht kopiert werden',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'Die Daten liegen auf einem USB-Stick der alten Art. Installieren Sie U-Boot-NG (tools/install_kernel6.py --uboot-ng): Der nächste Start macht den Stick zu einem System, das davon startet.',
+    legacy_pending:
+      'Die Daten liegen auf einem USB-Stick der alten Art: Der Hub macht den Stick einige Minuten nach dem Start zu einem System und startet davon neu.',
+    legacy_held:
+      'Die Daten liegen auf einem USB-Stick der alten Art: Ein Werkzeug oder ein Update läuft, daher wird der Stick beim nächsten Start zum System.',
+    legacy_failed:
+      'Die Daten liegen auf einem USB-Stick der alten Art: Den Stick zum System zu machen ist fehlgeschlagen (/tmp/stick_convert.log). Der nächste Start versucht es erneut.',
+    legacy_not_started:
+      'Das System auf dem USB-Stick ist nicht gestartet: Der Hub läuft wie bisher mit den Daten auf dem Stick. Siehe docs/USB_BOOT.md.',
     title: 'Vom USB-Stick starten',
     running: 'Läuft vom USB-Stick: {name}',
     boots_next: 'Startet als Nächstes',
@@ -3890,32 +3900,6 @@ const de: Catalog = {
     input_renamed: 'Eingang „{from}“ wird zu „{to}“',
     input_steps: 'Aktivitäten, in denen ein Eingang zu einem Startschritt wird: {count}',
     power_steps: 'Aktivitäten, deren Ein-/Aus-Schritte sich ändern: {count}',
-  },
-  usb: {
-    title: 'USB-Speicher',
-    data_on: 'Daten, Symbole und Plugins',
-    busy: 'Auf dem Hub läuft eine Aktion…',
-    on_stick: 'Auf dem USB-Stick {device}: {free} frei von {total}',
-    stick_missing:
-      'Auf einem USB-Stick eingerichtet, der beim Start fehlte: Der Hub läuft im Rettungsmodus',
-    on_flash: 'Im Flash-Speicher des Hubs',
-    scan: 'Suchen',
-    scan_title: 'Nach USB-Sticks suchen?',
-    scan_message:
-      'Der USB-Anschluss wechselt bis zum nächsten Neustart in den Host-Modus: Ein USB-Netzwerk zu einem Computer endet.',
-    scan_note:
-      'Ein Stick am USB-Anschluss des Hubs, über ein USB-Hub-Kabel, erscheint hier nach einer Suche.',
-    drivers_missing: 'Die USB-Speichertreiber werden zuerst heruntergeladen.',
-    setup: 'Einrichten',
-    setup_title: '{device} ({size}) löschen?',
-    setup_message:
-      'Alles auf dem Datenträger wird gelöscht. Der Hub stoppt seine Dienste, formatiert den Datenträger, kopiert seine Daten und seinen Cache darauf und startet davon neu. Ohne den Stick beim Start läuft er im Rettungsmodus.',
-    disable: 'Flash verwenden',
-    disable_title: 'Zurück zum Flash-Speicher?',
-    disable_message:
-      'Ab dem nächsten Neustart nutzt der Hub wieder seinen Flash-Speicher, mit den Daten vom Zeitpunkt der Einrichtung. Spätere Änderungen bleiben auf dem Stick.',
-    load_failed: 'Der USB-Speicher konnte nicht gelesen werden: {error}',
-    action_failed: 'Der Hub hat abgelehnt: {error}',
   },
   connection: {
     connected: '{name} · verbunden',

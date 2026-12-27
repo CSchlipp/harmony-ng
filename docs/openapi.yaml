@@ -5990,52 +5990,21 @@ paths:
     get:
       tags:
         - System & Status
-      summary: Data and cache on a USB stick
+      summary: Whether the data are on a USB stick
       description: |
-        Linux 6.18 system: an ext4 USB stick (Hub USB port in host mode) holds the Hub's data and
-        cache; the flash keeps the boot state and the data as at the set-up. mode is flash, usb
-        (device, total_kb and free_kb describe the stick) or usb-missing (set up, stick not there
-        at boot: rescue mode, no Harmony-NG). disks lists the USB disks the Hub sees (host mode
-        only, see scan). package: the USB storage drivers installed (kernel module package),
-        missing (scan and setup install it first) or builtin; update_required: a software update
-        installs it.
+        Linux 6.18 system. Stick storage is a system on the stick that U-Boot-NG boots (see
+        /api/usb-boot); the old mode (only the flash system's data and cache on a stick) can no
+        longer be set up and is converted at the next healthy boot with U-Boot-NG. mode is flash,
+        usb (a stick system or the old mode; device, total_kb and free_kb describe the stick) or
+        usb-missing (old mode, stick not there at boot: rescue mode, no Harmony-NG). package: the
+        USB storage drivers installed (kernel module package), missing or builtin. legacy and convert
+        (old mode only): uboot-ng, pending, held, failed or not-started. disks: always empty.
       responses:
         '200':
           description: USB storage state
           content:
             application/json:
-              example: {ok: true, mode: usb, device: /dev/sda1, total_kb: 7800000, free_kb: 7700000, disks: [], busy: false, message: ""}
-    post:
-      tags:
-        - System & Status
-      summary: Run a USB storage action
-      description: |
-        scan (USB host mode, the USB device side goes; lists the disks), setup (device from disks
-        and confirm true: erases that disk, formats it ext4, copies data and cache to it, restarts
-        onto it), disable (the flash again from the next restart, with the data as at the
-        set-up). Runs in the background; GET shows busy until it ends.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [action]
-              properties:
-                action: {type: string, enum: [scan, setup, disable]}
-                device: {type: string, pattern: "^/dev/sd[a-z][1-9]?$", description: "setup: a disk from disks"}
-                confirm: {type: boolean, description: "setup: must be true (the disk is erased)"}
-            example: {action: setup, device: /dev/sda, confirm: true}
-      responses:
-        '202':
-          description: Action started
-          content:
-            application/json:
-              example: {ok: true, status: running, action: setup}
-        '400':
-          description: Unknown action, or setup without a listed disk or without confirm true
-        '409':
-          description: An action is already running
+              example: {ok: true, mode: usb, device: /dev/sda1, total_kb: 7800000, free_kb: 7700000, package: installed, disks: []}
 
   /api/usb-boot:
     get:
@@ -6169,7 +6138,7 @@ paths:
                     description: When the last update check got an answer (Unix time), the Hub's own or a client's; null when none did since the Hub started (kept in RAM, never on flash). Absent from a Hub older than its own daily check (see docs/API.md 2.1, 2.2)
                   kernel_incomplete:
                     type: boolean
-                    description: The last update could not write the Linux 6.18 kernel and the kernel partition holds no bootable kernel; update_available stays true and the routes that reboot answer 409 (system-action reboot and factory_reset, wifi-save with apply reboot, usb-storage setup) until an update writes it (see docs/API.md 2.1)
+                    description: The last update could not write the Linux 6.18 kernel and the kernel partition holds no bootable kernel; update_available stays true and the routes that reboot answer 409 (system-action reboot and factory_reset, wifi-save with apply reboot) until an update writes it (see docs/API.md 2.1)
                   updating:
                     type: boolean
                     description: true while update_state is running or restarting

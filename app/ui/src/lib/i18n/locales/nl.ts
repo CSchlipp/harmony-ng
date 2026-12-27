@@ -3820,6 +3820,16 @@ const nl: Catalog = {
     copy_failed: 'De tijden konden niet worden gekopieerd',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'De gegevens staan op een USB-stick van de oude soort. Installeer U-Boot-NG (tools/install_kernel6.py --uboot-ng): de volgende start maakt van de stick een systeem dat ervan opstart.',
+    legacy_pending:
+      'De gegevens staan op een USB-stick van de oude soort: de Hub maakt van de stick een systeem en herstart ervan, enkele minuten na de start.',
+    legacy_held:
+      'De gegevens staan op een USB-stick van de oude soort: er loopt een hulpmiddel of een update, dus de stick wordt bij de volgende start een systeem.',
+    legacy_failed:
+      'De gegevens staan op een USB-stick van de oude soort: van de stick een systeem maken is mislukt (/tmp/stick_convert.log). De volgende start probeert het opnieuw.',
+    legacy_not_started:
+      'Het systeem op de USB-stick is niet gestart: de Hub draait zoals voorheen met de gegevens op de stick. Zie docs/USB_BOOT.md.',
     title: 'Opstarten vanaf USB',
     running: 'Draait vanaf de USB-stick: {name}',
     boots_next: 'Start hierna op',
@@ -3859,32 +3869,6 @@ const nl: Catalog = {
     input_renamed: 'Ingang ‘{from}’ wordt ‘{to}’',
     input_steps: 'Activiteiten waarin een ingang een startstap wordt: {count}',
     power_steps: 'Activiteiten waarvan de aan/uit-stappen veranderen: {count}',
-  },
-  usb: {
-    title: 'USB-opslag',
-    data_on: 'Gegevens, pictogrammen en plug-ins',
-    busy: 'Er loopt een actie op de Hub…',
-    on_stick: 'Op de USB-stick {device}: {free} vrij van {total}',
-    stick_missing:
-      'Ingesteld op een USB-stick die bij het starten ontbrak: de Hub draait in herstelmodus',
-    on_flash: 'In het flashgeheugen van de Hub',
-    scan: 'Zoeken',
-    scan_title: 'Naar USB-sticks zoeken?',
-    scan_message:
-      'De USB-poort schakelt tot de volgende herstart naar hostmodus: een USB-netwerk naar een computer stopt.',
-    scan_note:
-      'Een stick op de USB-poort van de Hub, via een USB-hubkabel, verschijnt hier na een zoekactie.',
-    drivers_missing: 'De USB-opslagstuurprogramma’s worden eerst gedownload.',
-    setup: 'Instellen',
-    setup_title: '{device} ({size}) wissen?',
-    setup_message:
-      'Alles op de schijf wordt gewist. De Hub stopt zijn diensten, formatteert de schijf, kopieert zijn gegevens en cache erop en herstart ervan. Zonder de stick bij het starten draait hij in herstelmodus.',
-    disable: 'Flash gebruiken',
-    disable_title: 'Terug naar het flashgeheugen?',
-    disable_message:
-      'Vanaf de volgende herstart gebruikt de Hub weer zijn flashgeheugen, met de gegevens zoals ze bij het instellen waren. Latere wijzigingen blijven op de stick.',
-    load_failed: 'De USB-opslag kon niet worden gelezen: {error}',
-    action_failed: 'De Hub weigerde: {error}',
   },
   connection: {
     connected: '{name} · verbonden',
