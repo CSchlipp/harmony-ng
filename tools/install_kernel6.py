@@ -1303,12 +1303,17 @@ class Installer:
         free = self.room_kb("/cache/kernel6")
         if free < need:
             if free >= 0:
-                what = (f"the root file system image ({rootfs_need} KB) and kernel packages ({pkg_need} KB) "
-                        f"need {need} KB" if pkg_need else f"the root file system image needs {need} KB")
-                largest = self.largest_files(("/data/harmony/bin", "/data/harmony/www", "/data/harmony/lib",
-                                              "/cache/kernel6"))
-                detail = f"\nLargest files on /data:\n{largest}" if largest else ""
-                raise SystemExit(f"Error: /cache has {free} KB free, {what}. Nothing was changed.{detail}")
+                root_desc = ("the rescue scripts (32 KB)" if self.rootfs_staged
+                             else f"the root file system image ({rootfs_need} KB)")
+                what = (f"{root_desc} and kernel packages ({pkg_need} KB) need {need} KB"
+                        if pkg_need else f"{root_desc} need {need} KB")
+                usb_note = ""
+                if self.run_ssh("[ -s /cache/kernel6/usb-storage ] && echo 1").stdout.strip() == "1":
+                    usb_note = ("\nThe Hub's data are on a USB stick: /cache is on the flash, "
+                                "so removing files from /data does not free flash space.")
+                hint = "\nRemove plugins, custom icons, or /cache/icons.tar.gz and run this again."
+                raise SystemExit(
+                    f"Error: /cache has {free} KB free, {what}. Nothing was changed.{usb_note}{hint}")
             raise SystemExit("Error: the free space of /cache could not be measured. Nothing was changed.")
         print("=== Stopping Harmony-NG ===")
         self.stop_services()
