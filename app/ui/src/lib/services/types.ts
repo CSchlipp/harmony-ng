@@ -1132,10 +1132,10 @@ export interface KernelPackage {
   needed: boolean;
   /** The Hub cannot do without it (the data on a stick, the adapter switch on): not removable. */
   used?: boolean;
-  reason?: 'usb-data' | 'adapter';
+  reason?: 'usb-data' | 'adapter' | 'bt-adapter';
   /** With `reason: 'adapter'`: the adapter's driver. */
   driver?: string;
-  /** Installed after the boot found the adapter: taken at the next restart. */
+  /** Installed, and the adapter is taken at the next restart. */
   restart_needed?: boolean;
 }
 
@@ -1659,6 +1659,8 @@ export interface InstalledPlugin {
   /** Starts with the Hub. */
   enabled: boolean;
   running: boolean;
+  /** Runs only for a command or a pairing, then exits (docs/PLUGINS.md, On-Demand Lifecycle). */
+  on_demand?: boolean;
   /** Stopped on request: the watchdog leaves it stopped (docs/PLUGINS.md, Process Supervisor). */
   stopped: boolean;
   restarts: number;
@@ -1725,6 +1727,8 @@ export interface PluginPairStatus {
   message?: string;
   /** What a `listen` or `confirm` pairing learned, for the device's config fields. */
   config?: Record<string, string | number | boolean>;
+  /** Text to show as a QR code, such as the setup code another app scans. */
+  qr?: string;
   timeout_s?: number;
 }
 
