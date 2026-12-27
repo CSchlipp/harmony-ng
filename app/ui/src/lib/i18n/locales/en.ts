@@ -987,6 +987,7 @@ const en = {
     stage_double: 'Double press',
     action_type: 'Action type',
     action_none: 'Unmapped (do nothing)',
+    action_event_only: 'Event only (no command)',
     action_command: 'Device command',
     action_activity_start: 'Start activity',
     action_activity_stop: 'Stop activity (Power off)',

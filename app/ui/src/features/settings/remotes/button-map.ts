@@ -22,6 +22,7 @@ export type StageKey = 'short' | 'longPress' | 'doublePress';
 export type ScreenListKind = 'screen_buttons' | 'favorites';
 export type ActionKind =
   | 'none'
+  | 'event_only'
   | 'command'
   | 'activity_start'
   | 'activity_stop'
@@ -183,6 +184,7 @@ function describeAction(a: RemoteBindingAction | undefined, names: Names): strin
     return `${t('remotes.action_layer_toggle')}${a.layer ? ` (${a.layer})` : ''}`;
   }
   if (a.action === 'sleep_timer') return t('remotes.action_sleep_timer');
+  if (is(a, 'event_only')) return t('remotes.action_event_only');
   if (is(a, 'help')) return t('remotes.action_help');
   if (a.command) {
     const device = deviceById(names.devices, a.deviceId ?? a.targetDevice ?? '');
@@ -225,6 +227,7 @@ export function stageTarget(draft: RemoteKeyBinding, stage: StageKey): RemoteBin
 }
 
 const NAMED_KINDS: ActionKind[] = [
+  'event_only',
   'activity_start',
   'activity_stop',
   'help',
@@ -387,6 +390,8 @@ export function buildAction(
   switch (form.action) {
     case 'none':
       return ignoreDefault ? { ...nothing } : null;
+    case 'event_only':
+      return { type: 'event_only', action: 'event_only' };
     case 'command': {
       const device = deviceById(devices, form.deviceId) ?? devices[0];
       const command = form.commandIndex ? commandsOf(device)[Number(form.commandIndex)] : null;
