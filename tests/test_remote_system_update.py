@@ -42,7 +42,9 @@ class Box:
         self.kernel.write_bytes(OLD)
         self.ng = ng
         # a cut write leaves the volume torn, and UBI refuses to read it until a write works
-        self.stub("ubiupdatevol", '[ -f "$T/cut.kernel" ] && { echo torn > "$1"; echo "$1" > "$T/unreadable"; exit 1; }; '
+        # cut.new: only the new kernel cannot be written, the old one can
+        self.stub("ubiupdatevol", '{ [ -f "$T/cut.kernel" ] || { [ -f "$T/cut.new" ] && [ "${2##*/}" = uImage ]; }; } && '
+                                  '{ echo torn > "$1"; echo "$1" > "$T/unreadable"; exit 1; }; '
                                   'cat "$2" > "$1"; rm -f "$T/unreadable"')
         self.stub("reboot", 'touch "$T/rebooted"')
         self.stub("bb", '[ -f "$T/unreadable" ] && [ "$1" != ubiupdatevol ] && '
@@ -112,7 +114,10 @@ def main():
         # a good update, confirmed
         b = box(ng)
         assert b.install("check") == 0 and b.state() == ("old", "old")
+        want_init = (SRC / "init").read_text() + "# ubootng\n"
         assert b.install("apply") == 0 and (b.t / "rebooted").exists()
+        assert (b.k / "init").read_text() == want_init and (b.k / "layout.sh").read_text() == "layout" and \
+            (b.k / "usb_gadget.sh").read_text() == "gadget" and not list(b.k.glob("*.tmp")), "scripts not in place"
         assert b.boot() == ("new", "new") and b.has("rootfs.unconfirmed") and not b.has("upper/lib/modules")
         b.bundle()  # the first one's folder went with the install
         assert b.install("check") == 4, "a second update before the first is confirmed"
@@ -156,6 +161,24 @@ def main():
         b.bundle()
         assert b.install("apply") == 0 and (b.k / "kernel.old").read_bytes() == OLD
         assert b.boot() == ("new", "new") and b.boot() == ("old", "old")
+        # a retry where only the old kernel can be written back: the kept kernel.old stays
+        b = box(ng)
+        (b.t / "cut.kernel").touch()
+        b.install("apply")
+        (b.t / "cut.kernel").unlink()
+        (b.t / "cut.new").touch()
+        b.bundle()
+        assert b.install("apply") == 5 and (b.k / "kernel.old").read_bytes() == OLD and b.state() == ("old", "old")
+        # a kernel.old is kept only for a volume that cannot be read, and only with its MD5
+        b = box(ng)
+        (b.k / "kernel.old").write_bytes(b"stale")
+        (b.k / "kernel.old.md5").write_text(hashlib.md5(b"stale").hexdigest())
+        assert b.install("apply") == 0 and (b.k / "kernel.old").read_bytes() == OLD, "a readable volume is saved"
+        b = box(ng)
+        (b.k / "kernel.old").write_bytes(b"stale")
+        (b.k / "kernel.old.md5").write_text("0" * 32)
+        (b.t / "unreadable").write_text(str(b.kernel))
+        assert b.install("apply") == 6, "a kernel.old without its MD5 is not the last good kernel"
         # refused, nothing changed
         b = box(ng)
         (b.d / "rootfs.sqfs").write_text("damaged")

@@ -235,6 +235,13 @@ int remote_plugins_send_to_app(int slot, const char *id, const char *msg) {
 
 /* ---------------------------------------------------------------- package checks */
 
+/* A file of its own per request: two installs at once must not write into the package the other
+ * one checked and then moves to the stage folder */
+static unsigned tmp_seq(void) {
+    static unsigned seq;
+    return __atomic_add_fetch(&seq, 1, __ATOMIC_RELAXED);
+}
+
 static bool tmp_room(uint64_t need) {
     struct statvfs v;
     if (statvfs("/tmp", &v) != 0) return true;
@@ -820,7 +827,7 @@ int http_api_remote_plugins_handle(int client_fd, const char *method, const char
         else if (cat) {
             if (!rf_plugin_id_valid(cat)) snprintf(err, sizeof(err), "catalog_id: a plugin id");
             else {
-                snprintf(tmp, sizeof(tmp), "/tmp/rplugin_dl_%d.tar.gz", (int)getpid());
+                snprintf(tmp, sizeof(tmp), "/tmp/rplugin_dl_%d_%u.tar.gz", (int)getpid(), tmp_seq());
                 char want[65] = "";
                 code = remote_plugin_catalog_download(cat, tmp, want, err, sizeof(err));
                 if (code == 0) code = remote_plugins_install_file(slot, tmp, want, cat, false, accept, &resp, err, sizeof(err));
@@ -832,7 +839,7 @@ int http_api_remote_plugins_handle(int client_fd, const char *method, const char
             } else {
                 size_t len = 0;
                 unsigned char *data = b64_decode(b64, &len);
-                snprintf(tmp, sizeof(tmp), "/tmp/rplugin_up_%d.tar.gz", (int)getpid());
+                snprintf(tmp, sizeof(tmp), "/tmp/rplugin_up_%d_%u.tar.gz", (int)getpid(), tmp_seq());
                 if (!data || !len || len > RF_PLUGIN_MAX_BYTES) snprintf(err, sizeof(err), "archive_base64 does not decode, or is larger than 4 MB");
                 else if (atomic_file_write(tmp, data, len) != 0) { snprintf(err, sizeof(err), "no RAM left in /tmp"); code = 507; }
                 else code = remote_plugins_install_file(slot, tmp, sha, NULL, dev, accept, &resp, err, sizeof(err));

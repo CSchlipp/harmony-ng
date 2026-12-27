@@ -108,6 +108,7 @@ bool rf_send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t tot
         if (reports != last_reports || queued == 0) {
             if (reports != last_reports && fixed_pace) {
                 fixed_pace = false; /* only a slow start: the reports pace it again */
+                reports0 = reports; /* and 100 ms without one bring the fixed pace back */
                 printf("[*] Hub RF %s: the radio reports deliveries again, paced by them\n", label);
             }
             last_reports = reports;
@@ -502,14 +503,20 @@ typedef struct {
     const char *record;
 } rf_ota_image_t;
 
+static const rf_ota_image_t k_static = { RF_OTA_STATIC_IMAGE, "/tmp/" RF_OTA_STATIC_IMAGE, RF_OTA_IMAGE_RECORD };
+static const rf_ota_image_t k_shared = { RF_OTA_SHARED_IMAGE, "/tmp/" RF_OTA_SHARED_IMAGE, RF_OTA_SHARED_IMAGE_RECORD };
+static const rf_ota_image_t k_system = { RF_OTA_SYSTEM_IMAGE, "/tmp/" RF_OTA_SYSTEM_IMAGE, RF_OTA_SYSTEM_IMAGE_RECORD };
+
+/* The manifest goes with the last image kept: without it an image kept for a resume would be sent
+ * as one staged by hand */
 static void rf_ota_drop_image(const rf_ota_image_t *img) {
     unlink(img->path);
+    unlink(img->record);
+    if (access(k_static.path, F_OK) == 0 || access(k_shared.path, F_OK) == 0 || access(k_system.path, F_OK) == 0)
+        return;
     unlink("/tmp/remote_manifest.json");
     unlink("/tmp/remote_manifest.json.sig");
-    unlink(img->record);
 }
-
-static const rf_ota_image_t k_system = { RF_OTA_SYSTEM_IMAGE, "/tmp/" RF_OTA_SYSTEM_IMAGE, RF_OTA_SYSTEM_IMAGE_RECORD };
 
 /* An image kept in /tmp for more than 2 hours goes (RAM), with the manifest */
 static void rf_ota_age_out(const rf_ota_image_t *img) {
@@ -653,8 +660,6 @@ void *rf_ota_sender_worker(void *arg) {
      * in /tmp (staged by hand, deploy_hub.py --stage-remote-ota, or kept for a resume) wins over
      * a download: the staged shared one, the staged static one, then the download of the shared
      * one and of the static one (a release without the shared image, or a failed download). */
-    static const rf_ota_image_t k_static = { RF_OTA_STATIC_IMAGE, "/tmp/" RF_OTA_STATIC_IMAGE, RF_OTA_IMAGE_RECORD };
-    static const rf_ota_image_t k_shared = { RF_OTA_SHARED_IMAGE, "/tmp/" RF_OTA_SHARED_IMAGE, RF_OTA_SHARED_IMAGE_RECORD };
     rf_ota_age_out(&k_system); /* 3 MB of RAM kept for a resume: not for ever */
     rf_ota_age_out(&k_static);
     rf_ota_age_out(&k_shared);

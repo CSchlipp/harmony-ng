@@ -278,10 +278,10 @@ static const remote_blob_kind_t s_gap_kind = { 0x7E, TEST_ROOT "/gap.blob", gap_
 static void blob_tick(void) { remote_blob_tick(s_clock); }
 
 /* A kind that takes a blob only on external power, as the system update */
-static bool s_on_power = true;
+static bool s_on_power = true, s_pw_no_room;
 static uint8_t pw_accept(uint8_t fmt, uint32_t size, uint32_t crc) {
     (void)fmt; (void)size; (void)crc;
-    return s_on_power ? RF_BLOB_OK : RF_BLOB_NO_POWER;
+    return !s_on_power ? RF_BLOB_NO_POWER : s_pw_no_room ? RF_BLOB_NO_SPACE : RF_BLOB_OK;
 }
 static int s_pw_installed;
 static uint8_t pw_install(const char *path, uint8_t *detail) {
@@ -734,8 +734,10 @@ int main(void) {
               "END on battery: refused, the received blob is kept");
         CHECK(pw_start(n * RF_OTA_DATA_BYTES, crc, NULL) == RF_BLOB_NO_POWER, "a START that resumes is refused on battery");
         s_on_power = true;
+        s_pw_no_room = true; /* the received part holds the room the check asks for */
         CHECK(pw_start(n * RF_OTA_DATA_BYTES, crc, &resume) == RF_BLOB_OK && resume == n,
-              "back on the cradle: it resumes at its end");
+              "back on the cradle: it resumes at its end, also when the room check would refuse a new one");
+        s_pw_no_room = false;
         CHECK(pw_end(d, n * RF_OTA_DATA_BYTES) == RF_BLOB_OK && s_pw_installed == 1, "and installs");
         free(d);
     }

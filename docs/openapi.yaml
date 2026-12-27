@@ -6941,7 +6941,7 @@ paths:
         - Remote Plugins
       summary: Install a theme or an app on a remote
       description: |
-        Admin only; an app also needs authentication on. Give `archive_base64` (a .tar.gz of at most 1 MB) with `sha256` or `dev: true`, or `catalog_id` (checked against the signed catalog). The Hub checks the package as the remote will, stages it and hub_rf sends it over the radio; follow it with GET /api/remote-plugins/progress. An app that asks for permissions is refused with 409 `needs_acceptance` until `accept_permissions` is true.
+        Admin only; an app also needs authentication on. Give `archive_base64` (a .tar.gz; the request body takes 2 MB at most, about 1.5 MB of package) with `sha256` or `dev: true`, or `catalog_id` (checked against the signed catalog). The Hub checks the package as the remote will, stages it and hub_rf sends it over the radio; follow it with GET /api/remote-plugins/progress. An app that asks for permissions is refused with 409 `needs_acceptance` until `accept_permissions` is true.
       requestBody:
         required: true
         content:
@@ -6975,7 +6975,7 @@ paths:
         '409':
           description: The remote takes no such plugin, another transfer runs, or the permissions need acceptance (status needs_acceptance, permissions, sensitive)
         '413':
-          description: Larger than 1 MB
+          description: Larger than 4 MB (an upload whose body is over 2 MB is refused before)
         '503':
           description: hub_rf does not answer
   /api/remote-plugins/progress:
