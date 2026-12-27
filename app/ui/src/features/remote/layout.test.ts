@@ -10,31 +10,36 @@ import {
   streamer,
   tv,
 } from '../../test/fixtures/remote';
-import { bindKeys, roleKey } from './keys';
+import { asKey } from '../../test/legacy-key';
+import { bindKeys, roleKey, type RemoteKey } from './keys';
 import {
   DEFAULT_ON_SCREEN,
   EDITABLE_KEYS,
   KEYPAD_KEY,
-  onScreenKeys,
+  legacyKeypadCell,
+  savedButtons,
+  savedKey,
   savedKeyLabel,
   savedKeypadKeys,
-  withSavedKeys,
 } from './layout';
-import { asKey, legacyKeypadCell } from './layout-edit';
 import { legacyDefaultGrid } from './legacy-layout';
 
 const bindings = bindKeys([receiver, streamer, tv]);
 const tvWithVolume: Device = { ...tv, commands: [...tv.commands, { name: 'Volume+' }] };
 
+/** The user's buttons of a saved grid, as keys. */
+const buttonKeys = (...args: Parameters<typeof savedButtons>): RemoteKey[] =>
+  savedButtons(...args).map((button) => savedKey(button, args[1])!);
+
 /** Each key as `caption = device: command`, `(repeats)` when a hold repeats it. */
-function captions(keys: ReturnType<typeof onScreenKeys>): string[] {
+function captions(keys: RemoteKey[]): string[] {
   return keys.map(
     ({ label, binding, repeats }) =>
       `${label} = ${binding?.device.name}: ${binding?.command.name}${repeats ? ' (repeats)' : ''}`,
   );
 }
 
-describe('onScreenKeys', () => {
+describe('savedButtons', () => {
   beforeEach(async () => {
     await setLocale('en');
   });
@@ -52,7 +57,7 @@ describe('onScreenKeys', () => {
       { deviceId: '3004', command: 'Toggle', label: 'Lamp', holdRepeat: true },
     ];
 
-    expect(captions(onScreenKeys({ grid }, remoteDevicesFixture, bindings))).toEqual([
+    expect(captions(buttonKeys(grid, remoteDevicesFixture, bindings))).toEqual([
       'TV power = Living Room TV: PowerToggle',
       'DirectionUp = AV Receiver: DirectionUp (repeats)',
       'Lamp = Lamp: Toggle (repeats)',
@@ -64,7 +69,7 @@ describe('onScreenKeys', () => {
     const grid = styles.map((variant) => ({ deviceId: '3004', command: 'Toggle', variant }));
 
     expect(
-      onScreenKeys({ grid }, remoteDevicesFixture, bindings).map(({ tint }) => tint ?? null),
+      buttonKeys(grid, remoteDevicesFixture, bindings).map(({ tint }) => tint ?? null),
     ).toEqual(['blue', 'green', 'yellow', 'red', null, null, null]);
   });
 
@@ -85,7 +90,7 @@ describe('onScreenKeys', () => {
       { deviceId: '3002', command: 'SkipBack', label: 'REPLAY' },
     ];
 
-    expect(captions(onScreenKeys({ grid }, remoteDevicesFixture, bindings))).toEqual([
+    expect(captions(buttonKeys(grid, remoteDevicesFixture, bindings))).toEqual([
       'PWR = Living Room TV: PowerToggle',
       'INPUT = Living Room TV: Source',
       'REPLAY = Streaming Box: SkipBack (repeats)',
@@ -108,8 +113,35 @@ describe('onScreenKeys', () => {
     // The keypad's Play sends the first one: the button sends another command, and stays.
     const keypad = bindKeys([combined]);
     expect(keypad.play?.command.id).toBe('c_1');
-    const [key] = onScreenKeys({ grid }, [combined], keypad);
+    const [key] = buttonKeys(grid, [combined], keypad);
     expect(key?.binding?.command).toEqual({ id: 'c_2', name: 'Play', transport: 'ir' });
+
+    // A binding made without the id still names the transport, as the Hub reads it.
+    const byTransport = { deviceId: '50', command: 'Play', transport: 'ir' };
+    expect(savedKey(byTransport, [combined])?.binding?.command.id).toBe('c_2');
+  });
+
+  it('finds the command as the Hub does before it folds names as the legacy remote', () => {
+    const device: Device = {
+      ...tv,
+      commands: [
+        { id: 'c_9', name: 'Quiet' },
+        { name: 'Volume+' },
+        { name: 'VolumeUp' },
+        '電源',
+        '消音',
+      ],
+    };
+    const sent = (command: string, more = {}) =>
+      savedKey({ deviceId: tv.id, command, ...more }, [device])?.binding?.command.name;
+
+    // Renamed since the key was bound.
+    expect(sent('Mute', { commandId: 'c_9' })).toBe('Quiet');
+    expect(sent('VolumeUp')).toBe('VolumeUp');
+    expect(sent('消音')).toBe('消音');
+    expect(sent('volume up')).toBe('Volume+');
+    // Names without a letter the legacy remote knows are not all the same one.
+    expect(sent('音量')).toBeUndefined();
   });
 
   it('keeps the fixed value of a Home Assistant command only, as the legacy remote sends it', () => {
@@ -138,34 +170,93 @@ describe('onScreenKeys', () => {
     ];
 
     expect(
-      onScreenKeys({ grid }, devices, bindKeys(devices)).map(({ binding }) => binding?.value),
+      buttonKeys(grid, devices, bindKeys(devices)).map(({ binding }) => binding?.value),
     ).toEqual(['HDMI 2', 40, undefined, undefined]);
   });
 
-  it('makes the default again of a layout an older legacy remote saved from every device', () => {
+  it('gives a Home Assistant button its step, which goes on while the button is held', () => {
+    const lamp: Device = {
+      id: '23',
+      name: 'Lamp',
+      type: 'HomeAssistant',
+      commands: [
+        { name: 'Brightness', kind: 'slider', by: true, ha: { key: 'brightness' } },
+        {
+          name: 'Temperature',
+          kind: 'slider',
+          by: true,
+          range: [15, 32],
+          step: 0.5,
+          unit: '°C',
+          ha: { key: 'temperature' },
+        },
+      ],
+    };
+    const grid = [
+      { deviceId: '23', command: 'Brightness', label: 'Dimmer', by: -5 },
+      { deviceId: '23', command: 'Brightness', label: 'Low', value: 0.2 },
+      { deviceId: '23', command: 'Brightness', label: 'Once', by: 5, holdRepeat: false },
+      // A target changes once per press, however the button is named.
+      { deviceId: '23', command: 'Temperature', label: 'Volume +', by: 1 },
+    ];
+    const keys = buttonKeys(grid, [lamp], bindKeys([lamp]));
+    // A step left on another device's command is not sent.
+    const tv: Device = { id: '25', name: 'TV', type: 'IR', commands: [{ name: 'Sleep' }] };
+    const [other] = buttonKeys([{ deviceId: '25', command: 'Sleep', by: 5 }], [tv], bindKeys([tv]));
+    expect(other?.binding).toEqual({ device: tv, command: { name: 'Sleep' } });
+    // The same target through a Combined device's command, and a command that sends once per press.
+    const room: Device = {
+      id: '24',
+      name: 'Room',
+      type: 'Combined',
+      commands: [
+        { name: 'Warmer', transport: 'ha', ha: { device: '23', key: 'temperature' } },
+        {
+          name: 'Once',
+          commandClass: 'fire_once',
+          transport: 'ha',
+          ha: { device: '23', key: 'brightness' },
+        },
+        { name: 'Light', transport: 'ha', ha: { device: '23', key: 'brightness' } },
+      ],
+    };
+    const through = ['Warmer', 'Once', 'Light'].map((command) => ({
+      deviceId: '24',
+      command,
+      by: 1,
+    }));
+    expect(
+      buttonKeys(through, [room, lamp], bindKeys([room, lamp])).map(({ repeats }) => repeats),
+    ).toEqual([false, false, true]);
+    expect(keys.map(({ binding }) => [binding?.value, binding?.by])).toEqual([
+      [undefined, -5],
+      [0.2, undefined],
+      [undefined, 5],
+      [undefined, 1],
+    ]);
+    expect(keys.map(({ repeats }) => repeats)).toEqual([true, false, false, false]);
+    // Without a label of its own, a button is named with its step.
+    const plain = [
+      { deviceId: '23', command: 'Brightness', by: 5 },
+      { deviceId: '23', command: 'Brightness', value: 0.2 },
+    ];
+    expect(buttonKeys(plain, [lamp], bindKeys([lamp])).map(({ label }) => label)).toEqual([
+      'Brightness +5 %',
+      'Brightness',
+    ]);
+  });
+
+  it('gives none for a layout an older legacy remote saved from every device', () => {
     // Saved as it was made for every device: the keypad of devices the activity has not.
     const grid = legacyDefaultGrid(remoteDevicesFixture);
     const radio = bindKeys([receiver]);
 
-    expect(onScreenKeys({ grid }, remoteDevicesFixture, radio)).toEqual(
-      onScreenKeys(undefined, remoteDevicesFixture, radio),
-    );
+    expect(savedButtons(grid, remoteDevicesFixture, radio)).toEqual([]);
     // One button more, and it is the user's: the keys of the other devices stay.
     grid[39] = { deviceId: '3004', command: 'Toggle', label: 'Lamp' };
-    const keys = onScreenKeys({ grid }, remoteDevicesFixture, radio);
+    const keys = buttonKeys(grid, remoteDevicesFixture, radio);
     expect(keys.at(-1)?.label).toBe('Lamp');
     expect(keys.some(({ binding }) => binding?.device === streamer)).toBe(true);
-  });
-
-  it('gives the default buttons when none is saved, or none is left', () => {
-    const defaults = [
-      'Input = Living Room TV: Source',
-      'Replay = Streaming Box: SkipBack (repeats)',
-    ];
-
-    expect(captions(onScreenKeys(undefined, remoteDevicesFixture, bindings))).toEqual(defaults);
-    const gone = { grid: [{ deviceId: '9999', command: 'Power' }] };
-    expect(captions(onScreenKeys(gone, remoteDevicesFixture, bindings))).toEqual(defaults);
   });
 });
 
@@ -223,9 +314,9 @@ describe('the keys a saved grid changes', () => {
 
     expect(legacy[dvr]).toBeNull();
     expect(savedKeypadKeys(grid, devices, keypadCell)).toEqual({});
-    expect(
-      captions(onScreenKeys({ grid }, devices, withSavedKeys(bindings, grid, devices, keypadCell))),
-    ).toContain('Lights = Lamp: Toggle');
+    expect(captions(buttonKeys(grid, devices, bindings, keypadCell))).toContain(
+      'Lights = Lamp: Toggle',
+    );
   });
 
   it('changes nothing with a device or a command that is gone', () => {
@@ -269,19 +360,5 @@ describe('the keys a saved grid changes', () => {
 
     expect(roleKey('menu', { menu: { ...binding, label: 'TV guide' } }).label).toBe('TV guide');
     expect(roleKey('menu', { menu: binding }).label).toBe('Menu');
-  });
-
-  it('puts a saved key over the others, for a layout that is the whole remote only', () => {
-    const grid = withCell(volumeUp, tvVolume);
-    const keys = withSavedKeys(bindings, grid, devices, keypadCell);
-
-    expect(keys.volumeUp?.device.id).toBe(tv.id);
-    expect(keys.volumeDown).toBe(bindings.volumeDown);
-    // Shown on the keypad, it is no on-screen button.
-    expect(captions(onScreenKeys({ grid }, devices, keys))).not.toContain(
-      'VOL + = Living Room TV: Volume+ (repeats)',
-    );
-    expect(withSavedKeys(bindings, grid, devices)).toBe(bindings);
-    expect(withSavedKeys(bindings, undefined, devices, keypadCell)).toBe(bindings);
   });
 });

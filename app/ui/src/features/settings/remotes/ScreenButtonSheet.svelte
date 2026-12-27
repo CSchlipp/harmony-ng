@@ -10,16 +10,18 @@
   import { choiceOf, pickedFields } from '../../devices/command-choice';
   import CommandField from '../../devices/CommandField.svelte';
   import HaValueField from '../../devices/HaValueField.svelte';
-  import { haValueSpec } from '../../devices/ha-value';
-  import { iconFileLabel } from '../../../lib/icons/icon-catalog';
+  import { haValueSpec, heldWith } from '../../devices/ha-value';
+  import { storedIconName } from '../../../lib/icons/icon-name.svelte';
   import { deviceIconPaths } from '../../../lib/icons/item-icons';
   import {
     commandsOf,
     deviceById,
+    keptValue,
     SLEEP_TIMER_MAX_MINUTES,
     summarizeBinding,
     type Names,
   } from './button-map';
+  import { commandTitle } from '../../devices/devices';
   import { effectiveHoldBehavior } from '../../devices/hold-behavior';
   import {
     MAX_LABEL_LENGTH,
@@ -119,13 +121,14 @@
       ? (commands[Number(form.commandIndex)] ?? null)
       : null,
   );
-  const holdInfo = $derived(effectiveHoldBehavior(selectedDevice, selectedCommand));
   const placeholder = $derived(
     form.action === 'sleep_timer'
       ? t('remotes.action_sleep_timer')
       : form.action === 'kept'
         ? ''
-        : (commands[Number(form.commandIndex)]?.name ?? ''),
+        : selectedDevice && selectedCommand
+          ? commandTitle(selectedDevice, selectedCommand, devices)
+          : '',
   );
 
   /** What value the picked command takes (docs/API.md 12.4): none for most commands. */
@@ -135,6 +138,9 @@
       form.commandIndex === '' ? null : commands[Number(form.commandIndex)],
       devices,
     ),
+  );
+  const holdInfo = $derived(
+    heldWith(effectiveHoldBehavior(selectedDevice, selectedCommand), valueSpec, form.value),
   );
 
   function submit(): void {
@@ -185,12 +191,23 @@
       current={choiceOf(form)}
       onpick={(match) => Object.assign(form, pickedFields(match))}
     />
-    <HaValueField spec={valueSpec} bind:value={form.value} />
+    <HaValueField
+      spec={valueSpec}
+      stored={keptValue(
+        // A device page's button that names no device is the page's.
+        at.scope === 'device' && !button.targetDevice
+          ? { deviceId: at.deviceId, ...button }
+          : button,
+        form.deviceId,
+        selectedCommand?.name ?? '',
+      )}
+      bind:value={form.value}
+    />
   {/if}
   <div class="icon">
     <span>
       {t('screen_buttons.icon_name', {
-        icon: form.icon ? iconFileLabel(form.icon) : t('screen_buttons.icon_none'),
+        icon: form.icon ? storedIconName(form.icon) : t('screen_buttons.icon_none'),
       })}
     </span>
     <Button variant="text" size="small" onclick={() => (choosingIcon = !choosingIcon)}>
@@ -221,7 +238,7 @@
   {/if}
   {#if !form.icon && selectedCommand?.icon}
     <p class="note">
-      {t('screen_buttons.uses_command_icon', { icon: iconFileLabel(selectedCommand.icon) })}
+      {t('screen_buttons.uses_command_icon', { icon: storedIconName(selectedCommand.icon) })}
     </p>
   {/if}
   {#if !onActivity && !remoteDeviceIcons}

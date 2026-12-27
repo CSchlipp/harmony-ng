@@ -114,6 +114,11 @@ int hw_device_bt_host(const char *device_id, char *out, size_t outlen) {
     return addr != NULL;
 }
 
+int hw_device_bt_host_inst(const char *device_id, char *out, size_t outlen, char *inst) {
+    if (inst) strcpy(inst, "default"); /* one adapter (bt_route.h) */
+    return hw_device_bt_host(device_id, out, outlen);
+}
+
 /* infrared confirms nothing */
 int hw_device_command_unconfirmed_ref(const char *target, int match_mode, const char *command_id, const char *command,
                                       const char *transport, const char *plugin_id) {
@@ -224,7 +229,9 @@ void state_watch_notify_config_changed(const char *file) { (void)file; }
 
 /* the state source of one device, set by a scenario ("tv=on") */
 static char s_state_dev[32], s_state_power[8];
-static long long s_state_ms; /* when it said so */
+#define ORCH_STATE_STUB_QUIET
+#define ORCH_STUB_IFS 0
+#include "orch_state_stub.h"
 cJSON *device_state_entries(const char *device_id) {
     cJSON *arr = cJSON_CreateArray();
     if (device_id && s_state_dev[0] && strcmp(device_id, s_state_dev) == 0) {
@@ -234,11 +241,6 @@ cJSON *device_state_entries(const char *device_id) {
         cJSON_AddItemToArray(arr, e);
     }
     return arr;
-}
-int device_state_power(const char *device_id, long long *read_ms, int *link) {
-    *read_ms = s_state_ms;
-    *link = 0;
-    return !s_state_dev[0] || strcmp(device_id, s_state_dev) != 0 ? -1 : strcmp(s_state_power, "on") == 0;
 }
 
 /* ---- what clients and hub_rf see ---- */
@@ -355,6 +357,7 @@ static const scenario_t k_scenarios[] = {
     {"help_not_running", "movie", {{0, "help", "game"}}},
     {"device_on", "movie", {{0, "on", "beam"}, {200, "on", "beam"}, {300, "on", "tv"}, {400, "help", "movie"}}},
     {"device_off", "movie", {{0, "off", "beam"}, {4000, "off", "box"}}},
+    {"device_bluetooth_code", "-1", {{0, "on", "code"}, {2500, "off", "code"}}},
     {"device_warmup_other", "-1", {{0, "on", "beam"}, {2500, "on", "amp"}, {3500, "off", "beam"}}},
     {"device_then_switch", "-1", {{0, "on", "beam"}, {200, "switch", "game"}}},
     {"device_warmup_switch", "-1", {{0, "on", "tv"}, {1000, "switch", "game"}}},
@@ -364,7 +367,7 @@ static const scenario_t k_scenarios[] = {
     {"device_mqtt", "-1", {{0, "on_mqtt", "beam"}}},
     {"device_cancel", "-1", {{0, "on", "beam"}, {500, "cancel", ""}}},
     {"device_during_switch", "-1", {{0, "switch", "movie"}, {500, "on", "beam"}, {6000, "on", "beam"}}},
-    {"device_state_on", "-1", {{0, "state", "tv=on"}, {0, "on", "tv"}, {100, "off", "tv"}}},
+    {"device_state_on", "-1", {{0, "state", "tv=on"}, {0, "on", "tv"}, {100, "off", "tv"}, {700, "off", "tv"}}},
 };
 #define SCENARIO_COUNT (sizeof(k_scenarios) / sizeof(k_scenarios[0]))
 
@@ -427,7 +430,7 @@ static void run_action(const action_t *a) {
     else if (strcmp(a->op, "state") == 0) {
         snprintf(s_state_dev, sizeof(s_state_dev), "%s", left);
         snprintf(s_state_power, sizeof(s_state_power), "%s", eq + 1);
-        s_state_ms = (long long)s_now_ms;
+        dev_says(left, strcmp(s_state_power, "on") == 0 ? 1 : strcmp(s_state_power, "off") == 0 ? 0 : -1, "");
     } else if (strcmp(a->op, "position") == 0) {
         int status = orch_input_position(left, eq ? eq + 1 : NULL, current);
         TRACE("  -> %d input=%s", status, status == 200 ? current : "");

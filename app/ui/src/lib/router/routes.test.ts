@@ -41,12 +41,16 @@ describe('route table', () => {
       'bt-remote',
       'bt-remote-activity',
       'capture-monitor',
+      'combine-devices',
       'device-command-add',
+      'device-command-add-view',
       'device-new',
+      'device-new-commands',
       'device-new-plugin',
       'device-settings',
       'remote-buttons',
       'remote-buttons-activity',
+      'remote-edit',
       'remote-plugins',
       'remote-settings',
       'settings-backup',
@@ -66,7 +70,7 @@ describe('route table', () => {
   it('widens the keys in every window, the lists and grids in an expanded one', () => {
     const names = (wide: AppRoute['wide']) =>
       routes.filter((route) => route.wide === wide).map((route) => route.name);
-    expect(names(true)).toEqual(['remote', 'device-controls']);
+    expect(names(true)).toEqual(['remote', 'remote-edit', 'device-controls']);
     expect(names('expanded')).toEqual([
       'activities',
       'devices',
@@ -83,7 +87,9 @@ describe('route table', () => {
   });
 
   it('makes every admin page a sub-page, whose top bar has Back for "Admin only"', () => {
-    for (const route of routes.filter((candidate) => candidate.adminOnly)) {
+    // The web remote's editor keeps the tabs, in the place of its remote.
+    const pages = routes.filter(({ adminOnly, name }) => adminOnly && name !== 'remote-edit');
+    for (const route of pages) {
       expect(route.subPage, route.name).toBe(true);
     }
   });
@@ -95,6 +101,7 @@ describe('route table', () => {
       ['/activities/new/sunset', 'activity-copy', { from: 'sunset' }],
       ['/devices/new', 'device-new', {}],
       ['/devices/new/plugin/demo-tv', 'device-new-plugin', { plugin: 'demo-tv' }],
+      ['/devices/new/type/commands/7', 'device-new-commands', { start: 'type', id: '7' }],
       ['/devices/hidden', 'hidden-devices', {}],
       ['/devices/tv-1', 'device', { id: 'tv-1' }],
       ['/devices/tv-1/commands', 'device-commands', { id: 'tv-1' }],
@@ -103,6 +110,11 @@ describe('route table', () => {
         '/devices/tv-1/commands/add/plugin:lgtv',
         'device-command-add',
         { id: 'tv-1', transport: 'plugin:lgtv' },
+      ],
+      [
+        '/devices/tv-1/commands/add/ir/paste',
+        'device-command-add-view',
+        { id: 'tv-1', transport: 'ir', view: 'paste' },
       ],
       ['/devices/tools/ir-lab', 'ir-lab', {}],
       ['/devices/tools/bt-keyboard', 'bt-keyboard', {}],

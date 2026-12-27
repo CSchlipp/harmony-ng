@@ -104,6 +104,7 @@ typedef struct ha_send_ctx {
     int step;                /* the same: the number of the step's activity_progress frame, 0 none */
     const char *request_id;  /* HA_ORIGIN_API, _MQTT: the request's text "id" */
     const cJSON *value;      /* the caller's "value" as it was given (a slider number, a select option) */
+    const cJSON *by;         /* the caller's "by": a slider is changed by this much, instead of value */
     int value_not_int;       /* the caller's "value" is not an integer: only a Home Assistant command takes it */
     int mqtt_login;          /* route HA_ORIGIN_MQTT: the Hub logs in to the broker with a user name and a password */
     int seq_step;            /* a step of an activity's sequence or of a device-power job: no pulse of a
@@ -112,6 +113,15 @@ typedef struct ha_send_ctx {
                               * told when it is known (dcmd_set_step_listener(), device_command.h) */
     int want_reply;          /* the step waits for the acknowledgement: its event waits for a plugin's reply
                               * (without it the event does not, and only the machine is told of a refusal) */
+    int hold_event;          /* a verified step: its event waits for dcmd_step_verdict() (device_command.h) */
+    /* what a sequence step's command does to its device when its class does not say so (SR_CMD_*,
+     * state_rule.h), 0: its class does. Which way a power toggle goes, and does_input, the input
+     * SR_CMD_INPUT ends on (sr_input_key()), 0 on the way there, come before the class. macro_seq: the
+     * cmd_seq of the first command of its macro that has one, 0 none */
+    int does;
+    unsigned does_input;
+    unsigned macro_seq;
+    unsigned cmd_seq;        /* out: the command's number for device_state_command_failed(), 0 none */
     int wait;                /* HA_WAIT_*: applies to a tap only (12.4) */
     ha_done_fn done;         /* HA_WAIT_CALLBACK */
     void *done_arg;
@@ -133,11 +143,17 @@ static inline void ha_ctx_init(ha_send_ctx_t *c, int origin) {
     c->step = 0;
     c->request_id = NULL;
     c->value = NULL;
+    c->by = NULL;
     c->value_not_int = 0;
     c->mqtt_login = 0;
     c->seq_step = 0;
     c->step_token = 0;
     c->want_reply = 0;
+    c->hold_event = 0;
+    c->does = 0;
+    c->does_input = 0;
+    c->macro_seq = 0;
+    c->cmd_seq = 0;
     c->step_begun = 0;
     c->wait = HA_WAIT_NONE;
     c->done = NULL;
@@ -214,6 +230,9 @@ typedef struct {
     int has_value;           /* slider: num; select: str */
     double num;
     char str[32];
+    int has_by;              /* a slider changed by "by", in its own unit, instead of set to num */
+    double by;
+    int by_repeats;          /* a held key goes on with it (not a slider with a unit: a thermostat's target) */
 } ha_cmd_t;
 
 typedef struct {
@@ -247,10 +266,10 @@ int ha_command_bridge_connected(void);
 /*
  * Hands a command to the bridge for action (HW_BTN_ACTION_*), with the context of the calling
  * thread (origin, slot, wait). A tap and a press send one ha_command; a hold sends another only
- * for a "step" command, at most every 300 ms and only once the previous one of that held key has
- * its result (or its 2 s are over); a release sends nothing. Returns 0 (handed over, or nothing
- * to send), HA_CMD_NO_BRIDGE (no bridge: nothing sent), HA_CMD_TOO_MANY_WAITING (a fifth REST
- * waiter: nothing sent). Sets g_ha_ctx->waiting when the caller waits for the result.
+ * for a "step" command or a press with by_repeats, at most every 300 ms and only once the previous
+ * one of that held key has its result (or its 2 s are over); a release sends nothing. Returns 0
+ * (handed over, or nothing to send), HA_CMD_NO_BRIDGE (no bridge: nothing sent),
+ * HA_CMD_TOO_MANY_WAITING (a fifth REST waiter: nothing sent). Sets g_ha_ctx->waiting when the caller waits for the result.
  */
 #define HA_CMD_NO_BRIDGE (-1)
 #define HA_CMD_TOO_MANY_WAITING (-2)

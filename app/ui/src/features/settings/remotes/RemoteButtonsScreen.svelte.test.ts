@@ -48,6 +48,8 @@ function setup({
   rfStatus = rfStatusFixture as RfStatusEvent | null,
   btStatus = null as BtStatusEvent | null,
   expanded = false,
+  layouts = {} as Record<string, unknown> | Error,
+  inventory = { devices, error: null } as { devices: Device[] | null; error: unknown },
 } = {}) {
   // What the Hub stores: a test changes it to what a save or a copy writes.
   const hubMap = { current: map };
@@ -62,6 +64,11 @@ function setup({
       if (path === '/api/activities') return { activities };
       if (path === '/api/devices') return { devices };
       if (path.startsWith('/api/rf/remote-config')) return config;
+      if (path === '/api/rf/status') return rfStatus;
+      if (path === '/api/ui-remote-layout') {
+        if (layouts instanceof Error) throw layouts;
+        return { layouts };
+      }
       throw new Error(`unexpected GET ${path}`);
     }),
     post: vi.fn(async (path: string, body: unknown) => {
@@ -85,7 +92,7 @@ function setup({
       params: { slot, ...(activity && { activity }) },
       http: http as unknown as HubHttpClient,
       hub,
-      inventory: { devices, follow: () => undefined },
+      inventory: { ...inventory, follow: () => undefined },
       snackbar,
       loadRenderer,
       expanded: { current: expanded },
@@ -349,6 +356,92 @@ describe('RemoteButtonsScreen', () => {
     expect(save()).toBeDisabled();
   });
 
+  it("shows a home control key on a device's page as the activity has it, and None quiets it there", async () => {
+    const activities = { '-1': { Ha1: ampMute, Ha4: { action: 'activity_stop' } } };
+    const { posts, hubMap } = setup({ map: { activities } as Partial<RemoteSlotMap> });
+    await ready();
+    await userEvent.click(screen.getByRole('tab', { name: 'Device' }));
+    expect(screen.getByLabelText('Device')).toHaveDisplayValue('TV');
+    expect(key('Light 1')).toHaveAccessibleName('Light 1: Amp › Mute (Inherited)');
+
+    // The editor names the Amp's command, not the TV's in its place.
+    await userEvent.click(key('Light 1'));
+    expect(screen.getByText(/shown here for Off \/ Idle \(Default\)/)).toBeTruthy();
+    let editor = await screen.findByRole('dialog');
+    expect(within(editor).getByLabelText('Command')).toHaveTextContent('Amp › Mute');
+    await userEvent.selectOptions(
+      within(editor).getByLabelText('Action type'),
+      'Nothing (instead of Amp › Mute)',
+    );
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    expect(key('Light 1')).toHaveAccessibleName(/\(Set here\)$/);
+
+    // An action a page's key is not offered is still shown as what the key does.
+    await userEvent.click(key('Plug 2'));
+    editor = await screen.findByRole('dialog');
+    expect(within(editor).getByLabelText('Action type')).toHaveValue('activity_stop');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
+
+    const stored = { activities, devices: { '1': { Ha1: { type: 'none', action: 'none' } } } };
+    hubMap.current = stored as unknown as Partial<RemoteSlotMap>;
+    await userEvent.click(save());
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject(stored);
+
+    await userEvent.click(key('Light 1'));
+    editor = await screen.findByRole('dialog');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Remove the binding' }));
+    expect(key('Light 1')).toHaveAccessibleName('Light 1: Amp › Mute (Inherited)');
+  });
+
+  it("gives a home control key any device's command on a device's page, and shows what it sends", async () => {
+    const activities = { '-1': { Ha1: ampMute, Ha3: ampMute } };
+    const { posts } = setup({ map: { activities } as Partial<RemoteSlotMap> });
+    await ready();
+    await userEvent.click(screen.getByRole('tab', { name: 'Device' }));
+
+    // Another command of the inherited one's device
+    await userEvent.click(key('Light 1'));
+    let editor = await screen.findByRole('dialog');
+    await pickCommand(editor, 'VolumeUp', { device: 'Amp' });
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    expect(key('Light 1')).toHaveAccessibleName('Light 1: Amp › VolumeUp (Set here)');
+
+    // A long press added, the inherited press left as it is
+    await userEvent.click(key('Light 2'));
+    editor = await screen.findByRole('dialog');
+    await userEvent.click(within(editor).getByRole('tab', { name: 'Long press' }));
+    await userEvent.selectOptions(within(editor).getByLabelText('Action type'), 'Device command');
+    await pickCommand(editor, 'Mute', { device: 'TV' });
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    expect(key('Light 2')).toHaveAccessibleName(
+      'Light 2: Amp › Mute · Long press: TV › Mute (Set here)',
+    );
+
+    await userEvent.click(save());
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({
+      devices: {
+        '1': {
+          Ha1: { deviceId: '2', command: 'VolumeUp' },
+          Ha3: { deviceId: '2', command: 'Mute', longPress: { deviceId: '1', command: 'Mute' } },
+        },
+      },
+    });
+  });
+
+  it("offers any other key on a device's page that device's commands only", async () => {
+    setup({});
+    await ready();
+    await userEvent.click(screen.getByRole('tab', { name: 'Device' }));
+    await userEvent.click(key('Guide'));
+    const editor = await screen.findByRole('dialog');
+    await userEvent.selectOptions(within(editor).getByLabelText('Action type'), 'Device command');
+    await userEvent.click(within(editor).getByLabelText('Command'));
+    const picker = (await screen.findAllByRole('dialog')).at(-1)!;
+    expect(within(picker).queryByText('Amp')).toBeNull();
+  });
+
   it('saves a key opened and left as it was, as it was stored', async () => {
     const older = { action: 'device_cmd', deviceId: '2', command: 'Mute' };
     const start = { type: 'change_activity', targetActivity: '100' };
@@ -486,15 +579,15 @@ describe('RemoteButtonsScreen', () => {
     setup({ slot: '3', map: {} });
     await ready();
     expect(screen.queryByText(/No buttons assigned/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Copy from a slot' }).closest('.banner')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Copy from a slot' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Copy from' }).closest('.banner')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy from' })).toBeEnabled();
   });
 
   it('guides a single remote to the editor and keeps manual copy in the toolbar', async () => {
     setup({ map: {}, rfStatus: { ...rfStatusFixture, slots: rfStatusFixture.slots.slice(0, 1) } });
     await ready();
     await screen.findByText('No buttons assigned. Assign buttons below.');
-    expect(screen.getByRole('button', { name: 'Copy from a slot' }).closest('.banner')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy from' }).closest('.banner')).toBeNull();
   });
 
   it('keeps the prompt away while the last binding is removed and saved', async () => {
@@ -504,7 +597,7 @@ describe('RemoteButtonsScreen', () => {
     const editor = await screen.findByRole('dialog');
     await userEvent.click(within(editor).getByRole('button', { name: 'Remove the binding' }));
     expect(save()).toBeEnabled();
-    const copy = () => screen.getByRole('button', { name: 'Copy from a slot' });
+    const copy = () => screen.getByRole('button', { name: 'Copy from' });
     expect(copy().closest('.banner')).toBeNull();
     let finish!: () => void;
     // Once the save succeeds, the draft is clean but the read-back is still pending.
@@ -526,7 +619,7 @@ describe('RemoteButtonsScreen', () => {
     const { posts } = setup({ map: { ok: true, mappings: [] } });
     await ready();
     expect((await screen.findAllByText(/No buttons assigned/)).length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole('button', { name: 'Copy from a slot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy from' }));
     expect(await screen.findByRole('dialog', { name: 'Copy to slot 1' })).toBeTruthy();
     expect(posts).toEqual([]);
   });
@@ -715,7 +808,7 @@ describe('RemoteButtonsScreen', () => {
 
   async function copySheet(slot = '1') {
     await ready();
-    await userEvent.click(screen.getByRole('button', { name: 'Copy from a slot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy from' }));
     return within(await screen.findByRole('dialog', { name: 'Copy to slot ' + slot }));
   }
 
@@ -779,7 +872,7 @@ describe('RemoteButtonsScreen', () => {
     await ready();
     hubMap.current = { activities: { '-1': { VolumeMute: tvMute } } };
 
-    await userEvent.click(screen.getByRole('button', { name: 'Copy from a slot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy from' }));
     const sheet = await screen.findByRole('dialog', { name: 'Copy to slot 1' });
     expect(within(sheet).getByLabelText('Copy from')).toHaveValue('2');
     await userEvent.click(within(sheet).getByRole('button', { name: 'Copy' }));
@@ -792,6 +885,126 @@ describe('RemoteButtonsScreen', () => {
     ]);
     expect(snackbar.show).toHaveBeenCalledWith('Slot 2 copied to slot 1.');
     await waitFor(() => expect(key('Mute')).toHaveAccessibleName('Mute: TV › Mute (Set here)'));
+  });
+
+  describe('from the web remote', () => {
+    const webKeys = { mute: { deviceId: '1', command: 'Mute' } };
+    const layouts = { web_activity_100: { block: { keys: webKeys }, sections: [] } };
+    const map = { activities: { '-1': { VolumeMute: ampMute, VolumeUp: { action: 'help' } } } };
+    const fromWeb = async () => {
+      const sheet = await copySheet();
+      await userEvent.selectOptions(sheet.getByLabelText('Copy from'), 'Web remote · Watch TV');
+      return sheet;
+    };
+
+    it('says what changes, fills the page, and Revert takes it back with nothing sent', async () => {
+      const { posts, snackbar } = setup({ activity: '100', map, layouts });
+      const sheet = await fromWeb();
+      expect(await sheet.findByText(/keys? will change:/)).toHaveTextContent(
+        '4 keys will change: Mute, Up, Down, OK',
+      );
+      expect(sheet.getByText(/used for something else/)).toHaveTextContent(/: Volume up$/);
+      expect(sheet.queryByRole('switch')).toBeNull();
+
+      await userEvent.click(sheet.getByRole('button', { name: 'Copy' }));
+      expect(key('Mute')).toHaveAccessibleName('Mute: TV › Mute (Set here)');
+      expect(snackbar.show).toHaveBeenCalledWith('4 keys copied. Save to keep them.');
+      expect(posts).toEqual([]);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Revert' }));
+      expect(key('Mute')).toHaveAccessibleName('Mute: Amp › Mute (Inherited)');
+    });
+
+    it('goes over the unsaved changes, which the web remote follows, and keeps them', async () => {
+      setup({ activity: '100', map: { activities: { '100': { VolumeUp: ampMute } } } });
+      await ready();
+      await userEvent.click(key('Volume up'));
+      const editor = await screen.findByRole('dialog');
+      await pickCommand(editor, 'Up', { device: 'TV' });
+      await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+
+      const sheet = await fromWeb();
+      expect(await sheet.findByText(/already sends? the same/)).toHaveTextContent('Volume up');
+      await userEvent.click(sheet.getByRole('button', { name: 'Copy' }));
+      expect(key('Volume up')).toHaveAccessibleName(/^Volume up: TV › Up \(Set here\)/);
+    });
+
+    it('copies nothing when the web remote cannot be read, and still offers the slots', async () => {
+      setup({ activity: '100', map, layouts: new Error('offline') });
+      const sheet = await fromWeb();
+      expect(await sheet.findByRole('alert')).toHaveTextContent(
+        'The web remote could not be read: offline',
+      );
+      await userEvent.click(sheet.getByRole('button', { name: 'Copy' }));
+      expect(key('Mute')).toHaveAccessibleName('Mute: Amp › Mute (Inherited)');
+      await userEvent.selectOptions(sheet.getByLabelText('Copy from'), '2');
+      expect(sheet.queryByRole('alert')).toBeNull();
+    });
+
+    it('copies nothing when the map of another paired remote cannot be read', async () => {
+      const { http } = setup({ activity: '100', map, layouts });
+      await ready();
+      const get = http.get.getMockImplementation()!;
+      http.get.mockImplementation(async (path) => {
+        if (path === '/api/rf-mapping?slot=2') throw new Error('offline');
+        return get(path);
+      });
+      const sheet = await fromWeb();
+      expect(await sheet.findByRole('alert')).toHaveTextContent(/offline/);
+      expect(sheet.queryByText(/will change/)).toBeNull();
+    });
+
+    it('says why when the devices could not be read', async () => {
+      const inventory = { devices: null, error: new Error('offline') };
+      setup({ activity: '100', map, layouts, inventory });
+      const sheet = await fromWeb();
+      expect(await sheet.findByRole('alert')).toHaveTextContent(
+        'The devices could not be read from the Hub: offline',
+      );
+    });
+
+    it('drops the read of an earlier opening', async () => {
+      const { http } = setup({ activity: '100', map, layouts });
+      await ready();
+      const fail = holdNextCall(http.get, new Error('offline'));
+      const first = await fromWeb();
+      await userEvent.click(first.getByRole('button', { name: 'Close' }));
+      const sheet = await fromWeb();
+      expect(await sheet.findByText(/keys? will change:/)).toBeVisible();
+      fail();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(sheet.queryByRole('alert')).toBeNull();
+    });
+
+    it('drops the late answer of an earlier opening', async () => {
+      const { http } = setup({ activity: '100', map, layouts });
+      await ready();
+      let answer: (value: unknown) => void = () => {};
+      http.get.mockImplementationOnce(() => new Promise((done) => (answer = done)) as never);
+      const first = await fromWeb();
+      await userEvent.click(first.getByRole('button', { name: 'Close' }));
+      const sheet = await fromWeb();
+      const changes = 'keys will change: Mute, Up, Down, OK';
+      expect(await sheet.findByText(/keys? will change:/)).toHaveTextContent(changes);
+      // What the first opening asked for, as it was then: no layout, no remote.
+      answer({ layouts: {}, slots: [] });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(sheet.getByText(/keys? will change:/)).toHaveTextContent(changes);
+    });
+
+    it('is not offered in Off, which has no web remote', async () => {
+      const { http } = setup({ map, layouts });
+      const sheet = await copySheet();
+      expect(sheet.queryByRole('option', { name: /Web remote/ })).toBeNull();
+      expect(http.get).not.toHaveBeenCalledWith('/api/ui-remote-layout');
+    });
+
+    it('is the first choice when no other remote is paired', async () => {
+      const slots = rfStatusFixture.slots.slice(0, 1);
+      setup({ activity: '100', map, layouts, rfStatus: { ...rfStatusFixture, slots } });
+      const sheet = await copySheet();
+      expect(sheet.getByLabelText('Copy from')).toHaveDisplayValue('Web remote · Watch TV');
+    });
   });
 
   it('previews a preset before binding its keys in the shown activity only', async () => {
@@ -1404,17 +1617,15 @@ describe('RemoteButtonsScreen', () => {
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
 
     await userEvent.click(save());
-    expect(screen.getByRole('button', { name: 'Copy from a slot' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Copy from' })).toBeDisabled();
     done();
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Copy from a slot' })).toBeEnabled(),
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy from' })).toBeEnabled());
   });
 
   it('copies to a remote without a screen as one', async () => {
     const { posts } = setup({ slot: '2' });
     await ready();
-    await userEvent.click(screen.getByRole('button', { name: 'Copy from a slot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy from' }));
     const sheet = await screen.findByRole('dialog', { name: 'Copy to slot 2' });
     await userEvent.click(within(sheet).getByRole('button', { name: 'Copy' }));
     expect(posts[0]).toMatchObject({ body: { targetHasScreen: false } });

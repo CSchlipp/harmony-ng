@@ -1,9 +1,13 @@
 #define _GNU_SOURCE
 #include "rf_sync.h"
+#include "rf_config_push.h"
 #include "rf_sleep.h"
+#include "rf_cmdstate.h"
+#include "rf_step_state.h"
 #include "rf_spi.h"
 #include "rf_keymap.h"
 #include "rf_ota.h"
+#include "rf_pending.h"
 #include "timezone_db.h"
 #include "harmony_version.h"
 #include "ota_channel.h"
@@ -217,6 +221,7 @@ void save_remote_config_backup(uint8_t slot, const uint8_t *p) {
             }
         }
         free(txt);
+        rf_pending_settings_sent(slot);
     }
 }
 
@@ -348,8 +353,10 @@ void rf_send_hub_activity_query_reply(uint8_t seq, uint8_t slot) {
         is_activity_transitioning() && get_activity_target(act, sizeof(act))) {
         /* The remote keeps its switch screen; a plain reply after this tells it the switch is over */
         rf_send_hub_activity_sync_slot(act, seq, slot, RF_ACT_SYNC_QUERY_SWITCHING);
+        rf_step_after_switch_answer(slot);
         return;
     }
+    rf_step_before_plain_answer(slot);
     snprintf(act, sizeof(act), "-1");
     get_current_activity(act, sizeof(act));
     rf_send_hub_activity_sync_slot(act, seq, slot, RF_ACT_SYNC_QUERY);
@@ -384,14 +391,26 @@ void rf_sync_cache_invalidate(void) {
     s_ota_cache_epoch = 0;
 }
 
+/* "<version> <RF_PUSH_REVISION>". An older hub_rf reads the first number and writes only that one. */
 void rf_config_version_bump(void) {
     g_config_version++;
     if (g_config_version == 0) g_config_version = 1;
     char vline[16];
-    snprintf(vline, sizeof(vline), "%d\n", g_config_version);
+    snprintf(vline, sizeof(vline), "%d %d\n", g_config_version, RF_PUSH_REVISION);
     if (atomic_file_write_str("/data/harmony/config_version", vline) != 0) {
         fprintf(stderr, "[-] Could not save /data/harmony/config_version\n");
     }
+}
+
+void rf_config_version_load(void) {
+    int version = 0, revision = 0;
+    FILE *vf = fopen("/data/harmony/config_version", "r");
+    if (vf) {
+        if (fscanf(vf, "%d %d", &version, &revision) < 1 || version < 0) version = 0;
+        fclose(vf);
+    }
+    g_config_version = (uint8_t)version;
+    if (g_config_version == 0 || revision != RF_PUSH_REVISION) rf_config_version_bump();
 }
 
 static void get_cached_tz_prefix(uint32_t now, char *out_prefix, uint8_t *out_len) {
@@ -752,18 +771,21 @@ void *activity_sync_worker(void *arg) {
                     printf("[*] RF activity switch starting: target=%s\n", target);
                     rf_send_hub_activity_sync_state(target, ++g_tx_seq, RF_ACT_SYNC_STARTING);
                 }
+                rf_step_poll(target);
             } else {
                 char cur_act[32] = "-1";
                 get_current_activity(cur_act, sizeof(cur_act));
                 /* Also after a switch that ended on the same activity: it closes the remotes'
                    switch screen */
                 if (started[0] || strcmp(cur_act, last_act) != 0) {
+                    if (started[0]) rf_step_end();
                     started[0] = '\0';
                     snprintf(last_act, sizeof(last_act), "%s", cur_act);
                     rf_send_hub_activity_sync_state(cur_act, ++g_tx_seq, RF_ACT_SYNC_COMPLETE);
                 }
             }
             rf_sleep_poll(); /* the sleep timer icon on the remotes */
+            rf_cmdstate_poll(); /* the reported state of commands on the remotes' buttons */
         }
         usleep(200000);
     }

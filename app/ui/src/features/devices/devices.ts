@@ -2,22 +2,31 @@ import type { StatusTone } from '../../lib/components/StatusDot.svelte';
 import { formatNumber, t, type MessageKey } from '../../lib/i18n/index.svelte';
 import {
   combinedTransport,
+  commandIndex,
   commandOf,
   deviceTransports,
   type DeviceTransport,
 } from '../../lib/services/devices';
 import type { RadioOption } from '../../lib/components/RadioGroup.svelte';
 import { isMacro } from '../../lib/services/commands';
-import { codePlugin, sentOverBluetooth } from './command-codes';
+import {
+  codePlugin,
+  commandCode,
+  LINK_NAMES,
+  sentOverBluetooth,
+  unansweredCode,
+} from './command-codes';
 import type { HubStore } from '../../lib/services/hub.svelte';
 import type { NetTransport } from '../../lib/services/net-devices';
 import { isRecord } from '../../lib/util/guards';
+import { deviceHost } from '../remote/bt-keys';
 import { flagOn } from './plugin-config';
 import type {
   CommandClass,
   Device,
   DeviceCommand,
   DeviceStateEntry,
+  StateSource,
 } from '../../lib/services/types';
 
 const TRANSPORT_LABELS: Readonly<Record<DeviceTransport, MessageKey>> = {
@@ -291,6 +300,43 @@ function slotOf(device: Device, command: DeviceCommand): string {
 }
 
 /**
+ * How the Hub knows the device's state (docs/API.md 13.1): `assumed` too when the device lost the
+ * Bluetooth host or the plugin its source needs (config_sanitize.c, `device_state_source`).
+ */
+export function stateSource(device: Device): StateSource {
+  const source = device.stateSource ?? 'assumed';
+  const lost =
+    (source === 'bt_link' && !deviceHost(device)) || (source === 'plugin' && !device.plugin);
+  return lost ? 'assumed' : source;
+}
+
+/**
+ * Whether something can confirm that a command went out, so that an activity's step may wait for it
+ * (docs/API.md 4.6; hw_action.c, `command_can_ack`): the Bluetooth host's link, an HTTP answer,
+ * Home Assistant or a plugin; for a sequence, when one of its commands can. The Hub also takes a
+ * wait that never gets an answer, which this leaves out: a link command, a plugin's infrared code.
+ */
+export function canConfirm(device: Device, command: DeviceCommand): boolean {
+  if (isMacro(command)) {
+    const commands = device.commands.map(commandOf);
+    return (command.macroSteps ?? []).some((step) => {
+      const target = commands[commandIndex(commands, step)];
+      return target !== undefined && !isMacro(target) && canConfirm(device, target);
+    });
+  }
+  const code = commandCode(command);
+  if (unansweredCode(code) || irAlternative(device, command)?.on) return false;
+  if (codePlugin(code)) return true;
+  const transport =
+    device.type === 'Combined'
+      ? combinedTransport(slotOf(device, command))
+      : commandTransport(device, command);
+  if (transport === 'network') return commandNetTransport(device, command) === 'http';
+  if (transport === 'bluetooth') return !LINK_NAMES.includes(command.name.toLowerCase());
+  return transport === 'plugin' || transport === 'ha';
+}
+
+/**
  * Whether two commands of a combined device sit in one slot (config_sanitize.c,
  * `command_same_slot`): http and tcp apart; for plugins, by the plugin each resolves to, when both
  * resolve.
@@ -412,6 +458,16 @@ export function haKind(
   return (HA_KINDS as readonly string[]).includes(own.kind) ? (own.kind as HaKind) : 'unknown';
 }
 
+/** Whether the Hub sends a command only with a value: a Home Assistant slider or select (12.4). */
+export function takesValue(
+  device: Device,
+  command: DeviceCommand,
+  devices: readonly Device[],
+): boolean {
+  const kind = haKind(device, command, devices);
+  return kind === 'slider' || kind === 'select';
+}
+
 /**
  * Why a tap does not send a command, or null when it does (docs/API.md 12.2, 12.4): a slider or
  * a select takes a value, which only a remote key or an activity step carries (the Hub refuses a
@@ -422,9 +478,8 @@ export function unsentReason(
   command: DeviceCommand,
   devices: readonly Device[],
 ): MessageKey | null {
-  const kind = haKind(device, command, devices);
-  if (kind === 'slider' || kind === 'select') return 'devices.ha_needs_value';
-  return kind === 'unknown' ? 'devices.ha_unknown_kind' : null;
+  if (takesValue(device, command, devices)) return 'devices.ha_needs_value';
+  return haKind(device, command, devices) === 'unknown' ? 'devices.ha_unknown_kind' : null;
 }
 
 /** A command's title: a Home Assistant command's label, else its name. */

@@ -5,6 +5,7 @@
 #include "remote_config.h"
 #include "remote_rf.h"
 #include "remote_ui.h"
+#include "remote_i18n.h"
 #include "remote_transition.h"
 #include "remote_ui_scroll.h"
 
@@ -150,6 +151,24 @@ static bool confirm_rf_key_if_needed(uint16_t rf_code, bool activity) {
     return false;
 }
 
+/* Off while no activity runs: the first press arms, a second press of the same key (or OK) within
+ * 4 s confirms, whatever the key's own confirm rule */
+static bool confirm_off_resend(uint16_t rf_code) {
+    uint64_t now = get_monotonic_ms();
+    if (g_confirm_pending_rf_code == (int)rf_code && now < g_confirm_pending_rf_deadline_ms) {
+        g_confirm_pending_rf_code = 0;
+        g_confirm_pending_rf_deadline_ms = 0;
+        show_notice(NULL, 0);
+        return true;
+    }
+    g_confirm_pending_rf_code = (int)rf_code;
+    g_confirm_pending_rf_deadline_ms = now + 4000;
+    s_suppressed_up_code = rf_code;
+    show_notice(tr(STR_PRESS_AGAIN_TO_RESEND_OFF), 4000);
+    render_screen();
+    return false;
+}
+
 void remote_key_trigger_press(const activity_trigger_btn_t *trig, uint16_t rf_code) {
     if (trig->atype == 0x04) {
         ui_help_start();
@@ -163,7 +182,13 @@ void remote_key_trigger_press(const activity_trigger_btn_t *trig, uint16_t rf_co
     }
     const char *target_id = trig->atype == 0x03 ? "-1" : trig->target_act_id;
     if (strcmp(g_active_activity_id, target_id) == 0) {
-        show_notice(strcmp(target_id, "-1") == 0 ? "Already Powered Off" : "Activity already active", 2000);
+        if (strcmp(target_id, "-1") == 0) {
+            /* Off while off (#534): a second press within 4 s asks the Hub to send the power
+             * offs again (a missed infrared power off can be retried) */
+            if (confirm_off_resend(rf_code)) trigger_power_off_resend();
+            return;
+        }
+        show_notice(tr(STR_NOTICE_ALREADY_ACTIVE), 2000);
         g_screen_dirty = true;
         return;
     }
@@ -266,6 +291,16 @@ bool remote_key_held(void) {
     return now - s_held_since_ms <= KEY_HELD_AWAKE_MAX_MS;
 }
 
+/* Whether the press of key that began at since_ms still holds it. A second press of the same key is
+ * another press: with the code alone, fast presses of Volume Up looked like one held key. */
+static bool same_press_held(uint16_t key, uint64_t since_ms, bool tick) {
+    pthread_mutex_lock(&g_repeat_mutex);
+    bool same = g_held_rf_code == key && s_held_rf_since_ms == since_ms;
+    if (same && tick) s_held_rf_ticks++;
+    pthread_mutex_unlock(&g_repeat_mutex);
+    return same;
+}
+
 void *key_repeat_thread(void *arg) {
     (void)arg;
     while (g_running) {
@@ -278,39 +313,27 @@ void *key_repeat_thread(void *arg) {
             break;
         }
         uint16_t key = g_held_rf_code;
+        uint64_t since = s_held_rf_since_ms;
         pthread_mutex_unlock(&g_repeat_mutex);
 
         /* The hold is the Hub's sign that the key is still down: sent KEY_HOLD_INTERVAL_MS
          * after the press and then at that rate, as the stock remote does. The Hub repeats a
          * held infrared command by itself and only needs these to go on; they were sent after
-         * 450 ms and then every 150 ms, when each one was one more send of the command. */
-        usleep(KEY_HOLD_INTERVAL_MS * 1000);
+         * 450 ms and then every 150 ms, when each one was one more send of the command.
+         * Counted from this press: the thread may still have slept through the one before it. */
+        uint64_t slept = get_monotonic_ms() - since;
+        if (slept < KEY_HOLD_INTERVAL_MS) usleep((useconds_t)(KEY_HOLD_INTERVAL_MS - slept) * 1000);
 
         uint64_t held_since = get_monotonic_ms();
-        while (g_running) {
-            pthread_mutex_lock(&g_repeat_mutex);
-            if (g_held_rf_code != key) {
-                pthread_mutex_unlock(&g_repeat_mutex);
-                break;
-            }
-            pthread_mutex_unlock(&g_repeat_mutex);
-
+        while (g_running && same_press_held(key, since, false)) {
             if (get_monotonic_ms() - held_since > KEY_REPEAT_MAX_MS) {
                 printf("[!] Key 0x%04X held for %d s: no more hold frames until it is released\n",
                        key, KEY_REPEAT_MAX_MS / 1000);
                 /* wait for the release (or another key) without sending */
-                while (g_running) {
-                    pthread_mutex_lock(&g_repeat_mutex);
-                    bool same = g_held_rf_code == key;
-                    pthread_mutex_unlock(&g_repeat_mutex);
-                    if (!same) break;
-                    usleep(KEY_HOLD_INTERVAL_MS * 1000);
-                }
+                while (g_running && same_press_held(key, since, false)) usleep(KEY_HOLD_INTERVAL_MS * 1000);
                 break;
             }
-            pthread_mutex_lock(&g_repeat_mutex);
-            if (g_held_rf_code == key) s_held_rf_ticks++;
-            pthread_mutex_unlock(&g_repeat_mutex);
+            if (!same_press_held(key, since, true)) break;
             g_screen_dirty = true;
             rf_send_button_event(key, 2);
             usleep(KEY_HOLD_INTERVAL_MS * 1000);
@@ -396,7 +419,7 @@ static void tile_off(bool from_ok) {
 static bool stock_power_hit(int idx, int x, int y) {
     /* Only the footer List draws the running row's power icon; Grid and Carousel tiles have none. */
     if (!home_scrolls_continuously() || home_layout_is_grid()) return false;
-    int top = UI_CONTENT_Y + idx * STOCK_ROW_PITCH - list_scroll_offset() + STOCK_ICON_TOP;
+    int top = UI_CONTENT_Y + (idx - activity_list_first()) * STOCK_ROW_PITCH - list_scroll_offset() + STOCK_ICON_TOP;
     return x >= STOCK_ICON_X && x < STOCK_ICON_X + STOCK_ICON_SIZE &&
            y >= UI_CONTENT_Y && y < STOCK_FOOTER_Y && y >= top && y < top + STOCK_ICON_SIZE;
 }
@@ -473,17 +496,17 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
     /* Left to right goes back along the primary pages, right to left advances
-     * (activities -> commands -> number pad -> favorites -> device browser -> settings) */
+     * (activities, or their Watch and Music pages -> commands -> number pad -> favorites -> device browser -> settings) */
     if (!is_tap && abs(dx) >= h_thresh && abs(dx) >= (abs(dy) * 3 / 2) && y < FB_HEIGHT) {
         if (dx > 0 && ui_go_back()) render_screen();
         else if (dx < 0) {
             bool changed = false;
             if (g_theme.footer_navigation && g_current_view != VIEW_NOT_PAIRED) {
                 /* Original uses the footer and menu for pages beyond the keypad. */
-                if (g_current_view == VIEW_ACTIVITIES) changed = ui_open_running_activity();
+                if (g_current_view == VIEW_ACTIVITIES) changed = home_next_page() || ui_open_running_activity();
                 else if (g_current_view == VIEW_DEVICES) changed = numpad_open();
             } else if (g_current_view == VIEW_ACTIVITIES) {
-                if (!ui_open_running_activity()) {
+                if (!home_next_page() && !ui_open_running_activity()) {
                     open_device_browser();
                 }
                 changed = true;
@@ -525,9 +548,9 @@ void handle_screen_touch_tap(int x, int y) {
             printf("[*] Swipe Up (dy=%d) -> next page\n", dy);
             if (g_current_view == VIEW_ACTIVITIES) {
                 int page_size = activity_page_size();
-                int cur_page = g_selected_activity / page_size;
-                if ((cur_page + 1) * page_size < activity_list_count()) g_selected_activity = (cur_page + 1) * page_size;
-                else if (activity_list_count() > 0) g_selected_activity = activity_list_count() - 1;
+                int cur_page = activity_list_pos() / page_size, first = activity_list_first();
+                if ((cur_page + 1) * page_size < activity_list_count()) g_selected_activity = first + (cur_page + 1) * page_size;
+                else if (activity_list_count() > 0) g_selected_activity = first + activity_list_count() - 1;
             } else if (g_current_view == VIEW_SETTINGS) {
                 if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
                     g_selected_category = (g_selected_category + 1) % settings_category_count();
@@ -542,9 +565,9 @@ void handle_screen_touch_tap(int x, int y) {
             printf("[*] Swipe Down (dy=%d) -> prev page\n", dy);
             if (g_current_view == VIEW_ACTIVITIES) {
                 int page_size = activity_page_size();
-                int cur_page = g_selected_activity / page_size;
-                if (cur_page > 0) g_selected_activity = (cur_page - 1) * page_size;
-                else g_selected_activity = 0;
+                int cur_page = activity_list_pos() / page_size, first = activity_list_first();
+                if (cur_page > 0) g_selected_activity = first + (cur_page - 1) * page_size;
+                else g_selected_activity = first;
             } else if (g_current_view == VIEW_SETTINGS) {
                 if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
                     g_selected_category = (g_selected_category + settings_category_count() - 1) % settings_category_count();
@@ -568,7 +591,7 @@ void handle_screen_touch_tap(int x, int y) {
         remote_haptic_tap();
         g_confirm_pending_rf_code = 0;
         if (!is_remote_paired()) {
-            show_notice("Remote not paired - pair first", 2500);
+            show_notice(tr(STR_NOTICE_NOT_PAIRED_FIRST), 2500);
             return;
         }
         if ((x < FB_WIDTH / 2 || home_opens_activities()) && has_configured_activities()) {
@@ -615,11 +638,14 @@ void handle_screen_touch_tap(int x, int y) {
             if (g_theme.footer_navigation && !strcmp(g_active_activity_id, g_activities[idx].id) &&
                 stock_power_hit(idx, x, y) && stock_power_hit(idx, g_touch_down_x, g_touch_down_y)) {
                 g_confirm_pending_idx = -1;
+                g_confirm_restart = false;
                 tile_off(false);
                 return;
             }
             if (g_confirm_pending_rf_code == CONFIRM_TILE_OFF) tile_clear();
-            request_activity_switch_with_confirm(idx);
+            /* held: the tap ends at release, so the press length is known here */
+            bool long_press = g_touch_down_ms > 0 && get_monotonic_ms() - g_touch_down_ms >= TILE_LONG_PRESS_MS;
+            request_activity_tap(idx, long_press);
             return;
         }
     } else if (g_current_view == VIEW_DEVICE_BROWSER) {
@@ -707,7 +733,7 @@ void handle_navigation_key(int code, int value) {
         if (!short_press || !g_cap_buttons_enabled) return;
         if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) return;
         if (!is_remote_paired()) {
-            show_notice("Remote not paired - pair first", 2500);
+            show_notice(tr(STR_NOTICE_NOT_PAIRED_FIRST), 2500);
             return;
         }
         printf("[*] Capacitive key pressed: Activities (code=364)\n");
@@ -728,6 +754,7 @@ void handle_navigation_key(int code, int value) {
             printf("[*] Confirm cancelled by back/nav key (code=%d)\n", code);
             g_confirm_pending_idx = -1;
             g_confirm_pending_deadline_ms = 0;
+            g_confirm_restart = false;
             g_confirm_pending_rf_code = 0;
             g_confirm_pending_rf_deadline_ms = 0;
             g_confirm_pending_btn_ctype = 0;
@@ -757,7 +784,7 @@ void handle_navigation_key(int code, int value) {
         if (ui_charging_page_dismiss() || ui_key_hint_dismiss()) return;
         if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) return;
         if (!is_remote_paired()) {
-            show_notice("Remote not paired - pair first", 2500);
+            show_notice(tr(STR_NOTICE_NOT_PAIRED_FIRST), 2500);
             return;
         }
         ui_menu_close();
@@ -797,8 +824,8 @@ static void nav_step(int code) {
                 if (count > 0) g_selected_device_cmd = (g_selected_device_cmd > 0) ? g_selected_device_cmd - 1 : count - 1;
                 list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_ACTIVITIES) {
-                int count = activity_list_count(), old_page = g_selected_activity / activity_page_size();
-                if (count > 0) g_selected_activity = (g_selected_activity > 0) ? g_selected_activity - 1 : count - 1;
+                int count = activity_list_count(), pos = activity_list_pos(), old_page = pos / activity_page_size();
+                if (count > 0) g_selected_activity = activity_list_first() + (pos > 0 ? pos - 1 : count - 1);
                 if (home_scrolls_continuously()) list_scroll_reveal(get_monotonic_ms());
                 else if (home_layout_is_carousel()) home_scroll_slide_from(old_page, get_monotonic_ms());
             } else if (g_current_view == VIEW_DEVICE_BROWSER) {
@@ -831,8 +858,8 @@ static void nav_step(int code) {
                 if (count > 0) g_selected_device_cmd = (g_selected_device_cmd < count - 1) ? g_selected_device_cmd + 1 : 0;
                 list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_ACTIVITIES) {
-                int count = activity_list_count(), old_page = g_selected_activity / activity_page_size();
-                if (count > 0) g_selected_activity = (g_selected_activity < count - 1) ? g_selected_activity + 1 : 0;
+                int count = activity_list_count(), pos = activity_list_pos(), old_page = pos / activity_page_size();
+                if (count > 0) g_selected_activity = activity_list_first() + (pos < count - 1 ? pos + 1 : 0);
                 if (home_scrolls_continuously()) list_scroll_reveal(get_monotonic_ms());
                 else if (home_layout_is_carousel()) home_scroll_slide_from(old_page, get_monotonic_ms());
             } else if (g_current_view == VIEW_DEVICE_BROWSER) {
@@ -890,6 +917,7 @@ static void nav_step(int code) {
                         g_current_view = VIEW_DEVICES;
                     } else if (has_configured_activities()) {
                         g_current_view = VIEW_ACTIVITIES;
+                        if (home_has_pages()) home_open_page(VIEW_MUSIC);
                     } else {
                         g_current_view = VIEW_SETTINGS;
                         g_settings_subview = SETTINGS_VIEW_CATEGORIES;
@@ -913,6 +941,9 @@ static void nav_step(int code) {
                 g_current_view = VIEW_DEVICES;
             } else if (g_current_view == VIEW_DEVICES) {
                 g_current_view = VIEW_ACTIVITIES;
+                if (home_has_pages()) home_open_page(VIEW_MUSIC);
+            } else if (ui_current_page() == VIEW_MUSIC) {
+                home_open_page(VIEW_ACTIVITIES);
             } else if (g_current_view == VIEW_ACTIVITIES) {
                 g_current_view = VIEW_SETTINGS;
                 g_settings_subview = SETTINGS_VIEW_CATEGORIES;
@@ -949,7 +980,7 @@ static void nav_step(int code) {
                 g_settings_subview = SETTINGS_VIEW_SYSTEM;
                 g_selected_sub_item = 0;
             } else if (g_current_view == VIEW_ACTIVITIES) {
-                if (!ui_open_running_activity()) open_device_browser();
+                if (!home_next_page() && !ui_open_running_activity()) open_device_browser();
             } else if (g_current_view == VIEW_DEVICES || g_current_view == VIEW_GESTURES) {
                 if (!numpad_open() && !favorites_open()) open_device_browser();
             } else if (g_current_view == VIEW_NUMPAD) {
@@ -965,7 +996,8 @@ static void nav_step(int code) {
                     g_factory_reset_stage = 0;
                     g_suspend_countdown_start_ms = 0;
                 } else {
-                    if (has_configured_activities()) g_current_view = VIEW_ACTIVITIES;
+                    if (home_has_pages()) home_open_page(VIEW_ACTIVITIES);
+                    else if (has_configured_activities()) g_current_view = VIEW_ACTIVITIES;
                     else open_device_browser();
                 }
             }
@@ -995,6 +1027,10 @@ static void nav_step(int code) {
                 if (matched_trig) {
                     const char *target_id = matched_trig->target_act_id;
                     if (matched_trig->atype == 0x03) target_id = "-1";
+                    if (strcmp(target_id, "-1") == 0 && strcmp(g_active_activity_id, "-1") == 0) {
+                        trigger_power_off_resend(); /* Off while off (#534) */
+                        break;
+                    }
                     const char *target_name = "PowerOff";
                     if (strcmp(target_id, "-1") != 0) {
                         for (int a = 0; a < g_activity_count; a++) {
@@ -1019,10 +1055,13 @@ static void nav_step(int code) {
             if (g_confirm_pending_idx >= 0 && g_confirm_pending_idx < g_activity_count &&
                 get_monotonic_ms() < g_confirm_pending_deadline_ms) {
                 int idx = g_confirm_pending_idx;
+                bool restart = activity_confirm_is_restart();
                 g_confirm_pending_idx = -1;
                 g_confirm_pending_deadline_ms = 0;
+                g_confirm_restart = false;
                 show_notice(NULL, 0);
-                trigger_activity_switch(g_activities[idx].id, g_activities[idx].name);
+                if (restart) trigger_activity_restart(g_activities[idx].id, g_activities[idx].name);
+                else trigger_activity_switch(g_activities[idx].id, g_activities[idx].name);
                 render_screen();
                 break;
             }
@@ -1059,8 +1098,8 @@ static void nav_step(int code) {
 
         case 158: /* KEY_BACK */
             if (g_current_view == VIEW_NOT_PAIRED) break;
-            if (g_current_view == VIEW_ACTIVITIES) {
-                /* With touch off, Back on the home screen opens Settings */
+            if (ui_current_page() == VIEW_ACTIVITIES) {
+                /* With touch off, Back on the home screen (its first page) opens Settings */
                 g_current_view = VIEW_SETTINGS;
                 g_settings_subview = SETTINGS_VIEW_CATEGORIES;
             } else {

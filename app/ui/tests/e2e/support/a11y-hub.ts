@@ -3,7 +3,7 @@ import type { ActivityStateEvent } from '../../../src/lib/services/types.ts';
 import { activitiesFixture } from '../../../src/test/fixtures/activities.ts';
 import { activityHelpFixture } from '../../../src/test/fixtures/activityHelp.ts';
 import { activityStateRunningFixture } from '../../../src/test/fixtures/activityState.ts';
-import { haBridgeStateFixture } from '../../../src/test/fixtures/haBridge.ts';
+import { haBridgeIconsFixture, haBridgeStateFixture } from '../../../src/test/fixtures/haBridge.ts';
 import { hubStatusFixture } from '../../../src/test/fixtures/hubStatus.ts';
 import { customIconsFixture, iconNamesFixture } from '../../../src/test/fixtures/icons.ts';
 import { inventoryFixture } from '../../../src/test/fixtures/inventory.ts';
@@ -13,7 +13,7 @@ import { marketplaceFixture, pluginsFixture } from '../../../src/test/fixtures/p
 import { remoteConfigFixture } from '../../../src/test/fixtures/rfRemoteConfig.ts';
 import { rfStatusFixture } from '../../../src/test/fixtures/rfStatus.ts';
 import { hubSettingsFixture } from '../../../src/test/fixtures/settings.ts';
-import { snapshotFixture } from '../../../src/test/fixtures/snapshot.ts';
+import { snapshotFixture, snapshotWith } from '../../../src/test/fixtures/snapshot.ts';
 
 /**
  * `GET` answers of a Hub with sign-in off, from the unit test fixtures where they exist. The
@@ -24,12 +24,20 @@ const answers: Record<string, unknown> = {
   '/api/auth/me': { ok: true, auth_enabled: false, authenticated: false },
   '/api/activities': activitiesFixture,
   '/api/activity/help': activityHelpFixture,
-  '/api/inventory': inventoryFixture,
+  '/api/inventory': {
+    ...inventoryFixture,
+    // One without commands, for the last step of the add-a-device wizard.
+    devices: [
+      ...inventoryFixture.devices,
+      { id: '2006', name: 'Soundbar', type: 'IR', commands: [] },
+    ],
+  },
   '/api/status': hubStatusFixture,
   '/api/settings': hubSettingsFixture,
   '/api/network-status': networkStatusFixture,
   '/api/mqtt-status': mqttStatusResponseFixture,
   '/api/ha-bridge': { ok: true, ...haBridgeStateFixture },
+  '/api/ha-bridge/icons': haBridgeIconsFixture,
   '/api/plugins': pluginsFixture,
   '/api/plugins/marketplace': marketplaceFixture,
   '/api/plugins/repositories': { ok: true, repositories: [] },
@@ -75,6 +83,18 @@ const answers: Record<string, unknown> = {
     ],
   },
   '/api/auth/tokens': { ok: true, tokens: [] },
+  '/api/ssh-keys': {
+    ok: true,
+    auth_enabled: true,
+    max_keys: 16,
+    keys: [
+      {
+        type: 'ssh-ed25519',
+        fingerprint: 'SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s',
+        comment: 'admin@laptop',
+      },
+    ],
+  },
   '/api/auth/oidc/config': {
     ok: true,
     enabled: true,
@@ -138,7 +158,8 @@ const isHubRoute = (url: URL) => url.pathname === '/health' || url.pathname.star
 
 /**
  * Answers `answers` and opens the socket with the snapshot fixture, Watch TV running unless
- * `activityState` says otherwise, on a Hub with the sleep timer (the banner's widest state) and Fix it;
+ * `activityState` says otherwise, on a Hub with the sleep timer (the banner's widest state), Fix it
+ * and the rules of a step;
  * anything else gets a 404, as from a Hub that does not know the route. Writes are not part of the
  * audit.
  */
@@ -152,11 +173,8 @@ export async function a11yHub(
       ? route.fulfill({ status: 404, json: {} })
       : route.fulfill({ json: answer });
   });
-  const hub = {
-    ...snapshotFixture.hub,
-    capabilities: [...snapshotFixture.hub.capabilities, 'sleep_timer', 'activity_help_fix'],
-  };
+  const snapshot = snapshotWith('sleep_timer', 'activity_help_fix', 'fsm');
   await page.routeWebSocket('**/ws', (ws) =>
-    ws.send(JSON.stringify({ ...snapshotFixture, hub, activity_state: activityState })),
+    ws.send(JSON.stringify({ ...snapshot, activity_state: activityState })),
   );
 }

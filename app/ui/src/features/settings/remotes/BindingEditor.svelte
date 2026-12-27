@@ -11,7 +11,7 @@
   import { choiceOf, pickedFields } from '../../devices/command-choice';
   import CommandField from '../../devices/CommandField.svelte';
   import HaValueField from '../../devices/HaValueField.svelte';
-  import { haValueSpec } from '../../devices/ha-value';
+  import { firstOffered, haValueSpec, heldWith } from '../../devices/ha-value';
   import type { Activity, Device, RemoteKeyBinding } from '../../../lib/services/types';
   import {
     buildAction,
@@ -19,6 +19,7 @@
     copyOf,
     deviceById,
     formFor,
+    keptValue,
     NOTHING,
     sameAction,
     sameForm,
@@ -52,8 +53,13 @@
     devices: Device[];
     activities: Activity[];
     layerNames: string[];
-    /** A device page's keys send that device's commands only. */
+    /**
+     * The device whose page the key is on: its keys are given that device's commands only; a
+     * binding from elsewhere is shown as it is until it is changed.
+     */
     fixedDevice: string | null;
+    /** The key may be given any device's command there: a home control key, sent as it is stored. */
+    anyDevice?: boolean;
     /** What the key takes from the fallback entry without a binding of its own. */
     inherited: RemoteKeyBinding | null;
     /** What None on the press stores ({@link noneAction}). */
@@ -75,6 +81,7 @@
     activities,
     layerNames,
     fixedDevice,
+    anyDevice = false,
     inherited,
     none,
     clearLabel,
@@ -107,30 +114,32 @@
     const binding = summarizeBinding(inherited, { activities, devices });
     return t('remote_map.action_nothing_override', { binding });
   });
-  const actionOptions = $derived<SelectOption[]>([
-    { value: 'none', label: noneLabel },
-    { value: 'command', label: t('remotes.action_command') },
-    ...(scope === 'device'
-      ? []
-      : [
-          { value: 'activity_start', label: t('remotes.action_activity_start') },
-          { value: 'activity_stop', label: t('remotes.action_activity_stop') },
-          ...(screenItem
-            ? []
-            : [
-                { value: 'help', label: t('remotes.action_help') },
-                { value: 'sleep_timer', label: t('remotes.action_sleep_timer') },
-                { value: 'layer_toggle', label: t('remotes.action_layer_toggle') },
-              ]),
-        ]),
-    ...(form.action === 'script'
-      ? [{ value: 'script', label: t('remote_map.action_script') }]
-      : []),
-  ]);
+  /** A device page's keys are given commands; another action stays in the list while it is set. */
+  const offered = $derived(scope === 'device' ? ['none', 'command', 'script', form.action] : null);
+  const actionOptions = $derived<SelectOption[]>(
+    [
+      { value: 'none', label: noneLabel },
+      { value: 'command', label: t('remotes.action_command') },
+      { value: 'activity_start', label: t('remotes.action_activity_start') },
+      { value: 'activity_stop', label: t('remotes.action_activity_stop') },
+      ...(screenItem
+        ? []
+        : [
+            { value: 'help', label: t('remotes.action_help') },
+            { value: 'sleep_timer', label: t('remotes.action_sleep_timer') },
+            { value: 'layer_toggle', label: t('remotes.action_layer_toggle') },
+          ]),
+      ...(form.action === 'script'
+        ? [{ value: 'script', label: t('remote_map.action_script') }]
+        : []),
+    ].filter(({ value }) => offered?.includes(value) ?? true),
+  );
 
   function formAt(of: RemoteKeyBinding, at: StageKey) {
     const fields = formFor(of, at, devices, activities);
-    return fixedDevice === null ? fields : { ...fields, deviceId: fixedDevice };
+    if (fixedDevice === null || stageTarget(of, at)?.command) return fields;
+    const first = firstOffered(deviceById(devices, fixedDevice));
+    return { ...fields, deviceId: fixedDevice, commandIndex: first < 0 ? '' : String(first) };
   }
 
   /** The draft with the stage on screen as the form says; an untouched stage stays as stored. */
@@ -190,7 +199,9 @@
       ? (commands[Number(form.commandIndex)] ?? null)
       : null,
   );
-  const holdInfo = $derived(effectiveHoldBehavior(selectedDevice, selectedCommand));
+  const holdInfo = $derived(
+    heldWith(effectiveHoldBehavior(selectedDevice, selectedCommand), valueSpec, form.value),
+  );
   const longMsNum = $derived(
     Number.isFinite(Number(form.longMs)) && Number(form.longMs) > 0 ? Number(form.longMs) : 500,
   );
@@ -210,7 +221,15 @@
     onpick={({ device, command }) => setLayerCommand(which, String(device.id), command.name)}
     onnone={() => setLayerCommand(which, '', '')}
   />
-  <HaValueField {spec} bind:value={form[`layer${which}Value`]} />
+  <HaValueField
+    {spec}
+    stored={keptValue(
+      stageTarget(draft, stage)?.[which === 'On' ? 'on' : 'off'],
+      current.deviceId,
+      form[`layer${which}Command`],
+    )}
+    bind:value={form[`layer${which}Value`]}
+  />
 {/snippet}
 
 <Sheet open title={`${t('remotes.edit_key')}: ${title}`} closeLabel={t('actions.close')} {onclose}>
@@ -230,14 +249,22 @@
 
     {#if form.action === 'command'}
       <CommandField
-        devices={fixedDevice === null
+        devices={fixedDevice === null || anyDevice
           ? devices
-          : devices.filter(({ id }) => String(id) === fixedDevice)}
+          : devices.filter(({ id }) => [fixedDevice, form.deviceId].includes(String(id)))}
         inventory={devices}
         current={choiceOf(form)}
         onpick={(match) => Object.assign(form, pickedFields(match))}
       />
-      <HaValueField spec={valueSpec} bind:value={form.value} />
+      <HaValueField
+        spec={valueSpec}
+        stored={keptValue(
+          stageTarget(draft, stage),
+          form.deviceId,
+          commands[Number(form.commandIndex)]?.name ?? '',
+        )}
+        bind:value={form.value}
+      />
       {#if selectedCommand && holdInfo}
         <p class="hold-hint">
           {t(

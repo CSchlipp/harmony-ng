@@ -11,6 +11,7 @@
 #include "config_store.h"
 #include "bt_common.h"
 #include "bt_ack.h"
+#include "bt_route.h" /* the hub_btstack of each Bluetooth adapter */
 #include "bt_script.h"
 #include "bt_hid_code.h"
 #include "orchestrator.h"
@@ -832,8 +833,33 @@ int hw_ir_send_harmony_keycode(const char *keycode, uint8_t ports, int repeats) 
     return ir_send_keycode(keycode, ports, given_repeats_byte(repeats), repeats < 0 ? -1 : repeats, NULL, NULL, 0);
 }
 
-static int is_bt_device_connected(const char *target_bdaddr) {
-    FILE *f = fopen("/tmp/bthid_status", "r");
+/* The default host of instance inst (bthid_host_target, written by its hub_btstack at the last
+ * pairing) in out ("" when none) */
+static void default_bt_host(const char *inst, char *out, size_t outlen) {
+    char path[108];
+    out[0] = '\0';
+    if (bt_instance_path(path, sizeof(path), inst, "/data/harmony/bthid_host_target") != 0) return;
+    FILE *tf = fopen(path, "r");
+    if (!tf) return;
+    char line[128], addr[32] = {0};
+    while (fgets(line, sizeof(line), tf)) {
+        if (strncmp(line, "bdaddr=", 7) == 0) sscanf(line + 7, "%31s", addr);
+    }
+    fclose(tf);
+    snprintf(out, outlen, "%s", addr);
+}
+
+/* Opens the key pipe of hub_btstack instance inst for writing (-1 when it is not there) */
+static int open_bt_pipe(const char *inst) {
+    char path[108];
+    if (bt_instance_path(path, sizeof(path), inst, HUB_BTHID_FIFO) != 0) return -1;
+    return open(path, O_WRONLY | O_NONBLOCK);
+}
+
+static int is_bt_device_connected(const char *inst, const char *target_bdaddr) {
+    char path[108];
+    if (bt_instance_path(path, sizeof(path), inst, "/tmp/bthid_status") != 0) return 0;
+    FILE *f = fopen(path, "r");
     if (!f) return 0;
     char buf[512];
     size_t n = fread(buf, 1, sizeof(buf) - 1, f);
@@ -963,7 +989,7 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
             if (cJSON_IsNumber(jd_dur) && jd_dur->valuedouble > 0) dur = (int)jd_dur->valuedouble;
             else if (cJSON_IsString(jd_dur) && jd_dur->valuestring) dur = atoi(jd_dur->valuestring);
         }
-        if (dur <= 0) dur = 60;
+        if (dur < 0) dur = 0; /* 0, not set: no limit */
 
         char trig_did_buf[64] = {0};
         cJSON *j_trig_dev = cJSON_GetObjectItemCaseSensitive(dev, "btTriggerDeviceId");
@@ -1046,6 +1072,9 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
                executed_dev_name ? executed_dev_name : "",
                executed_dev_id ? executed_dev_id : "");
 
+        /* the hub_btstack of the device's adapter (bt_route.h) */
+        bt_inst_id_t inst;
+        bt_route_device(dev, BT_ROLE_HID_HOST, inst);
         if (dly > 0 && g_dry_run) {
             /* dry run: the delayed reconnect script is not started (the immediate one below goes
              * through hub_send_btstack_cmd(), which prints it) */
@@ -1053,18 +1082,18 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
         } else if (dly > 0) {
             char sh_cmd[256];
             snprintf(sh_cmd, sizeof(sh_cmd),
-                     "/data/harmony/bt_reconnect.sh %s %d %d >/dev/null 2>&1 &",
-                     target_bdaddr[0] ? target_bdaddr : "\"\"", dur, dly);
+                     "/data/harmony/bt_reconnect.sh %s %d %d %s >/dev/null 2>&1 &",
+                     target_bdaddr[0] ? target_bdaddr : "\"\"", dur, dly, inst);
             system(sh_cmd);
         } else {
-            if (target_bdaddr[0] && is_bt_device_connected(target_bdaddr)) {
+            if (target_bdaddr[0] && is_bt_device_connected(inst, target_bdaddr)) {
                 HUB_LOG_DEV("BT device '%s' (%s) already connected, skipping immediate reconnect",
                        cur_name[0] ? cur_name : "BT-Device", target_bdaddr);
             } else {
                 char cmd[128];
                 if (target_bdaddr[0]) snprintf(cmd, sizeof(cmd), "connect_host %s %d\n", target_bdaddr, dur);
                 else snprintf(cmd, sizeof(cmd), "connect_host %d\n", dur);
-                hub_send_btstack_cmd(cmd);
+                hub_send_btstack_cmd_to(inst, cmd);
             }
         }
     }
@@ -1131,6 +1160,12 @@ static int send_ir_command(const cJSON *target_dev, const cJSON *target_cmd, con
 
 __thread ha_send_ctx_t *g_ha_ctx;
 static hw_ha_hooks_t s_ha_hooks;
+static hw_state_hooks_t s_state_hooks;
+
+void hw_set_state_hooks(const hw_state_hooks_t *hooks) {
+    if (hooks) s_state_hooks = *hooks;
+    else memset(&s_state_hooks, 0, sizeof(s_state_hooks));
+}
 
 void hw_set_ha_hooks(const hw_ha_hooks_t *hooks) {
     if (hooks) s_ha_hooks = *hooks;
@@ -1156,6 +1191,8 @@ int hw_send_result_http(int rc, const char **text) {
     /* a plugin command with a range sent without a value (an activity step, a Help answer):
      * nothing went out, as POST /api/ir-send and send_command answer it */
     case HW_ERR_VALUE_MISSING: code = 400; t = "value required (the command has a range)"; break;
+    case HW_ERR_HA_BY_RANGE: code = 400; t = "by out of range"; break;
+    case HW_ERR_HA_NO_BY: code = 400; t = "the command cannot be changed by a step"; break;
     case HW_ERR_VALUE_NOT_INT: code = 400; t = "value must be an integer"; break;
     /* an infrared command without a code (an activity step, a Help answer): nothing went out,
      * as POST /api/ir-send and send_command answer it */
@@ -1173,6 +1210,8 @@ int hw_send_result_http(int rc, const char **text) {
 static int ha_unexported(const cJSON *item) {
     return cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(item, "ha"), "exported"));
 }
+
+static void step_device_id(const cJSON *st, const char *own_device, char *out, size_t len);
 
 static const char *json_text(const cJSON *o, const char *k) {
     const cJSON *j = cJSON_GetObjectItemCaseSensitive(o, k);
@@ -1250,17 +1289,52 @@ static int ha_option_text_ok(const cJSON *v) {
     return 1;
 }
 
+/* The stored command hc lands on: cmd, or the one a Combined device's "ha" command points at */
+static const cJSON *ha_target_command(const cJSON *devs, const cJSON *dev, const cJSON *cmd, const ha_cmd_t *hc) {
+    if (device_is_home_assistant(dev)) return cmd;
+    const cJSON *d, *c;
+    cJSON_ArrayForEach(d, devs) {
+        char did[32];
+        device_id_text(d, did, sizeof(did));
+        if (strcmp(did, hc->device) != 0) continue;
+        cJSON_ArrayForEach(c, cJSON_GetObjectItemCaseSensitive(d, "commands"))
+            if (strcmp(json_text(cJSON_GetObjectItemCaseSensitive(c, "ha"), "key"), hc->command_key) == 0) return c;
+        break;
+    }
+    return NULL;
+}
+
+/* "by" of a slider (12.4), given instead of a value: how much it changes, in percent, or in the
+ * slider's own unit. 0 and hc's by, or HW_ERR_HA_BY_RANGE, HW_ERR_HA_NO_BY. at_save: the catalog of
+ * the moment need not mark the slider, as with an option it dropped; its press is checked. */
+static int ha_by_check(const cJSON *devs, const cJSON *dev, const cJSON *cmd, ha_cmd_t *hc, const cJSON *v,
+                       const cJSON *by, int at_save) {
+    if (strcmp(hc->kind, "slider") != 0) return HW_ERR_HA_NO_BY;
+    if ((v && !cJSON_IsNull(v)) || !cJSON_IsNumber(by) || !(by->valuedouble >= -HA_BY_MAX && by->valuedouble <= HA_BY_MAX) ||
+        by->valuedouble == 0)
+        return HW_ERR_HA_BY_RANGE;
+    const cJSON *target_cmd = ha_target_command(devs, dev, cmd, hc);
+    if (!at_save && !cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(target_cmd, "by"))) return HW_ERR_HA_NO_BY;
+    hc->has_by = 1;
+    hc->by = by->valuedouble;
+    /* a slider with a unit is a thermostat's target: one step for each press */
+    hc->by_repeats = !json_text(target_cmd, "unit")[0];
+    return 0;
+}
+
 /* The value of a Home Assistant slider or select (12.4 "Values"), the one check every sender and
  * every save uses: 0 (a command of another kind takes none, whatever is given), or
  * HW_ERR_HA_VALUE_REQUIRED, HW_ERR_VALUE_RANGE. hc is the command ha_resolve() found; on 0 for a
  * slider or select it gets the value (num or str, has_value). at_save: a binding or step being
  * saved, whose select option need not be among the current catalog's options: a media player's
  * source list changes (often while it is off), and an option it drops may come back. Such a
- * binding is saved; its press is checked against the catalog of that moment (12.4). */
+ * binding is saved; its press is checked against the catalog of that moment (12.4). by: given
+ * instead of the value (ha_by_check()). */
 static int ha_value_check(const cJSON *devs, const cJSON *dev, const cJSON *cmd, ha_cmd_t *hc, const cJSON *v,
-                          int at_save) {
+                          const cJSON *by, int at_save) {
     int slider = strcmp(hc->kind, "slider") == 0, select = strcmp(hc->kind, "select") == 0;
     if (!slider && !select) return 0;
+    if (by && !cJSON_IsNull(by)) return ha_by_check(devs, dev, cmd, hc, v, by, at_save);
     if (!v || cJSON_IsNull(v)) return HW_ERR_HA_VALUE_REQUIRED;
     if (slider) {
         if (!cJSON_IsNumber(v) || !(v->valuedouble >= 0.0 && v->valuedouble <= 1.0)) return HW_ERR_VALUE_RANGE;
@@ -1269,26 +1343,8 @@ static int ha_value_check(const cJSON *devs, const cJSON *dev, const cJSON *cmd,
         if (!ha_option_text_ok(v)) return HW_ERR_VALUE_RANGE;
         snprintf(hc->str, sizeof(hc->str), "%s", v->valuestring);
     } else {
-        /* the options of the command the send lands on (a Combined device's "ha" command
-         * points at it) */
-        const cJSON *target_cmd = cmd;
-        if (!device_is_home_assistant(dev)) {
-            target_cmd = NULL;
-            const cJSON *d;
-            cJSON_ArrayForEach(d, devs) {
-                char did[32];
-                device_id_text(d, did, sizeof(did));
-                if (strcmp(did, hc->device) != 0) continue;
-                const cJSON *c;
-                cJSON_ArrayForEach(c, cJSON_GetObjectItemCaseSensitive(d, "commands")) {
-                    if (strcmp(json_text(cJSON_GetObjectItemCaseSensitive(c, "ha"), "key"), hc->command_key) == 0) {
-                        target_cmd = c;
-                        break;
-                    }
-                }
-                break;
-            }
-        }
+        /* the options of the command the send lands on */
+        const cJSON *target_cmd = ha_target_command(devs, dev, cmd, hc);
         int found = 0;
         const cJSON *o;
         const cJSON *opts = target_cmd ? cJSON_GetObjectItemCaseSensitive(target_cmd, "options") : NULL;
@@ -1312,11 +1368,16 @@ static int ha_gates(const cJSON *devs, const cJSON *dev, const cJSON *cmd, ha_cm
     if (route == HA_ORIGIN_LEGACY) return HW_ERR_HA_LEGACY;
     if (s_ha_hooks.auth_enabled && !s_ha_hooks.auth_enabled()) return HW_ERR_HA_AUTH_OFF;
     if (route == HA_ORIGIN_MQTT && !(ctx && ctx->mqtt_login)) return HW_ERR_HA_MQTT_LOGIN;
-    /* a release sends nothing; a hold of a slider or select sends nothing either (only a step
-     * command steps on a hold, ha_command.c): the press carried the value */
+    /* a release sends nothing; a hold is not checked again (only a step command or a "by" steps on
+     * a hold, ha_command.c): the press carried the value */
+    if (action == HW_BTN_ACTION_RELEASE || action == HW_BTN_ACTION_REPEAT) {
+        /* which of a slider's held keys this is; any other command ignores a "by", as its press did */
+        hc->has_by = ctx && strcmp(hc->kind, "slider") == 0 && cJSON_IsNumber(ctx->by);
+        if (hc->has_by) hc->by = ctx->by->valuedouble;
+    }
     if (action == HW_BTN_ACTION_RELEASE) return 0;
     if (action != HW_BTN_ACTION_REPEAT) {
-        int vrc = ha_value_check(devs, dev, cmd, hc, ctx ? ctx->value : NULL, 0);
+        int vrc = ha_value_check(devs, dev, cmd, hc, ctx ? ctx->value : NULL, ctx ? ctx->by : NULL, 0);
         if (vrc != 0) return vrc;
     }
     if (!s_ha_hooks.connected || !s_ha_hooks.connected()) return HW_ERR_HA_NO_BRIDGE;
@@ -1330,6 +1391,101 @@ static const char *ha_refusal_why(int rc) {
 }
 
 /* ---- The device_command event of a send (docs/API.md section 14, device_command.h) ------- */
+
+/* A command step of the device's power-on (on 1) or power-off sequence names command */
+static int in_power_sequence(const cJSON *dev, const char *dev_id, const char *command, int on) {
+    const cJSON *st;
+    cJSON_ArrayForEach(st, cJSON_GetObjectItemCaseSensitive(dev, on ? "powerOnSequence" : "powerOffSequence")) {
+        const char *type = json_text(st, "type");
+        char id[32];
+        step_device_id(st, NULL, id, sizeof(id));
+        if (strcasecmp(type, "Delay") != 0 && strcasecmp(type, "BTCommand") != 0 &&
+            (!id[0] || strcmp(id, dev_id) == 0) && strcasecmp(json_text(st, "command"), command) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* The device's power-on (on 1) or power-off sequence has a command of the device that does only that
+ * (seq_is_discrete() of orchestrator_queue.c) */
+static int sequence_is_discrete(const cJSON *dev, const char *dev_id, int on) {
+    const cJSON *c;
+    cJSON_ArrayForEach(c, cJSON_GetObjectItemCaseSensitive(dev, "commands")) {
+        char cls[16];
+        const char *name = json_text(c, "name");
+        ha_command_class(json_text(c, "class"), name, cls, sizeof(cls));
+        if (strcmp(cls, on ? "power_on" : "power_off") == 0 && in_power_sequence(dev, dev_id, name, on)) return 1;
+    }
+    return 0;
+}
+
+/* What the command does to its device's power or input: by its class, as cmd_is_power() of
+ * orchestrator_queue.c tells it, else what the step that sends it says (ha_send_ctx_t), which also
+ * knows which way its toggle goes and where a menu walk ends. *input: the name in the device's
+ * "inputs" it selects (sr_input_key()), 0 when it cannot be told */
+static sr_kind_t command_does(const cJSON *dev, const char *dev_id, const cJSON *cmd, const char *command,
+                              const ha_cmd_t *ha, uint32_t *input) {
+    const char *cls = ha_command_class_id(json_text(cmd, "class"));
+    char by_name[16];
+    int does = g_ha_ctx ? g_ha_ctx->does : SR_CMD_NONE;
+    *input = 0;
+    if (!cls && ha) cls = ha->cls;
+    if (!cls && in_power_sequence(dev, dev_id, command, 1) && in_power_sequence(dev, dev_id, command, 0) &&
+        !(sequence_is_discrete(dev, dev_id, 1) && sequence_is_discrete(dev, dev_id, 0))) cls = "power_toggle";
+    if (!cls) {
+        ha_command_class(NULL, command, by_name, sizeof(by_name));
+        cls = by_name;
+    }
+    if (strcmp(cls, "power_on") == 0) return SR_CMD_ON;
+    if (strcmp(cls, "power_off") == 0) return SR_CMD_OFF;
+    if (strcmp(cls, "power_toggle") == 0) return does == SR_CMD_ON || does == SR_CMD_OFF ? (sr_kind_t)does : SR_CMD_TOGGLE;
+    if (does == SR_CMD_INPUT && g_ha_ctx->does_input) {
+        *input = g_ha_ctx->does_input;
+        return SR_CMD_INPUT;
+    }
+    if (ha && strcmp(ha->kind, "select") == 0) {
+        if (strcmp(cls, "input") == 0) *input = sr_input_key(ha->str);
+    } else {
+        const cJSON *e;
+        cJSON_ArrayForEach(e, cJSON_GetObjectItemCaseSensitive(dev, "inputs")) {
+            if (strcasecmp(json_text(e, "command"), command) != 0) continue;
+            *input = sr_input_key(json_text(e, "name"));
+            break;
+        }
+    }
+    if (*input || strcmp(cls, "input") == 0) return SR_CMD_INPUT;
+    return (sr_kind_t)does;
+}
+
+/* The input command_does() found, by name: as the device's "inputs" spell it, else as the select says it */
+static const char *input_name(const cJSON *dev, uint32_t key, const ha_cmd_t *ha) {
+    const cJSON *e;
+    if (!key) return NULL;
+    cJSON_ArrayForEach(e, cJSON_GetObjectItemCaseSensitive(dev, "inputs")) {
+        const char *name = json_text(e, "name");
+        if (name[0] && sr_input_key(name) == key) return name;
+    }
+    return ha && strcmp(ha->kind, "select") == 0 && sr_input_key(ha->str) == key ? ha->str : NULL;
+}
+
+static __thread unsigned t_noted_seq;
+
+/* The command goes out now: device_state.c counts it when it switches the power or the input */
+static void command_noted(const cJSON *dev, const cJSON *cmd, const char *command, const ha_cmd_t *ha) {
+    char dev_id[32];
+    uint32_t input = 0;
+    t_noted_seq = 0;
+    device_id_text(dev, dev_id, sizeof(dev_id));
+    sr_kind_t kind = command_does(dev, dev_id, cmd, command, ha, &input);
+    if (kind == SR_CMD_NONE) return;
+    dcmd_set_does(kind == SR_CMD_ON ? "on" : kind == SR_CMD_OFF ? "off" : kind == SR_CMD_TOGGLE ? "toggle" : NULL,
+                  kind == SR_CMD_INPUT ? input_name(dev, input, ha) : NULL);
+    if (!s_state_hooks.sent) return;
+    t_noted_seq = s_state_hooks.sent(dev_id, ha && strcmp(ha->device, dev_id) != 0 ? ha->device : NULL, kind, input,
+                                     g_ha_ctx ? g_ha_ctx->macro_seq : 0);
+    dcmd_set_seq(t_noted_seq);
+    if (g_ha_ctx) g_ha_ctx->cmd_seq = t_noted_seq;
+}
 
 /* Begins it with the saved command, or with the name given (command) when cmd is NULL */
 static void event_begin(const cJSON *dev, const cJSON *cmd, const char *command, int action) {
@@ -1345,7 +1501,7 @@ static void event_end(int rc) {
     if (!tr) return;
     const char *noted = dcmd_noted();
     if (g_dry_run && (noted ? strcmp(noted, DCMD_SENT) == 0 : rc == 0)) {
-        dcmd_note(DCMD_SENT, "dry run, not sent");
+        dcmd_note(DCMD_SENT, DCMD_DRY_RUN);
     }
     const char *why = rc ? ha_refusal_why(rc) : NULL;
     if (why && !why[0]) {
@@ -1387,6 +1543,7 @@ static void bt_event_done(void *arg, const bt_ack_result_t *res) {
     }
     char why[96];
     snprintf(why, sizeof(why), "%s (%s)", bt_ack_reason_text(word), word);
+    if (strcmp(word, "no_host") == 0 || strcmp(word, "not_sent") == 0) dcmd_never_sent(ev);
     /* the key may still go out; a host whose link closed released its keys itself (6.9) */
     int sent = strcmp(word, "timeout") == 0 || strcmp(word, "too_many") == 0 ||
                (release && (no_link || strcmp(word, "link_closed") == 0));
@@ -1429,7 +1586,10 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
     char bdaddr[32] = {0};
 
     cJSON *j_type = cJSON_GetObjectItemCaseSensitive(target_dev, "type");
-    if (j_type && cJSON_IsString(j_type) && (strcasecmp(j_type->valuestring, "BT") == 0 || strcasestr(j_type->valuestring, "bluetooth"))) {
+    /* BT, BTHID and "...Bluetooth...": the types the app and docs/API.md count as Bluetooth */
+    if (j_type && cJSON_IsString(j_type) &&
+        (strcasecmp(j_type->valuestring, "BT") == 0 || strcasecmp(j_type->valuestring, "BTHID") == 0 ||
+         strcasestr(j_type->valuestring, "bluetooth"))) {
         is_bt = 1;
     }
 
@@ -1445,20 +1605,13 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
         strncpy(bdaddr, j_bta->valuestring, sizeof(bdaddr) - 1);
     }
 
+    /* The hub_btstack of the device's adapter (bt_route.h): its "btAdapter", else the one with
+     * the HID host role; "default" with one adapter */
+    bt_inst_id_t bt_inst;
+    bt_route_device(target_dev, BT_ROLE_HID_HOST, bt_inst);
     /* config/devices.json is the only device-to-host mapping; without an address there the
-     * device goes to the default host, the one hub_btstack pinned at the last pairing */
-    if (!bdaddr[0] && !device_is_home_assistant(target_dev)) {
-        FILE *tf = fopen("/data/harmony/bthid_host_target", "r");
-        if (tf) {
-            char line[128];
-            while (fgets(line, sizeof(line), tf)) {
-                if (strncmp(line, "bdaddr=", 7) == 0) {
-                    sscanf(line + 7, "%31s", bdaddr);
-                }
-            }
-            fclose(tf);
-        }
-    }
+     * device goes to the default host, the one its hub_btstack pinned at the last pairing */
+    if (!bdaddr[0] && !device_is_home_assistant(target_dev)) default_bt_host(bt_inst, bdaddr, sizeof(bdaddr));
 
     int is_mqtt = 0;
     cJSON *j_men2 = cJSON_GetObjectItemCaseSensitive(target_dev, "mqttEnabled");
@@ -1520,7 +1673,9 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
                        ha_refusal_why(hrc));
             return hrc;
         }
-        if (ha_cmd.has_value) {
+        if (ha_cmd.has_by) {
+            if (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS) dcmd_set_by(ha_cmd.by);
+        } else if (ha_cmd.has_value) {
             if (strcmp(ha_cmd.kind, "select") == 0) dcmd_set_text(ha_cmd.str);
             else dcmd_set_number(ha_cmd.num);
         }
@@ -1535,8 +1690,9 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
     }
 
     /* also for a Home Assistant command once its gates passed: 12.3 counts a btTriggerDeviceId
-     * that names a HomeAssistant device among its references, so the trigger has to fire */
-    if (!t_skip_reason)
+     * that names a HomeAssistant device among its references, so the trigger has to fire. Once for a
+     * held key, at its press: a beat would start bt_reconnect.sh and its wait over */
+    if (!t_skip_reason && action != HW_BTN_ACTION_REPEAT && action != HW_BTN_ACTION_RELEASE)
         check_and_trigger_bt_reconnect_for_command(devs, target_id_str[0] ? target_id_str : target, dev_name, command);
 
     /* The code as saved (the device list stays held until the send is done): a copy of 4095
@@ -1723,6 +1879,7 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
     static uint64_t s_last_press_ms = 0;
     static char s_last_press_dev[64] = {0};
     static char s_last_press_cmd[64] = {0};
+    static double s_last_press_by = 0;
 
     struct timespec ts;
     /* when the request came in, before it waits for a send in progress */
@@ -1739,14 +1896,17 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
      * window runs from the arrival of the previous accepted press or tap: it used to run from
      * the end of the last send or release, which dropped a real quick second press. */
     /* A Home Assistant slider or select value is a new request, not a second press: a slider
-     * dragged sends its values in a burst, and the last one counts (12.4). A sequence's step
-     * is no pulse of a remote either: dropped, it would count as sent (g_macro_step, seq_step) */
+     * dragged sends its values in a burst, and the last one counts (12.4). A "by" is a key's press
+     * as any other: the same one twice would change the slider twice, another one is another key.
+     * A sequence's step is no pulse of a remote either: dropped, it would count as sent
+     * (g_macro_step, seq_step) */
+    double press_by = is_ha && ha_cmd.has_by ? ha_cmd.by : 0;
     int ha_valued = is_ha && ha_cmd.has_value;
     int is_step = g_macro_step || (g_ha_ctx && g_ha_ctx->seq_step);
     if ((action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS) && !ha_valued && !is_step) {
         if (s_last_press_ms > 0 &&
             strcmp(s_last_press_dev, actual_dev_id) == 0 &&
-            strcmp(s_last_press_cmd, debounce_cmd) == 0) {
+            strcmp(s_last_press_cmd, debounce_cmd) == 0 && s_last_press_by == press_by) {
             uint64_t elapsed = (arrival_ms > s_last_press_ms) ? (arrival_ms - s_last_press_ms) : 0;
             if (elapsed < 90) {
                 pthread_mutex_unlock(&s_hw_cmd_lock);
@@ -1757,6 +1917,7 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
         s_last_press_ms = arrival_ms;
         snprintf(s_last_press_dev, sizeof(s_last_press_dev), "%s", actual_dev_id);
         snprintf(s_last_press_cmd, sizeof(s_last_press_cmd), "%s", debounce_cmd);
+        s_last_press_by = press_by;
     }
 
     /* The gaps between two commands are for sequences (activity steps, command lists, API
@@ -1784,6 +1945,10 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
     {
         uint64_t sent_ms = (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)ts.tv_nsec / 1000000ULL;
         s_send_wait_ms = sent_ms > arrival_ms ? (uint32_t)(sent_ms - arrival_ms) : 0;
+    }
+
+    if (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS) {
+        command_noted(target_dev, target_cmd, command, is_ha ? &ha_cmd : NULL);
     }
 
     if (is_ha) {
@@ -1814,6 +1979,7 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
         s_last_cmd_name[sizeof(s_last_cmd_name) - 1] = '\0';
         pthread_mutex_unlock(&s_hw_cmd_lock);
         int mret = s_macro_handler ? s_macro_handler(actual_dev_id, target_cmd) : -1;
+        if (mret != 0 && s_state_hooks.undone) s_state_hooks.undone(t_noted_seq);
         if (!g_dry_run && mret == 0 && (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS)) {
             hub_led_pulse_ack();
         }
@@ -1848,7 +2014,9 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
             } else {
                 char adv_cmd[8 + 2 * BLE_ADV_MAX_LEN];
                 snprintf(adv_cmd, sizeof(adv_cmd), "adv %.*s\n", 2 * adv_len, hex);
-                ret = hub_send_btstack_cmd(adv_cmd);
+                bt_inst_id_t adv_inst;
+                bt_route_device(target_dev, BT_ROLE_ADV, adv_inst);
+                ret = hub_send_btstack_cmd_to(adv_inst, adv_cmd);
             }
         }
     } else if (is_bt) {
@@ -1876,13 +2044,13 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
             } else {
                 char bt_cmd[64];
                 snprintf(bt_cmd, sizeof(bt_cmd), "%s %s\n", is_connect ? "connect_host" : "disconnect_host", bdaddr);
-                ret = hub_send_btstack_cmd(bt_cmd) == 0 ? 0 : -1;
+                ret = hub_send_btstack_cmd_to(bt_inst, bt_cmd) == 0 ? 0 : -1;
             }
         } else if (strncmp(keycode_str, BT_SCRIPT_PREFIX, BT_SCRIPT_PREFIX_LEN) == 0) {
             /* a saved script runs once per tap or press, on its own thread (bt_script.c) */
             if (action == HW_BTN_ACTION_RELEASE || action == HW_BTN_ACTION_REPEAT) ret = 0;
             else {
-                ret = s_bt_script_handler ? s_bt_script_handler(actual_dev_id, bdaddr, keycode_str + BT_SCRIPT_PREFIX_LEN) : -1;
+                ret = s_bt_script_handler ? s_bt_script_handler(actual_dev_id, bt_inst, bdaddr, keycode_str + BT_SCRIPT_PREFIX_LEN) : -1;
                 /* not started: a retry within the duplicate filter's time gets the same answer */
                 if (ret != 0) s_last_press_ms = 0;
             }
@@ -1955,7 +2123,7 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
         }
 
         if (pipe_cmd[0]) {
-            int bfd = open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+            int bfd = open_bt_pipe(bt_inst);
             if (bfd >= 0) {
                 /* Target and command in one write: whole or not at all, and never with another
                  * writer's command between the two. They were two unchecked writes: a full pipe
@@ -1970,8 +2138,9 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
                  * hub_btstack (an older one) the line is the same as before. */
                 char label[64];
                 snprintf(label, sizeof(label), "'%.24s' (%.30s)", command, dev_name[0] ? dev_name : actual_dev_id);
-                uint32_t req = bt_ack_begin(label, action != HW_BTN_ACTION_RELEASE);
+                uint32_t req = bt_ack_begin_to(bt_inst, label, action != HW_BTN_ACTION_RELEASE);
                 dcmd_t *ev = req && !g_dry_run ? dcmd_take() : NULL;
+                cJSON *said = dcmd_sent_begin(ev); /* device_command waits for the reply, command_sent does not */
                 if (ev) bt_ack_on_done(req, bt_event_done, ev);
                 char req_txt[24] = "";
                 if (req) snprintf(req_txt, sizeof(req_txt), " req=%u", (unsigned)req);
@@ -1992,6 +2161,7 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
                 /* the key went to hub_btstack: its start, for a press or tap (GET /api/latency) */
                 if (ret == 0 && (action == HW_BTN_ACTION_PRESS || action == HW_BTN_ACTION_TAP))
                     key_trace_started(&g_key_trace, KEY_TRANSPORT_BT, 0);
+                dcmd_sent_tell(said, ret == 0);
                 if (ret != 0 && bt_ack_cancel(req)) dcmd_give(ev);
                 if (ret != 0) {
                     printf("[!] Bluetooth key not handed to hub_btstack (%s): %.*s\n", w < 0 ? strerror(werr) : "short write",
@@ -2230,11 +2400,11 @@ int hw_device_command_never_ir(const char *target, int match_mode,
 int hw_device_command_value_check_ref(const char *target, int match_mode,
                                       const char *command_id, const char *command,
                                       const char *transport, const char *plugin_id_filter,
-                                      const cJSON *value, int at_save) {
+                                      const cJSON *value, const cJSON *by, int at_save) {
     if (!target || !target[0] || ((!command_id || !command_id[0]) && (!command || !command[0]))) return 0;
     /* no value: the editors of today write none; such a binding saves, and at a press it sends
      * nothing and is logged "value required" (12.4) */
-    if (!value || cJSON_IsNull(value)) return 0;
+    if ((!value || cJSON_IsNull(value)) && (!by || cJSON_IsNull(by))) return 0;
     struct cfg_snap *snap = NULL;
     const cJSON *root = get_device_list_acquire(&snap);
     if (!root) return 0;
@@ -2248,7 +2418,7 @@ int hw_device_command_value_check_ref(const char *target, int match_mode,
         int r = ha_resolve(devs, dev, c, &hc);
         /* a command that is not exported is checked too: its value is saved with the binding. A
          * save takes a select option a catalog could offer (at_save) */
-        if (r == 0 || r == HW_ERR_HA_NOT_EXPORTED) rc = ha_value_check(devs, dev, c, &hc, value, at_save);
+        if (r == 0 || r == HW_ERR_HA_NOT_EXPORTED) rc = ha_value_check(devs, dev, c, &hc, value, by, at_save);
     }
     release_device_list(&snap);
     return rc;
@@ -2258,7 +2428,7 @@ int hw_device_command_value_check_ref(const char *target, int match_mode,
 static void value_refusal_why(int rc, const char *where, const char *dev, const char *cmd, char *why, size_t len) {
     if (!why || !len) return;
     snprintf(why, len, "%s: %s (device %s, command %s)",
-             rc == HW_ERR_HA_VALUE_REQUIRED ? "value required" : "value out of range",
+             rc == HW_ERR_VALUE_RANGE ? "value out of range" : ha_refusal_why(rc),
              where && where[0] ? where : "binding", dev && dev[0] ? dev : "?", cmd && cmd[0] ? cmd : "?");
 }
 
@@ -2286,7 +2456,7 @@ static int step_value_problem(const cJSON *st, const char *own_device, int at_sa
         cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(st, "command")),
         cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(st, "transport")),
         cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(st, "plugin")),
-        cJSON_GetObjectItemCaseSensitive(st, "value"), at_save);
+        cJSON_GetObjectItemCaseSensitive(st, "value"), NULL, at_save);
 }
 
 int hw_steps_value_check(const cJSON *steps, const char *own_device, const char *seq, int at_save, char *why,
@@ -2386,7 +2556,7 @@ static int bindings_check_rec(const cJSON *j, char *path, size_t plen, const cha
             int rc = hw_device_command_value_check_ref(
                 dev, 0, cid, cmd, cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(j, "transport")),
                 cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(j, "plugin")),
-                cJSON_GetObjectItemCaseSensitive(j, "value"), 1);
+                cJSON_GetObjectItemCaseSensitive(j, "value"), cJSON_GetObjectItemCaseSensitive(j, "by"), 1);
             if (rc != 0) {
                 value_refusal_why(rc, path, dev, cmd ? cmd : cid, why, why_len);
                 return rc;
@@ -2459,6 +2629,7 @@ static void *bt_own_key_event(const char *device, const char *command_id, const 
     if (cmd) {
         event_begin(dev, cmd, command, action);
         dcmd_set_transport("bt", NULL);
+        if (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS) command_noted(dev, cmd, command, NULL);
     }
     ha_ctx_pop(prev);
     release_device_list(&snap);
@@ -2629,7 +2800,8 @@ static int device_command_is_bt(const cJSON *dev, const cJSON *cmd) {
 
     const cJSON *type = cJSON_GetObjectItemCaseSensitive(dev, "type");
     if (cJSON_IsString(type) && type->valuestring &&
-        (strcasecmp(type->valuestring, "BT") == 0 || strcasestr(type->valuestring, "bluetooth"))) return 1;
+        (strcasecmp(type->valuestring, "BT") == 0 || strcasecmp(type->valuestring, "BTHID") == 0 ||
+         strcasestr(type->valuestring, "bluetooth"))) return 1;
     const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cmd, "name"));
     if (!name) name = "";
     return strncasecmp(code, "HID:", 4) == 0 || strncasecmp(code, "G:HID", 5) == 0 ||
@@ -2787,7 +2959,9 @@ int hw_bthid_send_report(const uint8_t *report, size_t len) {
     }
     snprintf(hex + hlen, sizeof(hex) - hlen, "\n");
 
-    int fd = open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+    bt_inst_id_t inst;
+    bt_route_role(BT_ROLE_HID_HOST, inst);
+    int fd = open_bt_pipe(inst);
     if (fd >= 0) {
         write(fd, hex, strlen(hex));
         close(fd);
@@ -2796,7 +2970,8 @@ int hw_bthid_send_report(const uint8_t *report, size_t len) {
     return -1;
 }
 
-static int device_bt_host_in(const cJSON *root, const char *device_id, char *out, size_t outlen) {
+/* The host of a device and, when inst is not NULL, its hub_btstack instance */
+static int device_bt_host_in(const cJSON *root, const char *device_id, char *out, size_t outlen, char *inst) {
     cJSON *devs = root ? cJSON_GetObjectItemCaseSensitive(root, "devices") : NULL;
     if (!devs || !cJSON_IsArray(devs)) return 0;
     cJSON *dev = NULL;
@@ -2807,6 +2982,9 @@ static int device_bt_host_in(const cJSON *root, const char *device_id, char *out
         else if (j_id && cJSON_IsString(j_id) && j_id->valuestring) snprintf(id_str, sizeof(id_str), "%s", j_id->valuestring);
         if (strcmp(id_str, device_id) != 0) continue;
 
+        bt_inst_id_t dev_inst;
+        bt_route_device(dev, BT_ROLE_HID_HOST, dev_inst);
+        if (inst) snprintf(inst, sizeof(bt_inst_id_t), "%s", dev_inst);
         cJSON *j_bta = cJSON_GetObjectItemCaseSensitive(dev, "bdaddr");
         if (!j_bta) j_bta = cJSON_GetObjectItemCaseSensitive(dev, "btHost");
         if (j_bta && cJSON_IsString(j_bta) && hub_valid_bdaddr(j_bta->valuestring)) {
@@ -2816,16 +2994,12 @@ static int device_bt_host_in(const cJSON *root, const char *device_id, char *out
         /* Same fallback as the send path: a BT device without an address uses the default host */
         cJSON *j_type = cJSON_GetObjectItemCaseSensitive(dev, "type");
         int is_bt = (j_type && cJSON_IsString(j_type) && j_type->valuestring &&
-                     (strcasecmp(j_type->valuestring, "BT") == 0 || strcasestr(j_type->valuestring, "bluetooth"))) ||
+                     (strcasecmp(j_type->valuestring, "BT") == 0 || strcasecmp(j_type->valuestring, "BTHID") == 0 ||
+                      strcasestr(j_type->valuestring, "bluetooth"))) ||
                     (device_is_combined(dev) && (device_transports(dev, NULL) & DEV_TR_BT));
         if (!is_bt) return 0;
-        FILE *tf = fopen("/data/harmony/bthid_host_target", "r");
-        if (!tf) return 0;
-        char line[128], addr[32] = {0};
-        while (fgets(line, sizeof(line), tf)) {
-            if (strncmp(line, "bdaddr=", 7) == 0) sscanf(line + 7, "%31s", addr);
-        }
-        fclose(tf);
+        char addr[32];
+        default_bt_host(dev_inst, addr, sizeof(addr));
         if (!hub_valid_bdaddr(addr)) return 0;
         snprintf(out, outlen, "%s", addr);
         return 1;
@@ -2833,40 +3007,51 @@ static int device_bt_host_in(const cJSON *root, const char *device_id, char *out
     return 0;
 }
 
-int hw_device_bt_host(const char *device_id, char *out, size_t outlen) {
+int hw_device_bt_host_inst(const char *device_id, char *out, size_t outlen, char *inst) {
+    if (inst) snprintf(inst, sizeof(bt_inst_id_t), "%s", BT_INSTANCE_DEFAULT);
     if (!device_id || !device_id[0] || !out || outlen < 18) return 0;
     out[0] = '\0';
     struct cfg_snap *snap = NULL;
     const cJSON *root = get_device_list_acquire(&snap);
-    int found = device_bt_host_in(root, device_id, out, outlen);
+    int found = device_bt_host_in(root, device_id, out, outlen, inst);
     release_device_list(&snap);
     return found;
 }
 
+int hw_device_bt_host(const char *device_id, char *out, size_t outlen) {
+    return hw_device_bt_host_inst(device_id, out, outlen, NULL);
+}
+
 int hw_device_bt_disconnect(const char *device_id) {
     char addr[32];
-    if (!hw_device_bt_host(device_id, addr, sizeof(addr))) return -1;
+    bt_inst_id_t inst;
+    if (!hw_device_bt_host_inst(device_id, addr, sizeof(addr), inst)) return -1;
     char cmd[64];
     snprintf(cmd, sizeof(cmd), "disconnect_host %s\n", addr);
     printf("[*] BT: closing the link of device %s (host %s) after its power off\n", device_id, addr);
     fflush(stdout);
     /* Through the key pipe, behind the device's power-off key: over the command socket the
      * close could overtake the key still waiting in the pipe, and the device stayed on */
-    int fd = g_dry_run ? -1 : open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+    int fd = g_dry_run ? -1 : open_bt_pipe(inst);
     if (fd >= 0) {
         ssize_t w = write(fd, cmd, strlen(cmd));
         close(fd);
         if (w == (ssize_t)strlen(cmd)) return 0;
     }
-    return hub_send_btstack_cmd(cmd);
+    return hub_send_btstack_cmd_to(inst, cmd);
 }
 
+/* RELEASE on every instance's key pipe: 0 when one took it */
 int hw_bt_release_all(void) {
-    int fd = open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
-    if (fd < 0) return -1;
-    ssize_t w = write(fd, "RELEASE\n", 8);
-    close(fd);
-    return (w == 8) ? 0 : -1;
+    bt_inst_id_t ids[BT_ADAPTERS_MAX];
+    int n = bt_route_instances(ids), took = 0;
+    for (int i = 0; i < n; i++) {
+        int fd = open_bt_pipe(ids[i]);
+        if (fd < 0) continue;
+        took += write(fd, "RELEASE\n", 8) == 8;
+        close(fd);
+    }
+    return took ? 0 : -1;
 }
 
 /* The plugin's reply to a step that waits for it is the result of the step's command */
@@ -2880,6 +3065,13 @@ static void plugin_event_done(void *arg, int ok, const char *reason) {
 static void plugin_step_done(void *arg, int ok, const char *reason) {
     dcmd_step_done((unsigned)(uintptr_t)arg, ok > 0 ? DCMD_ACKED : ok == 0 ? DCMD_FAILED : DCMD_SENT,
                    ok != 0 ? NULL : reason && reason[0] ? reason : "the plugin refused it");
+}
+
+/* A queued command never reached its on-demand plugin (plugin_drop_fn): the device did not get it, so
+ * its assumed state goes back, and whoever waits for the reply hears why */
+static void plugin_dropped(const char *req_id, unsigned seq, const char *reason) {
+    if (seq && s_state_hooks.undone) s_state_hooks.undone(seq);
+    plugin_ipc_fail(req_id, reason);
 }
 
 int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name,
@@ -2903,13 +3095,10 @@ int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char
         return 0;
     }
 
-    int s = socket(AF_UNIX, SOCK_DGRAM, 0);
-    if (s < 0) return -1;
-
-    struct sockaddr_un sun;
-    memset(&sun, 0, sizeof(sun));
-    sun.sun_family = AF_UNIX;
-    strncpy(sun.sun_path, sock_path, sizeof(sun.sun_path) - 1);
+    int on_demand = plugin_mgr_is_on_demand(plugin_id);
+    if (on_demand && (action == HW_BTN_ACTION_RELEASE || action == HW_BTN_ACTION_REPEAT)) {
+        return 0;
+    }
 
     char req_id[PLUGIN_IPC_REQ_ID_MAX] = {0};
     int replies = g_ha_ctx && dcmd_transport() && (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS);
@@ -2925,6 +3114,7 @@ int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char
     }
     if (want_reply || step) plugin_ipc_track_end();
     dcmd_t *ev = want_reply && req_id[0] ? dcmd_take() : NULL;
+    cJSON *said = dcmd_sent_begin(ev); /* device_command waits for the reply, command_sent does not */
     if (ev && plugin_ipc_on_reply(req_id, plugin_event_done, ev) != 0) {
         dcmd_give(ev);
         ev = NULL;
@@ -2966,23 +3156,38 @@ int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char
     char *json = msg ? cJSON_PrintUnformatted(msg) : NULL;
     ssize_t sent = -1;
     if (json) {
-        /* Never waits: this runs under the lock of every device send, and a plugin busy with
-         * a slow device (its queue full) stalled IR and Bluetooth keys behind it */
-        sent = sendto(s, json, strlen(json), MSG_DONTWAIT, (struct sockaddr *)&sun, sizeof(sun));
-        int werr = errno;
-        if (sent <= 0 && ev && plugin_ipc_take_back(req_id)) dcmd_give(ev); /* ends with this failure */
-        if (sent <= 0 && step && plugin_ipc_take_back(req_id)) dcmd_give_step(step);
-        errno = werr;
-        if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            printf("[!] Plugin '%s' busy (queue full): '%s' %s dropped\n", plugin_id, command, action_str);
-            dcmd_note(DCMD_FAILED, "plugin busy");
+        if (on_demand) {
+            int rc = plugin_mgr_send_on_demand(plugin_id, json, plugin_dropped, req_id, t_noted_seq);
+            sent = rc == 0 ? 1 : -1;
+            if (sent <= 0 && ev && plugin_ipc_take_back(req_id)) dcmd_give(ev);
+            if (sent <= 0 && step && plugin_ipc_take_back(req_id)) dcmd_give_step(step);
+            if (rc == PLUGIN_ERR_BUSY) dcmd_note(DCMD_FAILED, "plugin busy");
+            else if (rc == PLUGIN_ERR_CANNOT_RUN) dcmd_note(DCMD_FAILED, "the plugin cannot run on this Hub (update it)");
+        } else {
+            int s = socket(AF_UNIX, SOCK_DGRAM, 0);
+            struct sockaddr_un sun;
+            memset(&sun, 0, sizeof(sun));
+            sun.sun_family = AF_UNIX;
+            strncpy(sun.sun_path, sock_path, sizeof(sun.sun_path) - 1);
+            /* Never waits: this runs under the lock of every device send, and a plugin busy with
+             * a slow device (its queue full) stalled IR and Bluetooth keys behind it */
+            if (s >= 0) sent = sendto(s, json, strlen(json), MSG_DONTWAIT, (struct sockaddr *)&sun, sizeof(sun));
+            int werr = errno;
+            if (s >= 0) close(s);
+            if (sent <= 0 && ev && plugin_ipc_take_back(req_id)) dcmd_give(ev); /* ends with this failure */
+            if (sent <= 0 && step && plugin_ipc_take_back(req_id)) dcmd_give_step(step);
+            errno = werr;
+            if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                printf("[!] Plugin '%s' busy (queue full): '%s' %s dropped\n", plugin_id, command, action_str);
+                dcmd_note(DCMD_FAILED, "plugin busy");
+            }
         }
         free(json);
     } else {
         if (ev && plugin_ipc_take_back(req_id)) dcmd_give(ev);
         if (step && plugin_ipc_take_back(req_id)) dcmd_give_step(step);
     }
+    dcmd_sent_tell(said, sent > 0);
     if (msg) cJSON_Delete(msg);
-    close(s);
     return (sent > 0) ? 0 : -1;
 }

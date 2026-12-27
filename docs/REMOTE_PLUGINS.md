@@ -24,7 +24,7 @@ app reaches the Hub only through the gateway below.
 
 ## 1. Package
 
-A `.tar.gz` of at most 1 MB (3 MB unpacked, 160 files, 4 folder levels):
+A `.tar.gz` of at most 4 MB (8 MB unpacked; 1 MB and 3 MB on remotes up to 4.1.0, and 1 MB for an upload through the web UI; 160 files, 4 folder levels):
 
 ```
 manifest.json      required
@@ -78,9 +78,15 @@ installed into `/data/themes/<id>/`, so day/night switching, font sizes and the 
 work. The folder's `manifest.json` is what marks it as a plugin theme: the remote never installs
 over, or removes, a theme folder without one (a built-in one).
 
-- **Reserved names.** `classic`, the firmware's own themes (`colourful`, `dark`, `light`,
-  `original`) and the shared folders (`icons`, `custom`) are refused as ids: a remote firmware
-  update replaces those folders.
+- **Reserved names.** `classic`, the firmware's own themes (`colourful`, `original`) and the
+  shared folders (`icons`, `custom`) are refused as ids: a remote firmware update replaces those
+  folders.
+- **Dark and Light.** The firmware no longer ships `dark` and `light`, to keep the remote's
+  update small: they are packages in the official repository. A remote keeps the copy an older
+  update installed (that copy has no `manifest.json`); a package of the same id replaces it, and
+  it can be removed like any plugin theme. Without them the default day and night themes are
+  Colourful and Classic. A theme the Hub picks in the settings push (Dark or Light from the
+  app) that the remote does not have is ignored: the remote keeps the theme it shows.
 - **Bundled themes.** `aurora`, `dusk`, `tide`, `original-aurora`, `original-dusk` and
   `original-tide` come with the firmware and are also packages in the official repository. The
   firmware's copy has a `manifest.json` with `"bundled": true`, so the remote lists it as a plugin
@@ -91,7 +97,7 @@ over, or removes, a theme folder without one (a built-in one).
   A package never carries `bundled` (both sides refuse it). Firmware from before the bundled
   manifests shipped these folders without one; a package replaces those too.
 - **`assets`.** A variant may take the fonts and icons of a built-in theme (`"assets": "original"`,
-  `"assets": "colourful"`) or its own; never those of another plugin theme, which could be removed
+  `"assets": "colourful"`) or its own (not `dark` or `light`, which are plugins now); never those of another plugin theme, which could be removed
   under it (so not those of a bundled theme either).
 - **`needs`.** `theme.json` may list features it needs (`"needs": ["rows.flat", "layout.grid"]`).
   A remote that lacks one refuses the theme at install (`RF_PLUGIN_ERR_NEEDS`) instead of drawing
@@ -265,7 +271,7 @@ does not know a package installed this way, and its app gets no gateway access u
 installs it through the Hub and accepts its permissions.
 
 `put` copies a data file into an installed app's own folder (`/data/plugin-data/<id>`), for what
-is too large for a package (1 MB) or may not be published with it, such as a game's data file:
+is too large for a package (4 MB) or may not be published with it, such as a game's data file:
 
 ```sh
 python tools/remote_plugin.py put doom DOOM.WAD     # 11 MB: about 20 s over USB
@@ -309,7 +315,7 @@ so an app cannot reach users, tokens, network settings or updates.
 | `activity.stop` | `activity` | | |
 | `devices.list` | `devices.read` | `device` (optional) | `devices`: `id`, `name`; with `device`, that one with `commands` |
 | `devices.state` | `devices.read` | `deviceId` | as `device_state` |
-| `devices.command` | `devices` | `deviceId`, `command`, `cmdAction`, `repeat`, `hold`, `value` | as `send_command`, on the device's own transport |
+| `devices.command` | `devices` | `deviceId`, `command`, `cmdAction`, `repeat`, `hold`, `value`, `by` | as `send_command`, on the device's own transport |
 | `ir.raw` | `ir.raw` | `timings`, `frequency`, `port`, `repeats` | `count`, `duration_ms` |
 | `bt.status` | `bt` | | `pairing`, `profile`, `pin`, `hosts`, `connected`, `powered` |
 | `bt.key`, `bt.text`, `bt.mouse` | `bt` | as the WebSocket actions | |

@@ -2,6 +2,7 @@ import { t, type MessageKey } from '../../lib/i18n/index.svelte';
 import { commandOf } from '../../lib/services/devices';
 import type { Activity, Device, DeviceCommand } from '../../lib/services/types';
 import { activityDeviceIds } from '../activities/sequence';
+import { changeRepeats, haValueSpec, nameWithStep } from '../devices/ha-value';
 
 /** What a key sends: one command of one device. */
 export interface KeyBinding {
@@ -9,6 +10,10 @@ export interface KeyBinding {
   readonly command: DeviceCommand;
   /** The fixed value a saved button sends with a Home Assistant command (docs/API.md 12.4). */
   readonly value?: number | string;
+  /** Instead of `value`: how much the button changes a slider by (12.4). */
+  readonly by?: number;
+  /** The unit of `by`, which a Combined device's slider has on another device; none if unknown. */
+  readonly unit?: string;
   /**
    * The caption of a key saved in a layout, in place of its role's (docs/UI_DESIGN.md 7.3): the
    * one the admin gave it, or its command's name when it sends none of the role's commands.
@@ -17,15 +22,20 @@ export interface KeyBinding {
 }
 
 /** The colours a key can have, drawn with the `--key-*` tokens. */
-export type KeyColour = 'red' | 'green' | 'yellow' | 'blue';
+export const KEY_COLOURS = ['red', 'green', 'yellow', 'blue'] as const;
+export type KeyColour = (typeof KEY_COLOURS)[number];
 
 /** A key of the remote: its caption (also its name), what it sends and how a hold acts. */
 export interface RemoteKey {
+  /** Which of the app's keys it is; a button of the user's is none. */
+  readonly role?: KeyRole;
   readonly label: string;
   /** Null when no device of the remote has the command: the key shows, inactive. */
   readonly binding: KeyBinding | null;
   /** A held key repeats (press, hold, release); otherwise it fires once, when it is let go. */
   readonly repeats: boolean;
+  /** Its label is the user's or its command's: it shows in place of the role's icon. */
+  readonly captioned?: boolean;
   /** The colour the admin gave a saved button: decoration only, it never says a state. */
   readonly tint?: KeyColour;
 }
@@ -190,6 +200,9 @@ const LABELS: Readonly<Record<KeyRole, MessageKey>> = {
   blue: 'remote.key_blue',
 };
 
+export const isKeyRole = (value: unknown): value is KeyRole =>
+  typeof value === 'string' && Object.hasOwn(LABELS, value);
+
 /** The name of a role's key: `Menu`. */
 export const roleLabel = (role: KeyRole): string => t(LABELS[role]);
 
@@ -200,21 +213,26 @@ export const roleLabel = (role: KeyRole): string => t(LABELS[role]);
 export function roleKey(role: KeyRole, bindings: KeyBindings): RemoteKey {
   const binding = bindings[role] ?? null;
   return {
+    role,
     label: binding?.label ?? roleLabel(role),
+    captioned: binding?.label !== undefined,
     binding,
-    repeats: binding !== null && holdRepeats(binding.command),
+    repeats: binding !== null && bindingRepeats(binding),
   };
 }
 
+/** The command a key sends, with the step it changes a slider by: "Brightness +5 %". */
+export const sentName = ({ command, by, unit }: KeyBinding): string =>
+  nameWithStep(command.name, unit, by);
+
 /** "OK → Shield · Select": what a key sends, for the status line and the hover preview. */
 export function keyTarget({ label, binding }: RemoteKey): string {
-  return binding
-    ? t('remote.key_target', {
-        key: label,
-        device: binding.device.name,
-        command: binding.command.name,
-      })
-    : t('remote.key_unbound', { key: label });
+  if (!binding) return t('remote.key_unbound', { key: label });
+  return t('remote.key_target', {
+    key: label,
+    device: binding.device.name,
+    command: sentName(binding),
+  });
 }
 
 /** Whether `name` is one of the commands the key of `role` looks for, matched as the legacy remote does. */
@@ -336,6 +354,22 @@ export function holdRepeats(command: DeviceCommand, caption = ''): boolean {
   const name = fold(command.name);
   if (FIRES_ONCE.test(name)) return false;
   return repeatsByName(name) || repeatsByName(fold(caption));
+}
+
+/**
+ * {@link holdRepeats} for what a key sends: a step that changes a slider (docs/API.md 12.4) goes on
+ * changing it whatever the command is named, a thermostat's target once per press. A Combined
+ * device's command names its slider only with all `devices`; the Hub keeps the rule without them.
+ */
+export function bindingRepeats(
+  { device, command, by }: KeyBinding,
+  caption = '',
+  devices: readonly Device[] = [device],
+): boolean {
+  if (by === undefined) return holdRepeats(command, caption);
+  if (command.commandClass === 'fire_once') return false;
+  const spec = haValueSpec(device, command, devices);
+  return spec === null || changeRepeats(spec);
 }
 
 /**

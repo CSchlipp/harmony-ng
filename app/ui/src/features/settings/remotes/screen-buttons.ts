@@ -2,14 +2,15 @@ import { commandIndex, commandSlot } from '../../../lib/services/devices';
 import type {
   Activity,
   Device,
+  DeviceCommand,
   RemoteKeyPage,
   RemoteScreenButton,
   RemoteSlotMap,
 } from '../../../lib/services/types';
 import { isRecord } from '../../../lib/util/guards';
 import { FAVORITES_OPTIONS, withActivityKey } from './binding-source';
-import { REMOTE_COMMANDS_MAX } from '../../devices/devices';
-import { bindingValueSpec, valueText } from '../../devices/ha-value';
+import { commandTitle, haKind, REMOTE_COMMANDS_MAX } from '../../devices/devices';
+import { bindingValueSpec, boundText, firstOffered } from '../../devices/ha-value';
 import { actionKindOf, commandsOf, deviceById, fixedValue, withMinutes } from './button-map';
 
 /**
@@ -97,19 +98,24 @@ export function slotScreenEntries(map: RemoteSlotMap): number {
 }
 
 /**
- * What the Hub shows on a device page without a list of its own: each command of the device, the
- * first 255 (rf_config_push.c).
+ * What the remote shows on a device page without a list of its own: each command of the device, the
+ * first 255 (rf_config_push.c). A Home Assistant device's have their labels, its sliders first
+ * (docs/HARMONY_RF_PROTOCOL.md 5.3): a list started from them changes nothing on the remote yet.
  */
 export function deviceScreenButtons(device: Device | null): ScreenButton[] {
   if (!device) return [];
-  return commandsOf(device)
-    .slice(0, MAX_SCREEN_BUTTONS.device)
-    .map((command) => ({
-      label: command.name,
-      deviceId: String(device.id),
-      command: command.name,
-      ...commandSlot(command),
-    }));
+  const sent = commandsOf(device).slice(0, MAX_SCREEN_BUTTONS.device);
+  // Drawn greyed, one that is no longer exported is an ordinary row there.
+  const slider = (command: DeviceCommand) =>
+    device.type === 'HomeAssistant' &&
+    haKind(device, command, []) === 'slider' &&
+    command.ha?.exported !== false;
+  return [...sent.filter(slider), ...sent.filter((command) => !slider(command))].map((command) => ({
+    label: commandTitle(device, command, []),
+    deviceId: String(device.id),
+    command: command.name,
+    ...commandSlot(command),
+  }));
 }
 
 /**
@@ -220,15 +226,15 @@ export function screenButtonForm(
 ): ScreenButtonForm {
   // The Hub reads `targetDevice` when a button has no `deviceId` (rf_keymap.c).
   const target = button.deviceId ?? button.targetDevice ?? deviceId;
-  const commands = commandsOf(deviceById(devices, target));
-  const index = button.command ? commandIndex(commands, button) : commands.length > 0 ? 0 : -1;
+  const device = deviceById(devices, target);
+  const index = button.command ? commandIndex(commandsOf(device), button) : firstOffered(device);
   return {
     label: button.label ?? '',
     action: keepsAction(button) ? 'kept' : isSleepTimer(button) ? 'sleep_timer' : 'command',
     deviceId: target,
     commandIndex: index >= 0 ? String(index) : '',
     value: button.command
-      ? valueText(bindingValueSpec(deviceById(devices, target), button, devices), button.value)
+      ? boundText(bindingValueSpec(deviceById(devices, target), button, devices), button)
       : '',
     sleepMinutes: button.minutes === undefined ? '' : String(button.minutes),
     width: widthOf(button),
@@ -249,6 +255,7 @@ const TARGET_FIELDS = [
   'plugin',
   'minutes',
   'value',
+  'by',
   'activityId',
   'targetActivity',
   'layer',
@@ -260,7 +267,8 @@ const TARGET_FIELDS = [
 /**
  * The button the form describes, keeping what the editor does not show (its long and
  * double press, an action it does not offer); `null` while it
- * names no command. An empty label takes the command's name, or `sleepLabel` for the sleep timer.
+ * names no command. An empty label takes the command's title (a Home Assistant command's label, else
+ * its name), or `sleepLabel` for the sleep timer.
  */
 export function screenButtonFromForm(
   form: ScreenButtonForm,
@@ -301,7 +309,7 @@ export function screenButtonFromForm(
         form.value,
       ),
     );
-    name = command.name;
+    name = commandTitle(deviceById(devices, form.deviceId)!, command, devices);
   }
   next.label = cutLabel(form.label.trim() || name);
   if (form.width === '100') delete next.width;

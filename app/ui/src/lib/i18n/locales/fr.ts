@@ -32,6 +32,7 @@ const fr: Catalog = {
     route_error: 'Cet écran n’a pas pu être chargé.',
   },
   screen: {
+    combine_devices: 'Combiner des appareils',
     device_settings: 'Réglages de l’appareil',
     activity_editor: 'Modifier l’activité',
     activity_new: 'Nouvelle activité',
@@ -59,8 +60,10 @@ const fr: Catalog = {
     retry: 'Réessayer',
     delete: 'Supprimer',
     back: 'Retour',
+    done: 'Terminé',
     show_password: 'Afficher le mot de passe',
     hide_password: 'Masquer le mot de passe',
+    reorder: 'Réorganiser',
   },
   counts: {
     activities: {
@@ -90,6 +93,7 @@ const fr: Catalog = {
     },
     switched_at: 'Basculée à {sec} s ({ms} ms)',
     end_at: 'Tout envoyé à {sec} s ({ms} ms)',
+    waits: 'Les étapes qui attendent une confirmation peuvent durer plus longtemps qu’indiqué.',
     phase_exit: 'Quitter {name}',
     phase_power_off: 'Éteindre {name}',
     phase_power_on: 'Allumer {name}',
@@ -115,6 +119,8 @@ const fr: Catalog = {
     command: 'Commande',
     delay: 'Délai',
     deferred_badge: 'Différée',
+    condition: 'Condition',
+    condition_row: 'Le Hub vérifie un appareil et exécute l’une des deux listes d’étapes',
     device_id: 'Appareil {id}',
   },
   devices: {
@@ -183,13 +189,28 @@ const fr: Catalog = {
   ha_value: {
     level: 'Valeur (%)',
     level_hint: 'De 0 à 100, par exemple une luminosité de 60 %, au dixième près.',
+    degrees: 'Valeur ({unit})',
+    degrees_hint: 'De {low} à {high}, par pas de {step}.',
     option: 'Valeur',
     none: 'Aucune valeur',
     missing: 'Pas encore de valeur : le Hub n’envoie rien tant qu’aucune n’est choisie.',
     range:
       'Un pourcentage de 0 à 100. D’ici là, la valeur n’est pas enregistrée et le Hub n’envoie rien.',
+    degrees_range:
+      'Un nombre de {low} à {high}. D’ici là, la valeur n’est pas enregistrée et le Hub n’envoie rien.',
     not_an_option:
       '{value} n’est pas proposé pour le moment. La valeur reste enregistrée et le Hub n’envoie rien tant que l’appareil ne la propose pas à nouveau.',
+    way: 'Effet d’un appui',
+    set: 'Régler sur',
+    increase: 'Augmenter de',
+    decrease: 'Diminuer de',
+    amount: 'Quantité ({unit})',
+    amount_hint:
+      'Par pas de {step}, jusqu’à {max} {unit}, à partir de la valeur de l’appareil à ce moment-là.',
+    by_range:
+      'Un nombre jusqu’à {max} {unit}, supérieur à 0. D’ici là, la valeur n’est pas enregistrée et le Hub n’envoie rien.',
+    no_by:
+      'Home Assistant ne propose pas de pas pour cette commande pour le moment. Le Hub n’envoie rien d’ici là.',
   },
   device_new: {
     add: 'Ajouter un appareil',
@@ -213,6 +234,20 @@ const fr: Catalog = {
     template_help: 'Les modèles arrivent avec leurs commandes, prêtes à l’emploi.',
     setup_question: 'Terminez les réglages',
     setup_help: 'Vérifiez le nom, gardez les transports voulus et remplissez les champs.',
+    commands_question: 'Comment voulez-vous ajouter ses commandes ?',
+    commands_help:
+      '{name} est créé. Ajoutez ses commandes maintenant, ou plus tard dans son onglet Commandes.',
+    commands_ways: 'Façons d’ajouter des commandes',
+    commands_learn: 'Apprendre de sa télécommande',
+    commands_learn_help: 'Appuyez sur chaque touche de la télécommande devant le Hub.',
+    commands_search: 'Chercher dans les bases de données',
+    commands_search_help: 'Trouvez sa marque et son modèle, puis importez ses codes.',
+    commands_paste: 'Coller un code',
+    commands_paste_help: 'Un code ou une liste de codes que vous avez déjà.',
+    commands_add: 'Ajouter des commandes {transport}',
+    commands_net_help: 'Saisissez son adresse, puis ses commandes.',
+    commands_plugin_help: 'Depuis le catalogue du plugin, ou avec un code personnalisé.',
+    commands_later: 'Plus tard',
     kinds: 'Types d’appareil',
     chosen: 'Choisi',
     kind_ir: 'Infrarouge',
@@ -514,6 +549,40 @@ const fr: Catalog = {
       'Ce qui utilise ce jeton, comme Home Assistant ou un script, cesse de fonctionner.',
     revoked: 'Jeton d’accès {name} révoqué',
   },
+  ssh_keys: {
+    title: 'Clés SSH',
+    intro:
+      'Clés publiques autorisées à se connecter au Hub en SSH en tant que root. Le serveur SSH du Hub n’accepte que les clés Ed25519.',
+    need_sign_in:
+      'Activez la connexion pour ajouter ou retirer des clés SSH : une clé donne un shell root sur le Hub.',
+    load_failed: 'Les clés SSH n’ont pas pu être lues.',
+    none: 'Aucune clé SSH',
+    not_for_server: 'refusée par le serveur SSH du Hub',
+    has_options: 'avec options de clé',
+    add: 'Ajouter une clé SSH',
+    add_detail: 'Collez une clé publique, par exemple la ligne de ~/.ssh/id_ed25519.pub',
+    add_message:
+      'Quiconque détient la clé privée de cette clé publique peut se connecter au Hub en tant que root.',
+    add_submit: 'Ajouter',
+    key: 'Clé publique',
+    key_hint: 'Une ligne : ssh-ed25519 AAAA… et un commentaire facultatif.',
+    key_required: 'Collez une clé publique.',
+    key_one_line: 'Collez une seule clé sur une ligne.',
+    key_type:
+      'Commencez par le type de clé (ssh-ed25519, ssh-rsa ou ecdsa-sha2-nistp256/384/521), sans options avant.',
+    added: 'Clé SSH {name} ajoutée',
+    remove: 'Retirer',
+    remove_named: 'Retirer {name}',
+    remove_title: 'Retirer {name} ?',
+    remove_message:
+      'Les ordinateurs qui se connectent avec cette clé ne pourront plus utiliser SSH sur le Hub.',
+    removed: 'Clé SSH {name} retirée',
+    keep_last: 'La dernière clé SSH reste : ajoutez-en d’abord une autre.',
+    keep_last_ed25519:
+      'La dernière clé Ed25519 reste : le serveur SSH du Hub n’accepte que celles-ci. Ajoutez-en d’abord une autre.',
+    ed25519_first:
+      'Ajoutez d’abord une clé Ed25519 : le serveur SSH du Hub n’accepte que celles-ci, et la connexion par mot de passe cesse dès que le fichier contient une clé.',
+  },
   access_check: {
     banner:
       'La connexion a été activée : vérifiez les comptes et les jetons d’accès qui pouvaient utiliser le Hub.',
@@ -593,6 +662,16 @@ const fr: Catalog = {
     enter_address: 'Saisir une adresse',
   },
   commands: {
+    bt_modifiers: 'Touches de modification',
+    bt_chord: 'Envoie {chord}',
+    bt_modifiers_hint:
+      'Ctrl, Maj, Alt et Win vont avec une touche du clavier : lettre, chiffre, touche F, flèche ou touche nommée.',
+    bt_modifiers_none:
+      'Ce code ne prend pas de touches de modification : les touches multimédia, PS3 et les codes clavier sans nom de touche partent tels quels.',
+    bt_modifiers_ps3:
+      'L’hôte est une PlayStation 3 : il ne reçoit ni Ctrl, ni Maj, ni Alt, ni Win.',
+    bt_modifiers_media:
+      'L’hôte n’a pas de page clavier : il ne reçoit ni Ctrl, ni Maj, ni Alt, ni Win.',
     new_macro: 'Nouvelle séquence',
     edit_macro: 'Modifier la séquence',
     remove: 'Supprimer',
@@ -980,7 +1059,6 @@ const fr: Catalog = {
     changed_elsewhere:
       'La carte des touches a changé sur le Hub. Rechargez-la pour voir le changement ; vos modifications non enregistrées seront alors perdues.',
     reload: 'Recharger',
-    copy: "Copier d'un emplacement",
     copy_title: "Copier vers l'emplacement {slot}",
     copy_message:
       "Le Hub remplace la carte des touches enregistrée de cet emplacement par celle de l'autre.",
@@ -1001,6 +1079,27 @@ const fr: Catalog = {
     copy_empty:
       'Aucune copie. La source ne contient aucune affectation de touche utilisable par cette télécommande.',
     copy_failed: "Le Hub n'a pas copié l'emplacement : {error}",
+    copy_web: 'Télécommande web · {activity}',
+    copy_web_title: 'Copier vers la télécommande web',
+    copy_keys_message:
+      'Copie les commandes d’appareil des touches que les deux télécommandes ont en commun, dans cette activité seulement. Rien n’est envoyé au Hub avant l’enregistrement.',
+    copy_keys_none: 'Rien à copier : aucune touche ne changerait.',
+    copy_keys_changed: {
+      one: '{count} touche va changer : {keys}',
+      other: '{count} touches vont changer : {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} touche envoie déjà la même commande : {keys}',
+      other: '{count} touches envoient déjà la même commande : {keys}',
+    },
+    copy_skipped_source: 'Ignorées, aucune commande d’appareil sur la source : {keys}',
+    copy_skipped_kept: 'Ignorées, utilisées pour autre chose sur cette télécommande : {keys}',
+    copy_skipped_absent: 'Ignorées, absentes de la télécommande web : {keys}',
+    keys_copied: {
+      one: '{count} touche copiée. Enregistrez pour la conserver.',
+      other: '{count} touches copiées. Enregistrez pour les conserver.',
+    },
+    copy_web_failed: 'La télécommande web n’a pas pu être lue : {error}',
     picture_label: 'Touches de la télécommande',
     live_hint: 'Appuyez sur une touche de la télécommande pour la trouver ici.',
     live_last: 'Dernière touche pressée sur la télécommande : {key}',
@@ -1075,6 +1174,8 @@ const fr: Catalog = {
     hint_name: "Rien n'est affecté : le Hub envoie la commande du même nom de l'appareil.",
     hint_fixed: "Le Hub arrête toujours l'activité avec cette touche.",
     hint_layer: "Absente de cette couche : l'affectation de l'activité s'applique.",
+    hint_device:
+      "Rien n'est affecté sur la page de cet appareil : la touche fait ce qu'elle fait en dehors, montré ici pour {activity}. Affectez la touche pour le remplacer sur cette page.",
     hint_reserved:
       "Une touche de navigation de cette activité : elle pilote l'écran et n'est pas envoyée au Hub.",
     turns_off: "Arrête l'activité",
@@ -1099,6 +1200,59 @@ const fr: Catalog = {
     preset_apply: {
       one: 'Affecter {count} touche',
       other: 'Affecter {count} touches',
+    },
+  },
+  favorites_import: {
+    open: 'Importer des chaînes',
+    title: 'Importer des chaînes',
+    message:
+      'Collez une liste de chaînes ou choisissez un fichier. Chaque chaîne devient un favori qui envoie son numéro : une séquence « Channel <numéro> » de l’appareil, enregistrée tout de suite sur le Hub. Les favoris eux-mêmes vont sur le Hub avec « Enregistrer sur le Hub ».',
+    list: 'Liste de chaînes',
+    list_hint:
+      'Une chaîne par ligne : numéro, nom et éventuellement un id d’icône (virgule, point-virgule ou tabulation entre). Les listes M3U avec tvg-chno marchent aussi.',
+    file: 'Ou lire un fichier (CSV, texte, M3U)',
+    device: 'Appareil qui change de chaîne',
+    enter: 'Envoyer {command} après le numéro',
+    mode: 'Favoris',
+    append: {
+      one: 'Ajouter après le {count} favori présent',
+      other: 'Ajouter après les {count} favoris présents',
+    },
+    replace: 'Remplacer les favoris présents',
+    preview: 'Chaînes trouvées',
+    summary: {
+      one: '{count} chaîne à importer, {skipped} ignorée(s).',
+      other: '{count} chaînes à importer, {skipped} ignorée(s).',
+    },
+    no_number: 'Ligne {line} : pas de numéro de chaîne',
+    too_long: 'Ligne {line} : trop de chiffres pour une séquence',
+    duplicate: 'Ligne {line} : déjà listée',
+    over_limit: 'Ligne {line} : au-delà des 48 favoris',
+    name_taken: 'Ligne {line} : l’appareil a une commande de ce nom qui n’est pas une séquence',
+    replaces: 'remplace la séquence de ce nom',
+    device_page:
+      'Les séquences apparaissent aussi sur la page de l’appareil sur la télécommande, sauf si cette page a sa propre liste.',
+    no_device:
+      'Aucun appareil n’a les commandes de chiffres 0 à 9 : ajoutez-les d’abord à l’appareil des chaînes.',
+    nothing: 'Aucune chaîne de la liste ne peut être importée.',
+    submit: 'Importer',
+    submit_count: { one: 'Importer {count} chaîne', other: 'Importer {count} chaînes' },
+    saving: 'Enregistrement des séquences : {done} sur {total}',
+    failed: 'L’import s’est arrêté après {done} séquences : {error}',
+    match_icons: 'Associer des icônes du catalogue en ligne',
+    match_icons_hint:
+      'Télécharge une fois le catalogue d’icônes Harmony-NG. Une chaîne sans icône reçoit le logo TV de son nom, enregistré sur le Hub comme icône personnalisée.',
+    catalog_loading: 'Chargement du catalogue d’icônes…',
+    catalog_failed: 'Le catalogue d’icônes n’a pas pu être chargé : {error}',
+    country: 'Préférer les logos de',
+    country_any: 'Tous les pays',
+    icons_found: 'Icônes trouvées pour {count} chaînes sur {total}.',
+    icon_match: 'icône : {name}',
+    icons_saving: 'Ajout des icônes : {done} sur {total}',
+    icons_missed: {
+      one: '{count} icône trouvée n’a pas pu être ajoutée : la place pour les icônes du Hub est peut-être pleine.',
+      other:
+        '{count} icônes trouvées n’ont pas pu être ajoutées : la place pour les icônes du Hub est peut-être pleine.',
     },
   },
   screen_buttons: {
@@ -1236,31 +1390,14 @@ const fr: Catalog = {
       'Cette page est réservée aux administrateurs : connectez-vous avec un compte administrateur pour l’ouvrir.',
   },
   remote_edit: {
-    open: 'Modifier les boutons à l’écran',
-    title: 'Boutons à l’écran',
-    done: 'Terminé',
-    help: 'Les boutons de « Plus de touches », dans cet ordre. Les touches que le pavé a déjà gardent leur place pour les anciennes télécommandes.',
-    dropped: {
-      one: '{count} bouton a été retiré : son appareil ou sa commande n’est plus sur le Hub. Enregistrez pour garder une disposition propre.',
-      other:
-        '{count} boutons ont été retirés : leur appareil ou leur commande n’est plus sur le Hub. Enregistrez pour garder une disposition propre.',
-    },
-    none: 'Aucun bouton à l’écran pour l’instant.',
-    none_default:
-      'Aucun bouton : « Plus de touches » affiche ceux par défaut, {keys}, jusqu’à ce qu’on en ajoute un.',
-    edit: 'Modifier',
-    move_up: 'Monter',
-    move_down: 'Descendre',
-    remove: 'Retirer',
-    more: 'Plus pour {name}',
-    add: 'Ajouter un bouton',
-    reset: 'Revenir à la disposition par défaut',
-    full: 'La disposition n’a plus de place libre : elle compte 40 boutons, ceux du pavé compris.',
-    save: 'Enregistrer sur le Hub',
-    restore: 'Reprendre celle du Hub',
-    saved: 'Boutons à l’écran enregistrés',
-    save_failed: 'Impossible d’enregistrer les boutons à l’écran : {error}',
-    unsaved: 'Les boutons à l’écran ne sont pas encore enregistrés.',
+    title: 'Modifier la télécommande web',
+    help: 'Sélectionnez une touche, un emplacement vide ou un titre de section pour le modifier. Les touches n’envoient rien ici.',
+    undo: 'Annuler la modification',
+    redo: 'Rétablir',
+    saved: 'Télécommande web enregistrée',
+    save_failed: 'Impossible d’enregistrer la télécommande web : {error}',
+    too_large:
+      'Non enregistré : les télécommandes de toutes les activités ne tiennent plus dans les 256 Ko du Hub. Retirez des boutons.',
     changed_elsewhere:
       'Ces boutons ont été modifiés ailleurs. Rechargez pour voir ce changement ; vos modifications non enregistrées seront alors perdues.',
     reload: 'Recharger',
@@ -1268,11 +1405,31 @@ const fr: Catalog = {
     replace_message:
       'Ces boutons ont été enregistrés depuis une autre fenêtre ou application pendant votre modification. L’enregistrement met les vôtres à leur place.',
     replace: 'Remplacer',
-    new_title: 'Nouveau bouton',
-    edit_title: 'Modifier le bouton',
-    no_command: 'Choisissez une commande pour le bouton.',
-    on_keypad:
-      'Le pavé a déjà cette touche : le bouton garde sa place pour les anciennes télécommandes, mais « Plus de touches » ne l’affiche pas.',
+    none_selected: 'Aucune sélection',
+    block: 'Flèches et volume',
+    show_block: 'Afficher dans cette activité',
+    empty_slot: 'Emplacement vide',
+    place: '{name}, {section}, position {place}',
+    unplaced: 'Touches non affichées',
+    section: 'Section',
+    section_title: 'Titre de la section',
+    untitled_section: 'Section sans titre',
+    add_section: 'Ajouter une section',
+    remove_section: 'Retirer la section et ses touches',
+    add_row: 'Ajouter une ligne',
+    move_earlier: 'Avancer',
+    move_later: 'Reculer',
+    try_it: 'Essayer',
+    remove: 'Retirer',
+    reset: 'Revenir à la disposition par défaut',
+    key_reset: 'Rétablir par défaut',
+    key_saved: 'changée ici',
+    key_buttons_step: 'étape Boutons',
+    key_found: 'trouvée par son nom',
+    key_none: 'Aucune commande',
+    key_gone: 'N’envoie rien : son appareil ou sa commande n’est plus sur le Hub.',
+    key_label_hint:
+      'Vide, la touche garde son nom et son icône tant qu’elle envoie une de ses commandes, sinon elle affiche le nom de la commande.',
     variant: 'Style',
     variant_dark: 'Sombre',
     variant_primary: 'Accent cyan',
@@ -1284,18 +1441,6 @@ const fr: Catalog = {
     hold_auto_single: 'Selon la commande (un appui)',
     hold_on: 'Toujours répéter',
     hold_off: 'Ne jamais répéter',
-    keypad_keys: 'Touches du pavé',
-    keypad_help:
-      'Chaque touche envoie la commande changée ici, sinon ce que l’étape Boutons de l’activité a choisi pour les télécommandes, sinon une commande trouvée par son nom.',
-    key_saved: 'changée ici',
-    key_buttons_step: 'étape Boutons',
-    key_found: 'trouvée par son nom',
-    key_none: 'Aucune commande',
-    key_reset: 'Rétablir par défaut',
-    key_title: 'Touche : {key}',
-    key_shows: 'affiche « {label} »',
-    key_label_hint:
-      'Vide, la touche garde son nom et son icône tant qu’elle envoie une de ses commandes, sinon elle affiche le nom de la commande.',
   },
   unsaved: {
     title: 'Abandonner les modifications ?',
@@ -1329,6 +1474,7 @@ const fr: Catalog = {
     state_stopped: 'Arrêté',
     state_disabled: 'Désactivé',
     state_incompatible: 'Mise à jour requise',
+    state_on_demand: 'À la demande',
     version: 'Version {version}',
     restarts: {
       one: 'redémarré {count} fois',
@@ -1511,7 +1657,65 @@ const fr: Catalog = {
     users: 'Utilisateurs',
     hub_id: 'Identifiant du Hub',
     bt_host_profiles: 'Profils d’hôtes Bluetooth',
+    ha_icons: 'Icônes Home Assistant',
     btstack_keys: 'Clés de liaison Bluetooth',
+  },
+  backup_gist: {
+    title: 'Sauvegardes sur GitHub (chiffrées)',
+    intro:
+      'Le Hub envoie sa configuration, mots de passe et clés compris, dans un gist secret de votre compte GitHub, chiffrée avec votre phrase secrète. Seul qui connaît la phrase secrète peut ouvrir une sauvegarde.',
+    token: 'Jeton GitHub',
+    token_hint:
+      'Un jeton classique avec la seule portée gist, ou un jeton à granularité fine avec Gists en lecture et écriture.',
+    token_saved:
+      'Un jeton est enregistré (compte {account}). Saisissez-en un nouveau pour le remplacer.',
+    passphrase: 'Phrase secrète',
+    passphrase_hint:
+      'Au moins 8 caractères. Sans elle, les sauvegardes ne peuvent pas être ouvertes, pas même par le Hub : conservez-la en lieu sûr.',
+    passphrase_saved:
+      'Une phrase secrète est enregistrée. Saisissez-en une nouvelle pour la changer.',
+    passphrase_short: 'La phrase secrète doit compter au moins {min} caractères.',
+    passphrase_repeat: 'Phrase secrète à nouveau',
+    passphrase_mismatch: 'Les deux phrases secrètes diffèrent.',
+    passphrase_change:
+      'Les sauvegardes déjà dans le gist restent chiffrées avec l’ancienne phrase secrète : pour en restaurer une, vous saisissez cette phrase.',
+    auto: 'Sauvegarde automatique',
+    auto_hint:
+      'Les {keep} sauvegardes automatiques les plus récentes sont conservées ; une nouvelle n’est faite que si la configuration a changé.',
+    schedule: 'Fréquence',
+    daily: 'Chaque jour',
+    weekly: 'Chaque semaine',
+    running: 'Une sauvegarde est en cours…',
+    last_ok: 'Dernière sauvegarde : {when}',
+    none_yet: 'Aucune sauvegarde pour l’instant.',
+    last_error: 'La dernière sauvegarde a échoué : {error}',
+    label: 'Nom de la sauvegarde (facultatif)',
+    manual_count:
+      'Sauvegardes manuelles : {used} sur {max}. Le Hub ne les remplace ni ne les supprime jamais.',
+    back_up_now: 'Sauvegarder maintenant',
+    manual_full:
+      '{max} sauvegardes manuelles sont conservées : supprimez-en une avant d’en faire une autre.',
+    open_gist: 'Ouvrir le gist sur GitHub',
+    kind_manual: 'Sauvegarde manuelle',
+    kind_auto: 'Sauvegarde automatique',
+    size_kb: '{size} Ko',
+    restore: 'Restaurer',
+    delete_title: 'Supprimer cette sauvegarde ?',
+    delete_message:
+      'Elle est retirée du gist. GitHub garde les versions précédentes du gist : supprimez le gist entier sur GitHub pour les retirer aussi.',
+    delete_message_last:
+      'C’est la dernière sauvegarde : le gist entier est supprimé sur GitHub, avec ses versions précédentes. Un gist qui contient aussi d’autres fichiers est conservé.',
+    forget: 'Oublier le jeton et la phrase secrète',
+    forget_title: 'Oublier le jeton et la phrase secrète ?',
+    forget_message:
+      'Le Hub arrête les sauvegardes automatiques et oublie la liste. Le gist et ses sauvegardes restent sur GitHub.',
+    other_passphrase_title: 'Autre phrase secrète',
+    other_passphrase_message:
+      'Cette sauvegarde a été faite avec une autre phrase secrète. Saisissez-la pour l’ouvrir.',
+    wrong_passphrase: 'Phrase secrète incorrecte, ou le fichier a été modifié.',
+    encrypted_file:
+      'Ceci est une sauvegarde chiffrée. Le Hub l’ouvre avec sa phrase secrète ; elle est ensuite vérifiée comme tout autre fichier.',
+    decrypt: 'Ouvrir',
   },
   rf: {
     service_off:
@@ -1619,6 +1823,15 @@ const fr: Catalog = {
     banner_push: 'Envoyer à la télécommande',
     push_save_first: 'Enregistrez d’abord les modifications de cette page.',
     pending_details: 'Modifications en attente',
+    banner_changes: 'À envoyer : {changes}',
+    pending_device_added: 'Appareil {name} ajouté',
+    pending_device_changed: 'Appareil {name} modifié',
+    pending_device_removed: 'Appareil {name} supprimé',
+    pending_activity_added: 'Activité {name} ajoutée',
+    pending_activity_changed: 'Activité {name} modifiée',
+    pending_activity_removed: 'Activité {name} supprimée',
+    pending_other_settings: 'autres réglages',
+    pending_more: { one: '{count} autre modification', other: '{count} autres modifications' },
   },
   remote_settings: {
     long_press_shorter: 'Appui long plus court',
@@ -1658,6 +1871,10 @@ const fr: Catalog = {
     night_end: 'Fin de la nuit',
     theme: 'Thème',
     theme_on_remote: 'Défini sur la télécommande',
+    theme_package:
+      'Un paquet : si la télécommande ne l’a pas, installez-le dans « Thèmes et apps ».',
+    theme_package_old:
+      'Non intégré : cette télécommande ne peut l’utiliser que si une ancienne mise à jour l’a installé.',
     theme_classic: 'Classique',
     theme_dark: 'Sombre',
     theme_light: 'Clair',
@@ -1788,7 +2005,7 @@ const fr: Catalog = {
     keypad_hint:
       'Les flèches déplacent, Entrée vaut OK, Retour arrière vaut Retour ; les touches multimédia lisent, mettent en pause et avancent.',
     volume_overline: 'Vol',
-    channel_overline: 'Ch',
+    below_arrows: 'Sous les flèches',
     modes: 'Mode de la télécommande',
     mode_buttons: 'Boutons',
     mode_keyboard: 'Clavier',
@@ -1962,6 +2179,10 @@ const fr: Catalog = {
     power_off_failed: 'Impossible de tout éteindre : {error}',
     cancel_failed: 'Impossible d’annuler : {error}',
     resend_failed: 'Impossible de renvoyer : {error}',
+    restart: 'Redémarrer',
+    restart_title: 'Redémarrer {name} ?',
+    restart_message: 'Sa séquence de démarrage est renvoyée, sans rien éteindre avant.',
+    restart_failed: 'Impossible de redémarrer : {error}',
     sleep_timer: 'Minuterie',
     sleep_left: {
       one: 'Arrêt dans {count} minute',
@@ -2014,26 +2235,16 @@ const fr: Catalog = {
     power_off: 'Power Off',
     power_off_detail: 'Éteint tout',
     turn_off_all: 'Tout éteindre',
-    edit_power_off: 'Modifier les étapes d’extinction',
     start_name: 'Lancer {name}',
     turn_off_name: 'Éteindre {name}',
     more: 'Plus pour {name}',
-    edit: 'Modifier',
-    edit_name: 'Modifier {name}',
-    buttons: 'Boutons',
     buttons_name: 'Boutons de {name}',
-    change_icon: 'Changer l’icône',
     duplicate: 'Dupliquer',
-    duplicate_name: 'Dupliquer {name}',
-    move_up: 'Monter',
     move_up_name: 'Monter {name}',
-    move_down: 'Descendre',
     move_down_name: 'Descendre {name}',
     delete_title: 'Supprimer {name} ?',
-    delete_name: 'Supprimer {name}',
     delete_message: 'Ses étapes sont supprimées avec elle ; ses appareils restent.',
     deleted: '{name} supprimée',
-    icon_saved: 'Icône de {name} changée',
     save_failed: 'Impossible d’enregistrer la modification : {reason}',
     delete_failed: 'Impossible de supprimer {name} : {reason}',
     save_failed_named: 'Impossible d’enregistrer {name} : {reason}',
@@ -2205,6 +2416,7 @@ const fr: Catalog = {
     bt_delay_hint:
       'Après la commande ci-dessus. Une touche envoyée à l’appareil reconnecte tout de suite.',
     bt_duration: 'Essayer pendant (s)',
+    bt_duration_hint: '0 : tant que l’activité est en cours.',
     calibrate: 'Mesurer le délai',
     calibrate_intro:
       'Éteignez l’appareil puis lancez : le Hub envoie la commande ci-dessous et mesure le temps que l’hôte met à se connecter.',
@@ -2340,6 +2552,7 @@ const fr: Catalog = {
       'Nous avons rempli ces valeurs d’après les appareils choisis. {set} sur {total} renseignées.',
     undo: 'Annuler',
     no_input: 'Pas de changement d’entrée',
+    input_in_condition: 'Seulement sous une condition',
     no_inputs_at_all: 'Aucun de ces appareils n’a d’entrées.',
     without_inputs: 'Sans entrées : {names}',
     sequences: 'Étapes d’allumage et d’extinction',
@@ -2368,6 +2581,8 @@ const fr: Catalog = {
       'Pas de réponse du Hub : il envoie peut-être encore les étapes. « Tester en direct » revient une fois qu’elles seraient terminées.',
     test_incomplete:
       'Choisissez une commande pour chaque étape pour les tester : le Hub saute une étape sans commande.',
+    test_condition:
+      'Les étapes avec une condition ne peuvent pas être testées : le Hub ne la décide que pendant un changement.',
     step_buttons: 'Boutons',
     buttons_question: 'Quel appareil chaque groupe de touches commande-t-il ?',
     buttons_help:
@@ -2402,6 +2617,7 @@ const fr: Catalog = {
     no_steps: 'Aucune étape.',
     add_command: 'Ajouter une commande',
     add_delay: 'Ajouter un délai',
+    add_condition: 'Ajouter une condition',
     add_switched: 'Ajouter le point Switched',
     step_kind: 'Étape {position}',
     step_command: 'Commande',
@@ -2417,6 +2633,105 @@ const fr: Catalog = {
     delay_ms: 'Attente (ms)',
     switched_note:
       'L’activité compte comme démarrée ici ; les étapes suivantes s’exécutent en arrière-plan.',
+    step_if: 'Étape {position} : condition',
+    if_note:
+      'Le Hub vérifie ici un appareil, puis exécute l’une des deux listes d’étapes. Vous pouvez la déplacer ou la supprimer ; pour la modifier, il faut un Hub qui gère les conditions.',
+    if_help:
+      'Le Hub la vérifie quand le changement arrive ici, puis envoie les étapes de l’une des deux listes.',
+    condition_mode: 'Elle est vraie quand',
+    condition_all: 'Toutes sont vraies',
+    condition_any: 'L’une d’elles est vraie',
+    condition_row: 'Condition {position}',
+    condition_compare: 'Comparaison',
+    condition_is: 'Est',
+    condition_is_not: 'N’est pas',
+    condition_state: 'État',
+    condition_when: 'Quand',
+    condition_at_start: 'Au début du changement',
+    condition_now: 'Maintenant, à cette étape',
+    condition_wait: 'Attendre un état connu (secondes)',
+    condition_wait_hint:
+      'Après un changement, il faut un moment au Hub pour connaître l’état d’un appareil.',
+    condition_add: 'Vérifier un autre état',
+    condition_delete: 'Supprimer la condition {position}',
+    condition_kept:
+      'Cette condition contient des groupes que l’app ne peut pas modifier : elle reste telle quelle.',
+    condition_broken:
+      'Elle désigne un appareil ou un état qui n’existe plus, l’activité ne peut donc pas être enregistrée ainsi : supprimez cette étape.',
+    condition_branch: 'Étape {position} : {branch}',
+    condition_unknown: 'Si l’état n’est pas connu',
+    condition_unknown_pick: 'Choisissez quoi faire',
+    condition_unknown_then: 'Exécuter « Alors »',
+    condition_unknown_else: 'Exécuter « Sinon »',
+    condition_unknown_hint:
+      'Par exemple quand un appareil ne répond pas. Choisissez la liste sans risque.',
+    condition_then: 'Alors',
+    condition_else: 'Sinon',
+    condition_state_refused: 'L’appareil ne peut pas avoir cet état : choisissez-en un autre.',
+    condition_never_known:
+      'Le Hub ne connaît pas cet état de l’appareil, il compte donc comme non connu. « D’où vient son état » dans les réglages de l’appareil peut changer cela.',
+    condition_assumed:
+      'Quand l’état n’est pas connu, le Hub se fie aux commandes qu’il a envoyées et peut se tromper.',
+    condition_bt_link:
+      'Cet état vient du lien Bluetooth : quand le Hub a fermé le lien lui-même, par exemple en éteignant l’appareil, il ne sait pas si l’appareil est allumé.',
+    condition_power:
+      'Le Hub allume et éteint lui-même les appareils, quelle que soit la liste : choisissez une autre commande.',
+    condition_text: '{device} : {state}',
+    condition_text_not: 'pas ({part})',
+    condition_text_any: 'l’une de ({parts})',
+    condition_text_all: 'toutes ({parts})',
+    rules: 'Quand elle est finie, et en cas d’échec',
+    done_when: 'L’étape est finie',
+    done_sent: 'Dès que la commande est envoyée',
+    done_acked: 'Quand l’appareil l’a confirmée',
+    done_verified: 'Quand l’état de l’appareil le montre',
+    done_acked_hint:
+      'L’étape suivante attend la réponse, 20 secondes au plus. Sans réponse, la séquence continue.',
+    done_acked_never:
+      'Rien ne confirme cette commande : choisissez « Dès que la commande est envoyée ».',
+    done_no_answer: 'Rien ne confirme cette commande : le Hub sait seulement s’il a pu l’envoyer.',
+    done_verified_hint:
+      'L’étape suivante l’attend. Si l’état montre encore autre chose à la fin du délai, l’étape a échoué ; si personne ne connaît l’état, la séquence continue.',
+    done_verified_never:
+      'L’état de l’appareil ne peut pas le montrer : choisissez « Dès que la commande est envoyée ».',
+    done_no_state:
+      'Le Hub ne connaît pas l’état de cet appareil. Pour l’attendre, réglez « D’où vient son état » dans les réglages de l’appareil.',
+    done_no_state_ha:
+      'Home Assistant ne donne pas d’état pour cet appareil : aucune étape ne peut l’attendre.',
+    state_shows: 'Son état montre',
+    state_input: 'Entrée {input}',
+    state_link: 'Lien Bluetooth ouvert',
+    state_available: 'Joignable',
+    state_never:
+      'L’état de l’appareil ne montre jamais cela après cette commande : choisissez autre chose.',
+    state_seconds: 'Pendant au plus (secondes)',
+    state_seconds_hint:
+      'Un test réseau ou Home Assistant peut remarquer un changement avec quelques secondes de retard.',
+    if_it_fails: 'En cas d’échec',
+    fail_go_on: 'Passer à l’étape suivante',
+    fail_retry: 'L’envoyer encore une fois',
+    fail_abort: 'S’arrêter là',
+    fail_ask: 'Me demander',
+    fail_retry_hint: 'Renvoyée après une seconde. Si elle échoue encore, la séquence continue.',
+    fail_retry_state: 'Renvoyée seulement si l’état de l’appareil montre qu’il n’a pas changé.',
+    fail_retry_early:
+      'Cette étape doit aussi attendre plus de 45 secondes : avant, l’état peut encore être l’ancien.',
+    fail_retry_never:
+      'Le Hub n’envoie pas cette commande deux fois, car cela pourrait nuire : la séquence continue.',
+    fail_abort_hint:
+      'Les étapes restantes ne sont pas envoyées et le Hub reste dans l’activité où il était.',
+    fail_abort_background:
+      'Les étapes restantes en arrière-plan ne sont pas envoyées, sauf celles qui allument ou éteignent un appareil.',
+    fail_ask_hint:
+      'L’app ne peut pas encore poser la question : sans réponse, la séquence continue, après une minute au plus.',
+    fail_late:
+      'Un refus qui arrive après l’étape n’est pas remarqué, sauf si l’étape est finie « Quand l’appareil l’a confirmée ».',
+    rule_acked: 'Attend la confirmation',
+    rule_verified: 'Attend l’état de l’appareil',
+    rule_verified_for: 'Attend l’état « {state} »',
+    rule_retry: 'Renvoyée en cas d’échec',
+    rule_ask: 'Demande en cas d’échec',
+    rule_abort: 'S’arrête en cas d’échec',
     step_up: 'Monter l’étape {position}',
     step_down: 'Descendre l’étape {position}',
     step_delete: 'Supprimer l’étape {position}',
@@ -2435,8 +2750,26 @@ const fr: Catalog = {
     problem_step_command_missing: '{sequence}, étape {step} : choisissez une commande.',
     problem_step_command_unknown:
       '{sequence}, étape {step} : {device} n’a pas de commande {command}.',
+    problem_step_value_missing:
+      '{sequence}, étape {step} : {command} de {device} n’a pas encore de valeur, le Hub n’envoie donc rien. Choisissez-en une dans l’étape.',
     problem_step_device_outside:
       '{sequence}, étape {step} : {device} ne fait pas partie des appareils de l’activité, le Hub ne l’allume donc pas.',
+    problem_step_unconfirmed:
+      '{sequence}, étape {step} : rien ne confirme {command}. Choisissez « Dès que la commande est envoyée ».',
+    problem_step_unverified:
+      '{sequence}, étape {step} : l’état de {device} ne peut pas montrer ce que l’étape attend. Choisissez autre chose.',
+    problem_condition_device_missing:
+      '{sequence}, étape {step} : la condition désigne un appareil qui n’existe plus sur le Hub.',
+    problem_condition_state_missing:
+      '{sequence}, étape {step} : {device} ne peut pas avoir l’état indiqué par la condition.',
+    problem_condition_never_known:
+      '{sequence}, étape {step} : le Hub ne connaît pas l’état de {device} que la condition vérifie.',
+    problem_condition_unknown_missing:
+      '{sequence}, étape {step} : choisissez quoi faire si l’état n’est pas connu.',
+    problem_condition_empty:
+      '{sequence}, étape {step} : ajoutez une étape sous « Alors » ou « Sinon ».',
+    problem_condition_power:
+      '{sequence}, étape {step} : {command} allume ou éteint {device}, ce qu’une étape sous une condition ne peut pas faire.',
     problem_input_twice: '{sequence}, étape {step} : {device} change encore d’entrée ({command}).',
     problem_switched_twice: '{sequence}, étape {step} : seul le premier point Switched compte.',
     save_failed: 'Le Hub n’a pas enregistré l’activité : {reason}',
@@ -2470,6 +2803,13 @@ const fr: Catalog = {
     led_ack: 'Clignoter à chaque commande',
     led_ack_hint:
       "Éteint brièvement le voyant avant lorsqu'une commande est acceptée (inactif si le voyant est éteint).",
+    led_night: 'Éteint la nuit',
+    led_night_hint:
+      "Le voyant avant est éteint entre les heures ci-dessous, dans le fuseau horaire du Hub. L'appairage et les mises à jour l'utilisent toujours.",
+    led_night_now: "Le voyant avant est éteint maintenant : c'est la nuit.",
+    led_night_start: 'Éteint à partir de',
+    led_night_end: 'Rallumé à',
+    led_night_same: "Choisissez une heure de fin différente de l'heure de début.",
     source: 'Source des mises à jour',
     source_address: 'Adresse',
     source_hint: 'Vide : la source officielle. Un miroir est une adresse http:// ou https://.',
@@ -3383,6 +3723,7 @@ const fr: Catalog = {
     saved: 'Affectation enregistrée sur le Hub.',
   },
   ir_tools: {
+    combine_subtitle: 'Faire un seul appareil de plusieurs',
     title: 'Outils',
     lab_subtitle: "Envoyer des commandes d'un appareil l'une après l'autre",
     capture_subtitle: 'Voir les codes infrarouges que le Hub reçoit',
@@ -3448,6 +3789,48 @@ const fr: Catalog = {
     copied: 'Durées copiées',
     copy_failed: 'Impossible de copier les durées',
   },
+  usb_boot: {
+    title: 'Démarrer depuis l’USB',
+    running: 'Fonctionne depuis la clé USB : {name}',
+    boots_next: 'Démarre ensuite',
+    boot_next: 'Démarrer ensuite',
+    flash: 'La mémoire flash du Hub',
+    flash_note: 'Démarre quand la clé est absente ou qu’aucun système n’est choisi',
+    use_flash: 'Utiliser la flash',
+    note: 'Le choix s’applique au prochain redémarrage. Si un système ne démarre pas, la flash démarre à sa place. La clé USB est réessayée après le prochain démarrage réussi de la flash et après une coupure de courant.',
+    action_failed: 'Le Hub a refusé : {error}',
+  },
+  combine: {
+    intro:
+      'Faites de deux appareils ou plus un seul appareil qui envoie chaque commande par sa propre voie : infrarouge, Bluetooth, réseau ou plugin. Les activités, les touches de la télécommande, les favoris et les dispositions passent sur lui, et les anciens appareils sont supprimés.',
+    backup_first:
+      'Téléchargez d’abord une sauvegarde complète : sans elle, les anciens appareils ne peuvent pas être récupérés.',
+    backup_done:
+      'Sauvegarde téléchargée. Gardez le fichier privé : il contient des mots de passe et des clés.',
+    backup: 'Télécharger une sauvegarde complète',
+    devices: 'Appareils à combiner',
+    order_note:
+      'Cochez de 2 à {max} appareils. Le premier coché mène : ses délais et réglages restent. Chaque appareil garde ses commandes d’allumage et ses entrées.',
+    name: 'Nom du nouvel appareil',
+    name_long: 'Le nom est trop long.',
+    refused: 'Le Hub a refusé : {error}. Rien n’a été modifié.',
+    preview: 'Aperçu',
+    combine: 'Combiner',
+    preview_title: 'Ce qui va changer',
+    new_device: '{commands} commandes · {transports}',
+    moves:
+      'Activités : {activities} · Autres appareils : {devices} · Mappages et dispositions : {maps}',
+    renamed: '« {from} » devient « {to} »',
+    confirm_title: { one: 'Combiner {count} appareil ?', other: 'Combiner {count} appareils ?' },
+    confirm_message:
+      '{names} deviennent un seul appareil et sont supprimés. Sans la sauvegarde, c’est irréversible.',
+    done: '{name} est prêt.',
+    unknown:
+      'Le Hub n’a pas répondu : {error}. Il a peut-être déjà combiné les appareils : vérifiez la liste des appareils avant de réessayer.',
+    input_renamed: 'L’entrée « {from} » devient « {to} »',
+    input_steps: 'Activités où une entrée devient une étape de démarrage : {count}',
+    power_steps: 'Activités dont les étapes d’alimentation changent : {count}',
+  },
   usb: {
     title: 'Stockage USB',
     data_on: 'Données, icônes et plugins',
@@ -3493,6 +3876,9 @@ const fr: Catalog = {
     theme: 'Thème',
     theme_system: 'Système',
     theme_system_hint: 'Suit le réglage clair ou sombre de l’appareil.',
+    theme_plugin_hint: 'Un plugin de thème de ce Hub.',
+    theme_plugin_missing:
+      'Ce Hub ne propose pas ce thème pour le moment. Il revient dès que le Hub l’a de nouveau.',
     about: 'À propos',
     version: 'Version',
     licences: 'Licences',
@@ -3622,6 +4008,26 @@ const fr: Catalog = {
     version: 'Version {version}',
     no_answer:
       'La télécommande n’a pas répondu. Prenez-la en main pour la réveiller, puis réessayez.',
+  },
+  ha_icons: {
+    title: 'Icônes Home Assistant (toutes les télécommandes)',
+    hint: 'Pour toutes les télécommandes : la ligne Home Assistant et les appareils de chaque type sans icône propre. Touchez une ligne pour choisir une icône du Hub.',
+    row: 'Ligne Home Assistant',
+    light: 'Lumières',
+    switch: 'Interrupteurs',
+    input_boolean: 'Booléens',
+    cover: 'Volets',
+    fan: 'Ventilateurs',
+    media_player: 'Lecteurs multimédias',
+    scene: 'Scènes et scripts',
+    climate: 'Thermostats',
+    standard: 'Icône standard',
+    reset: 'Par défaut',
+    use: 'Utiliser cette icône',
+    saved: 'Icône enregistrée. Une télécommande en veille la reçoit à son réveil.',
+    reset_done: 'Icône standard rétablie. Une télécommande en veille la reçoit à son réveil.',
+    save_failed: 'Impossible de changer l’icône : {error}',
+    load_failed: 'Le Hub n’a pas envoyé les icônes : {error}',
   },
   errors: {
     generic: 'Une erreur est survenue : {error}',

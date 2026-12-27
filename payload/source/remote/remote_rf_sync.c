@@ -7,6 +7,7 @@
 #include "remote_rf_ota.h"
 #include "remote_plugin.h"
 #include "remote_ui.h"
+#include "remote_i18n.h"
 #include "remote_input.h"
 #include "remote_ir.h"
 #include "remote_blob.h"
@@ -598,6 +599,8 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                 g_rf_buttons[idx].confirm = 0;
                 g_rf_buttons[idx].has_long = 0;
                 g_rf_buttons[idx].has_double = 0;
+                g_rf_buttons[idx].ui_state = RF_UI_STATE_UNKNOWN; /* RF_MSG_UI_STATE after the push */
+                g_rf_buttons[idx].ui_level = RF_UI_LEVEL_NONE;
                 if (idx >= g_rf_button_count) g_rf_button_count = idx + 1;
 
                 add_act_trigger(&g_rf_buttons[idx]);
@@ -729,7 +732,10 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             if (f->payload[20] < REMOTE_LANG_COUNT) {
                 g_language = (remote_lang_t)f->payload[20];
             }
-            if (rf_theme_name(f->payload[21])) apply_theme(rf_theme_name(f->payload[21]));
+            /* A theme this remote does not have (Dark and Light are catalog packages now) is left
+             * alone: theme_load() would load Classic, and apply_theme() keep that as the choice */
+            if (rf_theme_name(f->payload[21]) && theme_available(rf_theme_name(f->payload[21])))
+                apply_theme(rf_theme_name(f->payload[21]));
             g_physical_nav_enabled = (f->payload[23] == RF_NAV_KEYS_LEGACY);
             g_nav_keys_per_activity = (f->payload[23] == RF_NAV_KEYS_PER_ACTIVITY);
             if (nav_keys_lock_list()) {
@@ -899,7 +905,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
         case RF_MSG_UNPAIR_NOTIFY: {
             printf("[*] Remote: received UNPAIR_NOTIFY from Hub! Unpairing...\n");
             rf_perform_unpair_cleanup(false);
-            show_notice("Hub unpaired this remote", 4000);
+            show_notice(tr(STR_NOTICE_HUB_UNPAIRED), 4000);
             break;
         }
 
@@ -929,6 +935,22 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             break;
         }
 
+        case RF_MSG_UI_STATE: {
+            /* The reported state of commands on its buttons (rf_cmdstate.h): only for the
+             * config held. A frame of another config is old news: ACKed and dropped. In the middle
+             * of a push (the indexes are being replaced) there is no ACK: a push that fails brings
+             * the saved config back with every state unknown, and the Hub must not count this one
+             * as shown. */
+            if (g_is_syncing_config) break;
+            if (apply_ui_state(f->payload, (uint8_t)sizeof(f->payload)) == 0) g_screen_dirty = true;
+            if (f->flags & RF_FLAG_ACK_REQ) {
+                rf_frame_t ack;
+                rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
+                rf_send_frame(&ack);
+            }
+            break;
+        }
+
         case RF_MSG_SLEEP_STATUS: {
             ui_sleep_on_status(f);
             if (f->flags & RF_FLAG_ACK_REQ) {
@@ -939,8 +961,14 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             break;
         }
 
+        case RF_MSG_STEP_STATE:
+            ui_steps_on_frame(f);
+            break;
+
+        case RF_MSG_FIX_STATUS:
         case RF_MSG_HELP_STATUS: {
-            ui_help_on_status(f);
+            if (f->msg_type == RF_MSG_FIX_STATUS) ui_help_on_fix_status(f);
+            else ui_help_on_status(f);
             if (f->flags & RF_FLAG_ACK_REQ) {
                 rf_frame_t ack;
                 rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
