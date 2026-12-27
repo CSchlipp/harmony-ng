@@ -1,7 +1,9 @@
 /* The windowed sender (rf_send_windowed) against a radio with the CC2544's queue: it must never
  * overflow the queue (a refused frame costs a rewind), recover from a lost frame, count past
  * 65535 chunks (transfers above 1.7 MB), fall back to the fixed pace with a radio that does
- * not report deliveries, and leave the fixed pace when the reports only came late. Runs the real hub_rf sources (main renamed), /dev/rfspi is a socket pair. */
+ * not report deliveries, and leave the fixed pace when the reports only came late. Large frames:
+ * as they come, over a loss, and small ones for a remote whose radio has none. Runs the real
+ * hub_rf sources (main renamed), /dev/rfspi is a socket pair. */
 #undef main
 #include <pthread.h>
 #include <stdio.h>
@@ -71,13 +73,40 @@ static void *radio(void *arg) {
     }
 }
 
+/* the dongle's bulk channel (the linker sends hub_rf's calls here) */
+static int s_large, s_large_dead;
+static volatile uint32_t s_large_got;
+bool __wrap_rf_radio_large(void) { return s_large; }
+int __wrap_rf_send_ota_large(uint8_t slot, uint32_t idx, bool ack_req, const uint8_t *data, size_t len) {
+    if (s_large_dead) return idx < 40; /* fills up, nobody takes it */
+    if (s_lose && idx == s_lose) { s_lose = 0; return 1; }
+    static bool have[70001]; /* kept over a gap, as the remote does */
+    uint32_t v;
+    memcpy(&v, data, 4);
+    if (v != idx || len > RF_LARGE_DATA_BYTES) s_bad++;
+    s_large_got += !have[idx];
+    have[idx] = true;
+    while (have[s_contig]) s_contig++;
+    if (ack_req) {
+        rf_frame_t ack;
+        rf_build_ack(&ack, 1, idx & 0x0F, 0);
+        rf_put_contig(ack.payload, s_contig);
+        ack.payload[4] = RF_OTA_WINDOWED;
+        ota_note_chunk_ack(slot, ack.payload);
+    }
+    return 1;
+}
+
+static uint8_t s_slot = 1;
 static bool transfer(uint32_t chunks) {
     FILE *f = tmpfile();
-    uint8_t c[RF_OTA_DATA_BYTES] = {0};
-    for (uint32_t i = 0; i < chunks; i++) { memcpy(c, &i, 4); fwrite(c, 1, sizeof(c), f); }
+    uint8_t c[RF_LARGE_DATA_BYTES] = {0}, start[25] = {0};
+    size_t bytes = s_large && !s_large_dead ? RF_LARGE_DATA_BYTES : RF_OTA_DATA_BYTES;
+    if (s_large) rf_put_large_resume(start, 0);
+    for (uint32_t i = 0; i < chunks; i++) { memcpy(c, &i, 4); fwrite(c, 1, bytes, f); }
     char err[128] = "";
     s_contig = 0; s_refused = 0; s_bad = 0;
-    bool ok = rf_send_windowed(f, 1, 0, chunks, chunks * sizeof(c), NULL, "test", err, sizeof(err));
+    bool ok = rf_send_windowed(f, s_slot, start, chunks * (uint32_t)bytes, NULL, "test", err, sizeof(err));
     if (!ok) printf("  %s\n", err);
     fclose(f);
     return ok;
@@ -105,6 +134,9 @@ int main(void) {
     pthread_create(&a, NULL, radio, NULL);
     pthread_create(&b, NULL, rx_worker, NULL);
 
+    s_large = s_large_dead = 1;
+    CHECK(transfer(400) && s_contig == 400 && !s_large_got, "no small frames for a radio without large ones");
+    s_large = 0;
     s_lose = 5000;
     CHECK(transfer(70000), "70000 chunks did not arrive");
     CHECK(s_contig == 70000 && !s_bad, "remote has %u chunks, %u wrong", s_contig, s_bad);
@@ -129,6 +161,15 @@ int main(void) {
     CHECK(transfer(400), "a few reports, then none: did not arrive");
     el = now_s() - t0;
     CHECK(s_few == 0 && el < 3.5, "a few reports, then none: %.1f s, not back at the fixed pace", el);
+
+    s_slot = 2; /* slot 1 gets no new try for a while */
+    s_large = 1;
+    s_large_dead = 0;
+    s_lose = 5000;
+    uint64_t tl0 = get_monotonic_ms();
+    CHECK(transfer(70000), "70000 large chunks did not arrive");
+    CHECK(get_monotonic_ms() - tl0 < 900, "a lost large chunk waited for the timeout");
+    CHECK(s_large_got == 70000 && !s_bad, "large: %u chunks, %u wrong", s_large_got, s_bad);
 
     printf(s_failures ? "test_rf_window: %d FAILED\n" : "test_rf_window: OK\n", s_failures);
     fflush(stdout);

@@ -12,7 +12,12 @@
 #include "mono_cond.h"
 #include <poll.h>
 #include <sys/ioctl.h>
+#include <glob.h>
+#include <limits.h>
 #include <linux/hidraw.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <termios.h>
 #include <sys/time.h>
 #include <time.h>
 
@@ -76,6 +81,56 @@ static void radio_detect_pairs(void) {
     for (int i = 0; i + (int)sizeof(report) <= size; i++)
         if (memcmp(&d.value[i], report, sizeof(report)) == 0) s_radio_pairs = true;
     if (s_radio_pairs) printf("[*] RF radio takes two frames per report\n");
+}
+
+/* The dongle's bulk channel for large frames, a second serial port (USB interface 3) of its device.
+ * Records of 64 bytes: B5 <pipe> <61 bytes of the frame> 00. A Hub's driver takes the same records if
+ * its CC2544 has the bursts of tools/cc2544/hub_v39.asm. */
+static int s_large_fd = -1;
+
+bool rf_radio_large(void) {
+    return s_large_fd >= 0;
+}
+
+static void radio_open_large(void) {
+    struct stat st;
+    char link[64], dev[PATH_MAX], pattern[PATH_MAX + 32];
+    if (fstat(g_rf_fd, &st) != 0 || !S_ISCHR(st.st_mode)) return;
+    snprintf(link, sizeof(link), "/sys/dev/char/%u:%u/subsystem", major(st.st_rdev), minor(st.st_rdev));
+    if (realpath(link, dev) && strcmp(strrchr(dev, '/'), "/misc") == 0) {
+        static const uint8_t ask[64] = { 0xB5 };
+        for (int i = 0; i < 100; i++, usleep(5000)) { /* a CC2544 with something to say answers later */
+            ssize_t w = write(g_rf_fd, ask, sizeof(ask));
+            if (w == (ssize_t)sizeof(ask)) {
+                s_large_fd = g_rf_fd;
+                printf("[*] RF radio takes large frames\n");
+            } else if (w < 0 && errno == EAGAIN) {
+                continue;
+            }
+            break; /* 0: a driver that knows no large frames */
+        }
+        return;
+    }
+    snprintf(link, sizeof(link), "/sys/dev/char/%u:%u/device/../..", major(st.st_rdev), minor(st.st_rdev));
+    if (!realpath(link, dev)) return;
+    snprintf(pattern, sizeof(pattern), "%s/*:1.3/tty/ttyACM*", dev);
+    glob_t g;
+    if (glob(pattern, 0, NULL, &g) != 0) return;
+    char tty[64];
+    snprintf(tty, sizeof(tty), "/dev/%s", strrchr(g.gl_pathv[0], '/') + 1);
+    globfree(&g);
+    int fd = open(tty, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    struct termios t;
+    if (fd >= 0 && tcgetattr(fd, &t) == 0) {
+        cfmakeraw(&t);
+        t.c_cflag |= CLOCAL;
+        if (tcsetattr(fd, TCSANOW, &t) == 0) {
+            s_large_fd = fd;
+            printf("[*] RF radio takes large frames on %s\n", tty);
+            return;
+        }
+    }
+    if (fd >= 0) close(fd);
 }
 
 unsigned rf_radio_queued(uint8_t slot, uint32_t *reports) {
@@ -156,6 +211,17 @@ int rf_send_ota_data_pair(uint8_t slot, uint32_t idx, bool ack_req, bool ack_req
     ota_data_frame(&out[2], idx, ack_req, data, RF_OTA_DATA_BYTES);
     ota_data_frame(&out[30], idx + 1, ack_req2, data + RF_OTA_DATA_BYTES, len - RF_OTA_DATA_BYTES);
     return rf_write_cmd(out, sizeof(out));
+}
+
+int rf_send_ota_large(uint8_t slot, uint32_t idx, bool ack_req, const uint8_t *data, size_t len) {
+    uint8_t out[64] = { 0xB5, ota_data_pipe(slot) };
+    if (s_large_fd < 0 || len > RF_LARGE_DATA_BYTES) return -1;
+    out[2] = (uint8_t)(RF_OTA_HDR_DATA | (idx & 0x0F) | (ack_req ? RF_OTA_HDR_ACK : 0));
+    out[3] = (uint8_t)(idx >> 4);
+    memcpy(&out[4], data, len);
+    ssize_t w = write(s_large_fd, out, sizeof(out)); /* a USB transfer: whole or not at all */
+    if (w == (ssize_t)sizeof(out)) return 1;
+    return w == 0 || (w < 0 && (errno == EAGAIN || errno == EINTR)) ? 0 : -1;
 }
 
 static uint8_t s_power_mode = RF_PM_ACTIVE;
@@ -249,7 +315,8 @@ void rf_signal_ack_from(uint8_t slot, uint8_t seq, uint8_t status, const uint8_t
      * frame went to (slot 0 = not known, as from older callers): an ACK of the other remote for
      * its own frame with the same low bits is not this one */
     slot &= 0x0F;
-    if (g_pending_ack_slot != 0 && !g_ack_received && (slot == 0 || slot == g_pending_ack_slot) &&
+    if (g_pending_ack_slot != 0 && !g_ack_received && !(payload && rf_is_data_ack(payload)) &&
+        (slot == 0 || slot == g_pending_ack_slot) &&
         ((seq & 0x0F) == (g_pending_ack_seq & 0x0F) || seq == g_pending_ack_seq)) {
         g_ack_received = 1;
         g_ack_result_status = status;
@@ -729,10 +796,13 @@ int rf_spi_open(void) {
     }
     fcntl(g_rf_fd, F_SETFD, FD_CLOEXEC); /* one user of /dev/rfspi: no helper may keep it */
     radio_detect_pairs();
+    radio_open_large();
     return 0;
 }
 
 void rf_spi_close(void) {
+    if (s_large_fd >= 0 && s_large_fd != g_rf_fd) close(s_large_fd);
+    s_large_fd = -1;
     if (g_rf_fd >= 0) {
         close(g_rf_fd);
         g_rf_fd = -1;

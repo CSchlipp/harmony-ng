@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "rf_sync.h"
+#include "rf_blob.h"
 #include "rf_config_push.h"
 #include "rf_sleep.h"
 #include "rf_cmdstate.h"
@@ -667,6 +668,17 @@ static int icon_push_file_unlocked(int target_slot, const char *file_path, const
         printf("[-] Remote in slot %d refused ICON_START for %s (status=0x%02X)\n", target_slot, id_str, g_ack_status);
         free(img_buf);
         return -1;
+    }
+
+    if (g_ack_payload[2] == RF_ICON_BY_BLOB) {
+        char err[96];
+        rf_blob_result_t r = rf_blob_send_buf(img_buf, tot_bytes, (uint8_t)target_slot, RF_BLOB_KIND_ICON, RF_BLOB_FMT_RAW,
+                                              "icon", NULL, err, sizeof(err));
+        if (r != RF_BLOB_LOCAL) {
+            free(img_buf);
+            return r == RF_BLOB_SENT ? 0 : -1;
+        }
+        /* another blob is on its way: as chunks */
     }
 
     /* 2. Stream chunks */

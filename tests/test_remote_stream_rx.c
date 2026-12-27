@@ -3,9 +3,11 @@
  * push, or after it went quiet, are dropped. */
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "remote/remote_state.h"
 #include "remote/remote_rf_sync.h"
+#include "remote/remote_rf.h"
 
 static int s_fail;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("[-] %s\n", msg); s_fail = 1; } else printf("[+] %s\n", msg); } while (0)
@@ -57,6 +59,30 @@ int main(void) {
     remote_stream_tick(get_monotonic_ms() + 4000);
     hub_frame(RF_MSG_ACTIVITY_LIST_CHUNK, 3, RF_FLAG_STREAM, 3, 0);
     CHECK(g_sync_chunk_count == 3, "stream frames dropped");
+
+    printf("[-] a push as a blob\n");
+    char path[64];
+    snprintf(path, sizeof(path), "/tmp/hng_config_blob.%d", (int)getpid());
+    const uint8_t act[] = { RF_MSG_ACTIVITY_LIST_CHUNK, 9, 0, 1, 0, '7', 0, 0, 'T', 'V', '1' };
+    const uint8_t end[] = { RF_MSG_CONFIG_END, 2, 1, 9 };
+    uint8_t detail = 0;
+    g_is_syncing_config = false;
+    CHECK(g_config_blob_kind.accept(RF_BLOB_FMT_RAW, 100, 0) != RF_BLOB_OK, "refused without a CONFIG_END clear");
+    handle_hub_frame_remote(&clr);
+    CHECK(g_config_blob_kind.accept(RF_BLOB_FMT_RAW, 100, 0) == RF_BLOB_OK, "taken after one");
+    FILE *f = fopen(path, "wb");
+    fwrite(act, 1, sizeof(act), f);
+    fclose(f);
+    CHECK(g_config_blob_kind.install(path, &detail) != RF_BLOB_OK, "without its CONFIG_END complete: failed");
+    CHECK(g_is_syncing_config && g_config_version != 9, "and no new version");
+    f = fopen(path, "wb");
+    fwrite(act, 1, sizeof(act), f);
+    fwrite(end, 1, sizeof(end), f);
+    fclose(f);
+    CHECK(g_config_blob_kind.install(path, &detail) == RF_BLOB_OK, "complete: installed");
+    CHECK(!g_is_syncing_config && g_config_version == 9 && g_rf_activity_count == 1 && !strcmp(g_rf_activities[0].id, "7") &&
+          !strcmp(g_rf_activities[0].name, "TV1") && !g_rf_mute_acks, "the activity and the version are there");
+    unlink(path);
 
     if (s_fail) {
         printf("[-] test_remote_stream_rx: FAILED\n");

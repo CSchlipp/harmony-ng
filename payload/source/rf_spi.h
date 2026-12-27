@@ -22,6 +22,10 @@ int rf_send_ota_data(uint8_t slot, uint32_t idx, bool ack_req, const uint8_t *da
  * more than one chunk's */
 int rf_send_ota_data_pair(uint8_t slot, uint32_t idx, bool ack_req, bool ack_req2, const uint8_t *data, size_t len);
 bool rf_radio_pairs(void);
+/* The radio has a channel for large frames (RF_LARGE_DATA_BYTES). rf_send_ota_large(): 1 = taken, 0 = no
+ * room now, -1 = the channel is gone. */
+bool rf_radio_large(void);
+int rf_send_ota_large(uint8_t slot, uint32_t idx, bool ack_req, const uint8_t *data, size_t len);
 /* CC2544 power mode (RF_PM_ACTIVE / RF_PM_TRANSFER); writes only on change */
 int rf_set_power_mode(uint8_t mode);
 int rf_send_frame(rf_frame_t *frame);

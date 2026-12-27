@@ -65,6 +65,11 @@ void rf_pending_settings_sent(uint8_t slot) { (void)slot; }
 unsigned rf_radio_queued(uint8_t slot, uint32_t *reports) { (void)slot; if (reports) *reports = 0; return 0; }
 void rf_radio_queue_reset(uint8_t slot) { (void)slot; }
 bool rf_radio_pairs(void) { return false; }
+bool rf_radio_large(void) { return false; }
+int rf_send_ota_large(uint8_t slot, uint32_t idx, bool ack, const uint8_t *d, size_t sz) {
+    (void)slot; (void)idx; (void)ack; (void)d; (void)sz;
+    return -1;
+}
 int rf_send_ota_data_pair(uint8_t slot, uint32_t idx, bool ack, bool ack2, const uint8_t *d, size_t sz) {
     (void)slot; (void)idx; (void)ack; (void)ack2; (void)d; (void)sz;
     return -1;

@@ -16,6 +16,7 @@
 #include <errno.h>
 #include <time.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sys/select.h>
@@ -1106,6 +1107,59 @@ void rf_slot_saw_protocol_frame(uint8_t slot) {
         g_rf_push_deferred = false;
         if (g_rf_push_starter) g_rf_push_starter();
     }
+}
+
+const char *g_rf_picture_keys_sock = RF_PICTURE_KEYS_SOCK;
+static pthread_mutex_t s_pic_keys_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct {
+    char names[RF_PICTURE_KEYS_MAX + 2]; /* ",Name,Name," */
+    uint64_t until;
+    char down[18]; /* the key whose press the source has: its release goes there too */
+} s_pic_keys[MAX_PAIRED_REMOTES];
+
+void rf_picture_keys_set(uint8_t slot, const char *names) {
+    if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
+    pthread_mutex_lock(&s_pic_keys_lock);
+    snprintf(s_pic_keys[slot - 1].names, sizeof(s_pic_keys[0].names), names && names[0] ? ",%s," : "", names);
+    s_pic_keys[slot - 1].until = (uint64_t)get_monotonic_ms() + RF_PICTURE_KEYS_MS;
+    pthread_mutex_unlock(&s_pic_keys_lock);
+}
+
+static int picture_key_send(uint8_t slot, const char *name, const char *action) {
+    char msg[64];
+    struct sockaddr_un sun = { .sun_family = AF_UNIX };
+    int len = snprintf(msg, sizeof(msg), "%u %s %s", slot, name, action);
+    int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (s < 0) return 0;
+    snprintf(sun.sun_path, sizeof(sun.sun_path), "%s", g_rf_picture_keys_sock);
+    int ok = sendto(s, msg, (size_t)len, MSG_DONTWAIT, (struct sockaddr *)&sun, sizeof(sun)) == len;
+    close(s);
+    return ok;
+}
+
+int rf_picture_key(uint8_t slot, const char *name, const char *action) {
+    if (slot < 1 || slot > MAX_PAIRED_REMOTES || !name || !name[0] || strlen(name) >= sizeof(s_pic_keys[0].down)) return 0;
+    char item[24];
+    int taken = 0;
+    snprintf(item, sizeof(item), ",%s,", name);
+    pthread_mutex_lock(&s_pic_keys_lock);
+    char *down = s_pic_keys[slot - 1].down;
+    if (strcmp(action, "press") == 0) {
+        down[0] = 0;
+        if ((uint64_t)get_monotonic_ms() < s_pic_keys[slot - 1].until && strstr(s_pic_keys[slot - 1].names, item) &&
+            picture_key_send(slot, name, action)) {
+            snprintf(down, sizeof(s_pic_keys[0].down), "%s", name);
+            taken = 1;
+        }
+    } else if (strcmp(down, name) == 0) {
+        taken = 1; /* a hold says nothing new */
+        if (strcmp(action, "release") == 0) {
+            picture_key_send(slot, name, action);
+            down[0] = 0;
+        }
+    }
+    pthread_mutex_unlock(&s_pic_keys_lock);
+    return taken;
 }
 
 /* Key event counter, per slot. Key frames are sent once and never acknowledged; a remote that
