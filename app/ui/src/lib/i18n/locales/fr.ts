@@ -3831,6 +3831,16 @@ const fr: Catalog = {
     copy_failed: 'Impossible de copier les durées',
   },
   usb_boot: {
+    legacy_uboot_ng:
+      'Les données sont sur une clé USB de l’ancien type. Installez U-Boot-NG (tools/install_kernel6.py --uboot-ng) : le prochain démarrage fait de la clé un système qui démarre dessus.',
+    legacy_pending:
+      'Les données sont sur une clé USB de l’ancien type : le Hub fait de la clé un système et redémarre dessus quelques minutes après son démarrage.',
+    legacy_held:
+      'Les données sont sur une clé USB de l’ancien type : un outil ou une mise à jour est en cours, la clé devient donc un système au prochain démarrage.',
+    legacy_failed:
+      'Les données sont sur une clé USB de l’ancien type : la transformation de la clé en système a échoué (/tmp/stick_convert.log). Le prochain démarrage réessaie.',
+    legacy_not_started:
+      'Le système de la clé USB n’a pas démarré : le Hub fonctionne avec les données sur la clé comme avant. Voir docs/USB_BOOT.md.',
     title: 'Démarrer depuis l’USB',
     running: 'Fonctionne depuis la clé USB : {name}',
     boots_next: 'Démarre ensuite',
@@ -3871,31 +3881,6 @@ const fr: Catalog = {
     input_renamed: 'L’entrée « {from} » devient « {to} »',
     input_steps: 'Activités où une entrée devient une étape de démarrage : {count}',
     power_steps: 'Activités dont les étapes d’alimentation changent : {count}',
-  },
-  usb: {
-    title: 'Stockage USB',
-    data_on: 'Données, icônes et plugins',
-    busy: 'Une action est en cours sur le Hub…',
-    on_stick: 'Sur la clé USB {device} : {free} libres sur {total}',
-    stick_missing: 'Installé sur une clé USB absente au démarrage : le Hub tourne en mode secours',
-    on_flash: 'Sur la mémoire flash du Hub',
-    scan: 'Rechercher',
-    scan_title: 'Rechercher des clés USB ?',
-    scan_message:
-      "Le port USB passe en mode hôte jusqu'au prochain redémarrage : un réseau USB vers un ordinateur s'arrête.",
-    scan_note:
-      'Une clé sur le port USB du Hub, branchée par un câble hub USB, apparaît ici après une recherche.',
-    drivers_missing: "Les pilotes de stockage USB sont d'abord téléchargés.",
-    setup: 'Installer',
-    setup_title: 'Effacer {device} ({size}) ?',
-    setup_message:
-      'Tout le contenu du disque est effacé. Le Hub arrête ses services, formate le disque, y copie ses données et son cache et redémarre dessus. Sans la clé au démarrage, il tourne en mode secours.',
-    disable: 'Revenir à la flash',
-    disable_title: 'Revenir à la mémoire flash ?',
-    disable_message:
-      "Dès le prochain redémarrage, le Hub utilise de nouveau sa mémoire flash, avec les données telles qu'elles étaient à l'installation. Les changements faits depuis restent sur la clé.",
-    load_failed: 'Impossible de lire le stockage USB : {error}',
-    action_failed: 'Le Hub a refusé : {error}',
   },
   connection: {
     connected: '{name} · connecté',
