@@ -88,9 +88,9 @@ export function mappedKey(
   const { binding } = resolveBinding(map, activityAt(activityId), key, devices);
   const deviceId = binding?.deviceId ?? binding?.targetDevice;
   if (!binding || !sendsCommand(binding) || deviceId === undefined) return null;
-  const { command, commandId, transport, plugin, value } = binding;
+  const { command, commandId, transport, plugin, value, by } = binding;
   if (typeof command !== 'string') return null;
-  const button = { deviceId, command, commandId, transport, plugin, value };
+  const button = { deviceId, command, commandId, transport, plugin, value, by };
   return savedKey(button, devices)?.binding ?? null;
 }
 

@@ -248,7 +248,8 @@ static int device_key_reserved(const char *key) {
         "btTriggerDeviceId", "btTriggerCommandName", "btVendorId", "btProductId", "btName", "btAdapter",
         "powerOnSequence", "powerOffSequence",
         "netHost", "netPort", "netTls", "netTlsVerify", "netTimeoutMs", "tcpCloseDelayMs", "httpHeaders",
-        "httpAuthType", "httpUser", "httpPassword", "httpToken", "stateSource", "stateProbe", "inputs", NULL
+        "httpAuthType", "httpUser", "httpPassword", "httpToken", "stateSource", "stateProbe", "inputs",
+        "linkedDevices", NULL
     };
     for (int k = 0; reserved_dev_keys[k]; k++) {
         if (strcasecmp(key, reserved_dev_keys[k]) == 0) return 1;
@@ -1314,6 +1315,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
         int wait_ms = 0; /* "wait": true or ms (at most 2000): wait for the reply of a plugin
                           * (roadmap 1.4) or of hub_btstack (6.9) */
         cJSON *raw_value = NULL; /* "value" as given: a Home Assistant slider or select takes it (12.4) */
+        cJSON *raw_by = NULL; /* "by" as given, instead of a value (12.4) */
         int origin = HA_ORIGIN_API, origin_slot = 0;
         char origin_button[64] = "";
         cJSON *req_j = body ? parse_request_params(body) : NULL;
@@ -1402,6 +1404,8 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                 bad_value = 1;
             }
             if (jval && !cJSON_IsNull(jval)) raw_value = cJSON_Duplicate(jval, 1);
+            const cJSON *jby = cJSON_GetObjectItemCaseSensitive(req_j, "by");
+            if (jby && !cJSON_IsNull(jby)) raw_by = cJSON_Duplicate(jby, 1);
 
             /* hub_rf's and hub_btstack's sends over this route: the origin follows the sender
              * (12.4, 14.2), and only a Hub process on loopback names one */
@@ -1432,6 +1436,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
         if (bad_value && (pronto_buf || !dev_id[0])) {
             free(pronto_buf);
             cJSON_Delete(raw_value);
+            cJSON_Delete(raw_by);
             send_json_error(client_fd, 400, "value must be an integer");
             close(client_fd);
             return 1;
@@ -1442,6 +1447,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
         if (pronto_buf && !hw_ir_code_encodes(pronto_buf)) {
             free(pronto_buf);
             cJSON_Delete(raw_value);
+            cJSON_Delete(raw_by);
             send_json_error(client_fd, 400, "Code not understood by the IR encoder");
             close(client_fd);
             return 1;
@@ -1469,6 +1475,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
             hctx.slot = origin_slot;
             hctx.button = origin_button;
             hctx.value = raw_value;
+            hctx.by = raw_by;
             hctx.value_not_int = bad_value;
             /* a single tap waits for the integration's result (12.4); everything else, a live
              * press, and a remote's key that hub_rf or hub_btstack posts (origin remote or
@@ -1505,6 +1512,8 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
             ha_ctx_pop(hprev);
             cJSON_Delete(raw_value);
             raw_value = NULL;
+            cJSON_Delete(raw_by);
+            raw_by = NULL;
             uint32_t bt_req = bt_ack_track_end();
             if (wait_ms > 0 && !live && rc == 0) {
                 if (bt_req) {
@@ -1571,11 +1580,13 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
             }
         } else {
             cJSON_Delete(raw_value);
+            cJSON_Delete(raw_by);
             send_json_error(client_fd, 400, "Missing deviceId/command or pronto code");
             close(client_fd);
             return 1;
         }
         cJSON_Delete(raw_value); /* the pronto path */
+        cJSON_Delete(raw_by);
 
         int bt_nacked = bt_result && strcmp(bt_result, "nacked") == 0;
         int bt_pending = bt_result && (strcmp(bt_result, "pending") == 0 || strcmp(bt_result, "unknown") == 0);
@@ -2110,7 +2121,9 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                             goto device_save_done;
                         }
                     }
+                    const cJSON *ha_links = cJSON_GetObjectItemCaseSensitive(p, "linkedDevices");
                     if (ha_device_save_apply(found_dev, p, bad_msg, sizeof(bad_msg)) == 0 &&
+                        (!ha_links || device_links_set(devs, found_dev, ha_links, bad_msg, sizeof(bad_msg)) == 0) &&
                         (save_failed = config_store_save_devices_ha(root)) == 0) {
                         root = NULL;
                         success = 1;
@@ -2785,6 +2798,9 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                     cJSON_DeleteItemFromObjectCaseSensitive(found_dev, "stateProbe");
                     if (!cJSON_IsNull(j_sp)) cJSON_AddItemToObject(found_dev, "stateProbe", cJSON_Duplicate(j_sp, 1));
                 }
+                /* Linked devices (3.12): the whole list; the other devices' lists follow. Left out: kept */
+                const cJSON *j_links = cJSON_GetObjectItemCaseSensitive(p, "linkedDevices");
+                if (j_links && !bad_msg[0]) device_links_set(devs, found_dev, j_links, bad_msg, sizeof(bad_msg));
                 /* checked on the device as it will be saved (after the merge) when this save names
                  * stateSource or stateProbe, or when the stored settings were usable and this save
                  * makes them unusable (it removes the bdaddr or the netHost the source needs) (13.1).
@@ -3048,6 +3064,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                                     break;
                                 }
                                 cJSON_DeleteItemFromArray(devs, di);
+                                device_links_drop(devs, dev_id); /* its links go with it (3.12) */
                                 save_rc = was_ha ? config_store_save_devices_ha(root) : config_store_save_devices(root);
                                 if (save_rc == 0) {
                                     root = NULL;

@@ -43,7 +43,7 @@
   import KeyFace, { type KeyShape } from './KeyFace.svelte';
   import KeyGrid from './KeyGrid.svelte';
   import KeyPanel from './KeyPanel.svelte';
-  import type { RemoteKey } from './keys';
+  import { sentName, type RemoteKey } from './keys';
   import { activityKeys, readEveryRemote, readRemotes, type PairedRemote } from './mapped-keys';
   import RemoteFrame from './RemoteFrame.svelte';
   import VolumeKeys from './VolumeKeys.svelte';
@@ -162,7 +162,7 @@
 
   function keyName({ label, binding }: RemoteKey): string {
     return binding
-      ? [label, binding.device.name, binding.command.name].join(', ')
+      ? [label, binding.device.name, sentName(binding)].join(', ')
       : `${label}, ${t('remote_edit.key_none')}`;
   }
 
