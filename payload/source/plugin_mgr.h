@@ -100,9 +100,15 @@ typedef void (*plugin_drop_fn)(const char *req_id, unsigned seq, const char *rea
 int plugin_mgr_send_on_demand(const char *plugin_id, const char *json_payload, plugin_drop_fn drop,
                               const char *req_id, unsigned seq);
 
-/* The same, and waits until the plugin has the datagram (0) or will not get it (as above, or -1):
-   13 s at most. */
+/* The same for a pairing step, and waits until the plugin has the datagram (0) or will not get it
+   (as above, or -1): 13 s at most (a command waits 4.5 s behind a running instance, a pairing step
+   10 s). The instance that takes it is noted for plugin_mgr_end_pairing(). */
 int plugin_mgr_send_on_demand_wait(const char *plugin_id, const char *json_payload);
+
+/* A new pairing start: the instance that took the last pairing step of the plugin, if it still
+   runs, is stopped (closing a pairing dialog does not end it on the Hub). An instance busy with a
+   command is left alone. 1 when one was stopped. */
+int plugin_mgr_end_pairing(const char *plugin_id);
 
 /* Start (fork and exec of the manifest's entrypoint, which stays in the foreground), stop or
    restart a plugin */

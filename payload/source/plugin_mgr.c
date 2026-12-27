@@ -843,8 +843,13 @@ static int meta_is_enabled(const char *plugin_id) {
  * without blocking the caller's send lock, serializing invocations per plugin_id so
  * back-to-back commands wait for the previous instance to exit before spawning the next. */
 #define OD_QUEUE_LEN 16
+/* how long a command waits behind a running instance: less than the 5 s a step waits for its
+ * reply, so a drop reaches the one who waits. A pairing step waits longer (the pair route's 18 s). */
 #ifndef OD_QUEUE_MAX_AGE_MS /* shorter in host tests */
-#define OD_QUEUE_MAX_AGE_MS 10000
+#define OD_QUEUE_MAX_AGE_MS 4500
+#endif
+#ifndef OD_PAIR_MAX_AGE_MS
+#define OD_PAIR_MAX_AGE_MS 10000
 #endif
 #define OD_START_TIMEOUT_MS 3000
 
@@ -858,6 +863,8 @@ typedef struct {
     char req_id[32];
     unsigned seq;
     int *done; /* plugin_mgr_send_on_demand_wait(): 1 delivered, -1 dropped (s_od_lock) */
+    uint64_t max_age_ms; /* OD_QUEUE_MAX_AGE_MS, a pairing step OD_PAIR_MAX_AGE_MS */
+    int pair;            /* a pairing step: the instance that takes it is noted (s_od_pair) */
 } od_job_t;
 
 static pthread_mutex_t s_od_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -868,6 +875,8 @@ static int s_od_stop = 0;
 static pthread_t s_od_thread;
 static od_job_t s_od_queue[OD_QUEUE_LEN];
 static int s_od_head = 0, s_od_count = 0;
+/* the instances that took a pairing step (s_od_lock): plugin_mgr_end_pairing() */
+static struct { char id[64]; pid_t pid; } s_od_pair[MAX_CHILDREN];
 
 static uint64_t od_mono_ms(void) {
     struct timespec ts;
@@ -875,13 +884,14 @@ static uint64_t od_mono_ms(void) {
     return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)ts.tv_nsec / 1000000ULL;
 }
 
-/* Takes the queued jobs of a plugin (NULL: of all) that are min_age_ms old at now_ms into out
- * (OD_QUEUE_LEN), the others keep their order. s_od_lock held; the caller ends them without it. */
-static int od_take_locked(const char *plugin_id, uint64_t now_ms, uint64_t min_age_ms, od_job_t *out) {
+/* Takes the queued jobs of a plugin (NULL: of all) into out (OD_QUEUE_LEN), with expired_only
+ * those older than their max_age_ms at now_ms; the others keep their order. s_od_lock held; the
+ * caller ends them without it. */
+static int od_take_locked(const char *plugin_id, uint64_t now_ms, int expired_only, od_job_t *out) {
     int keep = 0, n = 0;
     for (int i = 0; i < s_od_count; i++) {
         od_job_t *job = &s_od_queue[(s_od_head + i) % OD_QUEUE_LEN];
-        if ((!plugin_id || strcmp(job->id, plugin_id) == 0) && now_ms >= job->queued_ms + min_age_ms) {
+        if ((!plugin_id || strcmp(job->id, plugin_id) == 0) && (!expired_only || now_ms >= job->queued_ms + job->max_age_ms)) {
             out[n++] = *job;
         } else {
             if (keep != i) s_od_queue[(s_od_head + keep) % OD_QUEUE_LEN] = *job;
@@ -914,9 +924,26 @@ static void od_job_end(od_job_t *job, const char *reason) {
 static void od_purge_id(const char *plugin_id, const char *reason) {
     od_job_t gone[OD_QUEUE_LEN];
     pthread_mutex_lock(&s_od_lock);
-    int n = od_take_locked(plugin_id, UINT64_MAX, 0, gone);
+    int n = od_take_locked(plugin_id, 0, 0, gone);
     pthread_mutex_unlock(&s_od_lock);
     for (int i = 0; i < n; i++) od_job_end(&gone[i], reason);
+}
+
+/* pid took a pairing step of plugin_id (0: forget the plugin's) */
+static void od_pair_note(const char *plugin_id, pid_t pid) {
+    pthread_mutex_lock(&s_od_lock);
+    int free_i = -1, i;
+    for (i = 0; i < MAX_CHILDREN; i++) {
+        if (s_od_pair[i].id[0] && strcmp(s_od_pair[i].id, plugin_id) == 0) break;
+        if (!s_od_pair[i].id[0] && free_i < 0) free_i = i;
+    }
+    if (i == MAX_CHILDREN) i = free_i;
+    if (i >= 0) {
+        if (pid > 0) snprintf(s_od_pair[i].id, sizeof(s_od_pair[i].id), "%s", plugin_id);
+        else s_od_pair[i].id[0] = '\0';
+        s_od_pair[i].pid = pid;
+    }
+    pthread_mutex_unlock(&s_od_lock);
 }
 
 static int od_try_sendto(const char *plugin_id, const char *json) {
@@ -932,6 +959,11 @@ static int od_try_sendto(const char *plugin_id, const char *json) {
     close(s);
     return sent > 0 ? 0 : -1;
 }
+
+#ifdef PLUGIN_UPDATE_TESTS
+/* host tests: a job taken by the worker waits to start, as behind a busy plugin */
+volatile int g_od_test_hold_start;
+#endif
 
 static void *od_worker_thread(void *arg) {
     (void)arg;
@@ -955,7 +987,11 @@ static void *od_worker_thread(void *arg) {
             if (slots[i].state == OD_STARTING) {
                 const char *why = NULL;
                 if (slots[i].need_start) {
-                    int rc = meta_is_enabled(id) ? plugin_mgr_start(id) : -1;
+                    int rc;
+#ifdef PLUGIN_UPDATE_TESTS
+                    if (g_od_test_hold_start) rc = PLUGIN_ERR_BUSY; else
+#endif
+                    rc = meta_is_enabled(id) ? plugin_mgr_start(id) : -1;
                     if (rc == 0) slots[i].need_start = 0;
                     else if (rc != PLUGIN_ERR_BUSY) why = "the plugin could not start";
                 }
@@ -964,6 +1000,7 @@ static void *od_worker_thread(void *arg) {
                     if (od_try_sendto(id, slots[i].job.json) == 0) {
                         slots[i].pid = pid;
                         slots[i].state = OD_RUNNING;
+                        if (slots[i].job.pair) od_pair_note(id, pid);
                         od_job_end(&slots[i].job, NULL);
                     } else if (pid <= 0) {
                         why = "the plugin exited before it took the command";
@@ -990,7 +1027,7 @@ static void *od_worker_thread(void *arg) {
             pthread_mutex_unlock(&s_od_lock);
             break;
         }
-        int expired = od_take_locked(NULL, now, OD_QUEUE_MAX_AGE_MS, gone);
+        int expired = od_take_locked(NULL, now, 1, gone);
         if (expired) {
             pthread_mutex_unlock(&s_od_lock);
             for (int i = 0; i < expired; i++) od_job_end(&gone[i], "the plugin was busy with another command");
@@ -1043,9 +1080,9 @@ static void *od_worker_thread(void *arg) {
     return NULL;
 }
 
-/* Queues a job; done: where od_job_end() leaves the outcome, NULL */
+/* Queues a job; done: where od_job_end() leaves the outcome, NULL; pair: a pairing step */
 static int od_queue(const char *plugin_id, const char *json_payload, plugin_drop_fn drop,
-                    const char *req_id, unsigned seq, int *done) {
+                    const char *req_id, unsigned seq, int *done, int pair) {
     plugin_meta_t m;
     if (!json_payload || !json_payload[0] || !meta_get(plugin_id, &m) || !m.enabled) return -1;
     if (!m.runnable) return PLUGIN_ERR_CANNOT_RUN;
@@ -1079,6 +1116,8 @@ static int od_queue(const char *plugin_id, const char *json_payload, plugin_drop
             job->drop = drop;
             job->seq = seq;
             job->done = done;
+            job->pair = pair;
+            job->max_age_ms = pair ? OD_PAIR_MAX_AGE_MS : OD_QUEUE_MAX_AGE_MS;
             s_od_count++;
             pthread_cond_broadcast(&s_od_cond);
             rc = 0;
@@ -1092,12 +1131,27 @@ static int od_queue(const char *plugin_id, const char *json_payload, plugin_drop
 
 int plugin_mgr_send_on_demand(const char *plugin_id, const char *json_payload, plugin_drop_fn drop,
                               const char *req_id, unsigned seq) {
-    return od_queue(plugin_id, json_payload, drop, req_id, seq, NULL);
+    return od_queue(plugin_id, json_payload, drop, req_id, seq, NULL, 0);
+}
+
+int plugin_mgr_end_pairing(const char *plugin_id) {
+    pid_t noted = 0;
+    pthread_mutex_lock(&s_od_lock);
+    for (int i = 0; i < MAX_CHILDREN; i++)
+        if (s_od_pair[i].id[0] && strcmp(s_od_pair[i].id, plugin_id) == 0) noted = s_od_pair[i].pid;
+    pthread_mutex_unlock(&s_od_lock);
+    if (noted <= 0) return 0;
+    od_pair_note(plugin_id, 0);
+    /* another instance runs now (a command's): it is left alone */
+    if (running_pid(plugin_id) != noted) return 0;
+    printf("[*] On-demand plugin '%s': the earlier pairing ends for the new one\n", plugin_id);
+    plugin_mgr_stop(plugin_id);
+    return 1;
 }
 
 int plugin_mgr_send_on_demand_wait(const char *plugin_id, const char *json_payload) {
     int done = 0;
-    int rc = od_queue(plugin_id, json_payload, NULL, NULL, 0, &done);
+    int rc = od_queue(plugin_id, json_payload, NULL, NULL, 0, &done, 1);
     if (rc != 0) return rc;
     /* every job ends: delivered, too old, purged or at the shutdown */
     pthread_mutex_lock(&s_od_lock);

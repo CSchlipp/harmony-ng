@@ -7185,7 +7185,8 @@ paths:
         Starts the plugin daemon if needed, sends the pairing step to it and waits for its answer: 15 s at most
         for a start or PIN step (whatever `pairing.timeout_s` says), 1 s for a listen or confirm pairing (which
         then runs for `timeout_s`). A plugin that cannot take the step (not running, no socket) answers `ok: false`
-        with `stage: error` after about 3 s.
+        with `stage: error` after about 3 s. An on-demand plugin busy with a command takes the step after it,
+        up to 10 s later (an earlier pairing of it is ended instead); 18 s in all at most.
         `action` `start` (default) asks the device to show a code; `pin` (or `finish_pair`) sends the code the user read from the device;
         `status` returns the plugin's current status and sends nothing.
         A plugin whose manifest has `pairing.type: listen` hears its device itself: no `host` is needed, `start` answers

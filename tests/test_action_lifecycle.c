@@ -37,12 +37,17 @@ static char s_od_last[512] = "";
 static int s_od_rc = 0;
 static plugin_drop_fn s_od_drop;
 static char s_od_req[32];
-static unsigned s_undone;
+static unsigned s_undone, s_od_seq;
 static void note_undone(unsigned seq) { s_undone = seq; }
+/* the number device_state.c gives a command that switches the power */
+static unsigned note_sent(const char *device, const char *ha_device, sr_kind_t kind, uint32_t input, unsigned macro) {
+    (void)device; (void)ha_device; (void)kind; (void)input; (void)macro;
+    return 42;
+}
 int plugin_mgr_is_on_demand(const char *plugin_id) { return plugin_id && strcmp(plugin_id, "ps5-wake") == 0; }
 int plugin_mgr_send_on_demand(const char *plugin_id, const char *json_payload, plugin_drop_fn drop, const char *req_id, unsigned seq) {
     (void)plugin_id;
-    (void)seq;
+    s_od_seq = seq;
     s_od_drop = drop;
     snprintf(s_od_req, sizeof(s_od_req), "%s", req_id);
     s_od_calls++;
@@ -76,6 +81,7 @@ const cJSON *get_device_list_acquire(struct cfg_snap **snap) {
             "{\"name\":\"Mute\",\"keyCode\":\"G:Philips RC5 13 Bit Toggle:()(0x000D)():3\"}]},"
             "{\"id\":\"custom_dev\",\"name\":\"CustomDev\",\"commands\":["
             "{\"name\":\"Wake\",\"keyCode\":\"PLUGIN:ps5-wake:Boot\"},"
+            "{\"name\":\"PowerOn\",\"keyCode\":\"PLUGIN:ps5-wake:Boot\"},"
             "{\"name\":\"Netflix\",\"keyCode\":\"PLUGIN:android-tv:app:https://www.netflix.com/title/80057281?source=harmony-ng&trackId=255824129\"}]},"
             /* Bluetooth, per command (hw_device_command_is_bt): a BT device, an infrared TV that
              * names a Bluetooth host, a combined device with an infrared and a Bluetooth command */
@@ -498,6 +504,14 @@ int main(void) {
     assert(s_undone == 7);
     assert(plugin_ipc_check_reply(s_od_req, &rep_ok, rep_why, sizeof(rep_why)) == 0);
     assert(rep_ok == 0 && strcmp(rep_why, "too late") == 0);
+    /* the queue gets the number of the command's assumed state, which its drop takes back */
+    hw_state_hooks_t sent_hooks = { .sent = note_sent, .undone = note_undone };
+    hw_set_state_hooks(&sent_hooks);
+    s_undone = s_od_seq = 0;
+    assert(hw_device_command_send_action("custom_dev", 0, "PowerOn", HW_BTN_ACTION_TAP) == 0);
+    assert(s_od_seq == 42);
+    s_od_drop(s_od_req, s_od_seq, "too late");
+    assert(s_undone == 42);
     hw_set_state_hooks(NULL);
     printf("[+] Direct hw_plugin_command_send validation and on-demand repeat/release skip verified.\n");
 

@@ -312,6 +312,10 @@ static void test_remote_input(void) {
     assert(!remote_input_parse(m, &profile));
     cJSON_DeleteItemFromObject(m, "events");
     assert(remote_input_parse(m, &profile));
+    cJSON_AddTrueToObject(m, "on_demand"); /* no process to start: never on demand */
+    assert(!remote_input_parse(m, &profile));
+    cJSON_DeleteItemFromObject(m, "on_demand");
+    assert(remote_input_parse(m, &profile));
     cJSON_ReplaceItemInObject(def, "transport", cJSON_CreateString("bluetooth-le-v1"));
     assert(!remote_input_parse(m, &profile));
     cJSON_ReplaceItemInObject(def, "transport", cJSON_CreateString(CLASSIC_HID_TRANSPORT));
@@ -559,6 +563,16 @@ static void test_app_theme(void) {
 static volatile int od_drops;
 static unsigned od_seq;
 static char od_req[32], od_why[128];
+extern volatile int g_od_test_hold_start; /* plugin_mgr.c, PLUGIN_UPDATE_TESTS */
+
+/* stops ondem after 5 s: longer than a command waits behind it (OD_QUEUE_MAX_AGE_MS) */
+static void *od_stop_later(void *arg) {
+    (void)arg;
+    sleep(5);
+    plugin_mgr_stop("ondem");
+    return NULL;
+}
+
 static void od_dropped(const char *req_id, unsigned seq, const char *reason) {
     od_seq = seq;
     snprintf(od_req, sizeof(od_req), "%s", req_id);
@@ -1606,6 +1620,40 @@ int main(void) {
     assert(plugin_mgr_send_on_demand_wait("ondem", "{\"command\":\"Pair\"}") == 0);
     for (int i = 0; i < 100 && plugin_mgr_is_running("ondem"); i++) usleep(50000);
     assert(od_out_has("Pair"));
+
+    /* a new pairing ends the instance of the earlier one; an instance busy with a command stays */
+    assert(plugin_mgr_send_on_demand_wait("ondem", "{\"command\":\"HANG pair\"}") == 0);
+    assert(plugin_mgr_is_running("ondem"));
+    assert(plugin_mgr_end_pairing("ondem") == 1 && !plugin_mgr_is_running("ondem"));
+    assert(plugin_mgr_end_pairing("ondem") == 0);
+    unlink("/tmp/test_od_out");
+    assert(plugin_mgr_send_on_demand("ondem", "{\"command\":\"HANG cmd\"}", NULL, NULL, 0) == 0);
+    for (int i = 0; i < 100 && !od_out_has("HANG cmd"); i++) usleep(50000);
+    assert(plugin_mgr_end_pairing("ondem") == 0 && plugin_mgr_is_running("ondem"));
+
+    /* a pairing step waits longer behind a running instance than a command (4 s here): the
+     * command's instance ends after 5 s, the pairing still gets there */
+    {
+        pthread_t th;
+        assert(pthread_create(&th, NULL, od_stop_later, NULL) == 0);
+        assert(plugin_mgr_send_on_demand_wait("ondem", "{\"command\":\"Pair late\"}") == 0);
+        pthread_join(th, NULL);
+        for (int i = 0; i < 100 && !od_out_has("Pair late"); i++) usleep(50000);
+        assert(od_out_has("Pair late"));
+    }
+
+    /* disabled between the queue and the start: the worker does not start it */
+    for (int i = 0; i < 100 && plugin_mgr_is_running("ondem"); i++) usleep(50000);
+    assert(!plugin_mgr_is_running("ondem"));
+    od_drops = 0;
+    g_od_test_hold_start = 1;
+    assert(plugin_mgr_send_on_demand("ondem", "{\"command\":\"Held\"}", od_dropped, "h", 8) == 0);
+    usleep(200000);
+    assert(plugin_mgr_set_enabled("ondem", 0) == 0);
+    g_od_test_hold_start = 0;
+    od_wait_drops(1, 5000);
+    assert(od_drops == 1 && od_seq == 8 && !plugin_mgr_is_running("ondem") && !od_out_has("Held"));
+    assert(plugin_mgr_set_enabled("ondem", 1) == 0);
 
     /* a restart by hand while a command runs: the next command does not wait for the old instance */
     assert(plugin_mgr_send_on_demand_wait("ondem", "{\"command\":\"HANG\"}") == 0);

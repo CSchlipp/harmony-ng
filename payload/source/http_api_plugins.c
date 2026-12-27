@@ -369,6 +369,10 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
 
             const char *fwd_action = is_pin ? "finish_pair" : "start_pair";
 
+            /* An earlier pairing that still runs ends first: its result would be read as this
+             * one's, and the new start would wait behind it */
+            if (via_worker && !is_pin) plugin_mgr_end_pairing(id);
+
             /* Clear stale status file before new attempt */
             unlink(stat_path);
 
@@ -431,7 +435,9 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
                 res_obj = cJSON_CreateObject();
                 cJSON_AddBoolToObject(res_obj, "ok", 0);
                 cJSON_AddStringToObject(res_obj, "stage", "error");
-                cJSON_AddStringToObject(res_obj, "message", plugin_mgr_is_running(id)
+                cJSON_AddStringToObject(res_obj, "message", via_worker
+                                        ? "The plugin is busy with another command, or could not start: try again"
+                                        : plugin_mgr_is_running(id)
                                         ? "The plugin does not take commands (no socket)"
                                         : "The plugin is not running");
                 polls = 0;
