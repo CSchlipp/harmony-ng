@@ -13,6 +13,8 @@ stock U-Boot 1.1.4 (disassembled), which works on this jack:
 - LINK_EN went to 0x000-0x300, not to switch ports 1-4 (0x200-0x500).
   0x100 is the CPU port: without a PHY its link then stays down.
 - GMAC1 ran half duplex and without the FIFO's 1000 Mbit/s byte mode.
+- The MAC's receive filter dropped every broadcast, so U-Boot never saw
+  an ARP request. Broadcasts need both the MC and the BC bit of FIFO_CFG5.
 - After a failed probe the MDIO bus stayed registered, so every later
   probe stopped at "non unique device name".
 
@@ -24,8 +26,10 @@ Ethernet adapter is eth1 now and keeps its own MAC.
 
 The driver code ran as a Linux program on a regular Hub (same SoC, no
 jack): the old code fails as on the Pro; with only the MDIO changed no
-frame reaches the switch; with this patch all do. Receiving and the jack
-itself are not tested yet.
+frame reaches the switch; with this patch all do. In the MAC's loopback
+there, 0 of 40 broadcasts arrived without the two filter bits, all with
+them. On a Pro 2400 the jack, DHCP and fastboot work (second test, before
+the filter bits, with a static ARP entry on the computer).
 ---
 diff --git a/arch/mips/dts/logitech-harmony-hub.dts b/arch/mips/dts/logitech-harmony-hub.dts
 index 1dc0f90b..932c2e6b 100644
@@ -108,18 +112,20 @@ index 7a92790f..32ef54e5 100644
  static int do_hubusbeth(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
  {
 diff --git a/drivers/net/ag7xxx.c b/drivers/net/ag7xxx.c
-index 059a65d4..de7a5820 100644
+index 059a65d4..4db4b2f4 100644
 --- a/drivers/net/ag7xxx.c
 +++ b/drivers/net/ag7xxx.c
-@@ -88,6 +88,7 @@ enum ag7xxx_model {
+@@ -88,6 +88,9 @@ enum ag7xxx_model {
  #define AG7XXX_ETH_FIFO_CFG_3			0x54
  #define AG7XXX_ETH_FIFO_CFG_4			0x58
  #define AG7XXX_ETH_FIFO_CFG_5			0x5c
++#define AG7XXX_ETH_FIFO_CFG_5_MC		BIT(8)	/* accept multicast */
++#define AG7XXX_ETH_FIFO_CFG_5_BC		BIT(9)	/* accept broadcast, with MC only */
 +#define AG7XXX_ETH_FIFO_CFG_5_BYTE_MODE		BIT(19)	/* 1000 Mbit/s */
  
  /* DMA Transfer Control for Queue 0 */
  #define AG7XXX_ETH_DMA_TX_CTRL			0x180
-@@ -605,7 +606,7 @@ static int ag7xxx_eth_write_hwaddr(struct udevice *dev)
+@@ -605,7 +608,7 @@ static int ag7xxx_eth_write_hwaddr(struct udevice *dev)
  static void ag7xxx_hw_setup(struct udevice *dev)
  {
  	struct ar7xxx_eth_priv *priv = dev_get_priv(dev);
@@ -128,7 +134,7 @@ index 059a65d4..de7a5820 100644
  
  	setbits_be32(priv->regs + AG7XXX_ETH_CFG1,
  		     AG7XXX_ETH_CFG1_RX_RST | AG7XXX_ETH_CFG1_TX_RST |
-@@ -621,6 +622,13 @@ static void ag7xxx_hw_setup(struct udevice *dev)
+@@ -621,6 +624,15 @@ static void ag7xxx_hw_setup(struct udevice *dev)
  	else
  		speed = AG7XXX_ETH_CFG2_IF_1000;
  
@@ -136,13 +142,15 @@ index 059a65d4..de7a5820 100644
 +	if (priv->model == AG7XXX_MODEL_AG933X &&
 +	    priv->interface != PHY_INTERFACE_MODE_RMII) {
 +		speed |= AG7XXX_ETH_CFG2_FDX;
-+		fifo5 |= AG7XXX_ETH_FIFO_CFG_5_BYTE_MODE;
++		/* without MC and BC the MAC drops every broadcast, so no ARP request is answered */
++		fifo5 |= AG7XXX_ETH_FIFO_CFG_5_BYTE_MODE |
++			 AG7XXX_ETH_FIFO_CFG_5_MC | AG7XXX_ETH_FIFO_CFG_5_BC;
 +	}
 +
  	clrsetbits_be32(priv->regs + AG7XXX_ETH_CFG2,
  			AG7XXX_ETH_CFG2_IF_SPEED_MASK,
  			speed | AG7XXX_ETH_CFG2_PAD_CRC_EN |
-@@ -633,7 +641,7 @@ static void ag7xxx_hw_setup(struct udevice *dev)
+@@ -633,7 +645,7 @@ static void ag7xxx_hw_setup(struct udevice *dev)
  	setbits_be32(priv->regs + AG7XXX_ETH_FIFO_CFG_4, 0x3ffff);
  	writel(0x10ffff, priv->regs + AG7XXX_ETH_FIFO_CFG_1);
  	writel(0xaaa0555, priv->regs + AG7XXX_ETH_FIFO_CFG_2);
@@ -151,7 +159,7 @@ index 059a65d4..de7a5820 100644
  	writel(0x1f00140, priv->regs + AG7XXX_ETH_FIFO_CFG_3);
  }
  
-@@ -655,7 +663,7 @@ static int ag7xxx_mii_setup(struct udevice *dev)
+@@ -655,7 +667,7 @@ static int ag7xxx_mii_setup(struct udevice *dev)
  {
  	struct ar7xxx_eth_priv *priv = dev_get_priv(dev);
  	int i, ret, div = ag7xxx_mii_get_div();
@@ -160,7 +168,7 @@ index 059a65d4..de7a5820 100644
  
  	if (priv->model == AG7XXX_MODEL_AG933X) {
  		/* Unit 0 is PHY-less on AR9331, see datasheet Figure 2-3 */
-@@ -695,6 +703,7 @@ static int ag7xxx_mii_setup(struct udevice *dev)
+@@ -695,6 +707,7 @@ static int ag7xxx_mii_setup(struct udevice *dev)
  		return 0;
  	}
  
@@ -168,7 +176,7 @@ index 059a65d4..de7a5820 100644
  	return -EINVAL;
  }
  
-@@ -709,6 +718,7 @@ static int ag933x_phy_setup_wan(struct udevice *dev)
+@@ -709,6 +722,7 @@ static int ag933x_phy_setup_wan(struct udevice *dev)
  static int ag933x_phy_setup_lan(struct udevice *dev)
  {
  	struct ar7xxx_eth_priv *priv = dev_get_priv(dev);
@@ -176,7 +184,7 @@ index 059a65d4..de7a5820 100644
  	int i, ret;
  	u32 reg;
  
-@@ -721,15 +731,18 @@ static int ag933x_phy_setup_lan(struct udevice *dev)
+@@ -721,15 +735,18 @@ static int ag933x_phy_setup_lan(struct udevice *dev)
  	if (ret)
  		return ret;
  
@@ -196,7 +204,7 @@ index 059a65d4..de7a5820 100644
  		if (ret)
  			return ret;
  	}
-@@ -739,8 +752,9 @@ static int ag933x_phy_setup_lan(struct udevice *dev)
+@@ -739,8 +756,9 @@ static int ag933x_phy_setup_lan(struct udevice *dev)
  	if (ret)
  		return ret;
  
@@ -207,7 +215,7 @@ index 059a65d4..de7a5820 100644
  		if (ret)
  			return ret;
  	}
-@@ -769,6 +783,14 @@ static int ag933x_phy_setup_lan(struct udevice *dev)
+@@ -769,6 +787,14 @@ static int ag933x_phy_setup_lan(struct udevice *dev)
  	if (ret)
  		return ret;
  
@@ -222,7 +230,7 @@ index 059a65d4..de7a5820 100644
  	return 0;
  }
  
-@@ -919,6 +941,7 @@ static int ag933x_phy_setup_reset_set(struct udevice *dev, int port)
+@@ -919,6 +945,7 @@ static int ag933x_phy_setup_reset_set(struct udevice *dev, int port)
  static int ag933x_phy_setup_reset_fin(struct udevice *dev, int port)
  {
  	struct ar7xxx_eth_priv *priv = dev_get_priv(dev);
@@ -230,7 +238,7 @@ index 059a65d4..de7a5820 100644
  	int ret;
  	u16 reg;
  
-@@ -928,6 +951,8 @@ static int ag933x_phy_setup_reset_fin(struct udevice *dev, int port)
+@@ -928,6 +955,8 @@ static int ag933x_phy_setup_reset_fin(struct udevice *dev, int port)
  			ret = ag7xxx_switch_read(priv->bus, port, MII_BMCR, &reg);
  			if (ret < 0)
  				return ret;
@@ -239,7 +247,7 @@ index 059a65d4..de7a5820 100644
  			mdelay(10);
  		} while (reg & BMCR_RESET);
  	} else {
-@@ -935,6 +960,8 @@ static int ag933x_phy_setup_reset_fin(struct udevice *dev, int port)
+@@ -935,6 +964,8 @@ static int ag933x_phy_setup_reset_fin(struct udevice *dev, int port)
  			ret = ag7xxx_mdio_read(priv->bus, port, 0, MII_BMCR);
  			if (ret < 0)
  				return ret;
@@ -248,7 +256,7 @@ index 059a65d4..de7a5820 100644
  			mdelay(10);
  		} while (ret & BMCR_RESET);
  	}
-@@ -1225,7 +1252,12 @@ static int ag7xxx_eth_probe(struct udevice *dev)
+@@ -1225,7 +1256,12 @@ static int ag7xxx_eth_probe(struct udevice *dev)
  	priv->bus = miiphy_get_dev_by_name(dev->name);
  
  	ret = ag7xxx_mac_probe(dev);
