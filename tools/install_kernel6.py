@@ -1306,14 +1306,14 @@ class Installer:
                 root_desc = ("the rescue scripts (32 KB)" if self.rootfs_staged
                              else f"the root file system image ({rootfs_need} KB)")
                 what = (f"{root_desc} and kernel packages ({pkg_need} KB) need {need} KB"
-                        if pkg_need else f"{root_desc} need {need} KB")
-                usb_note = ""
-                if self.hub.run("[ -s /cache/kernel6/usb-storage ] && echo 1; true").strip() == "1":
-                    usb_note = ("\nThe Hub's data are on a USB stick: /cache is on the flash, "
-                                "so removing files from /data does not free flash space.")
+                        if pkg_need else f"{root_desc} {'need' if self.rootfs_staged else 'needs'} {need} KB")
                 hint = "\nRemove plugins, custom icons, or /cache/icons.tar.gz and run this again."
+                if self.hub.run("[ -s /cache/kernel6/usb-storage ] && echo 1; true").strip() == "1":
+                    hint = ("\nThe Hub's data are on a USB stick, /cache is on the flash: removing plugins or "
+                            "other files from /data does not help. Remove /cache/icons.tar.gz, or driver "
+                            "packages no device needs (in the web UI), and run this again.")
                 raise SystemExit(
-                    f"Error: /cache has {free} KB free, {what}. Nothing was changed.{usb_note}{hint}")
+                    f"Error: /cache has {free} KB free, {what}. Nothing was changed.{hint}")
             raise SystemExit("Error: the free space of /cache could not be measured. Nothing was changed.")
         print("=== Stopping Harmony-NG ===")
         self.stop_services()

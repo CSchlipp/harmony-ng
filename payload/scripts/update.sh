@@ -1660,8 +1660,9 @@ cleanup_stale() {
 # signature check, room in /cache, and the root file system copied to
 # /cache/kernel6/rootfs.sqfs.new. Any failure there stops the update with nothing changed, so it
 # can run again (the version is not recorded). The copy leaves the RAM with only the kernel image
-# (at most 1.875 MB) while the package installs; apply_locked removes rootfs.sqfs.new when the
-# update fails, rc.sh at the next boot after a power cut. apply_kernel6, after the install,
+# (at most 1.875 MB) while the package installs; on a 32 MB Hub (low_ram) not even that: the checked
+# image is dropped, and apply_kernel6 fetches and checks it again. apply_locked removes
+# rootfs.sqfs.new when the update fails, rc.sh at the next boot after a power cut. apply_kernel6, after the install,
 # stages the root file system (/cache/kernel6/rootfs.sqfs: the kernel's init writes it at the
 # next boot, before it mounts it, build/kernel6/init.c), then writes the kernel. Staged first: a failure leaves the old kernel
 # with the old root file system.
@@ -2040,8 +2041,9 @@ kernel_retry_early() {
 
 # apply_kernel6: 0 when the system was updated and needs a reboot, 1 when there was nothing to
 # write (K6=0), 2 when the kernel partition is incomplete (kernel6_incomplete), 3 when the kernel
-# was not written and the old system stays whole (the root file system not staged, or both tries
-# of flash-image ended before anything was erased: its exit code 3; kernel6_not_written). With 2
+# was not written and the old system stays whole (a 32 MB Hub could not fetch the kernel image
+# again, the root file system not staged, or both tries of flash-image ended before anything was
+# erased: its exit code 3; kernel6_not_written). With 2
 # and 3 the update fails; the restarted (new) hub_daemon records the new version, and either mark
 # lets the same version be applied again and keeps the update offered. A written kernel removes
 # both.
@@ -2131,7 +2133,10 @@ apply_kernel6() {
     if ! download_retry "${REPO}/kernel6/${K6_KERNEL}?_=${TIMESTAMP}" "$TMPDIR/$K6_KERNEL" 35 3 signed ||
        ! verify_files "kernel6/$K6_KERNEL=$TMPDIR/$K6_KERNEL"; then
       k6_tmp_drop
-      kernel6_not_written "[-] kernel6/$K6_KERNEL could not be fetched again: the new programs are installed, the kernel and the root file system are still the old ones (the Hub can be restarted). Run the update again."
+      # a crossing only staged its programs: apply_locked removes them
+      _kp="the new programs are installed"
+      [ -n "$STAGE" ] && _kp="the new programs were not installed"
+      kernel6_not_written "[-] kernel6/$K6_KERNEL could not be fetched again: $_kp, the kernel and the root file system are still the old ones (the Hub can be restarted). Run the update again."
       return $?
     fi
     K6_KERNEL_DEFERRED=0
@@ -2488,7 +2493,7 @@ do_apply() {
     return 1
   fi
   if [ "$OTA_BUNDLE_OK" != "1" ]; then
-    echo "[*] Falling back to modular asset download..."
+    [ "$_use_bundle" = 0 ] || echo "[*] Falling back to modular asset download..."
     FB_FILES=""
     FB_PKG="$TMPDIR/fb"
     mkdir -p "$FB_PKG/bin" 2>/dev/null
