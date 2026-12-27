@@ -1,7 +1,8 @@
 import { readInputs } from '../devices/settings/device-inputs';
 import { POWER_OFF_ID, type ActivitySaveRequest } from '../../lib/services/activities';
-import { commandOf, POWER_NAMES, type PowerAction } from '../../lib/services/devices';
+import { commandIndex, commandOf, POWER_NAMES, type PowerAction } from '../../lib/services/devices';
 import type { Activity, ActivityStep, Device } from '../../lib/services/types';
+import { takesValue } from '../devices/devices';
 import {
   activityDeviceIds,
   allSteps,
@@ -212,14 +213,31 @@ function sourceWords(device: Device): string[] {
 }
 
 /**
+ * Whether a step's command needs a value the step does not have: the Hub then sends nothing
+ * (docs/API.md 12.4). `devices`: also those a Combined device's `ha` commands point at.
+ */
+function valueMissing(step: ActivityStep, device: Device, devices: readonly Device[]): boolean {
+  if (String(step.value ?? '') !== '') return false;
+  const commands = device.commands.map(commandOf);
+  const index = commandIndex(commands, step);
+  return index >= 0 && takesValue(device, commands[index], devices);
+}
+
+/**
  * The input proposed for `device`: its only input, or the one named after another device of the
  * activity (a receiver's `InputGame` for a game console). A TV is tried last: it shows the
  * picture of the others, so a receiver's TV input is only the answer when no source fits.
- * `null` when nothing fits.
+ * `null` when nothing fits, and for a command that needs a value (a Home Assistant source list):
+ * which one is the user's choice. `devices`: every device of the Hub, for that check.
  */
-export function proposedInput(device: Device, others: readonly Device[]): string | null {
-  const inputs = inputCommands(device);
-  if (inputs.length === 1) return inputs[0];
+export function proposedInput(
+  device: Device,
+  others: readonly Device[],
+  devices: readonly Device[],
+): string | null {
+  const all = inputCommands(device);
+  const inputs = all.filter((name) => !valueMissing(commandStep(device.id, name), device, devices));
+  if (all.length === 1) return inputs[0] ?? null;
   const names = new Map(
     readInputs(device).map(({ name, command }) => [command.toLowerCase(), name]),
   );
@@ -318,6 +336,7 @@ export function proposeInputs(
     const input = proposedInput(
       device,
       chosen.filter((other) => other !== device),
+      devices,
     );
     if (input === null) continue;
     startSequence = withDeviceInput(startSequence, device, input);
@@ -347,6 +366,7 @@ export type ProblemCode =
   | 'step_device_missing'
   | 'step_command_missing'
   | 'step_command_unknown'
+  | 'step_value_missing'
   | 'step_device_outside'
   | 'step_unconfirmed'
   | 'step_unverified'
@@ -402,6 +422,10 @@ function checkCommand(
     problems.push({ level: 'warning', code: 'step_unconfirmed', command, ...at });
   } else if (rules && hasLostState(step, device)) {
     problems.push({ level: 'warning', code: 'step_unverified', device: device.name, ...at });
+  }
+  if (valueMissing(step, device, devices)) {
+    const named = { device: device.name, command };
+    problems.push({ level: 'warning', code: 'step_value_missing', ...named, ...at });
   }
   // Power Off has no devices of its own: its steps may name any device.
   if (draft.id !== POWER_OFF_ID && !draft.deviceIds.includes(device.id)) {
@@ -504,9 +528,10 @@ function checkSequence(
 
 /**
  * The checks made before a save: a name, devices the Hub still has, steps that name a device
- * and a command it has, one input per device. Errors first. Without the Hub's devices (`null`,
- * not read yet or not readable) the checks that need them are left out rather than failed. `rules`:
- * the Hub runs the rules of a step (`hasStepRules`), which are then checked too.
+ * and a command it has, with the value that command needs, one input per device. Errors first.
+ * Without the Hub's devices (`null`, not read yet or not readable) the checks that need them are
+ * left out rather than failed. `rules`: the Hub runs the rules of a step (`hasStepRules`), which
+ * are then checked too.
  */
 export function checkDraft(
   draft: ActivityDraft,
