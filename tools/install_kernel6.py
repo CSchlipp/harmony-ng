@@ -1308,7 +1308,7 @@ class Installer:
                 what = (f"{root_desc} and kernel packages ({pkg_need} KB) need {need} KB"
                         if pkg_need else f"{root_desc} need {need} KB")
                 usb_note = ""
-                if self.run_ssh("[ -s /cache/kernel6/usb-storage ] && echo 1").stdout.strip() == "1":
+                if self.hub.run("[ -s /cache/kernel6/usb-storage ] && echo 1; true").strip() == "1":
                     usb_note = ("\nThe Hub's data are on a USB stick: /cache is on the flash, "
                                 "so removing files from /data does not free flash space.")
                 hint = "\nRemove plugins, custom icons, or /cache/icons.tar.gz and run this again."
