@@ -16,13 +16,14 @@
 #define RADIO_QUEUE 7
 static int s_fd = -1;
 static volatile int s_reports = 1;
+static volatile int s_few; /* without s_reports: this many reports, then none again */
 static volatile uint32_t s_total, s_contig, s_lose, s_refused, s_bad;
 static int s_failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("  [FAIL] " __VA_ARGS__); printf("\n"); s_failures++; } } while (0)
 
 static void deliver(const uint8_t *q) {
     uint8_t r[32] = {0x20, 1, 0x42};
-    if (s_reports) send(s_fd, r, sizeof(r), 0);
+    if (s_reports || (s_few && s_contig > 100 && s_few-- > 0)) send(s_fd, r, sizeof(r), 0);
     uint32_t idx = (s_contig & ~0xFFFu) | (q[2] & 0x0F) | (uint32_t)q[3] << 4;
     if (idx > s_contig + 2048 && idx >= 0x1000) idx -= 0x1000;
     else if (idx + 2048 < s_contig) idx += 0x1000;
@@ -119,6 +120,15 @@ int main(void) {
     double el = now_s() - t0;
     pthread_join(c, NULL);
     CHECK(el < 4.0, "reports from 150 ms on: %.1f s, still at the fixed pace", el);
+
+    /* three reports in the middle, then none (refused frames count as reports too): the fixed pace
+     * must come back, without it 6 frames go out per 100 ms */
+    s_reports = 0;
+    s_few = 3;
+    t0 = now_s();
+    CHECK(transfer(400), "a few reports, then none: did not arrive");
+    el = now_s() - t0;
+    CHECK(s_few == 0 && el < 3.5, "a few reports, then none: %.1f s, not back at the fixed pace", el);
 
     printf(s_failures ? "test_rf_window: %d FAILED\n" : "test_rf_window: OK\n", s_failures);
     fflush(stdout);

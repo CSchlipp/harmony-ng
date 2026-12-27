@@ -70,12 +70,10 @@ bool rf_send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t tot
      * the resends, which must not count as progress or a remote that is gone is retried forever */
     uint64_t last_progress = get_monotonic_ms(), last_rewind = last_progress, t0 = last_progress;
     unsigned rewinds = 0;
-    /* frames in the radio's queue: reports0 = its count of reports at the start */
-    uint32_t reports0, reports, last_reports;
+    uint32_t reports, last_reports; /* the radio's count of reports: frames that left its queue */
     bool fixed_pace = false;
     rf_radio_queue_reset(target_slot);
-    rf_radio_queued(target_slot, &reports0);
-    last_reports = reports0;
+    rf_radio_queued(target_slot, &last_reports);
     uint64_t last_report = t0;
 
     while (g_running) {
@@ -107,14 +105,13 @@ bool rf_send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t tot
         unsigned queued = rf_radio_queued(target_slot, &reports);
         if (reports != last_reports || queued == 0) {
             if (reports != last_reports && fixed_pace) {
-                fixed_pace = false; /* only a slow start: the reports pace it again */
-                reports0 = reports; /* and 100 ms without one bring the fixed pace back */
+                fixed_pace = false; /* the reports pace it again, until 100 ms pass without one */
                 printf("[*] Hub RF %s: the radio reports deliveries again, paced by them\n", label);
             }
             last_reports = reports;
             last_report = now;
         } else if (now - last_report > OTA_WIN_REPORT_MS) {
-            if (reports == reports0 && !fixed_pace) {
+            if (!fixed_pace) {
                 fixed_pace = true;
                 printf("[*] Hub RF %s: the radio reports no deliveries, fixed pace\n", label);
             }
