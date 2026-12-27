@@ -427,7 +427,8 @@ Bluetooth remote (B25), which has a tab on the same page, is no source. In detai
   never sent. A key that took its press from the Off entry keeps the long and double press it had there.
 - **A command that is gone** is not copied, and is replaced on the target. On a combined device the
   very command is named, by its id, transport and plugin. A command is found as the Hub finds it, by
-  its id first, so a renamed one is copied.
+  its id first, so a renamed one is copied. The fixed value of a Home Assistant slider or select goes with
+  it, or the step a slider changes by.
 - **An activity without keys of its own keeps its number pad:** the one it had from the Off entry is
   written with its first key, by a copy or by hand, as the Hub then reads the activity's entry only.
 - **The maps are read as the sheet opens.** When one cannot be read, nothing is copied either way, and

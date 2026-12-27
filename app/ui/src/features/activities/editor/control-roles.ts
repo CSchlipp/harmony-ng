@@ -1,10 +1,5 @@
 import { commandIndex, commandSlot } from '../../../lib/services/devices';
-import type {
-  Device,
-  DeviceCommand,
-  RemoteKeyBinding,
-  RemoteSlotMap,
-} from '../../../lib/services/types';
+import type { Device, RemoteKeyBinding, RemoteSlotMap } from '../../../lib/services/types';
 import type { KeyBinding } from '../../remote/keys';
 import {
   explicitFallback,
@@ -186,7 +181,7 @@ function pressToRebind(
 /** A key's press sending the command, with the multi-press and confirm of `prev`. */
 function commandPress(
   prev: RemoteKeyBinding | null,
-  { device, command, value }: { device: Device; command: DeviceCommand; value?: number | string },
+  { device, command, value, by }: KeyBinding,
 ): RemoteKeyBinding {
   const kept = Object.fromEntries(
     KEPT.flatMap((field) => (prev?.[field] !== undefined ? [[field, copyOf(prev[field])]] : [])),
@@ -198,14 +193,15 @@ function commandPress(
     command: command.name,
     ...commandSlot(command),
     ...(value !== undefined && { value }),
+    ...(by !== undefined && { by }),
     ...kept,
   };
 }
 
 /**
- * The map with the activity's key sending the command and its fixed value; null when the key is
- * bound to something else than a device command, and stays as it is. It keeps its multi-press and
- * confirm, those it got from any fallback entry too. `devices` is every device of the Hub.
+ * The map with the activity's key sending the command and its fixed value or step; null when the
+ * key is bound to something else than a device command, and stays as it is. It keeps its multi-press
+ * and confirm, those it got from any fallback entry too. `devices` is every device of the Hub.
  */
 export function withKeyCommand(
   map: RemoteSlotMap,

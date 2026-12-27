@@ -31,7 +31,7 @@ const dimmer: Device = {
   id: '60',
   name: 'Lights',
   type: 'HomeAssistant',
-  commands: [{ name: 'Brightness' }],
+  commands: [{ name: 'Brightness', kind: 'slider', by: true, ha: { key: 'brightness' } }],
 };
 const devices = [...remoteDevicesFixture, combined, dimmer];
 
@@ -236,6 +236,80 @@ describe('from a physical remote to the web remote', () => {
       volumeUp: own(dimmer, 'Brightness', { value: 80 }),
       volumeDown: own(tv, 'Red'),
     });
+  });
+});
+
+describe('the step a key changes a slider by', () => {
+  const dim = (more: object) => own(dimmer, 'Brightness', more);
+  const press = (more: object) => bind(dimmer, 'Brightness', more);
+
+  it('goes to the web remote, in place of another step or a fixed value', () => {
+    const remote = paired({
+      [ID]: {
+        VolumeUp: press({ by: 5 }),
+        VolumeDown: press({ by: -5 }),
+        Play: press({ value: 1 }),
+      },
+    });
+    const layout = layoutOf({ volumeUp: dim({ by: 10 }), volumeDown: dim({ value: 0.2 }) }, [
+      { key: 'play', ...dim({ by: 5 }) },
+    ]);
+    const copy = copyToWeb(layout, keysWith(), remote, ID);
+    expect(copy.changed).toEqual(['volumeUp', 'volumeDown', 'play']);
+    expect(copy.result.block.keys).toEqual({
+      volumeUp: dim({ by: 5 }),
+      volumeDown: dim({ by: -5 }),
+    });
+    expect(cellOf(copy.result, 'play')).toEqual({ key: 'play', ...dim({ value: 1 }) });
+    expect(copyToWeb(copy.result, keysWith(), remote, ID).changed).toEqual([]);
+  });
+
+  it('goes to a physical remote, in place of another step or a fixed value', () => {
+    const remote = paired({
+      [ID]: {
+        VolumeUp: press({ by: 10 }),
+        VolumeDown: press({ value: 0.2 }),
+        Play: press({ by: 5 }),
+      },
+    });
+    const layout = layoutOf({ volumeUp: dim({ by: 5 }), volumeDown: dim({ by: -5 }) }, [
+      { key: 'play', ...dim({ value: 1 }) },
+    ]);
+    const copy = copyToRemote(remote, ID, layout, keysWith(remote));
+    expect(copy.changed).toEqual(expect.arrayContaining(['volumeUp', 'volumeDown', 'play']));
+    const entry = copy.result.activities[ID]!;
+    expect(entry['VolumeUp']).toEqual(press({ by: 5 }));
+    expect(entry['VolumeDown']).toEqual(press({ by: -5 }));
+    expect(entry['Play']).toEqual(press({ value: 1 }));
+  });
+
+  it('goes with the command of a combined device, in both directions', () => {
+    const room: Device = {
+      id: '61',
+      name: 'Room',
+      type: 'Combined',
+      commands: [
+        { id: 'r_1', name: 'Light', transport: 'ha', ha: { device: '60', key: 'brightness' } },
+      ],
+    };
+    const light = { commandId: 'r_1', transport: 'ha', by: -5 };
+    const keys = activityKeys(movieActivity, [...devices, room], []);
+    const remote = paired({ [ID]: { VolumeUp: bind(room, 'Light', light) } });
+    const layout = layoutOf({ volumeUp: own(room, 'Light', light) });
+    expect(copyToWeb(layoutOf(), keys, remote, ID).result.block.keys).toEqual(layout.block.keys);
+    const { result } = copyToRemote(paired({ [ID]: {} }), ID, layout, keys);
+    expect(result.activities[ID]!['VolumeUp']).toEqual(bind(room, 'Light', light));
+  });
+
+  it('is not copied with a command of another device, which ignores it', () => {
+    const remote = paired({ [ID]: { VolumeUp: bind(tv, 'Red', { by: 5 }) } });
+    const toWeb = copyToWeb(layoutOf({ volumeUp: dim({ by: 5 }) }), keysWith(), remote, ID);
+    expect(toWeb.result.block.keys).toEqual({ volumeUp: own(tv, 'Red') });
+
+    const layout = layoutOf({ volumeUp: own(tv, 'Red', { by: 5 }) });
+    const target = paired({ [ID]: { VolumeUp: press({ by: 5 }) } });
+    const toRemote = copyToRemote(target, ID, layout, keysWith(target));
+    expect(toRemote.result.activities[ID]!['VolumeUp']).toEqual(bind(tv, 'Red'));
   });
 });
 

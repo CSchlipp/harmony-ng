@@ -57,7 +57,7 @@ function copyKeys<T extends object>(
 }
 
 const sendsSame = (a: KeyBinding | null | undefined, b: KeyBinding): boolean =>
-  !!a && sameCommand(a, b) && a.value === b.value;
+  !!a && sameCommand(a, b) && a.value === b.value && a.by === b.by;
 
 /** Whether the key drives the remote's own screen in the activity: it is then never sent. */
 const navigates = ({ slot, map }: PairedRemote, activityId: string, key: string): boolean =>
@@ -86,8 +86,9 @@ export function copyToWeb(
       const place = placeOf(next, role);
       if (!place) return 'absent';
       if (sendsSame(placed(role)?.binding, binding)) return 'same';
+      const { value, by } = binding;
       const cell = withCommand(currentCell(cellAt(next, place)!, devices), binding);
-      return withCell(next, place, withFields(cell, { value: binding.value }));
+      return withCell(next, place, withFields(cell, { value, by }));
     },
   );
 }
