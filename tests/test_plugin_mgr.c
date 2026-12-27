@@ -1626,6 +1626,9 @@ int main(void) {
     assert(plugin_mgr_is_running("ondem"));
     assert(plugin_mgr_end_pairing("ondem") == 1 && !plugin_mgr_is_running("ondem"));
     assert(plugin_mgr_end_pairing("ondem") == 0);
+    /* also when the noted pairing instance ended by itself */
+    assert(plugin_mgr_send_on_demand_wait("ondem", "{\"command\":\"Pair\"}") == 0);
+    for (int i = 0; i < 100 && plugin_mgr_is_running("ondem"); i++) usleep(50000);
     unlink("/tmp/test_od_out");
     assert(plugin_mgr_send_on_demand("ondem", "{\"command\":\"HANG cmd\"}", NULL, NULL, 0) == 0);
     for (int i = 0; i < 100 && !od_out_has("HANG cmd"); i++) usleep(50000);
