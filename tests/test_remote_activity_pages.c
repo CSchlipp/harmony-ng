@@ -421,6 +421,33 @@ int main(void) {
     CHECK(strncmp(tapped(), "2 5 9", 5) == 0, "a scrolled Watch does not scroll Music (%s)", tapped());
     list_scroll_to(1000);
     preview_matches(VIEW_ACTIVITIES, "continuous list, from a scrolled Music");
+
+    /* The grid of Music rests and reveals a tile as that of Watch does */
+    g_home_layout = HOME_LAYOUT_GRID;
+    for (int snap = 0; snap < 2; snap++) {
+        g_snap_rows = snap;
+        home(6);
+        list_scroll_to(0);
+        t = get_monotonic_ms();
+        list_scroll_touch_down(120, 200, t);
+        list_scroll_touch_move(120, 180, t + 100);
+        list_scroll_touch_move(120, 170, t + 200);
+        list_scroll_touch_up(120, 170, t + 600);
+        for (int i = 1; i <= 100; i++) list_scroll_tick(t + 600 + i * 10);
+        CHECK((list_scroll_offset() == 0) == (snap == 1), "Snap to rows %s: Music rests at %d", snap ? "on" : "off", list_scroll_offset());
+    }
+    g_snap_rows = false;
+    home(6);
+    list_scroll_to(0);
+    g_touch_enabled = false;
+    for (int i = 0; i < 6 && strcmp(selected(), "13") != 0; i++) key(TAB_DOWN);
+    g_touch_enabled = true;
+    t = get_monotonic_ms();
+    for (int i = 1; i <= 100; i++) list_scroll_tick(t + i * 10);
+    int below = 4 * ACT_FOOTER_GRID_PITCH - ACT_CARD_GAP - (STOCK_FOOTER_Y - UI_CONTENT_Y);
+    CHECK(strcmp(selected(), "13") == 0 && list_scroll_offset() == below,
+          "the keys bring the fourth row of Music just into view (%s at %d, not %d)", selected(), list_scroll_offset(), below);
+    g_home_layout = HOME_LAYOUT_LIST;
     g_theme.footer_navigation = false;
 
     /* A drag that is let go carries on from where the finger left it */

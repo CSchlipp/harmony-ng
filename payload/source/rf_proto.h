@@ -625,9 +625,6 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_CAP9_HA_CLIMATE         0x20  /* knows a thermostat (5.3): a slider with a range and a step
                                             (RF_HA_TEXT_RANGE), the state fields mode and fan mode and the
                                             room's temperature; an update to it brings a push */
-/* 0x40 is asked for by #1208 */
-#define RF_CAP9_ACT_MUSIC          0x80  /* knows RF_ACT_FLAG_MUSIC: an update to it brings a push, an older
-                                            remote did not store the flag */
 
 /* The keys of the touch remotes' gesture screen (RF_MSG_BUTTON_PRESS), named by the Hub as the stock
  * remote named them (rf_keymap.c map_button_code()): a key map binds them like any other key */
@@ -923,13 +920,33 @@ static inline uint8_t rf_activity_icon_type(const char *icon, const char *name, 
     return t ? t : 1;
 }
 
+/* "Music" in the remote's other languages, for an activity's name; rf_activity_icon_match() knows
+   "music", which "musica" holds */
+static inline int rf_names_music(const char *name) {
+    static const char *const words[] = {
+        "musik", "musique", "muziek",
+        "m\xc3\xbasica", "m\xc3\x9asica",                     /* música, with a small and a capital u */
+        "\xd7\x9e\xd7\x95\xd7\x96\xd7\x99\xd7\xa7\xd7\x94", /* Hebrew */
+    };
+    char low[64] = {0};
+    for (int k = 0; name && name[k] && k < 63; k++) low[k] = (char)tolower((unsigned char)name[k]);
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
+        if (strstr(low, words[i])) return 1;
+    }
+    return 0;
+}
+
 /* Whether an activity is for listening. Its type decides ("ListenToMusic", the stock "VirtualCdMulti");
-   a type that names no kind (none, "Custom", "VirtualGeneric") leaves it to the icon, then the name:
-   music, Sonos or hi-fi. */
+   a type that names no kind (none, "Custom", "VirtualGeneric") leaves it to the icon, and an icon that
+   names none (Custom, an own picture) to the name: music, Sonos or hi-fi. */
 static inline int rf_activity_is_music(const char *icon, const char *name, const char *type) {
     if (type && strncmp(type, "VirtualCd", 9) == 0) return 1;
     uint8_t t = rf_activity_icon_match(type);
-    if (!t) t = rf_activity_icon_type(icon, name, NULL);
+    if (!t) t = rf_activity_icon_from_icon(icon);
+    if (!t) {
+        t = rf_activity_icon_match(name);
+        if (t != 21 && rf_names_music(name)) return 1; /* a soundbar stays one, as "Soundbar Music" does */
+    }
     return t == 3 || t == 14 || t == 22;
 }
 

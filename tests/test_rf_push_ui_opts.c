@@ -400,7 +400,8 @@ int main(void) {
        map does not list, and to a slot without a map; the older remote gets no such frame */
     {
         write_file("/data/harmony/config/activities.json",
-                   "{\"activities\": [{\"id\": \"1\", \"name\": \"Watch TV\", \"type\": \"WatchTV\", \"deviceIds\": []},"
+                   "{\"activities\": [{\"id\": \"4\", \"name\": \"Radio\", \"type\": \"ListenToMusic\", \"deviceIds\": []},"
+                   " {\"id\": \"1\", \"name\": \"Watch TV\", \"type\": \"WatchTV\", \"deviceIds\": []},"
                    " {\"id\": \"2\", \"name\": \"Vinyl\", \"type\": \"ListenToMusic\", \"deviceIds\": []},"
                    " {\"id\": \"3\", \"name\": \"Player\", \"type\": \"ListenToMusic\", \"deviceIds\": []}]}");
         static const char map4[] = "{\"activities\": {\"1\": {\"numpadDisabled\": true}, \"2\": {\"numpadDisabled\": true}}}";
@@ -411,6 +412,7 @@ int main(void) {
         CHECK(act_flags_of(1, "1") == RF_ACT_FLAG_NUMPAD_DISABLED, "an activity for watching: its options only");
         CHECK(act_flags_of(1, "2") == (RF_ACT_FLAG_NUMPAD_DISABLED | RF_ACT_FLAG_MUSIC), "music goes with the activity's options");
         CHECK(act_flags_of(1, "3") == RF_ACT_FLAG_MUSIC, "music that the slot's map does not list");
+        CHECK(act_flags_of(1, "4") == RF_ACT_FLAG_MUSIC, "music that is the first activity");
         CHECK(act_flags_of(1, "-1") == -1, "Off has no kind");
         CHECK(count_type(2, RF_MSG_ACT_FLAGS) == 0, "older remote: no kinds");
 
