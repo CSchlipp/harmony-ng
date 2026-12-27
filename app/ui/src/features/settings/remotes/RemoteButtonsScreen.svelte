@@ -274,6 +274,7 @@
 
   /** The Hub keeps the map and the settings in two files: one refused leaves the other saved. */
   async function save(): Promise<void> {
+    const requestedTheme = settingsDirty ? (settings?.theme ?? '') : '';
     const saves = [
       ...(mapDirty ? [{ run: saveMap, failed: 'remote_map.save_failed' } as const] : []),
       ...(settingsDirty
@@ -292,11 +293,24 @@
           failures.push(t(failed, { error: errorMessage(error) }));
         }
       }
-      if (failures.length > 0) showFailure(snackbar, failures.join(' '));
-      else snackbar.show(saved);
       // The Hub is the source of truth: show what it stored.
       const answer = await read().catch(() => null);
       if (answer && !mapDirty) show(answer);
+      // An awake remote sends its backup report (with the theme it actually has) before the save
+      // returns; a sleeping remote leaves the requested theme stored until it wakes.
+      const reportedTheme =
+        requestedTheme !== '' && typeof answer?.config?.theme === 'string'
+          ? answer.config.theme
+          : '';
+      if (failures.length > 0) showFailure(snackbar, failures.join(' '));
+      else if (requestedTheme !== '' && reportedTheme !== '' && reportedTheme !== requestedTheme)
+        snackbar.show(
+          t('remote_settings.theme_missing_after_save', {
+            theme: requestedTheme,
+            current: reportedTheme,
+          }),
+        );
+      else snackbar.show(saved);
     } finally {
       saving = false;
     }
