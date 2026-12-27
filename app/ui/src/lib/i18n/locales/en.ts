@@ -210,6 +210,16 @@ const en = {
       'A number from {low} to {high}. Until then it is saved without a value, and the Hub sends nothing.',
     not_an_option:
       '{value} is not offered right now. It stays saved, and the Hub sends nothing until the device offers it again.',
+    way: 'What a press does',
+    set: 'Set to',
+    increase: 'Increase by',
+    decrease: 'Decrease by',
+    amount: 'Amount ({unit})',
+    amount_hint: 'In steps of {step}, up to {max} {unit}, from the value the device has then.',
+    by_range:
+      'A number up to {max} {unit}, more than 0. Until then it is saved without a value, and the Hub sends nothing.',
+    no_by:
+      'Home Assistant does not offer steps for this command right now. The Hub sends nothing until it does.',
   },
   device_new: {
     add: 'Add device',
@@ -1028,7 +1038,6 @@ const en = {
     changed_elsewhere:
       'The key map changed on the Hub. Reload it to see the change; your unsaved changes are then lost.',
     reload: 'Reload',
-    copy: 'Copy from a slot',
     copy_title: 'Copy to slot {slot}',
     copy_message: "The Hub replaces this slot's stored key map with the other slot's.",
     copy_drops_changes:
@@ -1046,6 +1055,27 @@ const en = {
       'Key mappings of slot {from} copied to slot {to}; slot {from} has no stored settings.',
     copy_empty: 'Nothing copied. The source has no button mappings this remote can use.',
     copy_failed: 'The Hub did not copy the slot: {error}',
+    copy_web: 'Web remote · {activity}',
+    copy_web_title: 'Copy to the web remote',
+    copy_keys_message:
+      'Copies the device commands of the keys both remotes have, in this activity only. Nothing reaches the Hub before you save.',
+    copy_keys_none: 'Nothing to copy: no key would change.',
+    copy_keys_changed: {
+      one: '{count} key will change: {keys}',
+      other: '{count} keys will change: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} key already sends the same: {keys}',
+      other: '{count} keys already send the same: {keys}',
+    },
+    copy_skipped_source: 'Skipped, no device command on the source: {keys}',
+    copy_skipped_kept: 'Skipped, used for something else on this remote: {keys}',
+    copy_skipped_absent: 'Skipped, not shown on the web remote: {keys}',
+    keys_copied: {
+      one: '{count} key copied. Save to keep it.',
+      other: '{count} keys copied. Save to keep them.',
+    },
+    copy_web_failed: 'The web remote could not be read: {error}',
     picture_label: 'Remote keys',
     live_hint: 'Press a key on the remote to find it here.',
     live_last: 'Last pressed on the remote: {key}',
@@ -1413,6 +1443,7 @@ const en = {
     state_stopped: 'Stopped',
     state_disabled: 'Disabled',
     state_incompatible: 'Needs an update',
+    state_on_demand: 'On demand',
     version: 'Version {version}',
     restarts: {
       one: 'restarted {count} time',
@@ -1920,6 +1951,7 @@ const en = {
     keypad_hint:
       'Arrow keys move, Enter is OK, Backspace is Back; media keys play, pause and seek.',
     volume_overline: 'Vol',
+    below_arrows: 'Below the arrows',
     modes: 'Remote mode',
     mode_buttons: 'Buttons',
     mode_keyboard: 'Keyboard',
@@ -2639,6 +2671,8 @@ const en = {
       '{sequence}, step {step}: its device is no longer on the Hub ({command}).',
     problem_step_command_missing: '{sequence}, step {step}: choose a command.',
     problem_step_command_unknown: '{sequence}, step {step}: {device} has no command {command}.',
+    problem_step_value_missing:
+      '{sequence}, step {step}: {command} of {device} has no value yet, so the Hub sends nothing. Choose one in the step.',
     problem_step_device_outside:
       '{sequence}, step {step}: {device} is not one of the activity’s devices, so the Hub does not turn it on.',
     problem_step_unconfirmed:
@@ -3649,6 +3683,17 @@ const en = {
     copy: 'Copy',
     copied: 'Timings copied',
     copy_failed: 'Could not copy the timings',
+  },
+  usb_boot: {
+    title: 'Boot from USB',
+    running: 'Running from the USB stick: {name}',
+    boots_next: 'Boots next',
+    boot_next: 'Boot next',
+    flash: "The Hub's flash",
+    flash_note: 'Boots when the stick is out, or when no system is picked',
+    use_flash: 'Use the flash',
+    note: 'The pick takes effect at the next restart. If a system does not start, the flash starts instead. The stick is tried again after the next good start of the flash, and after a power cut.',
+    action_failed: 'The Hub refused: {error}',
   },
   combine: {
     intro:

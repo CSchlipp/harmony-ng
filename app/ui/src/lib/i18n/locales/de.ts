@@ -201,6 +201,17 @@ const de: Catalog = {
       'Eine Zahl von {low} bis {high}. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
     not_an_option:
       '{value} wird gerade nicht angeboten. Der Wert bleibt gespeichert, und der Hub sendet nichts, bis das Gerät ihn wieder anbietet.',
+    way: 'Was ein Tastendruck tut',
+    set: 'Setzen auf',
+    increase: 'Erhöhen um',
+    decrease: 'Verringern um',
+    amount: 'Betrag ({unit})',
+    amount_hint:
+      'In Schritten von {step}, bis {max} {unit}, ausgehend vom Wert, den das Gerät dann hat.',
+    by_range:
+      'Eine Zahl bis {max} {unit}, größer als 0. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
+    no_by:
+      'Home Assistant bietet für diesen Befehl gerade keine Schritte an. Der Hub sendet nichts, bis es das tut.',
   },
   device_new: {
     add: 'Gerät hinzufügen',
@@ -1053,7 +1064,6 @@ const de: Catalog = {
     changed_elsewhere:
       'Die Tastenbelegung wurde auf dem Hub geändert. Neu laden, um die Änderung zu sehen; nicht gespeicherte Änderungen gehen dabei verloren.',
     reload: 'Neu laden',
-    copy: 'Von einem Platz kopieren',
     copy_title: 'In Platz {slot} kopieren',
     copy_message:
       'Der Hub ersetzt die gespeicherte Tastenbelegung dieses Platzes durch die des anderen.',
@@ -1074,6 +1084,27 @@ const de: Catalog = {
     copy_empty:
       'Nichts kopiert. Die Quelle enthält keine für diese Fernbedienung nutzbaren Tastenbelegungen.',
     copy_failed: 'Der Hub hat den Platz nicht kopiert: {error}',
+    copy_web: 'Web-Fernbedienung · {activity}',
+    copy_web_title: 'In die Web-Fernbedienung kopieren',
+    copy_keys_message:
+      'Kopiert die Gerätebefehle der Tasten, die beide Fernbedienungen haben, nur in dieser Aktivität. Vor dem Speichern wird nichts an den Hub gesendet.',
+    copy_keys_none: 'Nichts zu kopieren: Keine Taste würde sich ändern.',
+    copy_keys_changed: {
+      one: '{count} Taste wird geändert: {keys}',
+      other: '{count} Tasten werden geändert: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} Taste sendet bereits dasselbe: {keys}',
+      other: '{count} Tasten senden bereits dasselbe: {keys}',
+    },
+    copy_skipped_source: 'Übersprungen, kein Gerätebefehl in der Quelle: {keys}',
+    copy_skipped_kept: 'Übersprungen, auf dieser Fernbedienung anders verwendet: {keys}',
+    copy_skipped_absent: 'Übersprungen, auf der Web-Fernbedienung nicht angezeigt: {keys}',
+    keys_copied: {
+      one: '{count} Taste kopiert. Zum Behalten speichern.',
+      other: '{count} Tasten kopiert. Zum Behalten speichern.',
+    },
+    copy_web_failed: 'Die Web-Fernbedienung konnte nicht gelesen werden: {error}',
     picture_label: 'Tasten der Fernbedienung',
     live_hint: 'Drücke eine Taste auf der Fernbedienung, um sie hier zu finden.',
     live_last: 'Zuletzt auf der Fernbedienung gedrückt: {key}',
@@ -1449,6 +1480,7 @@ const de: Catalog = {
     state_stopped: 'Gestoppt',
     state_disabled: 'Deaktiviert',
     state_incompatible: 'Update nötig',
+    state_on_demand: 'Bei Bedarf',
     version: 'Version {version}',
     restarts: {
       one: '{count}-mal neu gestartet',
@@ -1985,6 +2017,7 @@ const de: Catalog = {
     keypad_hint:
       'Pfeiltasten bewegen, Eingabe ist OK, Rücktaste ist Zurück; Medientasten spielen, pausieren und spulen.',
     volume_overline: 'Laut',
+    below_arrows: 'Unter den Pfeilen',
     modes: 'Fernbedienungsmodus',
     mode_buttons: 'Tasten',
     mode_keyboard: 'Tastatur',
@@ -2730,6 +2763,8 @@ const de: Catalog = {
     problem_step_command_missing: '{sequence}, Schritt {step}: wähle einen Befehl.',
     problem_step_command_unknown:
       '{sequence}, Schritt {step}: {device} hat keinen Befehl {command}.',
+    problem_step_value_missing:
+      '{sequence}, Schritt {step}: {command} von {device} hat noch keinen Wert, der Hub sendet also nichts. Im Schritt einen wählen.',
     problem_step_device_outside:
       '{sequence}, Schritt {step}: {device} gehört nicht zu den Geräten der Aktion, der Hub schaltet es also nicht ein.',
     problem_step_unconfirmed:
@@ -3775,6 +3810,17 @@ const de: Catalog = {
     copy: 'Kopieren',
     copied: 'Zeiten kopiert',
     copy_failed: 'Die Zeiten konnten nicht kopiert werden',
+  },
+  usb_boot: {
+    title: 'Vom USB-Stick starten',
+    running: 'Läuft vom USB-Stick: {name}',
+    boots_next: 'Startet als Nächstes',
+    boot_next: 'Als Nächstes starten',
+    flash: 'Flash-Speicher des Hubs',
+    flash_note: 'Startet, wenn der Stick fehlt oder kein System gewählt ist',
+    use_flash: 'Flash verwenden',
+    note: 'Die Wahl gilt ab dem nächsten Neustart. Startet ein System nicht, startet stattdessen der Flash. Der Stick wird nach dem nächsten erfolgreichen Start des Flash und nach einem Stromausfall wieder versucht.',
+    action_failed: 'Der Hub hat abgelehnt: {error}',
   },
   combine: {
     intro:

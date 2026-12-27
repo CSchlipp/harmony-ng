@@ -274,6 +274,8 @@ export interface BtKeyBinding {
   targetActivity?: string;
   /** The fixed value of a Home Assistant slider or select (docs/API.md 12.4). */
   value?: number | string;
+  /** Instead of `value`: how much the slider changes, in its own unit (12.4). */
+  by?: number;
   /** The layer a `layer_toggle` turns over; none for the activity's own. */
   layer?: string;
   /** The command a `layer_toggle` sends when its layer comes on, and when it goes off. */
@@ -528,6 +530,8 @@ export interface DeviceStateEntry {
   /** Hub clock, seconds; null while the clock is not set. */
   since: number | null;
   age: number | null;
+  /** State of single commands by name (docs/API.md 13.4, capability `device_state_commands`). */
+  commands?: Record<string, { power: 'on' | 'off' | 'unknown'; level: number | null }>;
 }
 
 /** docs/API.md 10.13f: a device that left the list of devices with a state. */
@@ -767,8 +771,8 @@ export interface RemoteBindingAction {
   targetActivity?: string;
   minutes?: number;
   layer?: string;
-  on?: { deviceId?: string; command?: string; value?: number | string };
-  off?: { deviceId?: string; command?: string; value?: number | string };
+  on?: { deviceId?: string; command?: string; value?: number | string; by?: number };
+  off?: { deviceId?: string; command?: string; value?: number | string; by?: number };
   script?: string;
   /**
    * The fixed value of a Home Assistant slider or select (docs/API.md 12.4), set by the editors'
@@ -777,6 +781,8 @@ export interface RemoteBindingAction {
    * transports is the same command).
    */
   value?: number | string;
+  /** Instead of `value`: how much the slider changes, in its own unit (12.4). */
+  by?: number;
 }
 
 export interface RemoteKeyBinding extends RemoteBindingAction {
@@ -866,6 +872,8 @@ export interface DeviceCommand {
   range?: number[];
   step?: number;
   unit?: string;
+  /** A slider that a key may change by a step (12.2). */
+  by?: boolean;
   /**
    * A Home Assistant device's command: its `key`. A Combined device's `ha` command (3.10): the
    * `HomeAssistant` device and command key it points at.
@@ -1134,10 +1142,10 @@ export interface KernelPackage {
   needed: boolean;
   /** The Hub cannot do without it (the data on a stick, the adapter switch on): not removable. */
   used?: boolean;
-  reason?: 'usb-data' | 'adapter';
+  reason?: 'usb-data' | 'adapter' | 'bt-adapter';
   /** With `reason: 'adapter'`: the adapter's driver. */
   driver?: string;
-  /** Installed after the boot found the adapter: taken at the next restart. */
+  /** Installed, and the adapter is taken at the next restart. */
   restart_needed?: boolean;
 }
 
@@ -1515,6 +1523,15 @@ export interface UsbDisk {
  * docs/API.md 1.5 `GET /api/usb-storage`: where the Hub keeps its data and cache. `device`,
  * `total_kb` and `free_kb` describe the stick in `usb` mode; `disks` are listed after a scan.
  */
+/** GET /api/usb-boot: the stick system this boot runs ('' from the flash) and the stick's systems. */
+export interface UsbBootStatus {
+  ok: boolean;
+  running: string;
+  systems: { name: string; size_kb: number }[];
+  /** The system U-Boot-NG boots next; '' for the flash. */
+  default: string;
+}
+
 export interface UsbStorageStatus {
   ok: boolean;
   mode: 'flash' | 'usb' | 'usb-missing';
@@ -1652,6 +1669,8 @@ export interface InstalledPlugin {
   /** Starts with the Hub. */
   enabled: boolean;
   running: boolean;
+  /** Runs only for a command or a pairing, then exits (docs/PLUGINS.md, On-Demand Lifecycle). */
+  on_demand?: boolean;
   /** Stopped on request: the watchdog leaves it stopped (docs/PLUGINS.md, Process Supervisor). */
   stopped: boolean;
   restarts: number;
@@ -1718,6 +1737,8 @@ export interface PluginPairStatus {
   message?: string;
   /** What a `listen` or `confirm` pairing learned, for the device's config fields. */
   config?: Record<string, string | number | boolean>;
+  /** Text to show as a QR code, such as the setup code another app scans. */
+  qr?: string;
   timeout_s?: number;
 }
 

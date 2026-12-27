@@ -200,6 +200,17 @@ const it: Catalog = {
       'Un numero da {low} a {high}. Fino ad allora viene salvato senza valore e l’Hub non invia nulla.',
     not_an_option:
       '{value} non è disponibile al momento. Resta salvato e l’Hub non invia nulla finché il dispositivo non lo offre di nuovo.',
+    way: 'Cosa fa una pressione',
+    set: 'Imposta su',
+    increase: 'Aumenta di',
+    decrease: 'Riduci di',
+    amount: 'Quantità ({unit})',
+    amount_hint:
+      'A passi di {step}, fino a {max} {unit}, a partire dal valore che il dispositivo ha in quel momento.',
+    by_range:
+      'Un numero fino a {max} {unit}, maggiore di 0. Fino ad allora viene salvato senza valore e l’Hub non invia nulla.',
+    no_by:
+      'Al momento Home Assistant non offre passi per questo comando. L’Hub non invia nulla finché non li offre.',
   },
   device_new: {
     add: 'Aggiungi dispositivo',
@@ -1037,7 +1048,6 @@ const it: Catalog = {
     changed_elsewhere:
       "La mappa dei tasti è cambiata sull'Hub. Ricaricala per vedere la modifica; le modifiche non salvate andranno perse.",
     reload: 'Ricarica',
-    copy: 'Copia da uno slot',
     copy_title: 'Copia nello slot {slot}',
     copy_message:
       "L'Hub sostituisce la mappa dei tasti salvata di questo slot con quella dell'altro.",
@@ -1057,6 +1067,27 @@ const it: Catalog = {
     copy_empty:
       'Nessuna copia. La sorgente non contiene assegnazioni di tasti utilizzabili da questo telecomando.',
     copy_failed: "L'Hub non ha copiato lo slot: {error}",
+    copy_web: 'Telecomando web · {activity}',
+    copy_web_title: 'Copia nel telecomando web',
+    copy_keys_message:
+      'Copia i comandi dei dispositivi per i tasti che entrambi i telecomandi hanno, solo in questa attività. Nulla viene inviato all’Hub prima del salvataggio.',
+    copy_keys_none: 'Niente da copiare: nessun tasto cambierebbe.',
+    copy_keys_changed: {
+      one: '{count} tasto cambierà: {keys}',
+      other: '{count} tasti cambieranno: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} tasto invia già lo stesso comando: {keys}',
+      other: '{count} tasti inviano già lo stesso comando: {keys}',
+    },
+    copy_skipped_source: 'Saltati, nessun comando di dispositivo nella sorgente: {keys}',
+    copy_skipped_kept: 'Saltati, usati per altro su questo telecomando: {keys}',
+    copy_skipped_absent: 'Saltati, non mostrati sul telecomando web: {keys}',
+    keys_copied: {
+      one: '{count} tasto copiato. Salva per conservarlo.',
+      other: '{count} tasti copiati. Salva per conservarli.',
+    },
+    copy_web_failed: 'Impossibile leggere il telecomando web: {error}',
     picture_label: 'Tasti del telecomando',
     live_hint: 'Premi un tasto del telecomando per trovarlo qui.',
     live_last: 'Ultimo tasto premuto sul telecomando: {key}',
@@ -1428,6 +1459,7 @@ const it: Catalog = {
     state_stopped: 'Arrestato',
     state_disabled: 'Disattivato',
     state_incompatible: 'Serve un aggiornamento',
+    state_on_demand: 'Su richiesta',
     version: 'Versione {version}',
     restarts: {
       one: 'riavviato {count} volta',
@@ -1948,6 +1980,7 @@ const it: Catalog = {
     keypad_hint:
       'Le frecce spostano, Invio è OK, Backspace è Indietro; i tasti multimediali riproducono, mettono in pausa e scorrono.',
     volume_overline: 'Vol',
+    below_arrows: 'Sotto le frecce',
     modes: 'Modalità del telecomando',
     mode_buttons: 'Pulsanti',
     mode_keyboard: 'Tastiera',
@@ -2690,6 +2723,8 @@ const it: Catalog = {
       '{sequence}, passo {step}: il suo dispositivo non è più sull’Hub ({command}).',
     problem_step_command_missing: '{sequence}, passo {step}: scegli un comando.',
     problem_step_command_unknown: '{sequence}, passo {step}: {device} non ha il comando {command}.',
+    problem_step_value_missing:
+      '{sequence}, passo {step}: {command} di {device} non ha ancora un valore, quindi l’Hub non invia nulla. Scegline uno nel passo.',
     problem_step_device_outside:
       '{sequence}, passo {step}: {device} non è tra i dispositivi dell’attività, quindi l’Hub non lo accende.',
     problem_step_unconfirmed:
@@ -3716,6 +3751,17 @@ const it: Catalog = {
     copy: 'Copia',
     copied: 'Tempi copiati',
     copy_failed: 'Impossibile copiare i tempi',
+  },
+  usb_boot: {
+    title: 'Avvio da USB',
+    running: 'In esecuzione dalla chiavetta USB: {name}',
+    boots_next: 'Si avvia al prossimo avvio',
+    boot_next: 'Avvia al prossimo avvio',
+    flash: 'La memoria flash dell’Hub',
+    flash_note: 'Si avvia quando la chiavetta manca o nessun sistema è scelto',
+    use_flash: 'Usa la flash',
+    note: 'La scelta vale dal prossimo riavvio. Se un sistema non si avvia, si avvia la flash. La chiavetta USB viene ritentata dopo il prossimo avvio riuscito della flash e dopo un’interruzione di corrente.',
+    action_failed: 'L’Hub ha rifiutato: {error}',
   },
   combine: {
     intro:

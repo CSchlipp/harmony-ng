@@ -200,6 +200,16 @@ const nn: Catalog = {
       'Eit tal frå {low} til {high}. Til då blir han lagra utan verdi, og Huben sender ingenting.',
     not_an_option:
       '{value} er ikkje tilboden no. Verdien blir lagra, og Huben sender ingenting før eininga tilbyr han igjen.',
+    way: 'Kva eit trykk gjer',
+    set: 'Set til',
+    increase: 'Auk med',
+    decrease: 'Reduser med',
+    amount: 'Mengd ({unit})',
+    amount_hint: 'I steg på {step}, opptil {max} {unit}, frå verdien eininga har då.',
+    by_range:
+      'Eit tal opptil {max} {unit}, større enn 0. Til då blir han lagra utan verdi, og Huben sender ingenting.',
+    no_by:
+      'Home Assistant tilbyr ikkje steg for denne kommandoen no. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til eining',
@@ -1039,7 +1049,6 @@ const nn: Catalog = {
     changed_elsewhere:
       'Tastetilordninga er endra på huben. Last ho inn på nytt for å sjå endringa; endringane du ikkje har lagra, går då tapt.',
     reload: 'Last inn på nytt',
-    copy: 'Kopier frå ein plass',
     copy_title: 'Kopier til plass {slot}',
     copy_message:
       'Huben erstattar den lagra tastetilordninga for denne plassen med den frå den andre plassen.',
@@ -1060,6 +1069,27 @@ const nn: Catalog = {
     copy_empty:
       'Ingenting vart kopiert. Kjelda har ingen knappetildelingar som denne fjernkontrollen kan bruke.',
     copy_failed: 'Huben kopierte ikkje plassen: {error}',
+    copy_web: 'Nettfjernkontroll · {activity}',
+    copy_web_title: 'Kopier til nettfjernkontrollen',
+    copy_keys_message:
+      'Kopierer einingskommandoane til tastane som begge fjernkontrollane har, berre i denne aktiviteten. Ingenting blir sendt til huben før du lagrar.',
+    copy_keys_none: 'Ingenting å kopiere: ingen tastar ville blitt endra.',
+    copy_keys_changed: {
+      one: '{count} tast blir endra: {keys}',
+      other: '{count} tastar blir endra: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} tast sender allereie det same: {keys}',
+      other: '{count} tastar sender allereie det same: {keys}',
+    },
+    copy_skipped_source: 'Hoppa over, ingen einingskommando i kjelda: {keys}',
+    copy_skipped_kept: 'Hoppa over, brukt til noko anna på denne fjernkontrollen: {keys}',
+    copy_skipped_absent: 'Hoppa over, ikkje vist på nettfjernkontrollen: {keys}',
+    keys_copied: {
+      one: '{count} tast kopiert. Lagre for å behalde han.',
+      other: '{count} tastar kopierte. Lagre for å behalde dei.',
+    },
+    copy_web_failed: 'Nettfjernkontrollen kunne ikkje lesast: {error}',
     picture_label: 'Tastar på fjernkontrollen',
     live_hint: 'Trykk på ein tast på fjernkontrollen for å finne han her.',
     live_last: 'Sist trykt på fjernkontrollen: {key}',
@@ -1431,6 +1461,7 @@ const nn: Catalog = {
     state_stopped: 'Stoppa',
     state_disabled: 'Av',
     state_incompatible: 'Må oppdaterast',
+    state_on_demand: 'Ved behov',
     version: 'Versjon {version}',
     restarts: {
       one: 'starta på nytt {count} gong',
@@ -1946,6 +1977,7 @@ const nn: Catalog = {
     keypad_hint:
       'Piltastane flyttar, Enter er OK, Tilbaketast er Tilbake; medietastane spelar av, pausar og spolar.',
     volume_overline: 'Vol',
+    below_arrows: 'Under pilene',
     modes: 'Fjernkontrollmodus',
     mode_buttons: 'Knappar',
     mode_keyboard: 'Tastatur',
@@ -2682,6 +2714,8 @@ const nn: Catalog = {
       '{sequence}, steg {step}: eininga finst ikkje lenger på huben ({command}).',
     problem_step_command_missing: '{sequence}, steg {step}: vel ein kommando.',
     problem_step_command_unknown: '{sequence}, steg {step}: {device} har ingen kommando {command}.',
+    problem_step_value_missing:
+      '{sequence}, steg {step}: {command} på {device} har ingen verdi enno, så huben sender ingenting. Vel ein i steget.',
     problem_step_device_outside:
       '{sequence}, steg {step}: {device} er ikkje ei av einingane i aktiviteten, så huben slår ho ikkje på.',
     problem_step_unconfirmed:
@@ -3704,6 +3738,17 @@ const nn: Catalog = {
     copy: 'Kopier',
     copied: 'Tidsverdiane er kopierte',
     copy_failed: 'Kunne ikkje kopiere tidsverdiane',
+  },
+  usb_boot: {
+    title: 'Start frå USB',
+    running: 'Køyrer frå USB-pinnen: {name}',
+    boots_next: 'Startar neste gong',
+    boot_next: 'Start neste gong',
+    flash: 'Flashminnet til huben',
+    flash_note: 'Startar når pinnen manglar eller inkje system er valt',
+    use_flash: 'Bruk flash',
+    note: 'Valet gjeld frå neste omstart. Om eit system ikkje startar, startar flash i staden. USB-pinnen blir prøvd igjen etter neste vellukka start av flash og etter eit straumbrot.',
+    action_failed: 'Huben avviste: {error}',
   },
   combine: {
     intro:

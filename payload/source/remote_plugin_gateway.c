@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include "atomic_file.h"
+#include "bt_route.h"
 #include "cJSON.h"
 #include "config_store.h"
 #include "harmony_version.h"
@@ -353,7 +354,7 @@ static int svc_devices_list(gw_ctx_t *c, const cJSON *a, cJSON **r, char *e, siz
 static int svc_devices_command(gw_ctx_t *c, const cJSON *a, cJSON **r, char *e, size_t es) {
     (void)c;
     /* cmdAction: tap (default), press, hold, release, as the WebSocket send_command */
-    static const char *const f[] = { "deviceId", "command", "cmdAction", "repeat", "hold", "value", NULL };
+    static const char *const f[] = { "deviceId", "command", "cmdAction", "repeat", "hold", "value", "by", NULL };
     if (!cJSON_GetObjectItemCaseSensitive(a, "deviceId") || !arg_str(a, "command")) {
         snprintf(e, es, "args.deviceId and args.command required");
         return 400;
@@ -391,10 +392,11 @@ static int svc_bt_mouse(gw_ctx_t *c, const cJSON *a, cJSON **r, char *e, size_t 
     return run_action("bt_mouse", a, f, NULL, r, e, es);
 }
 
-/* hub_btstack's status (GET /api/bt-status), the parts an app needs within its 4 KB */
+/* hub_btstack's status (GET /api/bt-status: every adapter's, bt_route_status_merged), the parts
+ * an app needs within its 4 KB */
 static int svc_bt_status(gw_ctx_t *c, const cJSON *a, cJSON **r, char *e, size_t es) {
     (void)c; (void)a;
-    cJSON *st = read_json_file("/tmp/hub_btstack_status.json", 32768);
+    cJSON *st = bt_route_status_merged(NULL);
     if (!cJSON_IsObject(st)) {
         cJSON_Delete(st);
         snprintf(e, es, "Bluetooth is off");
