@@ -1,9 +1,9 @@
-// Both web UIs' RF remote pages:
+// The web UI's RF remote pages:
 // - legacy UI: "Auto-Map Standard Keys" is wired to its button and maps each key from the first
 //   alias the device has (Back is not taken by an Exit command listed before it)
-// - both UIs: a remote without a screen (Companion, Smart Control) cannot pick a device, so the
+// - a remote without a screen (Companion, Smart Control) cannot pick a device, so the
 //   editor offers no per-device bindings for it
-// - both UIs: Clear Map empties the editor only; the Hub keeps its map until a save
+// - Clear Map empties the editor only; the Hub keeps its map until a save
 // Runs in Node with a stand-in DOM and a stubbed fetch: no browser, no Hub.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

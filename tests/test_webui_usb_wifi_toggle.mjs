@@ -1,4 +1,4 @@
-// The "Wi-Fi setup over USB" switch in both web UIs (USB_WIFI_SETUP in ethernet.conf).
+// The "Wi-Fi setup over USB" switch in the web UI (USB_WIFI_SETUP in ethernet.conf).
 // The save route rewrites the whole Ethernet file, so the switch must never reset the Ethernet
 // settings, and it must not turn the USB setup back on when the stored value could not be read.
 // Also the stored fallback Wi-Fi networks on the same page (listed, Forget asks, then sends).

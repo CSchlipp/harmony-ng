@@ -9,7 +9,7 @@
 //   box leaves the poll running and goes away, without a cancel, when the request ends
 // - (pass 2, smaller point) only a host that was not known when pairing started is linked to the
 //   device: a host paired earlier that reconnects during pairing mode is not
-// - after a refused entered code (bt-status pin.reason "wrong_pin") both UIs say so (bt_pin_wrong),
+// - after a refused entered code (bt-status pin.reason "wrong_pin") the UI says so (bt_pin_wrong),
 //   not "did not accept PIN 0000" (bt_pin_required), which stays for the 0000 case
 // - (pass 2, smaller point) the PS3 preset group of the device editor says it needs a host paired
 //   as PlayStation 3 (hub_btstack drops PS3 codes for any other host)

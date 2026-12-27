@@ -1,4 +1,4 @@
-// SmartIR import of both web UIs' irdb.js (offline: fetch is stubbed, the docs come from here):
+// SmartIR import of the web UI's irdb.js (offline: fetch is stubbed, the docs come from here):
 // - Broadlink packets decode to exact timings (NEC frame: 9014, 4507, 548, ..., 101502 us), also
 //   with the padding atob() refuses; a zero value inside a packet refuses it, zero padding not
 // - rows that cannot be sent (RF packets, codes for other controllers) have no code and are not

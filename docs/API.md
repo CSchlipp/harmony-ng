@@ -5753,8 +5753,8 @@ Exports complete hub configuration bundle or individual configuration elements.
 
 ### 9.2 Import Configuration
 #### `POST /import`
-Imports and atomically applies configuration files or full bundle (`target` `bundle`, or `all`
-as the new web UI calls it). The stored `HomeAssistant` devices (12.3) stay, after the imported
+Imports and atomically applies configuration files or full bundle (`target` `bundle`, or `all`,
+an alias of `bundle` kept for older clients). The stored `HomeAssistant` devices (12.3) stay, after the imported
 devices; those in the imported file are ignored. On a Hub with no `HomeAssistant` device and no
 stored instance, the file's `HomeAssistant` devices that have `ha.key` are taken instead, with
 their ids and out of the export until the first catalog (12.3 "Import on a Hub without them").
@@ -6778,9 +6778,7 @@ admin (8.1), and port 8088 (1.12) is never authenticated.
   `DELETE /api/auth/tokens`; deleting an account also deletes its tokens; one already gone counts as
   deleted) and Keep all; the account logged in is never offered. The switch ends every session, so
   the list is kept until an admin is logged in: the legacy UI asks for the login and shows it then,
-  and its Users page can open the last list of the session again; the new web UI (whose only way to
-  turn authentication on is a restore) keeps it for the browser session, shows the names with a
-  hint to log in on the Users page while nobody is logged in, and the full list once an admin is.
+  and its Users page can open the last list of the session again.
   The new app (`app/ui`) signs in again with the admin password typed with the switch and shows
   the list on Users and access once an admin is signed in, where a banner opens it again while the
   app runs.

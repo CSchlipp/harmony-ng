@@ -1,10 +1,9 @@
 // The web UI features that posted to routes the Hub never had now work with routes it has:
-// legacy Bluetooth macro script (bt-key / bt-text per step), legacy IR Lab import
-// (/api/commands-batch), new UI IR Lab batch run (one send per command) and new UI Harmony DB
-// search (archive read in the browser, import with /api/commands-batch).
+// the Bluetooth macro script (bt-key / bt-text per step) and the IR Lab import
+// (/api/commands-batch).
 // Runs in Node with a stand-in DOM and a stubbed fetch: no browser, no Hub, no Internet.
 import assert from 'node:assert/strict';
-import { installFakeDom, allowJsonImports, makeChecker, tick, buttonByText } from './webui_fake_dom.mjs';
+import { installFakeDom, allowJsonImports, makeChecker } from './webui_fake_dom.mjs';
 
 const { body } = installFakeDom();
 await allowJsonImports();

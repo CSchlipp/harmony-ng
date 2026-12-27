@@ -1,14 +1,14 @@
-// Plugin devices in both web UIs (docs/PLUGINS.md):
+// Plugin devices in the web UI (docs/PLUGINS.md):
 // - a config field of "type": "boolean" is a checkbox, saved as true / false: a command's irWhen
 //   names such a field to turn its infrared alternative on (the inputs were text fields, saved
 //   "on" or "")
 // - a command made from the manifest's default_commands keeps irKeyCode and irWhen (the legacy
 //   UI kept name, keyCode, raw and range only)
 // - the marketplace offers an update only for a newer catalog release, never for an older one
-//   than the installed plugin (both UIs)
+//   than the installed plugin
 // Runs in Node with a stand-in DOM: no browser, no Hub.
 import assert from 'node:assert/strict';
-import { installFakeDom, makeChecker, tick, allowJsonImports } from './webui_fake_dom.mjs';
+import { installFakeDom, makeChecker, allowJsonImports } from './webui_fake_dom.mjs';
 
 const { body } = installFakeDom();
 await allowJsonImports();

@@ -72,7 +72,9 @@ await t.check('a key missing in one language file fails, even if the code does n
   try {
     const nl = join(dir, 'src/i18n/nl.js');
     const lines = readFileSync(nl, 'utf8').split('\n');
-    const i = lines.findIndex(l => /^\s*"[a-z0-9_]+"\s*:/.test(l));
+    // a key outside the machine-translated list, whose own check would fail too
+    const listed = new Set(JSON.parse(readFileSync(join(dir, 'src/i18n/machine-translated.json'), 'utf8')).nl);
+    const i = lines.findIndex(l => { const m = l.match(/^\s*"([a-z0-9_]+)"\s*:/); return m && !listed.has(m[1]); });
     const key = lines[i].match(/"([a-z0-9_]+)"/)[1];
     lines.splice(i, 1);
     writeFileSync(nl, lines.join('\n'));

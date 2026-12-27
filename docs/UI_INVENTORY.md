@@ -20,8 +20,8 @@ function listed here (task 5.10); then both old UIs are retired.
   that changes `android-app/src/` or `android-app/index.html` and not this file. When a PR changes
   no function (a fix, a refactor), its author says so in the PR; a maintainer sets the label
   `no-inventory-change` and re-runs the check.
-- **the retired v3 UI**: ✅ has every part of the row, 🟡 has part of it (the cell says what is
-  missing), ❌ does not have it. the retired v3 UI gets no more changes; the column says what can be
+- **The retired v3 UI**: ✅ has every part of the row, 🟡 has part of it (the cell says what is
+  missing), ❌ does not have it. The retired v3 UI gets no more changes; the column says what can be
   carried over from it.
 - **Target**: the screen of [`UI_DESIGN.md`](UI_DESIGN.md) where the function lands; a row under
   7.6 Settings names its page (Hub, Remotes, Bluetooth, Integrations, Network, Plugins, Users and
@@ -68,7 +68,7 @@ function listed here (task 5.10); then both old UIs are retired.
 18. [Shared dialogs](#18-shared-dialogs)
 19. [Background behaviour](#19-background-behaviour)
 20. [API calls only the legacy UI makes](#20-api-calls-only-the-legacy-ui-makes)
-21. [Only in the retired v3 UI](#21-only-in-retired-v3-ui)
+21. [Only in the retired v3 UI](#21-only-in-the-retired-v3-ui)
 22. [Known bugs](#22-known-bugs)
 23. [Dead code](#23-dead-code)
 
@@ -140,7 +140,7 @@ function listed here (task 5.10); then both old UIs are retired.
 ## 3. Remote tab (running activity)
 
 Legacy: `#view-activity-remote`, `renderActivityRemote`, the remote engine in `remote/`.
-the retired v3 UI: `views/remote.js`, `remote/engine.js`, `remote/bt-input.js`.
+Retired v3 UI: `views/remote.js`, `remote/engine.js`, `remote/bt-input.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -170,7 +170,7 @@ the retired v3 UI: `views/remote.js`, `remote/engine.js`, `remote/bt-input.js`.
 
 ## 4. Devices tab (device remotes)
 
-Legacy: `#view-control`, `renderControlView`. the retired v3 UI: `views/devices.js`.
+Legacy: `#view-control`, `renderControlView`. Retired v3 UI: `views/devices.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -180,7 +180,7 @@ Legacy: `#view-control`, `renderControlView`. the retired v3 UI: `views/devices.
 
 ## 5. Dashboard
 
-Legacy: `#view-overview` (the Settings tab), `loadDashboard`. the retired v3 UI: part of `views/setup/system.js`.
+Legacy: `#view-overview` (the Settings tab), `loadDashboard`. Retired v3 UI: part of `views/setup/system.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -196,7 +196,7 @@ Legacy: `#view-overview` (the Settings tab), `loadDashboard`. the retired v3 UI:
 ## 6. Activities setup
 
 Legacy: `#view-activities`, `app/app_activities_view.js`, `app/app_activities_editor.js`,
-`app/app_activities_sim.js`. the retired v3 UI: `views/setup/activities.js`, `components/sequence-editor.js`.
+`app/app_activities_sim.js`. Retired v3 UI: `views/setup/activities.js`, `components/sequence-editor.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -222,7 +222,7 @@ Legacy: `#view-activities`, `app/app_activities_view.js`, `app/app_activities_ed
 
 Legacy: `#view-ir`, `app/app_devices_studio.js`, `app/app_devices_irdb.js`,
 `app/app_harmony_search.js`, `app/app_icons_picker.js`, `device_templates.js`, `irdb.js`.
-the retired v3 UI: `views/setup/devices-studio.js`, `views/setup/harmony-search.js`,
+Retired v3 UI: `views/setup/devices-studio.js`, `views/setup/harmony-search.js`,
 `views/setup/plugin-fields.js`, `views/setup/plugin-pairing.js`, `utils/irdb.js`.
 
 ### 7.1 Creating a device
@@ -294,7 +294,7 @@ the retired v3 UI: `views/setup/devices-studio.js`, `views/setup/harmony-search.
 ## 8. Bluetooth settings and hosts
 
 Legacy: `#view-bluetooth`, `app/app_bluetooth.js`, `app/bt_pin_dialog.js`, `app/bt_forget.js`.
-the retired v3 UI: `views/setup/bt-hosts.js`.
+Retired v3 UI: `views/setup/bt-hosts.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -309,7 +309,7 @@ the retired v3 UI: `views/setup/bt-hosts.js`.
 
 ## 9. Bluetooth keyboard and macros
 
-Legacy: `#view-bt-keyboard`, `app/app_bluetooth.js`. the retired v3 UI: `views/setup/bt-keyboard.js` (links to the Remote tab's BT input).
+Legacy: `#view-bt-keyboard`, `app/app_bluetooth.js`. Retired v3 UI: `views/setup/bt-keyboard.js` (links to the Remote tab's BT input).
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -325,7 +325,7 @@ Legacy: `#view-bt-keyboard`, `app/app_bluetooth.js`. the retired v3 UI: `views/s
 
 ## 10. Bluetooth remote (Homatics B25)
 
-Legacy: `#view-remotes`, `app/app_remotes_b25.js`. the retired v3 UI: `views/setup/b25-remote.js`.
+Legacy: `#view-remotes`, `app/app_remotes_b25.js`. Retired v3 UI: `views/setup/b25-remote.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -341,7 +341,7 @@ Legacy: `#view-remotes`, `app/app_remotes_b25.js`. the retired v3 UI: `views/set
 ## 11. Harmony RF remote
 
 Legacy: `#view-rf-remote`, `app/app_remotes_rf.js`, `app/app_remotes_screen.js`.
-the retired v3 UI: `views/setup/remote.js`, `views/setup/remote-buttons.js`.
+Retired v3 UI: `views/setup/remote.js`, `views/setup/remote-buttons.js`.
 
 ### 11.1 Receiver, slots, pairing, firmware
 
@@ -411,7 +411,7 @@ are on the page of the button map (11.3), saved with it, since #1083.
 
 ## 12. MQTT and Home Assistant
 
-Legacy: `#view-mqtt`, `app/app_settings_system.js`. the retired v3 UI: `views/setup/mqtt.js`.
+Legacy: `#view-mqtt`, `app/app_settings_system.js`. Retired v3 UI: `views/setup/mqtt.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -424,7 +424,7 @@ Legacy: `#view-mqtt`, `app/app_settings_system.js`. the retired v3 UI: `views/se
 
 ## 13. Network
 
-Legacy: `#view-network`, `app/app_settings_system.js`. the retired v3 UI: `views/setup/network.js`.
+Legacy: `#view-network`, `app/app_settings_system.js`. Retired v3 UI: `views/setup/network.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -442,7 +442,7 @@ Legacy: `#view-network`, `app/app_settings_system.js`. the retired v3 UI: `views
 
 ## 14. Backup and restore
 
-Legacy: `#view-backup`, `app/app_settings_system.js`. the retired v3 UI: `views/setup/backup.js`.
+Legacy: `#view-backup`, `app/app_settings_system.js`. Retired v3 UI: `views/setup/backup.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -454,7 +454,7 @@ Legacy: `#view-backup`, `app/app_settings_system.js`. the retired v3 UI: `views/
 
 ## 15. Plugins and marketplace
 
-Legacy: `#view-plugins`, `app/app_plugins.js`. the retired v3 UI: `views/setup/plugins.js`.
+Legacy: `#view-plugins`, `app/app_plugins.js`. Retired v3 UI: `views/setup/plugins.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -471,7 +471,7 @@ Legacy: `#view-plugins`, `app/app_plugins.js`. the retired v3 UI: `views/setup/p
 
 Legacy: `#view-system`, `app/app_settings_system.js`, `app/app_hubs_network.js`,
 `app/app_remotes_rf.js` (update channel), `app/app_auth_users.js`, `dev_builds.js`, `icon-cache.js`.
-the retired v3 UI: `views/setup/system.js`, `views/setup/users.js`.
+Retired v3 UI: `views/setup/system.js`, `views/setup/users.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -505,7 +505,7 @@ the retired v3 UI: `views/setup/system.js`, `views/setup/users.js`.
 ## 17. Hub management
 
 Legacy: `#view-hubs` (native app only), `app/app_hubs_network.js`, `app_token.js`.
-the retired v3 UI: `views/setup/hubs.js`.
+Retired v3 UI: `views/setup/hubs.js`.
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
@@ -547,7 +547,7 @@ the retired v3 UI: `views/setup/hubs.js`.
 ## 20. API calls only the legacy UI makes
 
 Endpoints the legacy UI calls and the retired v3 UI never does. Each one is a function above that
-the retired v3 UI misses.
+The retired v3 UI misses.
 
 | Endpoint | Used for |
 |---|---|
@@ -559,19 +559,19 @@ the retired v3 UI misses.
 | `/api/plugins/pull` | pull a plugin's files (15.02) |
 | `/api/update-channel`, `/api/update-dev-builds` | update channel and development builds (16.15, 16.16) |
 
-The retired v3 UI API client also defines these methods, which the legacy UI calls and no
-the retired v3 UI view calls: `applyUpdate`, `blastPronto`, `deleteBtCommand`, `deleteCustomIcon`,
+The retired v3 UI's API client also defines these methods, which the legacy UI calls and no
+view of the retired v3 UI calls: `applyUpdate`, `blastPronto`, `deleteBtCommand`, `deleteCustomIcon`,
 `getBtRemotePairStatus`, `getDeviceCommands`, `getHealth`, `getUiRemoteLayout`, `linkBtDevice`,
 `pairBtRemote`, `pullRfConfig`, `saveBtCommand`, `saveDeviceMqtt`, `saveDevicePower`,
 `saveRemoteMappings`, `saveSystemAction`, `saveUiRemoteLayout`, `testDeviceMqtt`, `testWifi`,
 `unpairBtRemote`, `uploadCustomIcon`. The legacy UI's `runBtScript` has no counterpart. The `api/` modules of
-the retired v3 UI can be carried over as they are.
+The retired v3 UI can be carried over as they are.
 
 ## 21. Only in the retired v3 UI
 
 Functions the retired v3 UI has that the legacy UI does not, to keep in the new app:
 
-| Function | the retired v3 UI source | Target |
+| Function | Source in the retired v3 UI | Target |
 |---|---|---|
 | IR Lab: send a list of commands to a device with a delay, abort | `views/setup/ir-lab.js` | 7.5 tools (in the new app: #546) |
 | RF link statistics per slot (last seen, frames, acked, retries, NAKs) | `views/setup/remote.js` | 7.6 Remotes |
@@ -607,7 +607,7 @@ Not reachable in the legacy UI; nothing to port.
 
 - `app/app_lab.js` (Bulk IR test): `switchTab('lab')` still calls `initLabView`, but
   `index.html` has only an empty `#view-lab` and none of the ids its handlers bind to
-  (`labRun` and the others). the retired v3 UI's IR Lab replaces it.
+  (`labRun` and the others). The retired v3 UI's IR Lab replaces it.
 - The hidden "compatibility elements" in `index.html` (`#irdbDevice`, `#wizardDevice`,
   `#verifyDevice`, `#verifyCommand`, `#wizardTest`, `#irdbPayload`, `#irdbPrefix`, `#irdbFile`,
   `#irdbParsePaste`, `#wizardProtocol`, `#storedDeviceEditor`, `#wizardVerifyStatus`, `#irdbLog`)

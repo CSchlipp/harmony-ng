@@ -1978,7 +1978,8 @@ def main() -> None:
     # progress (stdout) and errors (stderr) in the order they happen, also through a pipe or a log
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)
-    parser = argparse.ArgumentParser(description="Deploy firmware, WebUI, and configuration to Logitech Harmony Hub")
+    parser = argparse.ArgumentParser(description="Deploy firmware, WebUI, and configuration to Logitech Harmony Hub",
+                                     allow_abbrev=False)
     parser.add_argument("host", nargs="?", help="Harmony Hub IP or hostname")
     parser.add_argument("--host", "-H", dest="flag_host", help="Harmony Hub IP or hostname (alternative)")
     parser.add_argument("--user", default="root", help="SSH username (default: root)")

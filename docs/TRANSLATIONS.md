@@ -20,9 +20,8 @@ reference: every key in it must exist in the other files of that UI.
 Texts the UI shows go through a key instead of being written into the code. A few names, codes
 and samples stay as they are on purpose (see "Texts that stay as they are").
 
-- New UI: `t('scan_failed_error', 'Scan failed: {error}', { error: e.message })`. The second
-  argument is the English text used only when the key is missing; the third fills the
-  `{placeholders}`.
+- App (`app/ui`): `t('scan_failed_error', { error: e.message })`. The second argument fills the
+  `{placeholders}`; there is no fallback text, as the key must exist.
 - Legacy UI: `t('error_msg')` for a plain text, `tf('error_msg', { error: err.message })` with
   values, and `tfHtml(...)` when the result goes
   into `innerHTML`: it escapes the values, so a device name or a Hub error text cannot become
@@ -117,7 +116,7 @@ no `{name}` for, or a `{name}` the call gives no value; checked for calls that p
 literal, e.g. `tf('key', { name })`), or when `machine-translated.json` names a key that does not
 exist. It prints how many
 machine translations each language still has, and lists the calls whose key is computed in some
-other way (it cannot check those). The test suite runs it for both UIs (`tests/suite.d/86-i18n.sh`)
+other way (it cannot check those). The test suite runs it (`tests/suite.d/86-i18n.sh`)
 together with the tests named above.
 
 ## Adding a language

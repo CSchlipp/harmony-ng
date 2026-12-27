@@ -1,4 +1,4 @@
-// Both web UIs after a request that turned authentication on ("to_check" in the reply):
+// The web UI after a request that turned authentication on ("to_check" in the reply):
 // - the account logged in is never offered
 // - Delete removes one item through the usual route; one already gone (404) counts as deleted
 // - Keep all just closes: no other request, nothing blocked

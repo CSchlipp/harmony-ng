@@ -1,4 +1,4 @@
-// Both web UIs draw their rows (users, tokens, Bluetooth hosts, the lists of a refused device
+// The web UI draws its rows (users, tokens, Bluetooth hosts, the lists of a refused device
 // delete) in the chosen language. The Hub answers with sample data here, so the rows are really
 // drawn, then the page text is searched for English texts of keys that have a translation: any
 // such text left is hard-coded English or a missed key. Also checks that a name holding "$&" or

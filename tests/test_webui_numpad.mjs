@@ -1,10 +1,10 @@
-// Both web UIs' remote key editors: the number pad of the touchscreen remotes (roadmap 2.7). Its
+// The web UI's remote key editor: the number pad of the touchscreen remotes (roadmap 2.7). Its
 // keys are the hard keys Number0..Number9, NumberPlus and NumberEnter of an activity's key map:
 // the pad shows for a touchscreen remote and an activity, and the automatic mapping binds them to
 // the commands of a device named like them.
 // Runs in Node with a stand-in DOM and a stubbed fetch: no browser, no Hub.
 import assert from 'node:assert/strict';
-import { installFakeDom, allowJsonImports, makeChecker, buttonByText } from './webui_fake_dom.mjs';
+import { installFakeDom, allowJsonImports, makeChecker } from './webui_fake_dom.mjs';
 
 const { body } = installFakeDom();
 await allowJsonImports();
@@ -31,12 +31,6 @@ globalThis.fetch = async (url, opts = {}) => {
   else if (path.startsWith('/api/devices')) r = { body: { devices: DEVICES } };
   return new Response(JSON.stringify(r.body), { status: r.status || 200 });
 };
-const NUMPAD_IDS = [...DIGITS.map(d => `Number${d}`), 'NumberPlus', 'NumberEnter'];
-const saves = () => calls.filter(c => c.path.startsWith('/api/rf-mapping-save'));
-
-// The editor's context select ("Bindings for"); the "Copy from" select comes before it
-const ctxSelect = editor => [...editor.element.walk()].find(n => n.tagName === 'select' && n.getAttribute('aria-label') === 'Bindings for');
-
 const t = makeChecker('Web UI number pad of the touchscreen remotes');
 
 // ── Legacy UI (android-app/src/app/app_remotes_screen.js) ──

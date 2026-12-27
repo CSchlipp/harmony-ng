@@ -165,11 +165,24 @@ class DeployHubRestart(unittest.TestCase):
         import build_webui
         d = self.make()
         err = io.StringIO()
-        with mock.patch.object(build_webui, "build_ui", return_value=True), \
+        with mock.patch.object(build_webui, "build_ui", return_value=True) as build_ui, \
              mock.patch.object(build_webui, "build_app", return_value=False), \
              contextlib.redirect_stderr(err):
             self.assertTrue(d.build_web())
         self.assertIn("/app/ is removed", err.getvalue())
+        # the web UI comes from android-app/ (the legacy UI), the only one left
+        self.assertEqual(build_ui.call_args[0][0], d.repo_root / "android-app")
+
+    def test_removed_ui_option_is_refused(self):
+        """--ui is gone: no abbreviation may turn an old call into a --ui-only deploy"""
+        for argv in (["--host", "10.0.0.1", "--ui", "legacy"], ["--ui", "legacy", "--host", "10.0.0.1"],
+                     ["10.0.0.1", "--ui"]):
+            with self.subTest(argv), mock.patch.object(sys, "argv", ["deploy_hub.py", *argv]), \
+                 mock.patch.object(deploy_hub, "HubDeployer") as deployer, \
+                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+                deploy_hub.main()
+            self.assertEqual(cm.exception.code, 2)
+            deployer.assert_not_called()
 
     def test_dry_run_builds_nothing(self):
         """A dry run only reads the Hub: no npm, no build of the web UI or the app"""

@@ -522,7 +522,7 @@ export const routes: readonly AppRoute[] = [
 ];
 
 /**
- * Old addresses. The new web UI used `#/setup`, but the legacy interface people bookmarked
+ * Old addresses. The retired v3 web UI used `#/setup`, but the legacy interface people bookmarked
  * (android-app/) uses a bare view id with no slash (`#control`), so both are covered here.
  */
 export const redirects: readonly Redirect[] = [

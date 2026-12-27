@@ -1,4 +1,4 @@
-// Both web UIs: "Forget" on a Bluetooth host asks first, then calls POST /api/bt-forget-host with
+// The web UI: "Forget" on a Bluetooth host asks first, then calls POST /api/bt-forget-host with
 // the host's address; the confirmation says where the keys of the host's devices go now; the texts
 // exist in every language.
 // Runs in Node with a minimal stand-in DOM: no browser, no Hub.
@@ -57,7 +57,6 @@ async function check(name, fn) {
     console.log(`    FAIL ${name}: ${err.message}`);
   }
 }
-const tick = () => new Promise(r => setTimeout(r, 0));
 const ADDR = '00:11:22:33:44:01'; // test address, not a real device
 
 // ---- legacy UI ----

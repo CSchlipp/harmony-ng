@@ -3,7 +3,7 @@
 // after a failed read would drop every other binding of the slot.
 // Runs in Node with a stand-in DOM and a stubbed fetch: no browser, no Hub.
 import assert from 'node:assert/strict';
-import { installFakeDom, allowJsonImports, makeChecker, texts, buttonByText } from './webui_fake_dom.mjs';
+import { installFakeDom, allowJsonImports, makeChecker } from './webui_fake_dom.mjs';
 
 const { body } = installFakeDom();
 await allowJsonImports();
