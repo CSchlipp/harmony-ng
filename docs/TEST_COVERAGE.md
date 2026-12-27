@@ -118,7 +118,7 @@ The number is the section of API.md.
 | 6.7 Bluetooth remote: keys | `test_bt_remote_layer.c`, `test_bt_remote_hold.c`, `test_bt_remote_live.c`, `test_hub_route_checks.py` | asserted | |
 | 6.8 Bluetooth mouse | `test_auth_hardening.py` | partly | the movement that reaches the host |
 | 6.9 Bluetooth replies | `test_bt_ack.py`, `test_bt_ack_e2e.c`, `test_bt_reply.c` | asserted | |
-| 6.10 Bluetooth adapters | `test_bt_adapters.c`, `test_bt_route.c`, `test_bt_ack_multi.c`, `test_bt_adapters_api.py` | partly | two radios at once on hardware |
+| 6.10 Bluetooth adapters | `test_bt_adapters.c`, `test_bt_route.c`, `test_bt_ack_multi.c`, `test_bt_adapters_api.py`, `test_init_bt_instances.py` | partly | two radios at once on hardware |
 | 7.1 RF status | `test_rf_status_json.c`, `test_rf_status_push.py`, `test_rf_battery.c`, `test_rf_radio_silent.py` | asserted | |
 | 7.2 RF pairing window, button, refusals | `test_rf_pairing_window.c`, `test_rf_api_params.c`, `test_rf_slot_map.c` | asserted | |
 | 7.2 RF unpairing | `test_rf_unpair_backup.c`, `test_rf_released_slot.c`, `test_rf_pairing_window.c` | asserted | |
@@ -183,7 +183,7 @@ Touchscreen remotes unless named; the sections are those of REMOTE.md.
 | Battery level | `test_remote_battery.c` | asserted | |
 | Status bar, clock | `test_remote_battery_header.c`, `test_remote_clock_format.c`, `test_remote_send_indicator.c` | asserted | |
 | Keys: press, hold, release, layers, long press | `test_remote_key_release.c`, `test_remote_key_counter.c`, `test_remote_key_wake.c` | asserted | |
-| Screens: activities, devices, gestures, number pad, Help | `test_remote_mock_ui.c`, `test_remote_gestures.c`, `test_remote_numpad.c`, `test_remote_activity_follow.c` | asserted | |
+| Screens: activities, devices, gestures, number pad, Help | `test_remote_mock_ui.c`, `test_remote_gestures.c`, `test_remote_numpad.c`, `test_remote_activity_follow.c`, `test_remote_activity_pages.c` | asserted | |
 | Step of a switch, single fixes of Help | `test_remote_steps.c` (with hub_rf's senders), `test_remote_help_clock.c`, `test_remote_key_wake.c` (OK held, OK on a dark screen) | asserted | |
 | Settings menu | `test_remote_settings_screens.c`, `test_remote_settings_files.c` | partly | that every setting acts, not only that it is drawn and saved |
 | Factory reset and reboot from the menu | `test_factory_reset_wipe.py`, `test_remote_power_paths.c`, `test_remote_settings_screens.c` | partly | the menu: the confirmation before the script runs |

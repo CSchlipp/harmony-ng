@@ -102,6 +102,8 @@ typedef enum {
     VIEW_NUMPAD,         /* the running activity's number pad, right of its commands */
     VIEW_FAVORITES,      /* the running activity's 3x4 favorites grid */
     VIEW_GESTURES,       /* the running activity's gesture screen, pulled up from its commands */
+    VIEW_MUSIC,          /* the activity list's Music page: only a page of ui_top_nav_pages(), never
+                            g_current_view, which is VIEW_ACTIVITIES on both (ui_current_page()) */
     VIEW_COUNT
 } ui_view_t;
 
@@ -128,6 +130,7 @@ typedef struct {
     char name[48];
     char type_str[24];
     char icon_path[128];
+    bool music;           /* RF_ACT_FLAG_MUSIC */
 } activity_item_t;
 
 #define MAX_ACTIVITIES    RF_MAX_ACTIVITIES
@@ -372,6 +375,7 @@ extern int g_timeout_seconds;
 extern int g_brightness_val;
 extern bool g_confirm_activity;
 extern int g_home_layout;            /* HOME_LAYOUT_*: the theme's, or the user's choice */
+extern bool g_activity_pages;        /* a Watch and a Music page instead of one activity list */
 extern int g_activity_order;         /* ACTIVITY_ORDER_*: the web UI's order, or most used first */
 extern int g_font_size;              /* RF_FONT_NORMAL / _LARGE / _XLARGE */
 enum { ROW_SIZE_NORMAL, ROW_SIZE_LARGE, ROW_SIZE_XLARGE, ROW_SIZE_COUNT };
