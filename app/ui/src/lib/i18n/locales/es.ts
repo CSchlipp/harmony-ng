@@ -1851,6 +1851,8 @@ const es: Catalog = {
     saved: 'Guardado. Un mando suspendido recibe los ajustes al despertar.',
     theme_missing_after_save:
       'Guardado, pero el mando no tiene el tema {theme} y mantuvo {current}.',
+    theme_missing_after_save_unknown:
+      'Guardado, pero el mando no tiene el tema {theme} y mantuvo el que tenía.',
     save_failed: 'Los ajustes no se han guardado: {error}',
   },
   equipment: {

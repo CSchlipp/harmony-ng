@@ -1869,6 +1869,8 @@ const nl: Catalog = {
       'Opgeslagen. Een afstandsbediening in slaapstand krijgt de instellingen bij het ontwaken.',
     theme_missing_after_save:
       'Opgeslagen, maar de afstandsbediening heeft het thema {theme} niet en heeft {current} behouden.',
+    theme_missing_after_save_unknown:
+      'Opgeslagen, maar de afstandsbediening heeft het thema {theme} niet en heeft het huidige behouden.',
     save_failed: 'De instellingen zijn niet opgeslagen: {error}',
   },
   equipment: {

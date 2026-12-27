@@ -3142,7 +3142,9 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remote_settings.theme_missing_after_save",
+    "remote_settings.theme_missing_after_save_unknown"
   ],
   "es": [
     "b25.typing",
@@ -6288,7 +6290,9 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remote_settings.theme_missing_after_save",
+    "remote_settings.theme_missing_after_save_unknown"
   ],
   "fr": [
     "b25.typing",
@@ -9435,7 +9439,9 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remote_settings.theme_missing_after_save",
+    "remote_settings.theme_missing_after_save_unknown"
   ],
   "it": [
     "b25.typing",
@@ -12581,7 +12587,9 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remote_settings.theme_missing_after_save",
+    "remote_settings.theme_missing_after_save_unknown"
   ],
   "nl": [
     "b25.typing",
@@ -15728,7 +15736,9 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remote_settings.theme_missing_after_save",
+    "remote_settings.theme_missing_after_save_unknown"
   ],
   "nb": [
     "b25.typing",
@@ -18970,7 +18980,9 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remote_settings.theme_missing_after_save",
+    "remote_settings.theme_missing_after_save_unknown"
   ],
   "nn": [
     "b25.typing",
@@ -22212,6 +22224,8 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remote_settings.theme_missing_after_save",
+    "remote_settings.theme_missing_after_save_unknown"
   ]
 }

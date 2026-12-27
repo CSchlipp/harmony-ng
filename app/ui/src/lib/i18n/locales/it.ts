@@ -1853,6 +1853,8 @@ const it: Catalog = {
     saved: 'Salvato. Un telecomando in sospensione riceve le impostazioni al risveglio.',
     theme_missing_after_save:
       'Salvato, ma il telecomando non ha il tema {theme} e ha mantenuto {current}.',
+    theme_missing_after_save_unknown:
+      'Salvato, ma il telecomando non ha il tema {theme} e ha mantenuto quello che aveva.',
     save_failed: 'Le impostazioni non sono state salvate: {error}',
   },
   equipment: {

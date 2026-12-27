@@ -1878,6 +1878,8 @@ const fr: Catalog = {
     saved: 'Enregistré. Une télécommande en veille reçoit les réglages à son réveil.',
     theme_missing_after_save:
       'Enregistré, mais la télécommande n’a pas le thème {theme} et a gardé {current}.',
+    theme_missing_after_save_unknown:
+      'Enregistré, mais la télécommande n’a pas le thème {theme} et a gardé celui qu’elle avait.',
     save_failed: 'Les réglages n’ont pas été enregistrés : {error}',
   },
   equipment: {

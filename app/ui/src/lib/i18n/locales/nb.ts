@@ -1848,6 +1848,8 @@ const nb: Catalog = {
     saved: 'Lagret. En fjernkontroll som sover, får innstillingene når den våkner.',
     theme_missing_after_save:
       'Lagret, men fjernkontrollen har ikke temaet {theme} og beholdt {current}.',
+    theme_missing_after_save_unknown:
+      'Lagret, men fjernkontrollen har ikke temaet {theme} og beholdt det den hadde.',
     save_failed: 'Innstillingene ble ikke lagret: {error}',
   },
   equipment: {
