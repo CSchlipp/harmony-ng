@@ -547,7 +547,7 @@ Retired v3 UI: `views/setup/hubs.js`.
 ## 20. API calls only the legacy UI makes
 
 Endpoints the legacy UI calls and the retired v3 UI never does. Each one is a function above that
-The retired v3 UI misses.
+the retired v3 UI misses.
 
 | Endpoint | Used for |
 |---|---|
@@ -565,7 +565,7 @@ view of the retired v3 UI calls: `applyUpdate`, `blastPronto`, `deleteBtCommand`
 `pairBtRemote`, `pullRfConfig`, `saveBtCommand`, `saveDeviceMqtt`, `saveDevicePower`,
 `saveRemoteMappings`, `saveSystemAction`, `saveUiRemoteLayout`, `testDeviceMqtt`, `testWifi`,
 `unpairBtRemote`, `uploadCustomIcon`. The legacy UI's `runBtScript` has no counterpart. The `api/` modules of
-The retired v3 UI can be carried over as they are.
+the retired v3 UI can be carried over from the Git history as they are.
 
 ## 21. Only in the retired v3 UI
 
