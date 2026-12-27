@@ -8,11 +8,12 @@ import {
 import type { Device } from '../../lib/services/types';
 import { isRecord } from '../../lib/util/guards';
 import {
-  holdRepeats,
+  bindingRepeats,
   isKeyRole,
   isRoleCommand,
   KEY_COLOURS,
   roleKey,
+  sentName,
   type KeyBindings,
   type KeyRole,
   type RemoteKey,
@@ -287,13 +288,13 @@ function webKey(stored: WebKey, bindings: KeyBindings, devices: readonly Device[
   const command = own?.binding?.command;
   const caption =
     (typeof cell.label === 'string' && cell.label.trim()) ||
-    (command && !isRoleCommand(role, command.name) ? command.name : undefined);
+    (command && !isRoleCommand(role, command.name) ? sentName(own!.binding!) : undefined);
   return {
     role,
     label: caption ?? key.label,
     captioned: caption !== undefined,
     binding,
-    repeats: cell.holdRepeat ?? (binding !== null && holdRepeats(binding.command)),
+    repeats: cell.holdRepeat ?? (binding !== null && bindingRepeats(binding, undefined, devices)),
     // The four colour keys keep theirs.
     tint: (KEY_COLOURS as readonly KeyRole[]).includes(role) ? undefined : tintOf(cell.variant),
   };
