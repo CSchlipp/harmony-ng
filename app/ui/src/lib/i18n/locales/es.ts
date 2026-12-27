@@ -1007,6 +1007,7 @@ const es: Catalog = {
     stage_double: 'Doble pulsación',
     action_type: 'Tipo de acción',
     action_none: 'Sin asignar',
+    action_event_only: 'Solo evento (sin comando)',
     action_command: 'Comando de dispositivo',
     action_activity_start: 'Iniciar actividad',
     action_activity_stop: 'Detener actividad (Apagar)',

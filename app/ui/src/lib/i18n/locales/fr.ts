@@ -1019,6 +1019,7 @@ const fr: Catalog = {
     stage_double: 'Double appui',
     action_type: "Type d'action",
     action_none: 'Non assigné',
+    action_event_only: 'Événement uniquement (aucune commande)',
     action_command: "Commande d'appareil",
     action_activity_start: "Démarrer l'activité",
     action_activity_stop: "Arrêter l'activité (Éteindre)",

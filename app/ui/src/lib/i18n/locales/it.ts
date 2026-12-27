@@ -1009,6 +1009,7 @@ const it: Catalog = {
     stage_double: 'Doppia pressione',
     action_type: 'Tipo azione',
     action_none: 'Non assegnato',
+    action_event_only: 'Solo evento (nessun comando)',
     action_command: 'Comando dispositivo',
     action_activity_start: 'Avvia attività',
     action_activity_stop: 'Arresta attività (Spegni)',

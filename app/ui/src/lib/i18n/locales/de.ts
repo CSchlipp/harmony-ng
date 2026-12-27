@@ -1024,6 +1024,7 @@ const de: Catalog = {
     stage_double: 'Doppelklick',
     action_type: 'Aktionstyp',
     action_none: 'Nicht belegt',
+    action_event_only: 'Nur Ereignis (kein Befehl)',
     action_command: 'Gerätebefehl',
     action_activity_start: 'Aktion starten',
     action_activity_stop: 'Aktion beenden (Aus)',
