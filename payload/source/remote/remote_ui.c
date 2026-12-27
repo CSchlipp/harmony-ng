@@ -729,6 +729,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         bool running = remote_activity_running();
         if (has_acts) list[n++] = VIEW_ACTIVITIES;
         if (home_has_pages()) list[n++] = VIEW_MUSIC;
+        if (app_page_id()) list[n++] = VIEW_APP;
         if (running) {
             list[n++] = VIEW_DEVICES;
             if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
@@ -799,6 +800,7 @@ static const char *page_title(ui_view_t page) {
     switch (page) {
         case VIEW_ACTIVITIES:
         case VIEW_MUSIC:          return home_title(page);
+        case VIEW_APP:            return app_page_name();
         case VIEW_DEVICE_BROWSER: return tr(STR_DEVICES);
         case VIEW_SETTINGS:       return tr(STR_SETTINGS);
         case VIEW_DEVICES:
@@ -1228,6 +1230,7 @@ void render_adjacent_page(ui_view_t page) {
     switch (page) {
         case VIEW_ACTIVITIES:
         case VIEW_MUSIC:          render_activities_page(page); break;
+        case VIEW_APP:            break; /* its app is not running yet */
         case VIEW_DEVICES:        render_devices_screen(); break;
         case VIEW_GESTURES:       render_gestures_screen(); break;
         case VIEW_NUMPAD:         render_numpad_screen(); break;
@@ -1250,6 +1253,10 @@ __attribute__((weak)) bool ui_apps_active(void) { return false; }
 __attribute__((weak)) void render_apps(void) {}
 __attribute__((weak)) int remote_plugin_app_count(void) { return 0; }
 __attribute__((weak)) void ui_apps_open(void) {}
+__attribute__((weak)) const char *app_page_id(void) { return NULL; }
+__attribute__((weak)) const char *app_page_name(void) { return NULL; }
+__attribute__((weak)) bool app_page_open(void) { return false; }
+__attribute__((weak)) void app_page_toggle(void) {}
 
 /* Draws the current state into g_backbuffer. Shared by the remote and the host renderer. */
 void render_frame(void) {
@@ -1363,7 +1370,7 @@ void render_frame(void) {
 
 /* What the frame shows, for the frame timing log */
 static const char *screen_name(void) {
-    static const char *views[VIEW_COUNT] = { "activities", "activity", "settings", "pairing", "not-paired", "devices", "numpad", "favorites", "gestures" };
+    static const char *views[VIEW_COUNT] = { "activities", "activity", "settings", "pairing", "not-paired", "devices", "numpad", "favorites", "gestures", "activities", "app-page" };
     static char name[32];
     if (g_is_ota_updating) return "ota";
     if (g_is_syncing_config) return "sync";

@@ -164,6 +164,10 @@ void execute_settings_action(int idx) {
                 pthread_mutex_unlock(&g_render_mutex);
                 save_settings_conf();
                 break;
+            case 7:
+                app_page_toggle();
+                save_settings_conf();
+                break;
             default: break;
         }
         return;
