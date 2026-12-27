@@ -325,7 +325,7 @@ static void touch_released(void) {
         reset_idle_timer();
         return;
     }
-    if (remote_plugin_app_touch(HNG_TOUCH_UP, g_touch_cur_x, g_touch_cur_y)) {
+    if (remote_plugin_app_touch_up(g_touch_down_x, g_touch_down_y, g_touch_cur_x, g_touch_cur_y)) {
         reset_idle_timer();
         return;
     }
