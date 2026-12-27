@@ -3142,7 +3142,8 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remotes.action_event_only"
   ],
   "es": [
     "b25.typing",
@@ -6288,7 +6289,8 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remotes.action_event_only"
   ],
   "fr": [
     "b25.typing",
@@ -9435,7 +9437,8 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remotes.action_event_only"
   ],
   "it": [
     "b25.typing",
@@ -12581,7 +12584,8 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remotes.action_event_only"
   ],
   "nl": [
     "b25.typing",
@@ -15728,7 +15732,8 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remotes.action_event_only"
   ],
   "nb": [
     "b25.typing",
@@ -18970,7 +18975,8 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remotes.action_event_only"
   ],
   "nn": [
     "b25.typing",
@@ -22212,6 +22218,7 @@
     "activity_editor.problem_condition_never_known",
     "activity_editor.problem_condition_unknown_missing",
     "activity_editor.problem_condition_empty",
-    "activity_editor.problem_condition_power"
+    "activity_editor.problem_condition_power",
+    "remotes.action_event_only"
   ]
 }
