@@ -59,8 +59,8 @@ The number is the section of API.md.
 | 1.5 Network status, USB storage, kernel packages | `test_network_status_limit.py`, `test_usb_storage.py`, `test_kernel_packages.py` | asserted | |
 | 1.6 Background services | `test_bt_api_checks.py` | partly | turning the RF service off and on (`/api/services/rf-toggle`) |
 | 1.7 Logs | `test_log_levels_api.py`, `test_hub_log.c`, `test_init_log_cap.py` | asserted | |
-| 1.8 Icons and assets | `test_hub_route_checks.py`, `test_icon_pack.c`, `test_icon_pack_verify.c`, `test_icon_proxy_limits.py` | asserted | |
-| 1.9 Settings | `test_config_safe_writes.py`, `test_update_repo_setting.py`, `test_log_levels_api.py`, `test_settings_threads_tsan.py`, `test_hub_led_settings.py`, `test_hub_led_night.c` | partly | not every setting is saved and read back |
+| 1.8 Icons and assets | `test_hub_route_checks.py`, `test_icon_pack.c`, `test_icon_pack_verify.c`, `test_icon_proxy_limits.py`, `test_icon_trim.py`, `test_icon_trim_stem.c` | asserted | |
+| 1.9 Settings | `test_config_safe_writes.py`, `test_update_repo_setting.py`, `test_log_levels_api.py`, `test_settings_threads_tsan.py`, `test_hub_led_settings.py`, `test_hub_led_night.c`, `test_icon_trim.py` | partly | not every setting is saved and read back |
 | 1.10 Reboot and factory reset, with their refusals | `test_kernel_incomplete_gates.py`, `test_update_api_once.py`, `test_safe_reboot.py`, `test_factory_reset_sh.py`, `test_factory_reset_wipe.py` | asserted | |
 | 1.11 Discovery (mDNS) | `test_mdns.py`, `test_mdns_packet.c`, `test_no_lan_responders.py` | asserted | |
 | 1.12 Logitech protocol | `test_hbus.py`, `test_hbus_aioharmony.py`, `test_hbus_config.c`, `test_hbus_pending.py`, `test_ssdp.py`, `test_ssdp_address.c` | asserted | |
@@ -183,7 +183,7 @@ Touchscreen remotes unless named; the sections are those of REMOTE.md.
 | Battery level | `test_remote_battery.c` | asserted | |
 | Status bar, clock | `test_remote_battery_header.c`, `test_remote_clock_format.c`, `test_remote_send_indicator.c` | asserted | |
 | Keys: press, hold, release, layers, long press | `test_remote_key_release.c`, `test_remote_key_counter.c`, `test_remote_key_wake.c` | asserted | |
-| Screens: activities, devices, gestures, number pad, Help | `test_remote_mock_ui.c`, `test_remote_gestures.c`, `test_remote_numpad.c`, `test_remote_activity_follow.c` | asserted | |
+| Screens: activities, devices, gestures, number pad, Help | `test_remote_mock_ui.c`, `test_remote_gestures.c`, `test_remote_numpad.c`, `test_remote_activity_follow.c`, `test_remote_activity_pages.c` | asserted | |
 | Step of a switch, single fixes of Help | `test_remote_steps.c` (with hub_rf's senders), `test_remote_help_clock.c`, `test_remote_key_wake.c` (OK held, OK on a dark screen) | asserted | |
 | Settings menu | `test_remote_settings_screens.c`, `test_remote_settings_files.c` | partly | that every setting acts, not only that it is drawn and saved |
 | Factory reset and reboot from the menu | `test_factory_reset_wipe.py`, `test_remote_power_paths.c`, `test_remote_settings_screens.c` | partly | the menu: the confirmation before the script runs |

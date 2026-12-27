@@ -170,6 +170,8 @@ export interface BtHost {
   addr: string;
   name: string;
   connected: boolean;
+  /** The adapter the host is paired with, with more than one adapter (docs/API.md 6.10). */
+  adapter?: string;
   /** Present in `hosts`; the `host` object of docs/API.md 6.1 only carries `pairing`. */
   paired?: boolean;
   pairing?: boolean;
@@ -211,6 +213,57 @@ export interface BtStatus {
 
 export interface BtStatusEvent extends BtStatus, HubEventEnvelope {
   type: 'bt_status';
+}
+
+/** The jobs of the Bluetooth adapters (docs/API.md 6.10), in the Hub's order. */
+export const BT_ROLES = ['ble_remote', 'hid_host', 'page', 'adv'] as const;
+
+export type BtRole = (typeof BT_ROLES)[number];
+
+/** One adapter of `bt_adapters.json` (docs/API.md 6.10). */
+export interface BtAdapterConfig {
+  /** 1 to 8 of a-z and 0-9; `default` is the Hub's own. */
+  id: string;
+  addr?: string;
+  /** `hciN`. */
+  hci?: string;
+  label?: string;
+}
+
+/** The object of `bt_adapters.json`, as `POST /api/bt/adapters` takes it. */
+export interface BtAdaptersConfig {
+  adapters: BtAdapterConfig[];
+  roles: Record<BtRole, string>;
+}
+
+/** An adapter in `GET /api/bt/adapters`: its configuration and its `hub_btstack`'s state. */
+export interface BtAdapterInfo extends BtAdapterConfig {
+  roles: BtRole[];
+  running: boolean;
+  state?: string;
+  /** The controller's company id: `page` needs 10, 15, 305 or 9. */
+  manufacturer?: number;
+  local_addr?: string;
+  hci_in_use?: number;
+}
+
+/** An `hciN` the kernel has. */
+export interface BtPresentAdapter {
+  hci: string;
+  addr: string;
+  bus: string;
+  up: boolean;
+  adapter: string | null;
+}
+
+/** `GET /api/bt/adapters` (docs/API.md 6.10). */
+export interface BtAdaptersInfo {
+  ok: boolean;
+  multi: boolean;
+  configured: boolean;
+  adapters: BtAdapterInfo[];
+  roles: Record<BtRole, string>;
+  present: BtPresentAdapter[];
 }
 
 /** The HID pages a `keyboard` host gets (docs/API.md 6.2), in the Hub's order. */
@@ -274,6 +327,8 @@ export interface BtKeyBinding {
   targetActivity?: string;
   /** The fixed value of a Home Assistant slider or select (docs/API.md 12.4). */
   value?: number | string;
+  /** Instead of `value`: how much the slider changes, in its own unit (12.4). */
+  by?: number;
   /** The layer a `layer_toggle` turns over; none for the activity's own. */
   layer?: string;
   /** The command a `layer_toggle` sends when its layer comes on, and when it goes off. */
@@ -707,6 +762,14 @@ export interface HubSettings {
   update_repo_default: string;
   /** The Hub checks for a new release by itself every day; absent from an older Hub. */
   auto_update_check?: boolean;
+  /**
+   * The Logitech icon archive is on the Hub, and its size. Never stored: the Hub reports them.
+   * Absent from an older Hub, which always keeps the archive.
+   */
+  icon_archive_installed?: boolean;
+  icon_archive_bytes?: number;
+  /** Keep the archive. Off: the Hub keeps the icons in use as files and removes the archive. */
+  icon_archive_keep?: boolean;
 }
 
 /** The connection of an HTTP or TCP device (docs/API.md 3.9): the device's own fields, or a combined device's `http` or `tcp`. */
@@ -765,8 +828,8 @@ export interface RemoteBindingAction {
   targetActivity?: string;
   minutes?: number;
   layer?: string;
-  on?: { deviceId?: string; command?: string; value?: number | string };
-  off?: { deviceId?: string; command?: string; value?: number | string };
+  on?: { deviceId?: string; command?: string; value?: number | string; by?: number };
+  off?: { deviceId?: string; command?: string; value?: number | string; by?: number };
   script?: string;
   /**
    * The fixed value of a Home Assistant slider or select (docs/API.md 12.4), set by the editors'
@@ -775,6 +838,8 @@ export interface RemoteBindingAction {
    * transports is the same command).
    */
   value?: number | string;
+  /** Instead of `value`: how much the slider changes, in its own unit (12.4). */
+  by?: number;
 }
 
 export interface RemoteKeyBinding extends RemoteBindingAction {
@@ -864,6 +929,8 @@ export interface DeviceCommand {
   range?: number[];
   step?: number;
   unit?: string;
+  /** A slider that a key may change by a step (12.2). */
+  by?: boolean;
   /**
    * A Home Assistant device's command: its `key`. A Combined device's `ha` command (3.10): the
    * `HomeAssistant` device and command key it points at.
@@ -924,6 +991,8 @@ export interface Device {
   btVendorId?: number;
   btProductId?: number;
   btName?: string;
+  /** The Bluetooth adapter whose `hub_btstack` serves the host (docs/API.md 6.10); absent: its role's. */
+  btAdapter?: string;
   mqttEnabled?: boolean;
   mqttTopic?: string;
   mqttPulseMs?: number;

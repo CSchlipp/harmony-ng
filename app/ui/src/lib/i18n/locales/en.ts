@@ -210,6 +210,16 @@ const en = {
       'A number from {low} to {high}. Until then it is saved without a value, and the Hub sends nothing.',
     not_an_option:
       '{value} is not offered right now. It stays saved, and the Hub sends nothing until the device offers it again.',
+    way: 'What a press does',
+    set: 'Set to',
+    increase: 'Increase by',
+    decrease: 'Decrease by',
+    amount: 'Amount ({unit})',
+    amount_hint: 'In steps of {step}, up to {max} {unit}, from the value the device has then.',
+    by_range:
+      'A number up to {max} {unit}, more than 0. Until then it is saved without a value, and the Hub sends nothing.',
+    no_by:
+      'Home Assistant does not offer steps for this command right now. The Hub sends nothing until it does.',
   },
   device_new: {
     add: 'Add device',
@@ -394,6 +404,8 @@ const en = {
     install: 'Install',
     remove: 'Remove',
     update: 'Update the Hub',
+    usb_bluetooth: 'USB Bluetooth adapter',
+    needed_bt: 'A USB Bluetooth adapter is set up: install its drivers',
   },
   session: {
     title: 'Sign in',
@@ -1029,7 +1041,6 @@ const en = {
     changed_elsewhere:
       'The key map changed on the Hub. Reload it to see the change; your unsaved changes are then lost.',
     reload: 'Reload',
-    copy: 'Copy from a slot',
     copy_title: 'Copy to slot {slot}',
     copy_message: "The Hub replaces this slot's stored key map with the other slot's.",
     copy_drops_changes:
@@ -1047,6 +1058,27 @@ const en = {
       'Key mappings of slot {from} copied to slot {to}; slot {from} has no stored settings.',
     copy_empty: 'Nothing copied. The source has no button mappings this remote can use.',
     copy_failed: 'The Hub did not copy the slot: {error}',
+    copy_web: 'Web remote · {activity}',
+    copy_web_title: 'Copy to the web remote',
+    copy_keys_message:
+      'Copies the device commands of the keys both remotes have, in this activity only. Nothing reaches the Hub before you save.',
+    copy_keys_none: 'Nothing to copy: no key would change.',
+    copy_keys_changed: {
+      one: '{count} key will change: {keys}',
+      other: '{count} keys will change: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} key already sends the same: {keys}',
+      other: '{count} keys already send the same: {keys}',
+    },
+    copy_skipped_source: 'Skipped, no device command on the source: {keys}',
+    copy_skipped_kept: 'Skipped, used for something else on this remote: {keys}',
+    copy_skipped_absent: 'Skipped, not shown on the web remote: {keys}',
+    keys_copied: {
+      one: '{count} key copied. Save to keep it.',
+      other: '{count} keys copied. Save to keep them.',
+    },
+    copy_web_failed: 'The web remote could not be read: {error}',
     picture_label: 'Remote keys',
     live_hint: 'Press a key on the remote to find it here.',
     live_last: 'Last pressed on the remote: {key}',
@@ -2642,6 +2674,8 @@ const en = {
       '{sequence}, step {step}: its device is no longer on the Hub ({command}).',
     problem_step_command_missing: '{sequence}, step {step}: choose a command.',
     problem_step_command_unknown: '{sequence}, step {step}: {device} has no command {command}.',
+    problem_step_value_missing:
+      '{sequence}, step {step}: {command} of {device} has no value yet, so the Hub sends nothing. Choose one in the step.',
     problem_step_device_outside:
       '{sequence}, step {step}: {device} is not one of the activity’s devices, so the Hub does not turn it on.',
     problem_step_unconfirmed:
@@ -3326,6 +3360,39 @@ const en = {
     theme_dark: 'Dark',
     theme_light: 'Light',
   },
+  bt_adapters: {
+    title: 'Bluetooth adapters',
+    intro:
+      'With a second adapter (a USB dongle) each job can run on its own radio. Saving restarts Bluetooth.',
+    running: 'Running',
+    stopped: 'Not running',
+    default_label: 'Built-in',
+    label: 'Name',
+    found: 'Plugged in: {hci} ({bus})',
+    add: 'Add',
+    remove: 'Remove',
+    roles: 'Jobs',
+    role_ble_remote: 'Bluetooth remote',
+    role_hid_host: 'Keyboard and mouse for hosts',
+    role_page: 'Console wake',
+    role_adv: 'Advertising for plugins',
+    page_unsupported: 'This adapter cannot change its address: console wake does not work on it.',
+    save: 'Save adapters',
+    saved: 'Adapters saved: Bluetooth restarts.',
+    failed: 'Adapters not saved: {error}',
+    device_adapter: 'Bluetooth adapter',
+    device_adapter_default: 'Default ({name})',
+    device_adapter_hint: 'A paired host moved to another adapter has to pair again.',
+    repair: 'Saved. This device now uses another Bluetooth adapter: pair its host again.',
+    usb: 'USB Bluetooth adapter',
+    usb_hint: 'Set up a USB dongle next to the built-in radio',
+    waiting: 'Waiting for the USB adapter',
+    waiting_help:
+      'Save, let the drivers install, then restart the Hub with the adapter plugged in and add it here. From that restart the USB port stays in host mode: no USB connection to a computer.',
+    hid_host_moved: 'Paired hosts without an adapter of their own move too: pair them again.',
+    saved_restart:
+      'Adapters saved. Restart the Hub when the drivers are installed: the USB adapter works after that.',
+  },
   bt: {
     status: 'Status',
     service: 'Bluetooth service',
@@ -3783,12 +3850,32 @@ const en = {
     source_picons: 'Picons',
     search_placeholder: 'Search brands or channels…',
     country_all: 'All countries',
-    online_notice:
-      'Searching online icons contacts Harmony-NG/icon-catalog and external icon hosts over the internet. Logos belong to their respective trademark owners.',
     online_enable: 'Search online icons',
     online_loading: 'Loading icon catalog…',
     online_empty: 'No icons match your search.',
     online_error: 'Could not load icon catalog: {error}',
+    match_open: 'Icons from the catalog',
+    match_subtitle: 'For the ones without a picture of their own',
+    match_title: 'Icons from the catalog',
+    match_intro:
+      'Pictures from the online icon catalog for the items that have none of their own. Each one ticked is uploaded to the Hub and shown in the app and on the remotes.',
+    match_none: 'The catalog has no picture for the items without their own.',
+    match_unreadable: '{name}: could not be read',
+    match_apply: {
+      one: 'Use {count} picture',
+      other: 'Use {count} pictures',
+    },
+    match_failed: {
+      one: '{count} picture was not set: {error}',
+      other: '{count} pictures were not set: {error}',
+    },
+    archive_title: 'Logitech icon archive',
+    archive_installed: 'On the Hub ({size} MB).',
+    archive_absent:
+      'Not on the Hub: the icons in use are kept as files, and new icons come from the online catalog.',
+    archive_keep: 'Keep the archive',
+    archive_keep_hint:
+      'Off, the Hub keeps the icons in use as files and removes the archive to free flash. To put it back, deploy from a PC with deploy_hub.py --icon-archive.',
     upload_file: 'Choose image file',
     upload_url_label: 'Image URL',
     upload_url_placeholder: 'https://…',

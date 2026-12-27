@@ -201,6 +201,17 @@ const de: Catalog = {
       'Eine Zahl von {low} bis {high}. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
     not_an_option:
       '{value} wird gerade nicht angeboten. Der Wert bleibt gespeichert, und der Hub sendet nichts, bis das Gerät ihn wieder anbietet.',
+    way: 'Was ein Tastendruck tut',
+    set: 'Setzen auf',
+    increase: 'Erhöhen um',
+    decrease: 'Verringern um',
+    amount: 'Betrag ({unit})',
+    amount_hint:
+      'In Schritten von {step}, bis {max} {unit}, ausgehend vom Wert, den das Gerät dann hat.',
+    by_range:
+      'Eine Zahl bis {max} {unit}, größer als 0. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
+    no_by:
+      'Home Assistant bietet für diesen Befehl gerade keine Schritte an. Der Hub sendet nichts, bis es das tut.',
   },
   device_new: {
     add: 'Gerät hinzufügen',
@@ -391,6 +402,8 @@ const de: Catalog = {
     install: 'Installieren',
     remove: 'Entfernen',
     update: 'Hub aktualisieren',
+    usb_bluetooth: 'USB-Bluetooth-Adapter',
+    needed_bt: 'Ein USB-Bluetooth-Adapter ist eingerichtet: Treiber installieren',
   },
   session: {
     title: 'Anmelden',
@@ -1054,7 +1067,6 @@ const de: Catalog = {
     changed_elsewhere:
       'Die Tastenbelegung wurde auf dem Hub geändert. Neu laden, um die Änderung zu sehen; nicht gespeicherte Änderungen gehen dabei verloren.',
     reload: 'Neu laden',
-    copy: 'Von einem Platz kopieren',
     copy_title: 'In Platz {slot} kopieren',
     copy_message:
       'Der Hub ersetzt die gespeicherte Tastenbelegung dieses Platzes durch die des anderen.',
@@ -1075,6 +1087,27 @@ const de: Catalog = {
     copy_empty:
       'Nichts kopiert. Die Quelle enthält keine für diese Fernbedienung nutzbaren Tastenbelegungen.',
     copy_failed: 'Der Hub hat den Platz nicht kopiert: {error}',
+    copy_web: 'Web-Fernbedienung · {activity}',
+    copy_web_title: 'In die Web-Fernbedienung kopieren',
+    copy_keys_message:
+      'Kopiert die Gerätebefehle der Tasten, die beide Fernbedienungen haben, nur in dieser Aktivität. Vor dem Speichern wird nichts an den Hub gesendet.',
+    copy_keys_none: 'Nichts zu kopieren: Keine Taste würde sich ändern.',
+    copy_keys_changed: {
+      one: '{count} Taste wird geändert: {keys}',
+      other: '{count} Tasten werden geändert: {keys}',
+    },
+    copy_keys_same: {
+      one: '{count} Taste sendet bereits dasselbe: {keys}',
+      other: '{count} Tasten senden bereits dasselbe: {keys}',
+    },
+    copy_skipped_source: 'Übersprungen, kein Gerätebefehl in der Quelle: {keys}',
+    copy_skipped_kept: 'Übersprungen, auf dieser Fernbedienung anders verwendet: {keys}',
+    copy_skipped_absent: 'Übersprungen, auf der Web-Fernbedienung nicht angezeigt: {keys}',
+    keys_copied: {
+      one: '{count} Taste kopiert. Zum Behalten speichern.',
+      other: '{count} Tasten kopiert. Zum Behalten speichern.',
+    },
+    copy_web_failed: 'Die Web-Fernbedienung konnte nicht gelesen werden: {error}',
     picture_label: 'Tasten der Fernbedienung',
     live_hint: 'Drücke eine Taste auf der Fernbedienung, um sie hier zu finden.',
     live_last: 'Zuletzt auf der Fernbedienung gedrückt: {key}',
@@ -2733,6 +2766,8 @@ const de: Catalog = {
     problem_step_command_missing: '{sequence}, Schritt {step}: wähle einen Befehl.',
     problem_step_command_unknown:
       '{sequence}, Schritt {step}: {device} hat keinen Befehl {command}.',
+    problem_step_value_missing:
+      '{sequence}, Schritt {step}: {command} von {device} hat noch keinen Wert, der Hub sendet also nichts. Im Schritt einen wählen.',
     problem_step_device_outside:
       '{sequence}, Schritt {step}: {device} gehört nicht zu den Geräten der Aktion, der Hub schaltet es also nicht ein.',
     problem_step_unconfirmed:
@@ -3444,6 +3479,42 @@ const de: Catalog = {
     theme_dark: 'Dunkel',
     theme_light: 'Hell',
   },
+  bt_adapters: {
+    title: 'Bluetooth-Adapter',
+    intro:
+      'Mit einem zweiten Adapter (einem USB-Dongle) kann jede Aufgabe ihr eigenes Funkmodul nutzen. Speichern startet Bluetooth neu.',
+    running: 'Läuft',
+    stopped: 'Läuft nicht',
+    default_label: 'Eingebaut',
+    label: 'Name',
+    found: 'Angeschlossen: {hci} ({bus})',
+    add: 'Hinzufügen',
+    remove: 'Entfernen',
+    roles: 'Aufgaben',
+    role_ble_remote: 'Bluetooth-Fernbedienung',
+    role_hid_host: 'Tastatur und Maus für Hosts',
+    role_page: 'Konsole aufwecken',
+    role_adv: 'Advertising für Plugins',
+    page_unsupported:
+      'Dieser Adapter kann seine Adresse nicht ändern: Konsole aufwecken funktioniert mit ihm nicht.',
+    save: 'Adapter speichern',
+    saved: 'Adapter gespeichert: Bluetooth startet neu.',
+    failed: 'Adapter nicht gespeichert: {error}',
+    device_adapter: 'Bluetooth-Adapter',
+    device_adapter_default: 'Standard ({name})',
+    device_adapter_hint:
+      'Ein gekoppelter Host, der zu einem anderen Adapter wechselt, muss neu gekoppelt werden.',
+    repair:
+      'Gespeichert. Dieses Gerät nutzt jetzt einen anderen Bluetooth-Adapter: Koppeln Sie seinen Host neu.',
+    usb: 'USB-Bluetooth-Adapter',
+    usb_hint: 'Einen USB-Dongle neben dem eingebauten Funkmodul einrichten',
+    waiting: 'Wartet auf den USB-Adapter',
+    waiting_help:
+      'Speichern Sie, lassen Sie die Treiber installieren, starten Sie dann den Hub mit eingestecktem Adapter neu und fügen Sie ihn hier hinzu. Ab diesem Neustart bleibt der USB-Anschluss im Host-Modus: keine USB-Verbindung zu einem Computer.',
+    hid_host_moved: 'Gekoppelte Hosts ohne eigenen Adapter wechseln mit: Koppeln Sie sie neu.',
+    saved_restart:
+      'Adapter gespeichert. Starten Sie den Hub neu, wenn die Treiber installiert sind: Danach funktioniert der USB-Adapter.',
+  },
   bt: {
     status: 'Status',
     service: 'Bluetooth-Dienst',
@@ -3913,12 +3984,32 @@ const de: Catalog = {
     source_picons: 'Picons',
     search_placeholder: 'Marken oder Sender suchen…',
     country_all: 'Alle Länder',
-    online_notice:
-      'Die Online-Symbolsuche verbindet sich mit Harmony-NG/icon-catalog und externen Hosts im Internet. Logos gehören den jeweiligen Markeninhabern.',
     online_enable: 'Online-Symbole suchen',
     online_loading: 'Symbolkatalog wird geladen…',
     online_empty: 'Keine passenden Symbole gefunden.',
     online_error: 'Symbolkatalog konnte nicht geladen werden: {error}',
+    match_open: 'Symbole aus dem Katalog',
+    match_subtitle: 'Bilder für Einträge ohne eigenes Bild',
+    match_title: 'Symbole aus dem Katalog',
+    match_intro:
+      'Die Bilder des Online-Symbolkatalogs für Einträge ohne eigenes Bild. Jedes angehakte wird auf den Hub hochgeladen und in der App und auf den Fernbedienungen gezeigt.',
+    match_none: 'Der Katalog hat kein Bild für die Einträge ohne eigenes Bild.',
+    match_unreadable: '{name}: konnte nicht gelesen werden',
+    match_apply: {
+      one: '{count} Bild verwenden',
+      other: '{count} Bilder verwenden',
+    },
+    match_failed: {
+      one: '{count} Bild wurde nicht gesetzt: {error}',
+      other: '{count} Bilder wurden nicht gesetzt: {error}',
+    },
+    archive_title: 'Logitech-Symbolarchiv',
+    archive_installed: 'Auf dem Hub ({size} MB).',
+    archive_absent:
+      'Nicht auf dem Hub: Die verwendeten Symbole sind als Dateien erhalten, neue Symbole kommen aus dem Online-Katalog.',
+    archive_keep: 'Archiv behalten',
+    archive_keep_hint:
+      'Aus: Der Hub behält die verwendeten Symbole als Dateien und entfernt das Archiv, um Flash-Speicher freizugeben. Zurück holen lässt es sich von einem PC mit deploy_hub.py --icon-archive.',
     upload_file: 'Bilddatei wählen',
     upload_url_label: 'Bild-URL',
     upload_url_placeholder: 'https://…',
