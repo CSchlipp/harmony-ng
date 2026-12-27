@@ -207,6 +207,31 @@ abdcca4e8bf76ebfba23d433de310ffefebd0ff9d01990639d4cd9602b32b71a rtw88/rtw8812a_
 378ff7b43ae7da18a0311175abc351a1758d25ce553b44f3c5694758efbea84c rtw88/rtw8822b_fw.bin rtw88/rtw8822b_fw.bin
 EOF
 
+# USB Bluetooth adapters' firmware (btusb with btrtl and btmtk), in the usb-bluetooth package:
+# Realtek RTL8761B, RTL8761BU, RTL8821C, RTL8851BU, RTL8852BU (rtl_bt/, with the config files
+# linux-firmware has) and MediaTek MT7921 and MT7925 (the Bluetooth half of those combo chips).
+# Same linux-firmware tag, each file checked. Built, not tried on a Hub.
+BT_DST=$(pkgdir usb-bluetooth firmware usr/lib/kernel6/firmware)
+while read -r sum src; do
+    f="$FW_DIR/$(basename "$src")"
+    [ -f "$f" ] || curl -fsSL -o "$f" \
+        "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/$src?h=$LINUX_FW_TAG"
+    echo "$sum  $f" | sha256sum -c --quiet - || { echo "Error: $f is not the expected file" >&2; exit 1; }
+    mkdir -p "$BT_DST/$(dirname "$src")"
+    cp "$f" "$BT_DST/$src"
+done <<'EOF'
+4c50dac2714bad1a75944d1b770304fa3fbf84cd898942489c7eb2ef497ad53b rtl_bt/rtl8761b_fw.bin
+6ddeb15f23588053e00cb08d25588bd7cf98d60fa93d9478efcef4ae8064a7ac rtl_bt/rtl8761b_config.bin
+1d7a9597349ad89344fa16c1913d3e39e9a12e966e417ca16871bc79bbe59edb rtl_bt/rtl8761bu_fw.bin
+6c28a3f07c6a30ed208c4b64862a23f02b7d93543ea980edd24df16bab45095f rtl_bt/rtl8761bu_config.bin
+dfe7ef772d078ec09490c02190a32fcd40b3eaf3b040049d8930eb80e6d5743c rtl_bt/rtl8821c_fw.bin
+292717b0610ce920f66b734c299d349ea59a4c4400044078d8fc65625f17e382 rtl_bt/rtl8821c_config.bin
+7fcf88c00b2548a5ff157102a35722db5e4be655dab1ce8d9bddb6df85f88f24 rtl_bt/rtl8851bu_fw.bin
+3534fad64835731379bed045698f810eef648d59a0d60294de23cdc0cc6a82dd rtl_bt/rtl8852bu_fw.bin
+47d0deb3f5fc8d5cebb29872bc9f150dccb97e8e56b44952416343080758f6e5 mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin
+255473f7dc97ca135bfa30efd0245023b414c8adc3cdbf190720798b147abed6 mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin
+EOF
+
 # base /etc (the data partition's /etc, the stock one, has the Hub's own files on top)
 echo 'root::0:0:root:/home/root:/bin/sh' > etc/passwd
 echo 'root:x:0:' > etc/group
