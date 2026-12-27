@@ -997,6 +997,7 @@ const nn: Catalog = {
     stage_double: 'Dobbelttrykk',
     action_type: 'Handlingstype',
     action_none: 'Ikkje tilordna (gjer ingenting)',
+    action_event_only: 'Berre hending (ingen kommando)',
     action_command: 'Einingskommando',
     action_activity_start: 'Start aktivitet',
     action_activity_stop: 'Stopp aktivitet (slå av)',

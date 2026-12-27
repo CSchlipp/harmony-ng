@@ -995,6 +995,7 @@ const nl: Catalog = {
     stage_double: 'Dubbelklik',
     action_type: 'Actietype',
     action_none: 'Niet toegewezen',
+    action_event_only: 'Alleen gebeurtenis (geen opdracht)',
     action_command: 'Apparaatopdracht',
     action_activity_start: 'Activiteit starten',
     action_activity_stop: 'Activiteit stoppen (Uit)',
