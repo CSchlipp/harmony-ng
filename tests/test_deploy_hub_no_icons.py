@@ -165,9 +165,11 @@ class DeployNoIcons(unittest.TestCase):
         self.assertEqual(answer('{"icon": "tv.png"}'), "needed")
         (root / "stock_icons").mkdir()
         self.assertEqual(answer('{"icon": "tv.png"}'), "needed")
-        (root / "stock_icons" / "names.txt").write_text("tv\nbab09c4a\n")
+        (root / "stock_icons" / "names.txt").write_text("tv\nbab09c4a\nbulb\n")
         self.assertEqual(answer('{"a": "tv.png", "b": "/assets/icons/BAB09C4A_smallon.png?v=2", '
-                                '"c": "device_3.png", "d": "custom_x.png"}'), "kept")
+                                '"c": "device_3.png", "d": "custom_x.png", '
+                                '"e": "BAB09C4A_small.png", "f": "bulb_on.png", '
+                                '"g": "bulb_off.png"}'), "kept")
         self.assertEqual(answer('{"icon": "tv"}'), "kept")
         self.assertEqual(answer('{"a": "tv.png", "b": "heos_small.png"}'), "needed")
         (root / "icons_keep").write_text("1\n")

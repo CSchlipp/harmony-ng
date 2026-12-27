@@ -471,7 +471,7 @@ class HubDeployer:
         "if [ -e /data/harmony/icons_keep ]; then echo keep; "
         "elif [ -f /data/harmony/stock_icons/names.txt ] && ! cat /data/harmony/config/*.json /data/harmony/*.json "
         "2>/dev/null | grep -o -i '[^\"/]*[.]png[\"?#]' | tr 'A-Z' 'a-z' "
-        "| sed 's/[.]png.$//;s/_smallon$//;t;s/_small$//;t;s/_on$//;t;s/_off$//' "
+        "| sed 's/[.]png.$//' | sed 's/_smallon$//;t;s/_small$//;t;s/_on$//;t;s/_off$//' "
         "| grep -v -e '^device_' -e '^activity_' -e '^custom_' "
         "| grep -v -x -F -f /data/harmony/stock_icons/names.txt | grep -q .; then echo kept; "
         "elif cat /data/harmony/config/*.json /data/harmony/*.json 2>/dev/null | grep -q -i '[.]png\"'; "

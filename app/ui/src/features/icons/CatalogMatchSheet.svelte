@@ -92,11 +92,22 @@
     }
   }
 
+  let searchController: AbortController | null = null;
+
+  function startSearch(): void {
+    searchController?.abort();
+    const controller = new AbortController();
+    searchController = controller;
+    void search(controller.signal);
+  }
+
   $effect(() => {
     if (!open) return;
-    const controller = new AbortController();
-    void search(controller.signal);
-    return () => controller.abort();
+    startSearch();
+    return () => {
+      searchController?.abort();
+      searchController = null;
+    };
   });
 
   async function apply(): Promise<void> {
@@ -135,10 +146,7 @@
         message={t('icons.online_error', { error })}
         action={{
           label: t('actions.retry'),
-          onclick: () => {
-            const controller = new AbortController();
-            void search(controller.signal);
-          },
+          onclick: startSearch,
         }}
       />
     {:else if found.length === 0}
