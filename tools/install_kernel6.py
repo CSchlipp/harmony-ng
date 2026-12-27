@@ -137,9 +137,9 @@ BACKUP_MARK = "/tmp/k6_backup_done"
 # Hub uses, as update.sh kpkg_wanted: installed for the running system (except usb-storage when
 # not on a stick), asked for (/cache/kernel6/kpkg-wanted), usb-storage when the data are on a
 # stick (init needs it at the next boot), the adapter's package (usb-wifi, or usb-wifi6 for its
-# driver in kpkg.index) while the USB Wi-Fi adapter switch is on
+# driver in kpkg.index) while the USB Wi-Fi adapter switch is on; usb-wifi6 only on a USB stick
 KPKG = "/cache/kernel6/pkg"
-KPKG_WANTED_CMD = ("b=$(cat /usr/lib/kernel6/kpkg.build 2>/dev/null); "
+KPKG_WANTED_CMD = ("{ b=$(cat /usr/lib/kernel6/kpkg.build 2>/dev/null); "
                    "if [ -n \"$b\" ]; then for f in /cache/kernel6/pkg/$b/*/PACKAGE; do "
                    "[ -f \"$f\" ] && { n=$(sed -n 's/^name=//p' \"$f\"); "
                    "[ \"$n\" = usb-storage ] && [ ! -s /cache/kernel6/usb-storage ] || echo \"$n\"; }; done; fi; "
@@ -150,7 +150,8 @@ KPKG_WANTED_CMD = ("b=$(cat /usr/lib/kernel6/kpkg.build 2>/dev/null); "
                    "d=$(cat /tmp/harmony_wifi_adapter /tmp/harmony_usb_wifi_pkg_missing 2>/dev/null | sed -n 1p); p=; "
                    "[ -n \"$d\" ] && p=$(awk -v m=\"/$d.ko\" "
                    "'substr($2, length($2) - length(m) + 1) == m { print $1; exit }' /usr/lib/kernel6/kpkg.index 2>/dev/null); "
-                   "echo \"${p:-usb-wifi}\"; }; true")
+                   "echo \"${p:-usb-wifi}\"; }; } | "
+                   "{ if grep -q 'harmony\\.usb=' /proc/cmdline; then cat; else grep -vx usb-wifi6; fi; }; true")
 
 
 def package_info(path: pathlib.Path) -> dict[str, str]:

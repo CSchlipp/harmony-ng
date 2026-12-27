@@ -3105,7 +3105,7 @@ const es: Catalog = {
       'Un ordenador conectado al puerto USB del Hub puede leer y cambiar su red Wi-Fi. Desactívalo si otras personas pueden conectar un cable.',
     usb_adapter: 'Adaptador Wi-Fi USB',
     usb_adapter_hint:
-      'Un adaptador USB Wi-Fi 5, 6 o 7 conectado al arrancar pasa a ser el Wi-Fi del Hub, con redes de 5 GHz.',
+      'Un adaptador USB Wi-Fi 5, 6 o 7 conectado al arrancar pasa a ser el Wi-Fi del Hub, con redes de 5 GHz. Wi-Fi 6 y 7 solo funcionan con el sistema en una memoria USB.',
     usb_adapter_in_use: 'El adaptador es ahora el Wi-Fi del Hub.',
     usb_adapter_not_found: 'Activado, pero no se encontró ningún adaptador en el último arranque.',
     save_apply: 'Guardar y aplicar',

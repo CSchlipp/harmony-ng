@@ -3107,7 +3107,7 @@ const it: Catalog = {
       'Un computer collegato alla porta USB dell’Hub può leggere e impostare la sua rete Wi-Fi. Disattivala se altri possono collegare un cavo.',
     usb_adapter: 'Adattatore Wi-Fi USB',
     usb_adapter_hint:
-      'Un adattatore USB Wi-Fi 5, 6 o 7 collegato all’avvio diventa il Wi-Fi dell’Hub, con le reti a 5 GHz.',
+      'Un adattatore USB Wi-Fi 5, 6 o 7 collegato all’avvio diventa il Wi-Fi dell’Hub, con le reti a 5 GHz. Wi-Fi 6 e 7 funzionano solo con il sistema su una chiavetta USB.',
     usb_adapter_in_use: 'L’adattatore ora è il Wi-Fi dell’Hub.',
     usb_adapter_not_found: 'Attivo, ma all’ultimo avvio non è stato trovato nessun adattatore.',
     save_apply: 'Salva e applica',

@@ -362,7 +362,8 @@ Kernel module packages (Linux 6.18 system, [KERNEL_PACKAGES.md](KERNEL_PACKAGES.
 root file system leaves out, which the Hub downloads from its update source when they are needed,
 checked against the signed release manifest. `usb-storage` (USB sticks, with `mke2fs`: data and
 cache on a USB stick), `usb-wifi` (USB Wi-Fi 5 adapters, with their firmware) and `usb-wifi6`
-(USB Wi-Fi 6/7 adapters: MT7921AU, MT7925, RTL8851BU, RTL8852BU, with their firmware). A package fits
+(USB Wi-Fi 6/7 adapters: MT7921AU, MT7925, RTL8851BU, RTL8852BU, with their firmware; only listed
+and installed on a system on a USB stick, as the flash has no room for it). A package fits
 only the system build it came from: the update source or an official branch must hold the release
 the Hub runs (else update first), and an update replaces the installed packages with its own.
 - **Response `200 OK`**:

@@ -14,7 +14,7 @@ update path, checks against the signed release manifest and unpacks to the data 
 | --- | --- | --- | --- | --- |
 | USB storage | `usb-storage`, `sd_mod`, `ext4` with `scsi_mod`, `scsi_common`, `bsg`, `jbd2`, `mbcache`; `mke2fs` | -548 KB | `usb-storage`, 741 KB | **package** |
 | USB Wi-Fi | `mt76x0u`, `mt76x2u`, `rtw88_8821cu`/`8821au`/`8812au`/`8822bu`/`8822cu` with the `rtw88` core (the `mt76` core is in the image, as `usb-wifi6` needs it too); the adapters' firmware | -420 KB (the `mt76` core back in the image: +48 KB) | `usb-wifi`, 701 KB | **package** |
-| USB Wi-Fi 6/7 | `mt7921u`, `mt7925u` (Wi-Fi 7), `rtw89_8851bu`/`8852bu` with `mt76-connac`/`mt792x` and the `rtw89` core; their firmware (about 4.6 MB). The `mt76` core it shares with `usb-wifi` moves to the image. Built, not tried on a Hub | none (new) | `usb-wifi6`, 3,472 KB | **package** |
+| USB Wi-Fi 6/7 | `mt7921u`, `mt7925u` (Wi-Fi 7), `rtw89_8851bu`/`8852bu` with `mt76-connac`/`mt792x` and the `rtw89` core; their firmware (about 4.6 MB). The `mt76` core it shares with `usb-wifi` moves to the image. Only for a system on a USB stick (9.). Built, not tried on a Hub | none (new) | `usb-wifi6`, 3,472 KB | **package** |
 | USB Ethernet | `asix`, `ax88179_178a`, `cdc_ether`, `cdc_ncm`, `dm9601`, `r8152`, `rtl8150`, `smsc95xx` with `usbnet` and `mii` | -96 KB | (138 KB) | **kept** |
 | FAT | `vfat`, `nls_cp437`, `nls_iso8859-1` | -36 KB | none | **dropped**: nothing mounts FAT |
 
@@ -34,7 +34,8 @@ image (with a warning).
 A system on a USB stick ([USB_BOOT.md](USB_BOOT.md)) gets every package of its build at the install
 (`tools/install_usb_boot.py`, `usb_boot.sh packages`): a stick has room for them, and an update keeps
 the installed ones. A flash system fetches one only when it needs it (5.1): `rc.sh` installs the
-package that holds the driver of a plugged-in adapter (`usb-wifi` or `usb-wifi6`).
+package that holds the driver of a plugged-in Wi-Fi 5 adapter (`usb-wifi`). `usb-wifi6` is only for a
+system on a USB stick: a flash system does not list, install or require it (`update.sh kpkg_here`).
 
 ## 2. Format
 
@@ -113,12 +114,13 @@ The user never has to install a package by hand:
 - **USB Wi-Fi switch turned on** (`POST /api/ethernet-save`): the daemon starts `kpkg-install`
   of the adapter's package in the background (the job `kernel_pkg`, state in
   `GET /api/kernel-packages`): `usb-wifi6` when a boot found a Wi-Fi 6/7 adapter without it, else
-  `usb-wifi`. The switch does not look for the adapter itself, so a Wi-Fi 6/7 adapter plugged in
+  `usb-wifi` (`usb-wifi6` on a system on a USB stick only). The switch does not look for the adapter itself, so a Wi-Fi 6/7 adapter plugged in
   for the first time gets `usb-wifi` first, then `usb-wifi6` from the next boot (one more restart).
 - **An adapter found at boot without its package** (the switch on, the install had failed, for
   example without a network): `rc.sh` starts one `kpkg-install` of the package that holds its driver
   (`kpkg.index`: `usb-wifi` or `usb-wifi6`) once a default route is up (at most 3 minutes), as the
-  same job. The adapter is taken at the next restart.
+  same job. The adapter is taken at the next restart. A Wi-Fi 6/7 adapter on a flash system gets a
+  line in the boot log instead, and the built-in Wi-Fi stays.
 - **USB storage set-up**: `usb_storage.sh scan` and `setup` install the package first.
 - **Rescue boot of a stick Hub without the package**: `rc.sh` installs it and restarts onto the
   stick; when the update source holds a newer system, it runs the update instead, which brings the
@@ -167,9 +169,7 @@ new build's packages **before** it writes the kernel:
   restart (`kpkg_pre_reboot_required`) when the Hub starts a 2.4 GHz scan (`wpa_cli -i ath0 scan
   TYPE=ONLY freq=2412-2484`, decided once per update) and sees an active stored SSID on 2.4 GHz
   (from that scan or the last 3 minutes, so built-in `ath9k` can connect after reboot while `rc.sh`
-  installs it for the following restart). On a flash Hub `usb-wifi6` (about 4.4 MB of flash by the
-  update's estimate) does not fit beside a new root file system, so a Hub with a Wi-Fi 6/7 adapter
-  and no 2.4 GHz network is refused the update for lack of room;
+  installs it for the following restart). `usb-wifi6` is never required on a flash system (9.);
 - **the others** (installed, except `usb-storage` when not on a stick, or in `kpkg-wanted`, and
   nothing uses them now — plus a deferred adapter's package): after the install, when there is room and
   RAM (`kpkg_bring_optional`). One that cannot come is named in the log, and never stops an update
@@ -201,7 +201,8 @@ changed. `--force` goes on without them.
 
 The data partition is about 10 MB (JFFS2, zlib): `usb-storage` takes about 950 KB of it, `usb-wifi6`
 about 4.4 MB (estimates as above; the tarballs of `usb-storage`, `usb-wifi` and `usb-wifi6` are
-741, 701 and 3,472 KB). During an update the packages of both builds exist until the first boot of the new
+741, 701 and 3,472 KB). `usb-wifi6` does not fit beside the new root file system of an update, so
+only a system on a USB stick has it. During an update the packages of both builds exist until the first boot of the new
 system removes the old ones (except a deferred adapter's package, which is installed after that
 boot). `install_room_check` refuses an install or update
 that would leave fewer than 4 free erase blocks.

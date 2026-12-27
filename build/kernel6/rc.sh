@@ -352,8 +352,13 @@ if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] &&
     WIFI_PKG=$(kpkg_of "$WIFI_DRV")
     if [ -n "$WIFI_DRV" ] && ! kpkg_ok "$WIFI_PKG"; then
         echo "$WIFI_DRV" > /tmp/harmony_usb_wifi_pkg_missing
-        up "USB Wi-Fi adapter ($WIFI_DRV): the $WIFI_PKG package is not installed: built-in Wi-Fi, installing it (the adapter at the next restart)"
-        kpkg_bg_install "$WIFI_PKG"
+        if [ "$WIFI_PKG" = usb-wifi6 ] && ! grep -q 'harmony\.usb=' /proc/cmdline; then
+            # update.sh kpkg_here: too large for the flash
+            up "USB Wi-Fi adapter ($WIFI_DRV): only for a system on a USB stick: built-in Wi-Fi"
+        else
+            up "USB Wi-Fi adapter ($WIFI_DRV): the $WIFI_PKG package is not installed: built-in Wi-Fi, installing it (the adapter at the next restart)"
+            kpkg_bg_install "$WIFI_PKG"
+        fi
         WIFI_DRV=""
     fi
     if [ -n "$WIFI_DRV" ] && modprobe "$WIFI_DRV"; then

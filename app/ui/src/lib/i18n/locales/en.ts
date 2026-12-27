@@ -3052,7 +3052,7 @@ const en = {
       'A computer plugged into the Hub’s USB port can read and set its Wi-Fi network. Turn it off if others can plug in a cable.',
     usb_adapter: 'USB Wi-Fi adapter',
     usb_adapter_hint:
-      'A USB Wi-Fi 5, 6 or 7 adapter plugged in at start becomes the Hub’s Wi-Fi, with 5 GHz networks.',
+      'A USB Wi-Fi 5, 6 or 7 adapter plugged in at start becomes the Hub’s Wi-Fi, with 5 GHz networks. Wi-Fi 6 and 7 work only when the system is on a USB stick.',
     usb_adapter_in_use: 'The adapter is the Hub’s Wi-Fi now.',
     usb_adapter_not_found: 'On, but no adapter was found at the last start.',
     save_apply: 'Save and apply',

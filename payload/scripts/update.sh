@@ -3004,6 +3004,12 @@ kpkg_flash_kb() {
   echo $(( ${_kfk:-1024} * 5 / 4 + 32 ))
 }
 
+# kpkg_here NAME: 0 when this system can have the package. usb-wifi6 (about 4.4 MB) only on a USB
+# stick: on the flash it does not fit beside the root file system of an update.
+kpkg_here() {
+  [ "$1" != usb-wifi6 ] || grep -q 'harmony\.usb=' /proc/cmdline 2>/dev/null
+}
+
 # The packages an update looks at: those installed for the running system (except usb-storage when
 # the Hub is not on a stick), those asked for (kpkg-wanted: an install, also one that waits for an
 # update), and the ones the Hub cannot do without (kpkg_required).
@@ -3022,7 +3028,7 @@ kpkg_wanted() {
     done
     [ -s /cache/kernel6/usb-storage ] && echo usb-storage
     kpkg_adapter_on && kpkg_adapter_pkg
-  } | sort -u
+  } | while read -r _kw; do kpkg_here "$_kw" && echo "$_kw"; done | sort -u
 }
 
 kpkg_adapter_on() {
@@ -3146,7 +3152,7 @@ kpkg_platform() {
 kpkg_required() {
   case "$1" in
     usb-storage) kpkg_stick ;;
-    usb-wifi|usb-wifi6) kpkg_adapter_on && [ "$1" = "$(kpkg_adapter_pkg)" ] ;;
+    usb-wifi|usb-wifi6) kpkg_here "$1" && kpkg_adapter_on && [ "$1" = "$(kpkg_adapter_pkg)" ] ;;
     *) return 1 ;;
   esac
 }
@@ -3543,6 +3549,10 @@ do_kpkg_install() {
     echo "[-] There is no $_n package for this system."
     return 1
   fi
+  if ! kpkg_here "$_n"; then
+    echo "[-] The $_n package is only for a system on a USB stick: the Hub's flash has no room for it."
+    return 1
+  fi
   kpkg_want "$_n"
   if [ -f "$KPKG_DIR/$KPKG_BUILD/$_n/PACKAGE" ]; then
     echo "[+] The $_n package is installed."
@@ -3658,6 +3668,7 @@ do_kpkg_status() {
   echo "build=${KPKG_BUILD}"
   [ -n "$KPKG_BUILD" ] || return 0
   for _n in $(cut -d' ' -f1 "$KPKG_INDEX" 2>/dev/null | sort -u); do
+    kpkg_here "$_n" || continue
     if [ -f "$KPKG_DIR/$KPKG_BUILD/$_n/PACKAGE" ]; then echo "$_n installed"; else echo "$_n available"; fi
   done
 }

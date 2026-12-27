@@ -396,16 +396,18 @@ static void kpkg_build(char *out, size_t sz) {
     snprintf(out, sz, "%s", line);
 }
 
-/* the package names of kpkg.index, each once, in their order there; returns how many */
+/* the package names of kpkg.index, each once, in their order there; returns how many. usb-wifi6
+ * only on a system on a USB stick: the flash has no room for it (update.sh kpkg_here) */
 static int kpkg_names(char names[KPKG_MAX][KPKG_NAME_MAX + 1]) {
-    char path[256], line[256];
+    char path[256], line[256], stick[40];
     int n = 0;
+    usb_boot_running(stick, sizeof(stick));
     snprintf(path, sizeof(path), "%s/kpkg.index", kpkg_lib());
     FILE *f = fopen(path, "r");
     if (!f) return 0;
     while (n < KPKG_MAX && fgets(line, sizeof(line), f)) {
         line[strcspn(line, " \t\r\n")] = '\0';
-        if (!kpkg_name_ok(line)) continue;
+        if (!kpkg_name_ok(line) || (!stick[0] && strcmp(line, "usb-wifi6") == 0)) continue;
         int seen = 0;
         for (int i = 0; i < n; i++)
             if (strcmp(names[i], line) == 0) seen = 1;

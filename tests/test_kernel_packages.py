@@ -45,7 +45,7 @@ PORT = 8937
 BUILD = "0123456789abcdef"
 NEW_BUILD = "fedcba9876543210"
 OFFICIAL = {"OTA_V4_STABLE": "ota4", "OTA_V4_BETA": "ota-beta", "OTA_T64_STABLE": "ota4-time64", "OTA_T64_BETA": "ota-beta-time64"}
-FUNCS = ("kpkg_name_ok", "kpkg_field", "kpkg_manifest_sha", "kpkg_flash_kb", "kpkg_wanted", "kpkg_adapter_on", "kpkg_adapter_pkg", "kpkg_is_wifi",
+FUNCS = ("kpkg_name_ok", "kpkg_field", "kpkg_manifest_sha", "kpkg_flash_kb", "kpkg_wanted", "kpkg_adapter_on", "kpkg_adapter_pkg", "kpkg_here", "kpkg_is_wifi",
          "kpkg_wifi_24_fallback",
          "kpkg_want", "kpkg_unwant", "kpkg_manifest_kb", "kpkg_tmp_ok", "kpkg_stick", "kpkg_platform", "kpkg_required",
          "kpkg_pre_reboot_required",
@@ -346,6 +346,20 @@ verify_files() {{
             f.write("usb-wifi6 kernel/drivers/net/wireless/mediatek/mt76/mt7921/mt7921u.ko\n")
         (self.root / "data/harmony/ethernet.conf").write_text("USB_WIFI_ADAPTER=1\n")
         (self.root / "tmp/harmony_wifi_adapter").write_text("mt7921u\n")
+        # on the flash (no room for it): neither wanted, required, offered nor installed
+        cmdline = self.root / "proc/cmdline"
+        cmdline.write_text("console=ttyS0,115200\n")
+        self.installed("usb-wifi6")
+        self.assertEqual(self.run_it("kpkg_wanted").stdout, "")
+        self.assertNotEqual(self.run_it("kpkg_required", "usb-wifi6").returncode, 0)
+        self.assertNotIn("usb-wifi6", self.run_it("do_kpkg_status").stdout)
+        res = self.run_it("do_kpkg_install", "usb-wifi6")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("only for a system on a USB stick", res.stdout)
+        self.assertFalse((self.root / "cache/kernel6/kpkg-wanted").exists())
+        # on a stick system
+        cmdline.write_text("console=ttyS0,115200 harmony.usb=main\n")
+        self.assertIn("usb-wifi6 installed", self.run_it("do_kpkg_status").stdout)
         self.assertEqual(self.run_it("kpkg_wanted").stdout.split(), ["usb-wifi6"])
         self.assertEqual(self.run_it("kpkg_required", "usb-wifi6").returncode, 0)
         self.assertNotEqual(self.run_it("kpkg_required", "usb-wifi").returncode, 0)
@@ -1020,6 +1034,13 @@ class RcPackages(unittest.TestCase):
                 self.assertEqual(self.run_sh(f"{fn}usb_wifi_driver\n").stdout.strip(), drv)
 
     def test_wifi6_adapter_installs_its_own_package(self):
+        cmdline = self.root / "proc/cmdline"
+        cmdline.parent.mkdir(exist_ok=True)
+        # the system on the flash has no room for it: noted, nothing installed
+        cmdline.write_text("console=ttyS0,115200\n")
+        res = self.adapter(False, "mt7921u", "usb-wifi6")
+        self.assertEqual(res.stdout, "drv=\n", res.stderr)
+        cmdline.write_text("console=ttyS0,115200 harmony.usb=main\n")
         res = self.adapter(False, "mt7921u", "usb-wifi6")
         self.assertEqual(res.stdout.split("\n")[:2], ["install usb-wifi6", "drv="], res.stderr)
         self.assertEqual(self.adapter(True, "mt7921u", "usb-wifi6").stdout, "drv=mt7921u\n")
@@ -1154,8 +1175,11 @@ class KpkgApi(unittest.TestCase):
                 (pkg / BUILD / n).mkdir(parents=True)
                 (pkg / BUILD / n / "PACKAGE").write_text(f"name={n}\n")
             (t / "harmony_usb_wifi_pkg_missing").write_text("mt7921u\n")
+            cmdline = t / "cmdline"
+            cmdline.write_text("console=ttyS0,115200 harmony.usb=main\n")
             env = {"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_KPKG_LIB": str(lib), "HARMONY_KPKG_DIR": str(pkg),
-                   "HARMONY_UPDATE_SH": str(t / "update.sh")}
+                   "HARMONY_UPDATE_SH": str(t / "update.sh"),
+                   "HARMONY_PROC_CMDLINE": str(cmdline)}
             with HubHarness(port=PORT, env=env) as hub:
                 st, r = hub.http_post("/api/ethernet-save", {"eth_enabled": True, "eth_mode": "dhcp",
                                                              "usb_wifi_adapter": True})
@@ -1164,6 +1188,13 @@ class KpkgApi(unittest.TestCase):
                 self.assertEqual(r["packages"], [
                     {"name": "usb-wifi", "installed": True, "needed": False, "used": False},
                     {"name": "usb-wifi6", "installed": True, "needed": False, "used": True, "restart_needed": True}])
+                # a system on the flash: not offered, and not needed
+                cmdline.write_text("console=ttyS0,115200\n")
+                st, r = hub.http_get("/api/kernel-packages")
+                self.assertEqual(r["packages"], [
+                    {"name": "usb-wifi", "installed": True, "needed": False, "used": False}])
+                st, r = hub.http_post("/api/kernel-packages", {"action": "install", "name": "usb-wifi6"})
+                self.assertEqual(st, 400, r)
 
     def test_api(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1175,8 +1206,11 @@ class KpkgApi(unittest.TestCase):
             (lib / "kpkg.index").write_text("usb-storage kernel/a.ko\nusb-storage kernel/b.ko\nusb-wifi kernel/c.ko\n")
             (pkg / BUILD / "usb-wifi").mkdir(parents=True)
             (pkg / BUILD / "usb-wifi" / "PACKAGE").write_text("name=usb-wifi\n")
+            cmdline = t / "cmdline"
+            cmdline.write_text("console=ttyS0,115200 harmony.usb=main\n")
             env = {"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_KPKG_LIB": str(lib), "HARMONY_KPKG_DIR": str(pkg),
-                   "HARMONY_UPDATE_SH": str(t / "update.sh")}
+                   "HARMONY_UPDATE_SH": str(t / "update.sh"),
+                   "HARMONY_PROC_CMDLINE": str(cmdline)}
             with HubHarness(port=PORT, env=env) as hub:
                 st, r = hub.http_get("/api/kernel-packages")
                 self.assertEqual(st, 200)
