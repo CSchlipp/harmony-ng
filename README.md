@@ -236,7 +236,7 @@ Harmony-NG 4.0.0 completely replaces the 15-year-old vendor Linux 2.6.31 kernel 
 - Independent per-slot configuration maps (`/data/harmony/remote_slot<N>_map.json`), one-click mapping duplication, and dedicated per-slot MQTT button event topics.
 
 ### 6. System on a USB Stick (optional)
-- A Hub with U-Boot-NG (`install_kernel6.py --uboot-ng`) runs its whole system from a USB stick: kernel, root file system, data and cache, with no writes to the flash. `tools/install_usb_boot.py` puts a system on the stick; without the stick the flash system starts as before ([USB_BOOT.md](docs/USB_BOOT.md)).
+- A Hub with U-Boot-NG (`install_kernel6.py --uboot-ng`) runs its whole system from a USB stick: kernel, root file system, data and cache, with no writes to the flash. `tools/install_usb_boot.py` puts a system on the stick; without the stick the flash system starts as before (a converted Hub without its stick starts the rescue until `usb_storage.sh disable` and a restart bring back the old flash copy) ([USB_BOOT.md](docs/USB_BOOT.md)).
 - A powered USB hub that back-feeds its 5 V powers the Hub and the stick through one cable, no Y cable needed ([USB_BOOT.md, Power](docs/USB_BOOT.md#power)).
 - The older mode (only the data and cache on a stick, from **Settings**, **System**, **USB storage**) can no longer be set up. A Hub that has it becomes a stick system by itself at its next boot with U-Boot-NG.
 

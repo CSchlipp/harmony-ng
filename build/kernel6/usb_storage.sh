@@ -124,15 +124,16 @@ boot)
     mount -t ext4 -o noatime "$dev" /mnt || die "cannot mount $dev"
     if [ ! -d /mnt/data/upper ] || [ ! -d /mnt/data/work ] || [ ! -d /mnt/cache ]; then
         # made a U-Boot-NG system (update.sh stick-convert) that has started once: its data moved
-        # into it (usb_root.sh convert). The old mode ends here: the flash's own data from the
-        # next boot (this one is the rescue)
+        # into it (usb_root.sh convert). The old mode ends here: exit 3 tells init to remove
+        # usb-missing and boot the flash with its own data right away.
         for s in /mnt/harmony/*/data/upper; do
             s=${s%/data/upper}
             if [ -d "$s/data/upper" ] && [ ! -d "$s/.convert" ]; then
                 umount /mnt
                 rm -f $FLAG $MISSING $PKG_MISSING
                 sync
-                die "$dev is a U-Boot-NG stick system now (${s##*/}): the flash boots its own data from the next start"
+                echo "usb_storage: $dev is a U-Boot-NG stick system now (${s##*/}): booting the flash with its own data" >&2
+                exit 3
             fi
         done
         umount /mnt

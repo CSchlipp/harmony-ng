@@ -214,8 +214,8 @@ class UsbStorageScript(unittest.TestCase):
                 self.assertNotIn("rmmod ci_hdrc_usb2", self.calls())
 
     def test_boot_on_a_converted_stick_ends_the_old_mode(self):
-        """the stick is a U-Boot-NG system that has started (its data moved in): the flag goes, so
-        the flash boots its own data from the next start; this boot is the rescue"""
+        """the stick is a U-Boot-NG system that has started (its data moved in): the flag goes and
+        exit 3 tells init to boot the flash with its own data right away (not the rescue)"""
         self.host_mode_stubs(ready_s=0)
         import shutil
         shutil.rmtree(self.root / "mnt/data")
@@ -223,7 +223,7 @@ class UsbStorageScript(unittest.TestCase):
         (self.root / "cache/kernel6/usb-storage").write_text("1234-abcd\n")
         (self.root / "cache/kernel6/usb-missing").write_text("")
         res = self.run_it("boot", "1234-abcd")
-        self.assertNotEqual(res.returncode, 0)
+        self.assertEqual(res.returncode, 3)
         self.assertIn("U-Boot-NG stick system now", res.stderr)
         self.assertEqual(list((self.root / "cache/kernel6").iterdir()), [])
 

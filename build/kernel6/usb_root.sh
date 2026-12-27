@@ -71,10 +71,6 @@ new_root() {
     sync
 }
 
-# A stick that held a flash system's data (the old data-on-stick mode, usb_storage.sh), made a
-# system by usb_boot.sh convert: its data/ and cache/ move into the system's folder $1 at the first
-# boot, with what the conversion left in $1/.convert (the flash's kernel module packages, the
-# Bluetooth PSKEY files). Again after a cut, at any point: each step only while its source is there.
 # merge <from> <into>: each entry of <from> moved into <into>, folders merged; what <into> has
 # already stays (kernel module packages put on the system before its first boot: usb_boot.sh
 # packages). <from> goes at the end. Again after a cut: what was moved is not in <from> any more.
@@ -93,6 +89,10 @@ merge() {
     rm -rf "$1"
 }
 
+# A stick that held a flash system's data (the old data-on-stick mode, usb_storage.sh), made a
+# system by usb_boot.sh convert: its data/ and cache/ move into the system's folder $1 at the first
+# boot, with what the conversion left in $1/.convert (the flash's kernel module packages, the
+# Bluetooth PSKEY files). Again after a cut, at any point: each step only while its source is there.
 convert() {
     [ -d "$1/.convert" ] || return 0
     top=${1%/harmony/*}
@@ -110,6 +110,8 @@ convert() {
     fi
     # the old mode's mount points
     rmdir "$1/data/upper/usb" "$1/data/upper/flash" 2>/dev/null
+    # leftover downloaded images if a conversion was cut before stick-convert cleaned up
+    rm -rf "$top/.hng-convert"
     sync
     rm -rf "$1/.convert"
     sync
