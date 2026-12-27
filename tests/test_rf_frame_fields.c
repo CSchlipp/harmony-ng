@@ -368,6 +368,7 @@ int main(void) {
     {
         g_remote_versions[0].caps9 = RF_CAP9_RECEIVER;
         g_remote_versions[1].caps9 = 0;
+        unlink("/tmp/current_activity");
         FILE *af = fopen("/data/harmony/current_activity", "w");
         if (af) { fputs("1\n", af); fclose(af); }
         FILE *km = fopen("/data/harmony/remote_slot1_map.json", "w");
