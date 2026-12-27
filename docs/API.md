@@ -1393,7 +1393,8 @@ Returns all registered devices and basic commands from `/data/harmony/config/dev
     for TCP `tcpCloseDelayMs` when it is set, and for HTTP `httpHeaders`, `httpAuthType`, `httpUser`. `httpPassword` and `httpToken` are
     always sent as `""`, with `"hasHttpPassword": true` / `"hasHttpToken": true` when one is
     stored. Commands carry `keyCode` `HTTP:<name>` with `httpMethod`, `httpPath`, `httpBody`,
-    `httpContentType`, or `TCP:<name>` with `tcpPayload` and `tcpFormat`.
+    `httpContentType`, or `TCP:<name>` with `tcpPayload` and `tcpFormat`, and optional
+    `holdRepeatMs` (`100..5000`) and `holdMaxSteps` (`1..1000`; ignored without `holdRepeatMs`).
 
   A command carries its code as `keyCode` and as `raw`, and `"isMacro": true` when it is a macro.
   Any kind of device has `stateSource` and `stateProbe` when they are set (3.2, section 13), and
@@ -1765,6 +1766,9 @@ Adds or updates a single command for a device.
     or `"fire_once"` (execute once on initial press and suppress hold repeats). Sending `"auto"`
     removes any explicit override. The class is for a key kept pressed: a hold with a time of its
     own (a step's `hold`, `hold_secs`) is held whatever the class (docs/INPUT_MODEL.md section 4).
+  - `holdRepeatMs` / `holdMaxSteps`: optional paced repeat settings for repeatable HTTP/TCP
+    commands (`100..5000` ms and `1..1000` total steps including step 1; `0` removes them,
+    `holdMaxSteps` has no effect without `holdRepeatMs`).
   - `icon`: optional stock or uploaded icon name (`1..63` chars: `[A-Za-z0-9._-]`, no leading `.`
     or `..`). Absent leaves the stored icon unchanged; `null` or `""` removes it; invalid returns
     `400`. Used on device pages (when the entry has no icon of its own) and as the fallback for
@@ -1913,7 +1917,9 @@ Publishes the MQTT pulse of a device once, the way a command to an MQTT-type dev
 A command to an HTTP device is one request to `netHost:netPort` (HTTPS with `netTls`); a command
 to a TCP device opens a connection, sends `tcpPayload` and closes it. Both run on one worker
 thread in the order they come: the key path never waits for the device. A press and each repeat
-of a held key send the command; a release sends nothing. In `httpPath` (percent-encoded),
+of a held key send the command; a release sends nothing (unless `holdRepeatMs` is set on a
+repeatable command, in which case the worker paces steps at that interval while beats keep the hold
+alive, stopping on release, timeout, error, or `holdMaxSteps`). In `httpPath` (percent-encoded),
 `httpBody` and `tcpPayload`, `{device}` and `{command}` are replaced with the device and command
 name. `tcpFormat` `text` decodes `\r`, `\n`, `\t`, `\\` and `\xHH`; `hex` sends the hex digits as
 bytes (spaces and `:` between them are ignored). An HTTP request has `Connection: close`, the
