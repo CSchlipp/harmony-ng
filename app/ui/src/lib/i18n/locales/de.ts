@@ -401,6 +401,8 @@ const de: Catalog = {
     install: 'Installieren',
     remove: 'Entfernen',
     update: 'Hub aktualisieren',
+    usb_bluetooth: 'USB-Bluetooth-Adapter',
+    needed_bt: 'Ein USB-Bluetooth-Adapter ist eingerichtet: Treiber installieren',
   },
   session: {
     title: 'Anmelden',
@@ -3474,6 +3476,42 @@ const de: Catalog = {
     theme_system: 'Systemdesign',
     theme_dark: 'Dunkel',
     theme_light: 'Hell',
+  },
+  bt_adapters: {
+    title: 'Bluetooth-Adapter',
+    intro:
+      'Mit einem zweiten Adapter (einem USB-Dongle) kann jede Aufgabe ihr eigenes Funkmodul nutzen. Speichern startet Bluetooth neu.',
+    running: 'Läuft',
+    stopped: 'Läuft nicht',
+    default_label: 'Eingebaut',
+    label: 'Name',
+    found: 'Angeschlossen: {hci} ({bus})',
+    add: 'Hinzufügen',
+    remove: 'Entfernen',
+    roles: 'Aufgaben',
+    role_ble_remote: 'Bluetooth-Fernbedienung',
+    role_hid_host: 'Tastatur und Maus für Hosts',
+    role_page: 'Konsole aufwecken',
+    role_adv: 'Advertising für Plugins',
+    page_unsupported:
+      'Dieser Adapter kann seine Adresse nicht ändern: Konsole aufwecken funktioniert mit ihm nicht.',
+    save: 'Adapter speichern',
+    saved: 'Adapter gespeichert: Bluetooth startet neu.',
+    failed: 'Adapter nicht gespeichert: {error}',
+    device_adapter: 'Bluetooth-Adapter',
+    device_adapter_default: 'Standard ({name})',
+    device_adapter_hint:
+      'Ein gekoppelter Host, der zu einem anderen Adapter wechselt, muss neu gekoppelt werden.',
+    repair:
+      'Gespeichert. Dieses Gerät nutzt jetzt einen anderen Bluetooth-Adapter: Koppeln Sie seinen Host neu.',
+    usb: 'USB-Bluetooth-Adapter',
+    usb_hint: 'Einen USB-Dongle neben dem eingebauten Funkmodul einrichten',
+    waiting: 'Wartet auf den USB-Adapter',
+    waiting_help:
+      'Speichern Sie, lassen Sie die Treiber installieren, starten Sie dann den Hub mit eingestecktem Adapter neu und fügen Sie ihn hier hinzu. Ab diesem Neustart bleibt der USB-Anschluss im Host-Modus: keine USB-Verbindung zu einem Computer.',
+    hid_host_moved: 'Gekoppelte Hosts ohne eigenen Adapter wechseln mit: Koppeln Sie sie neu.',
+    saved_restart:
+      'Adapter gespeichert. Starten Sie den Hub neu, wenn die Treiber installiert sind: Danach funktioniert der USB-Adapter.',
   },
   bt: {
     status: 'Status',

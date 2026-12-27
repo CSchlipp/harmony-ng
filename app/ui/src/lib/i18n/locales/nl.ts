@@ -397,6 +397,8 @@ const nl: Catalog = {
     install: 'Installeren',
     remove: 'Verwijderen',
     update: 'Hub bijwerken',
+    usb_bluetooth: 'USB-Bluetooth-adapter',
+    needed_bt: "Er is een USB-Bluetooth-adapter ingesteld: installeer de stuurprogramma's",
   },
   session: {
     title: 'Aanmelden',
@@ -3445,6 +3447,42 @@ const nl: Catalog = {
     theme_system: 'Systeemthema',
     theme_dark: 'Donker',
     theme_light: 'Licht',
+  },
+  bt_adapters: {
+    title: 'Bluetooth-adapters',
+    intro:
+      'Met een tweede adapter (een USB-dongle) kan elke taak een eigen radio gebruiken. Opslaan herstart Bluetooth.',
+    running: 'Actief',
+    stopped: 'Niet actief',
+    default_label: 'Ingebouwd',
+    label: 'Naam',
+    found: 'Aangesloten: {hci} ({bus})',
+    add: 'Toevoegen',
+    remove: 'Verwijderen',
+    roles: 'Taken',
+    role_ble_remote: 'Bluetooth-afstandsbediening',
+    role_hid_host: 'Toetsenbord en muis voor hosts',
+    role_page: 'Console wekken',
+    role_adv: 'Advertenties voor plugins',
+    page_unsupported:
+      'Deze adapter kan zijn adres niet wijzigen: console wekken werkt er niet mee.',
+    save: 'Adapters opslaan',
+    saved: 'Adapters opgeslagen: Bluetooth herstart.',
+    failed: 'Adapters niet opgeslagen: {error}',
+    device_adapter: 'Bluetooth-adapter',
+    device_adapter_default: 'Standaard ({name})',
+    device_adapter_hint:
+      'Een gekoppelde host die naar een andere adapter gaat, moet opnieuw gekoppeld worden.',
+    repair:
+      'Opgeslagen. Dit apparaat gebruikt nu een andere Bluetooth-adapter: koppel de host opnieuw.',
+    usb: 'USB-Bluetooth-adapter',
+    usb_hint: 'Stel een USB-dongle in naast de ingebouwde radio',
+    waiting: 'Wacht op de USB-adapter',
+    waiting_help:
+      "Sla op, laat de stuurprogramma's installeren, herstart daarna de Hub met de adapter aangesloten en voeg hem hier toe. Vanaf die herstart blijft de USB-poort in hostmodus: geen USB-verbinding met een computer.",
+    hid_host_moved: 'Gekoppelde hosts zonder eigen adapter gaan mee: koppel ze opnieuw.',
+    saved_restart:
+      "Adapters opgeslagen. Herstart de Hub als de stuurprogramma's geïnstalleerd zijn: daarna werkt de USB-adapter.",
   },
   bt: {
     status: 'Status',

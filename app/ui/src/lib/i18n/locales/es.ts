@@ -395,6 +395,8 @@ const es: Catalog = {
     install: 'Instalar',
     remove: 'Quitar',
     update: 'Actualizar el Hub',
+    usb_bluetooth: 'Adaptador Bluetooth USB',
+    needed_bt: 'Hay un adaptador Bluetooth USB configurado: instale sus controladores',
   },
   session: {
     title: 'Iniciar sesión',
@@ -3415,6 +3417,42 @@ const es: Catalog = {
     theme_system: 'Tema del sistema',
     theme_dark: 'Oscuro',
     theme_light: 'Claro',
+  },
+  bt_adapters: {
+    title: 'Adaptadores Bluetooth',
+    intro:
+      'Con un segundo adaptador (una llave USB) cada tarea puede usar su propia radio. Guardar reinicia Bluetooth.',
+    running: 'En marcha',
+    stopped: 'Detenido',
+    default_label: 'Integrado',
+    label: 'Nombre',
+    found: 'Conectado: {hci} ({bus})',
+    add: 'Añadir',
+    remove: 'Quitar',
+    roles: 'Tareas',
+    role_ble_remote: 'Mando Bluetooth',
+    role_hid_host: 'Teclado y ratón para hosts',
+    role_page: 'Activar la consola',
+    role_adv: 'Anuncios para plugins',
+    page_unsupported:
+      'Este adaptador no puede cambiar su dirección: activar la consola no funciona con él.',
+    save: 'Guardar adaptadores',
+    saved: 'Adaptadores guardados: Bluetooth se reinicia.',
+    failed: 'Adaptadores no guardados: {error}',
+    device_adapter: 'Adaptador Bluetooth',
+    device_adapter_default: 'Predeterminado ({name})',
+    device_adapter_hint: 'Un host emparejado que pasa a otro adaptador debe emparejarse de nuevo.',
+    repair:
+      'Guardado. Este dispositivo usa ahora otro adaptador Bluetooth: vuelva a emparejar su host.',
+    usb: 'Adaptador Bluetooth USB',
+    usb_hint: 'Configurar una llave USB junto a la radio integrada',
+    waiting: 'Esperando el adaptador USB',
+    waiting_help:
+      'Guarde, deje que se instalen los controladores, reinicie el Hub con el adaptador conectado y añádalo aquí. Desde ese reinicio el puerto USB queda en modo host: sin conexión USB a un ordenador.',
+    hid_host_moved:
+      'Los hosts emparejados sin adaptador propio también cambian: vuelva a emparejarlos.',
+    saved_restart:
+      'Adaptadores guardados. Reinicie el Hub cuando los controladores estén instalados: después funcionará el adaptador USB.',
   },
   bt: {
     status: 'Estado',

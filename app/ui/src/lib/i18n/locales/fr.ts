@@ -398,6 +398,8 @@ const fr: Catalog = {
     install: 'Installer',
     remove: 'Supprimer',
     update: 'Mettre le Hub à jour',
+    usb_bluetooth: 'Adaptateur Bluetooth USB',
+    needed_bt: 'Un adaptateur Bluetooth USB est configuré : installez ses pilotes',
   },
   session: {
     title: 'Connexion',
@@ -3451,6 +3453,43 @@ const fr: Catalog = {
     theme_system: 'Thème du système',
     theme_dark: 'Sombre',
     theme_light: 'Clair',
+  },
+  bt_adapters: {
+    title: 'Adaptateurs Bluetooth',
+    intro:
+      'Avec un second adaptateur (une clé USB), chaque tâche peut utiliser sa propre radio. Enregistrer redémarre le Bluetooth.',
+    running: 'Actif',
+    stopped: 'Arrêté',
+    default_label: 'Intégré',
+    label: 'Nom',
+    found: 'Branché : {hci} ({bus})',
+    add: 'Ajouter',
+    remove: 'Retirer',
+    roles: 'Tâches',
+    role_ble_remote: 'Télécommande Bluetooth',
+    role_hid_host: 'Clavier et souris pour les hôtes',
+    role_page: 'Réveil de la console',
+    role_adv: 'Annonces pour les plugins',
+    page_unsupported:
+      'Cet adaptateur ne peut pas changer son adresse : le réveil de la console ne fonctionne pas avec lui.',
+    save: 'Enregistrer les adaptateurs',
+    saved: 'Adaptateurs enregistrés : le Bluetooth redémarre.',
+    failed: 'Adaptateurs non enregistrés : {error}',
+    device_adapter: 'Adaptateur Bluetooth',
+    device_adapter_default: 'Par défaut ({name})',
+    device_adapter_hint:
+      'Un hôte appairé déplacé vers un autre adaptateur doit être appairé à nouveau.',
+    repair:
+      'Enregistré. Cet appareil utilise maintenant un autre adaptateur Bluetooth : appairez à nouveau son hôte.',
+    usb: 'Adaptateur Bluetooth USB',
+    usb_hint: 'Configurer une clé USB en plus de la radio intégrée',
+    waiting: 'En attente de l’adaptateur USB',
+    waiting_help:
+      'Enregistrez, laissez les pilotes s’installer, puis redémarrez le Hub avec l’adaptateur branché et ajoutez-le ici. Dès ce redémarrage, le port USB reste en mode hôte : pas de connexion USB à un ordinateur.',
+    hid_host_moved:
+      'Les hôtes appairés sans adaptateur propre changent aussi : appairez-les à nouveau.',
+    saved_restart:
+      'Adaptateurs enregistrés. Redémarrez le Hub une fois les pilotes installés : l’adaptateur USB fonctionnera ensuite.',
   },
   bt: {
     status: 'État',
