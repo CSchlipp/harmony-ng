@@ -47,6 +47,11 @@
 #define NET_LINGER_TICK_MS 25
 /* what is read from a device before its connection is closed, so the close is not a reset */
 #define NET_LINGER_DRAIN 4096
+#define NET_HOLD_SLOTS 4
+#define NET_HOLD_DEADLINE_MS 600
+#define NET_HOLD_MIN_MS 100
+#define NET_HOLD_MAX_MS 5000
+#define NET_HOLD_MAX_STEPS_LIMIT 1000
 
 typedef struct {
     int kind;
@@ -88,6 +93,20 @@ static int s_started;
 static struct { char host[256]; int port; uint64_t until_ms; } s_slow[NET_SLOW_SLOTS];
 /* Held connections (worker thread only): c NULL = a free slot */
 static struct { net_conn *c; char host[256]; int port; uint64_t until_ms; } s_linger[NET_LINGER_SLOTS];
+/* Paced held HTTP/TCP commands (#1219): guarded by s_lock */
+typedef struct {
+    int active;
+    int in_flight;
+    char dev_id[64];
+    char command[64];
+    net_job *tmpl;
+    int interval_ms;
+    int max_steps;
+    int steps_sent;
+    uint64_t next_ms;     /* 0 until the first REPEAT beat arrives */
+    uint64_t deadline_ms; /* extended by each REPEAT beat */
+} net_hold;
+static net_hold s_holds[NET_HOLD_SLOTS];
 
 static uint64_t mono_ms(void)
 {
@@ -931,28 +950,125 @@ static int job_run(net_job *j)
     return !ok && strstr(err, "timed out") != NULL;
 }
 
+static void hold_clear_locked(net_hold *h)
+{
+    if (h->tmpl) job_free(h->tmpl);
+    memset(h, 0, sizeof *h);
+}
+
+static net_job *job_clone(const net_job *src)
+{
+    net_job *c = calloc(1, sizeof *c);
+    if (!c) return NULL;
+    c->kind = src->kind;
+    snprintf(c->host, sizeof c->host, "%s", src->host);
+    c->port = src->port;
+    c->tls = src->tls;
+    c->verify = src->verify;
+    c->timeout_ms = src->timeout_ms;
+    c->close_delay_ms = src->close_delay_ms;
+    c->connect_only = src->connect_only;
+    snprintf(c->method, sizeof c->method, "%s", src->method);
+    if (src->url) c->url = strdup(src->url);
+    for (int i = 0; src->headers[i] && i < NET_MAX_HEADERS + 2; i++)
+        c->headers[i] = strdup(src->headers[i]);
+    if (src->payload && src->payload_len > 0) {
+        c->payload = malloc(src->payload_len);
+        if (c->payload) {
+            memcpy(c->payload, src->payload, src->payload_len);
+            c->payload_len = src->payload_len;
+        }
+    }
+    snprintf(c->label, sizeof c->label, "%s", src->label);
+    return c;
+}
+
+static uint64_t holds_next_locked(void)
+{
+    uint64_t next = 0;
+    for (int i = 0; i < NET_HOLD_SLOTS; i++) {
+        net_hold *h = &s_holds[i];
+        if (!h->active || h->in_flight) continue;
+        uint64_t t = h->deadline_ms;
+        if (h->next_ms > 0 && h->next_ms < t) t = h->next_ms;
+        if (t > 0 && (!next || t < next)) next = t;
+    }
+    return next;
+}
+
 static void *worker(void *arg)
 {
     (void)arg;
     for (;;) {
+        net_job *hold_job = NULL;
+        int hold_idx = -1;
         pthread_mutex_lock(&s_lock);
-        while (s_count == 0) {
+        for (;;) {
+            /* Drop expired or capped holds */
+            uint64_t now0 = mono_ms();
+            for (int i = 0; i < NET_HOLD_SLOTS; i++) {
+                net_hold *h = &s_holds[i];
+                if (!h->active || h->in_flight) continue;
+                if (now0 >= h->deadline_ms || (h->max_steps > 0 && h->steps_sent >= h->max_steps))
+                    hold_clear_locked(h);
+            }
+            if (s_count > 0) break; /* new presses always go ahead of repeat steps */
+            for (int i = 0; i < NET_HOLD_SLOTS; i++) {
+                net_hold *h = &s_holds[i];
+                if (h->active && !h->in_flight && h->next_ms > 0 && now0 >= h->next_ms) {
+                    hold_job = job_clone(h->tmpl);
+                    if (hold_job) {
+                        h->in_flight = 1;
+                        h->steps_sent++;
+                        hold_idx = i;
+                    } else {
+                        hold_clear_locked(h);
+                    }
+                    break;
+                }
+            }
+            if (hold_job) break;
             uint64_t next = linger_next();
+            uint64_t hnext = holds_next_locked();
+            if (hnext && (!next || hnext < next)) next = hnext;
             if (!next) {
                 pthread_cond_wait(&s_work, &s_lock);
                 continue;
             }
-            /* held connections: look at them every tick (a device that answers or closes) and at
-             * the first deadline; a new job wakes the worker at once */
-            uint64_t now = mono_ms();
-            if (next > now) {
-                uint64_t ms = next - now < NET_LINGER_TICK_MS ? next - now : NET_LINGER_TICK_MS;
+            /* held connections and paced holds: wake at the next deadline; a new job wakes at once */
+            if (next > now0) {
+                uint64_t ms = next - now0 < NET_LINGER_TICK_MS ? next - now0 : NET_LINGER_TICK_MS;
                 struct timespec until = mono_deadline((long)ms);
                 pthread_cond_timedwait(&s_work, &s_lock, &until);
             }
             pthread_mutex_unlock(&s_lock);
             linger_service(mono_ms());
             pthread_mutex_lock(&s_lock);
+        }
+        if (hold_job) {
+            pthread_mutex_unlock(&s_lock);
+            linger_service(mono_ms());
+            /* Hold errors stop the hold without tripping the 10 s slow-device drop */
+            int timed_out = job_run(hold_job);
+            int ok = 0;
+            if (hold_job->result) {
+                const cJSON *jok = cJSON_GetObjectItemCaseSensitive(hold_job->result, "ok");
+                ok = cJSON_IsTrue(jok);
+            }
+            fflush(stdout);
+            job_free(hold_job);
+            pthread_mutex_lock(&s_lock);
+            net_hold *h = &s_holds[hold_idx];
+            if (h->active && h->in_flight) {
+                h->in_flight = 0;
+                if (timed_out || !ok || (h->max_steps > 0 && h->steps_sent >= h->max_steps)) {
+                    hold_clear_locked(h);
+                } else {
+                    h->next_ms = mono_ms() + (uint64_t)h->interval_ms;
+                }
+            }
+            pthread_mutex_unlock(&s_lock);
+            continue;
         }
         net_job *j = s_queue[s_head];
         s_head = (s_head + 1) % NET_QUEUE_LEN;
@@ -1085,6 +1201,128 @@ int net_action_send(const cJSON *dev, const cJSON *cmd, const char *dev_id, cons
         job_free(j);
         return -3;
     }
+    return 0;
+}
+
+static int ensure_worker_locked(void)
+{
+    if (s_started) return 0;
+    mono_cond_init(&s_work);
+    mono_cond_init(&s_done);
+    pthread_t t;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&attr, 128 * 1024);
+    if (pthread_create(&t, &attr, worker, NULL) == 0) s_started = 1;
+    pthread_attr_destroy(&attr);
+    if (!s_started) {
+        pthread_cond_destroy(&s_work);
+        pthread_cond_destroy(&s_done);
+        return -1;
+    }
+    return 0;
+}
+
+int net_action_send_action(const cJSON *dev, const cJSON *cmd, const char *dev_id, const char *dev_name,
+                           const char *command, int action, int live_key, key_trace_t *trace)
+{
+    int interval_ms = 0;
+    int max_steps = 0;
+    if (cmd) {
+        const cJSON *j_hr = cJSON_GetObjectItemCaseSensitive(cmd, "holdRepeatMs");
+        if (cJSON_IsNumber(j_hr) && j_hr->valuedouble > 0) {
+            interval_ms = (int)j_hr->valuedouble;
+            if (interval_ms < NET_HOLD_MIN_MS) interval_ms = NET_HOLD_MIN_MS;
+            if (interval_ms > NET_HOLD_MAX_MS) interval_ms = NET_HOLD_MAX_MS;
+        }
+        const cJSON *j_hm = cJSON_GetObjectItemCaseSensitive(cmd, "holdMaxSteps");
+        if (cJSON_IsNumber(j_hm) && j_hm->valuedouble > 0) {
+            max_steps = (int)j_hm->valuedouble;
+            if (max_steps < 1) max_steps = 1;
+            if (max_steps > NET_HOLD_MAX_STEPS_LIMIT) max_steps = NET_HOLD_MAX_STEPS_LIMIT;
+        }
+    }
+    if (interval_ms == 0) {
+        return (action == 3 /* HW_BTN_ACTION_RELEASE */)
+                   ? 0
+                   : net_action_send(dev, cmd, dev_id, dev_name, command, live_key, trace);
+    }
+    if (action == 0 /* HW_BTN_ACTION_TAP */) {
+        return net_action_send(dev, cmd, dev_id, dev_name, command, live_key, trace);
+    }
+    if (action == 3 /* HW_BTN_ACTION_RELEASE */) {
+        pthread_mutex_lock(&s_lock);
+        for (int i = 0; i < NET_HOLD_SLOTS; i++) {
+            net_hold *h = &s_holds[i];
+            if (h->active && strcmp(h->dev_id, dev_id ? dev_id : "") == 0 &&
+                strcmp(h->command, command ? command : "") == 0) {
+                hold_clear_locked(h);
+            }
+        }
+        pthread_cond_signal(&s_work);
+        pthread_mutex_unlock(&s_lock);
+        return 0;
+    }
+    if (action == 2 /* HW_BTN_ACTION_REPEAT */) {
+        uint64_t now = mono_ms();
+        int matched = 0;
+        pthread_mutex_lock(&s_lock);
+        for (int i = 0; i < NET_HOLD_SLOTS; i++) {
+            net_hold *h = &s_holds[i];
+            if (h->active && strcmp(h->dev_id, dev_id ? dev_id : "") == 0 &&
+                strcmp(h->command, command ? command : "") == 0) {
+                h->deadline_ms = now + NET_HOLD_DEADLINE_MS;
+                if (h->next_ms == 0) h->next_ms = now;
+                pthread_cond_signal(&s_work);
+                matched = 1;
+                break;
+            }
+        }
+        pthread_mutex_unlock(&s_lock);
+        if (matched) return 0;
+        /* No active hold yet (e.g. timed hold / long-press starting on REPEAT): start one below */
+    }
+    /* PRESS (or unstarted REPEAT): build template, send step 1 immediately, arm hold slot */
+    char err[160];
+    net_job *tmpl = job_build(dev, cmd, 0, dev_id, dev_name, command, err, sizeof err);
+    if (!tmpl) return net_action_send(dev, cmd, dev_id, dev_name, command, live_key, trace);
+    int rc = net_action_send(dev, cmd, dev_id, dev_name, command, live_key, trace);
+    if (rc != 0 || g_dry_run) {
+        job_free(tmpl);
+        return rc;
+    }
+    uint64_t now = mono_ms();
+    pthread_mutex_lock(&s_lock);
+    ensure_worker_locked();
+    int slot = -1;
+    /* One held stream per device: replace any existing hold on this device */
+    for (int i = 0; i < NET_HOLD_SLOTS; i++) {
+        if (s_holds[i].active && strcmp(s_holds[i].dev_id, dev_id ? dev_id : "") == 0) {
+            hold_clear_locked(&s_holds[i]);
+            slot = i;
+        }
+    }
+    if (slot < 0) {
+        for (int i = 0; i < NET_HOLD_SLOTS; i++) {
+            if (!s_holds[i].active) { slot = i; break; }
+        }
+    }
+    if (slot < 0) slot = 0;
+    if (s_holds[slot].active) hold_clear_locked(&s_holds[slot]);
+    net_hold *h = &s_holds[slot];
+    h->active = 1;
+    h->in_flight = 0;
+    snprintf(h->dev_id, sizeof h->dev_id, "%s", dev_id ? dev_id : "");
+    snprintf(h->command, sizeof h->command, "%s", command ? command : "");
+    h->tmpl = tmpl;
+    h->interval_ms = interval_ms;
+    h->max_steps = max_steps;
+    h->steps_sent = 1;
+    h->next_ms = (action == 2) ? (now + (uint64_t)interval_ms) : 0;
+    h->deadline_ms = now + NET_HOLD_DEADLINE_MS;
+    pthread_cond_signal(&s_work);
+    pthread_mutex_unlock(&s_lock);
     return 0;
 }
 
