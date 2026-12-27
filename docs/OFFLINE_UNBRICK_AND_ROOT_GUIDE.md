@@ -69,7 +69,7 @@ stays there until it is restarted.
   [set one](#a-password-for-recovery-on-the-network).
 - In recovery the Hub does not answer `ping`. Look for it with the installer app or `hng fastboot`.
 - Tried on a Hub with an ASIX AX88772B adapter and a USB stick on one USB hub. The other adapters
-  are not tried yet, and neither is the fall back to USB recovery without a DHCP answer.
+  are not tried yet.
 
 ### When the installer app does not find a Hub on the network
 
