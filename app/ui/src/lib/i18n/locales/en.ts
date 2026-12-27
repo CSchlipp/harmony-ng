@@ -382,6 +382,7 @@ const en = {
     title: 'Drivers',
     usb_storage: 'USB storage',
     usb_wifi: 'USB Wi-Fi adapter',
+    usb_wifi6: 'USB Wi-Fi 6/7 adapter',
     installing: 'Installing from the update source…',
     installed: 'Installed',
     restart: 'Installed: restart the Hub to use the adapter',

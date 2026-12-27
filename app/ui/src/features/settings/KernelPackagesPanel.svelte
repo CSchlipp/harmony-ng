@@ -79,7 +79,11 @@
   });
 
   const titleKey = (name: string): MessageKey =>
-    name === 'usb-storage' ? 'kpkg.usb_storage' : 'kpkg.usb_wifi';
+    name === 'usb-storage'
+      ? 'kpkg.usb_storage'
+      : name === 'usb-wifi6'
+        ? 'kpkg.usb_wifi6'
+        : 'kpkg.usb_wifi';
 
   function subtitle(pkg: KernelPackage): string {
     const st = status!;

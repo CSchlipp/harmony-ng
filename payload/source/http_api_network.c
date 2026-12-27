@@ -415,6 +415,29 @@ static int kpkg_names(char names[KPKG_MAX][KPKG_NAME_MAX + 1]) {
     return n;
 }
 
+/* the package of kpkg.index that holds the module DRIVER (a line "<package> .../DRIVER.ko"), or
+ * usb-wifi when none names it (rc.sh kpkg_of) */
+static void kpkg_of_module(const char *driver, char *out, size_t sz) {
+    char path[256], line[256], want[80];
+    snprintf(out, sz, "usb-wifi");
+    snprintf(want, sizeof(want), "/%s.ko", driver);
+    snprintf(path, sizeof(path), "%s/kpkg.index", kpkg_lib());
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    while (fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = '\0';
+        char *sp = strchr(line, ' ');
+        if (!sp) continue;
+        *sp = '\0';
+        size_t n = strlen(sp + 1), w = strlen(want);
+        if (n >= w && strcmp(sp + 1 + n - w, want) == 0 && kpkg_name_ok(line)) {
+            snprintf(out, sz, "%s", line);
+            break;
+        }
+    }
+    fclose(f);
+}
+
 static int kpkg_installed(const char *build, const char *name) {
     char path[384];
     if (!build[0]) return 0;
@@ -447,6 +470,9 @@ static cJSON *kpkg_json(void) {
     struct stat sb;
     int usb_data = slash && stat(path, &sb) == 0 && sb.st_size > 0;
     int adapter_on = wifi_usb_adapter_setting(config_store_path("ethernet.conf"));
+    /* the package that holds the adapter's driver (usb-wifi, or usb-wifi6 for a Wi-Fi 6/7 one) */
+    char adapter_pkg[KPKG_NAME_MAX + 1] = "";
+    if (adapter[0]) kpkg_of_module(adapter, adapter_pkg, sizeof(adapter_pkg));
     cJSON *arr = cJSON_CreateArray();
     for (int i = 0; i < n; i++) {
         cJSON *p = cJSON_CreateObject();
@@ -455,7 +481,7 @@ static cJSON *kpkg_json(void) {
         cJSON_AddBoolToObject(p, "installed", inst);
         const char *why = NULL;
         if (!inst && strcmp(names[i], "usb-storage") == 0 && usb_data) why = "usb-data";
-        if (!inst && strcmp(names[i], "usb-wifi") == 0 && adapter[0]) why = "adapter";
+        if (!inst && adapter[0] && strcmp(names[i], adapter_pkg) == 0) why = "adapter";
         cJSON_AddBoolToObject(p, "needed", why != NULL);
         /* the Hub cannot do without it (update.sh kpkg_required): not removable */
         cJSON_AddBoolToObject(p, "used", (strcmp(names[i], "usb-storage") == 0 && usb_data) ||
@@ -463,7 +489,7 @@ static cJSON *kpkg_json(void) {
         if (why) cJSON_AddStringToObject(p, "reason", why);
         if (why && strcmp(why, "adapter") == 0) cJSON_AddStringToObject(p, "driver", adapter);
         /* installed after the boot found the adapter without it: taken at the next restart */
-        if (inst && strcmp(names[i], "usb-wifi") == 0 && adapter[0]) cJSON_AddBoolToObject(p, "restart_needed", 1);
+        if (inst && adapter[0] && strcmp(names[i], adapter_pkg) == 0) cJSON_AddBoolToObject(p, "restart_needed", 1);
         cJSON_AddItemToArray(arr, p);
     }
     cJSON_AddItemToObject(o, "packages", arr);

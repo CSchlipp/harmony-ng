@@ -165,7 +165,7 @@
   <UsbBootSection {http} />
   <UsbStorageSection {http} />
 
-  <KernelPackagesPanel names={['usb-storage', 'usb-wifi']} {http} />
+  <KernelPackagesPanel names={['usb-storage', 'usb-wifi', 'usb-wifi6']} {http} />
 {/if}
 
 <SectionLabel label={t('system.system')} id="system-label" />

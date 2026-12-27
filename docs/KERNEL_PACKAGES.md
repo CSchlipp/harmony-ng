@@ -13,7 +13,8 @@ update path, checks against the signed release manifest and unpacks to the data 
 | Group | Contents | Root image | Package (gzip) | Decision |
 | --- | --- | --- | --- | --- |
 | USB storage | `usb-storage`, `sd_mod`, `ext4` with `scsi_mod`, `scsi_common`, `bsg`, `jbd2`, `mbcache`; `mke2fs` | -548 KB | `usb-storage`, 741 KB | **package** |
-| USB Wi-Fi | `mt76x0u`, `mt76x2u`, `rtw88_8821cu`/`8821au`/`8812au`/`8822bu` with the `mt76` and `rtw88` cores; the adapters' firmware | -468 KB | `usb-wifi`, 608 KB | **package** |
+| USB Wi-Fi | `mt76x0u`, `mt76x2u`, `rtw88_8821cu`/`8821au`/`8812au`/`8822bu`/`8822cu` with the `mt76` and `rtw88` cores; the adapters' firmware | -468 KB | `usb-wifi`, 608 KB (before `8822cu`) | **package** |
+| USB Wi-Fi 6/7 | `mt7921u`, `mt7925u` (Wi-Fi 7), `rtw89_8851bu`/`8852bu` with `mt76-connac`/`mt792x` and the `rtw89` core; their firmware (about 4.6 MB). The `mt76` core it shares with `usb-wifi` moves to the image. Built, not tried on a Hub | none (new) | `usb-wifi6` | **package** |
 | USB Ethernet | `asix`, `ax88179_178a`, `cdc_ether`, `cdc_ncm`, `dm9601`, `r8152`, `rtl8150`, `smsc95xx` with `usbnet` and `mii` | -96 KB | (138 KB) | **kept** |
 | FAT | `vfat`, `nls_cp437`, `nls_iso8859-1` | -36 KB | none | **dropped**: nothing mounts FAT |
 
@@ -29,6 +30,11 @@ The module lists: `build/kernel6/modules.list` (the image), `build/kernel6/packa
 (`<package> <module>`). `build/build_kernel6.sh` adds each one's dependencies (`modules.dep`):
 a dependency of the image's modules stays in the image, a module two packages need goes to the
 image (with a warning).
+
+A system on a USB stick ([USB_BOOT.md](USB_BOOT.md)) gets every package of its build at the install
+(`tools/install_usb_boot.py`, `usb_boot.sh packages`): a stick has room for them, and an update keeps
+the installed ones. A flash system fetches one only when it needs it (5.1): `rc.sh` installs the
+package that holds the driver of a plugged-in adapter (`usb-wifi` or `usb-wifi6`).
 
 ## 2. Format
 

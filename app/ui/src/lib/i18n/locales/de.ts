@@ -379,6 +379,7 @@ const de: Catalog = {
     title: 'Treiber',
     usb_storage: 'USB-Speicher',
     usb_wifi: 'USB-WLAN-Adapter',
+    usb_wifi6: 'USB-WLAN-6/7-Adapter',
     installing: 'Wird von der Update-Quelle installiert…',
     installed: 'Installiert',
     restart: 'Installiert: Hub neu starten, um den Adapter zu nutzen',

@@ -375,6 +375,7 @@ const nl: Catalog = {
     title: "Stuurprogramma's",
     usb_storage: 'USB-opslag',
     usb_wifi: 'USB-wifi-adapter',
+    usb_wifi6: 'USB-wifi-6/7-adapter',
     installing: 'Wordt van de updatebron geïnstalleerd…',
     installed: 'Geïnstalleerd',
     restart: 'Geïnstalleerd: herstart de Hub om de adapter te gebruiken',

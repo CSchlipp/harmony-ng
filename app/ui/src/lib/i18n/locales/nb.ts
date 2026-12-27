@@ -377,6 +377,7 @@ const nb: Catalog = {
     title: 'Drivere',
     usb_storage: 'USB-lagring',
     usb_wifi: 'USB Wi-Fi-adapter',
+    usb_wifi6: 'USB Wi-Fi 6/7-adapter',
     installing: 'Installerer fra oppdateringskilden…',
     installed: 'Installert',
     restart: 'Installert: start huben på nytt for å bruke adapteren',

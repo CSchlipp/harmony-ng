@@ -299,11 +299,17 @@ usb_wifi_driver() {
         [ -e "$f" ] || continue
         m=$(cat "$f")
         grep "^alias ${m%%d*}" "/lib/modules/$(uname -r)/modules.alias" |
-            grep -e ' mt76x[02]u$' -e ' rtw88_88[0-9][0-9][abc]u$' | while read -r a pat d; do
+            grep -e ' mt76x[02]u$' -e ' rtw88_88[0-9][0-9][abc]u$' -e ' mt79[0-9][0-9]u$' -e ' rtw89_88[0-9][0-9][a-z]u$' |
+            while read -r a pat d; do
                 case "$m" in $pat) echo "$d"; break ;; esac
             done | grep . && return 0
     done
     return 1
+}
+# kpkg_of DRIVER: the kernel module package that holds it (kpkg.index; usb-wifi when none names it)
+kpkg_of() {
+    p=$(awk -v m="/$1.ko" 'substr($2, length($2) - length(m) + 1) == m { print $1; exit }' $K/kpkg.index 2>/dev/null)
+    echo "${p:-usb-wifi}"
 }
 # USB interfaces of plugged-in devices (the root hub's 1-0:1.0 not counted)
 usb_interfaces() { ls -d /sys/bus/usb/devices/*-[1-9]*:* 2>/dev/null | wc -l; }
@@ -335,10 +341,11 @@ if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] &&
         up "USB Wi-Fi adapter search: ${WIFI_DRV:-none} ($(( $(uptime_ds) - t0 ))00 ms, $(usb_interfaces) USB interfaces)"
     fi
     rm -f /tmp/harmony_usb_wifi_pkg_missing
-    if [ -n "$WIFI_DRV" ] && ! kpkg_ok usb-wifi; then
+    WIFI_PKG=$(kpkg_of "$WIFI_DRV")
+    if [ -n "$WIFI_DRV" ] && ! kpkg_ok "$WIFI_PKG"; then
         echo "$WIFI_DRV" > /tmp/harmony_usb_wifi_pkg_missing
-        up "USB Wi-Fi adapter ($WIFI_DRV): the usb-wifi package is not installed: built-in Wi-Fi, installing it (the adapter at the next restart)"
-        kpkg_bg_install usb-wifi
+        up "USB Wi-Fi adapter ($WIFI_DRV): the $WIFI_PKG package is not installed: built-in Wi-Fi, installing it (the adapter at the next restart)"
+        kpkg_bg_install "$WIFI_PKG"
         WIFI_DRV=""
     fi
     if [ -n "$WIFI_DRV" ] && modprobe "$WIFI_DRV"; then

@@ -375,6 +375,7 @@ const fr: Catalog = {
     title: 'Pilotes',
     usb_storage: 'Stockage USB',
     usb_wifi: 'Adaptateur Wi-Fi USB',
+    usb_wifi6: 'Adaptateur Wi-Fi 6/7 USB',
     installing: 'Installation depuis la source de mise à jour…',
     installed: 'Installé',
     restart: "Installé : redémarrez le Hub pour utiliser l'adaptateur",

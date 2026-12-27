@@ -372,6 +372,7 @@ const es: Catalog = {
     title: 'Controladores',
     usb_storage: 'Almacenamiento USB',
     usb_wifi: 'Adaptador Wi-Fi USB',
+    usb_wifi6: 'Adaptador Wi-Fi 6/7 USB',
     installing: 'Instalando desde la fuente de actualización…',
     installed: 'Instalado',
     restart: 'Instalado: reinicie el Hub para usar el adaptador',

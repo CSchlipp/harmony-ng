@@ -40,6 +40,10 @@ built aside and takes the name only when it is complete.
 On the Hub the same is `/usr/lib/kernel6/usb_boot.sh` (`format`, `install`, `default`, `off`,
 `list`, `update`).
 
+`install_usb_boot.py` also puts every kernel module package of the build on the system
+(`kpkg/` beside the images: USB Wi-Fi 5, Wi-Fi 6/7 and the others, [KERNEL_PACKAGES.md](KERNEL_PACKAGES.md)),
+so a stick system has all the drivers from its first boot; updates keep them.
+
 ## Updates
 
 A stick system takes software updates as the flash system does, the Linux 6.18 system included:

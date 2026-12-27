@@ -53,6 +53,21 @@ class InstallUsbBoot(unittest.TestCase):
         self.assertIn("install main /tmp/usbboot-uImage /tmp/usbboot-rootfs.sqfs --copy-data 2>&1", cmds[0])
         self.assertNotIn("--replace", cmds[0])
 
+    def test_packages_go_on_the_system(self):
+        (self.files / "kpkg").mkdir()
+        for name in ("usb-wifi", "usb-bt"):
+            (self.files / "kpkg" / f"{name}.tar.gz").write_bytes(b"p")
+        (self.files / "kpkg" / "index").write_text("usb-wifi x.ko\n")
+        cmds = self.run_tool("--system", "test")
+        pk = [c for c in cmds if " packages " in c]
+        self.assertEqual(len(pk), 2, cmds)
+        self.assertTrue(all("packages test /tmp/usbboot-pkg.tar.gz" in c for c in pk))
+        self.assertLess(cmds.index(next(c for c in cmds if " install " in c)), cmds.index(pk[0]))
+        self.assertEqual(FakeHub.last.pushed.count("/tmp/usbboot-pkg.tar.gz"), 2)
+
+    def test_no_packages_no_command(self):
+        self.assertFalse([c for c in self.run_tool() if " packages " in c])
+
     def test_replace(self):
         cmds = self.run_tool("--system", "test", "--replace")
         self.assertIn("install test /tmp/usbboot-uImage /tmp/usbboot-rootfs.sqfs --replace 2>&1", cmds[0])

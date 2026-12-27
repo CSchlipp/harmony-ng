@@ -375,6 +375,7 @@ const it: Catalog = {
     title: 'Driver',
     usb_storage: 'Archiviazione USB',
     usb_wifi: 'Adattatore Wi-Fi USB',
+    usb_wifi6: 'Adattatore Wi-Fi 6/7 USB',
     installing: 'Installazione dalla sorgente degli aggiornamenti…',
     installed: 'Installato',
     restart: "Installato: riavvia l'Hub per usare l'adattatore",

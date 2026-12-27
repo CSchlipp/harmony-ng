@@ -953,11 +953,20 @@ class RcPackages(unittest.TestCase):
     def test_rescue_does_not_restart_without_the_package_on_flash(self):
         self.assertFalse(self.rescue(BUILD, "#!/bin/sh\nexit 0\n").exists())
 
-    def adapter(self, installed: bool) -> subprocess.CompletedProcess:
+    def adapter(self, installed: bool, driver: str = "rtw88_8822bu", package: str = "usb-wifi") -> subprocess.CompletedProcess:
+        (self.root / "usr/lib/kernel6/kpkg.index").write_text(
+            "usb-storage kernel/a.ko\nusb-wifi kernel/drivers/net/wireless/realtek/rtw88/rtw88_8822bu.ko\n"
+            "usb-wifi6 kernel/drivers/net/wireless/mediatek/mt76/mt7921/mt7921u.ko\n")
+        kpkg_of = self.sandbox(re.search(r"^kpkg_of\(\) \{\n.*?^\}\n", RC.read_text(), re.S | re.M).group(0))
         block = self.sandbox(rc_block("    rm -f /tmp/harmony_usb_wifi_pkg_missing\n", '    if [ -n "$WIFI_DRV" ] && modprobe'))
-        return self.run_sh(f"up() {{ :; }}\nkpkg_ok() {{ [ \"$1\" = usb-wifi ] && {'true' if installed else 'false'}; }}\n"
-                           f"kpkg_bg_install() {{ echo \"install $1\"; }}\nWIFI_DRV=rtw88_8822bu\n{block}\n"
+        return self.run_sh(f"up() {{ :; }}\nkpkg_ok() {{ [ \"$1\" = {package} ] && {'true' if installed else 'false'}; }}\n"
+                           f"kpkg_bg_install() {{ echo \"install $1\"; }}\n{kpkg_of}WIFI_DRV={driver}\n{block}\n"
                            'echo "drv=$WIFI_DRV"\n')
+
+    def test_wifi6_adapter_installs_its_own_package(self):
+        res = self.adapter(False, "mt7921u", "usb-wifi6")
+        self.assertEqual(res.stdout.split("\n")[:2], ["install usb-wifi6", "drv="], res.stderr)
+        self.assertEqual(self.adapter(True, "mt7921u", "usb-wifi6").stdout, "drv=mt7921u\n")
 
     def test_adapter_without_its_package(self):
         # noted for the web UI, installed in the background, and the built-in radio for this boot
@@ -1107,6 +1116,17 @@ class KpkgApi(unittest.TestCase):
                     {"name": "usb-storage", "installed": False, "needed": True, "reason": "usb-data", "used": True},
                     {"name": "usb-wifi", "installed": False, "needed": True, "reason": "adapter", "used": False,
                      "driver": "rtw88_8822bu"}])
+
+                # a Wi-Fi 6/7 adapter: the package that holds its driver is the one needed
+                (lib / "kpkg.index").write_text("usb-storage kernel/a.ko\nusb-storage kernel/b.ko\nusb-wifi kernel/c.ko\n"
+                                                "usb-wifi6 kernel/drivers/net/wireless/mediatek/mt76/mt7921/mt7921u.ko\n")
+                (t / "harmony_usb_wifi_pkg_missing").write_text("mt7921u\n")
+                st, r = hub.http_get("/api/kernel-packages")
+                wifi = {p["name"]: p for p in r["packages"]}
+                self.assertEqual((wifi["usb-wifi"]["needed"], wifi["usb-wifi6"]["needed"], wifi["usb-wifi6"].get("reason")),
+                                 (False, True, "adapter"))
+                (lib / "kpkg.index").write_text("usb-storage kernel/a.ko\nusb-storage kernel/b.ko\nusb-wifi kernel/c.ko\n")
+                (t / "harmony_usb_wifi_pkg_missing").write_text("rtw88_8822bu\n")
 
                 for body in ({"action": "install"}, {"action": "install", "name": "usb-ethernet"},
                              {"action": "install", "name": "usb-wifi;reboot"}, {"action": "upgrade", "name": "usb-wifi"},
