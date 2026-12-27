@@ -103,6 +103,22 @@ int main(void) {
         failures++;
     }
 
+    /* rf_activity_is_music: the type decides; one that names no kind leaves it to the icon and name */
+    static const struct { const char *icon, *name, *type; int music; } kinds[] = {
+        { "tv.png", "Rabbit Hole", "ListenToMusic", 1 },  { NULL, "CD", "VirtualCdMulti", 1 },
+        { "music.png", "Concerts", "WatchTV", 0 },        { NULL, "Radio Times", "VirtualTelevisionN", 0 },
+        { NULL, "Spotify", "PlayGame", 0 },               { NULL, "Films", "VirtualDvd", 0 },
+        { NULL, "Listen to Music", "Custom", 1 },         { NULL, "Vinyl", "VirtualGeneric", 1 },
+        { "sonos.png", "Kitchen", "", 1 },                { "music.png", "Kitchen", NULL, 1 },
+        { NULL, "Watch TV", "Custom", 0 },                { NULL, "Good night", "Custom", 0 },
+        { NULL, "", "", 0 },                              { NULL, NULL, NULL, 0 },
+    };
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        if (rf_activity_is_music(kinds[i].icon, kinds[i].name, kinds[i].type) == kinds[i].music) continue;
+        printf("FAIL music kind of '%s' (%s)\n", kinds[i].name ? kinds[i].name : "", kinds[i].type ? kinds[i].type : "");
+        failures++;
+    }
+
     if (failures) return 1;
     printf("ALL ICON MAPPING TESTS PASSED!\n");
     return 0;

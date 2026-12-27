@@ -652,6 +652,12 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "No area", "Kein Bereich", "Sans piece", "Geen ruimte", "Sin zona", "Nessuna area", "ללא אזור" },
     /* STR_HA_ROOM: before the temperature of a thermostat's room, "Room 21.5°"; short */
     { "Room", "Raum", "Piece", "Kamer", "Ambiente", "Ambiente", "חדר" },
+    /* STR_ACTIVITY_PAGES */
+    { "Activity pages", "Getrennte Seiten", "Pages separees", "Aparte pagina's", "Paginas aparte", "Pagine separate", "דפי פעילויות" },
+    /* STR_PAGE_WATCH */
+    { "Watch", "Ansehen", "Regarder", "Kijken", "Ver", "Guarda", "צפייה" },
+    /* STR_PAGE_MUSIC */
+    { "Music", "Musik", "Musique", "Muziek", "Musica", "Musica", "מוזיקה" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

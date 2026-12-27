@@ -264,7 +264,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x32` | `RF_MSG_BUTTON_ICON` | Hub -> Remote | The icon of an on-screen button, right after its `RF_MSG_BUTTON_LIST_CHUNK` (ACK'd); only for remotes that report `RF_CAP_BUTTON_ICONS` |
 | `0x33` | `RF_MSG_SLEEP_REQUEST` | Remote -> Hub | Sleep Timer: start, cancel or ask about the Hub's sleep timer (issue #338) |
 | `0x34` | `RF_MSG_SLEEP_STATUS` | Hub -> Remote | Sleep Timer: the timer's state (ACK'd); the reply to `RF_MSG_SLEEP_REQUEST`, and sent unasked when the timer changes (the status bar icon) |
-| `0x35` | `RF_MSG_ACT_FLAGS` | Hub -> Remote | An activity's screen options: number pad off, favourites on, favourites as icons, navigation keys (ACK'd); only to remotes that report `RF_CAP_ACT_UI_OPTS` |
+| `0x35` | `RF_MSG_ACT_FLAGS` | Hub -> Remote | An activity's screen options: number pad off, favourites on, favourites as icons, navigation keys, music (ACK'd); only to remotes that report `RF_CAP_ACT_UI_OPTS` |
 | `0x36` | `RF_MSG_CONFIRM_KEY` | Hub -> Remote | Keys that ask to be pressed again before they act (ACK'd); only to remotes that report `RF_CAP_BUTTON_LAYOUT` |
 | `0x37` | `RF_MSG_UI_STATE` | Hub -> Remote | The reported state of commands on the remote's buttons and device rows (ACK'd); only to remotes that report `RF_CAP_UI_STATE` |
 | `0x38`, `0x39` | (reserved) | | Set aside for the remote's IR emitter (#682), which uses the blob frames and `0x43` instead; not to be used for anything else |
@@ -438,8 +438,8 @@ One frame per activity, after the device list in a config push:
   slot map names, then the rest in `deviceIds` order (docs/API.md 7.6)
 
 #### `RF_MSG_ACT_FLAGS` (`0x35`)
-Hub -> remote, one frame per activity (and `-1`) that has an option set or navigation keys, in the config push after
-the button list; only to remotes that report `RF_CAP_ACT_UI_OPTS`:
+Hub -> remote, one frame per activity (and `-1`) that has an option set or navigation keys, or is a
+music activity, in the config push after the button list; only to remotes that report `RF_CAP_ACT_UI_OPTS`:
 - `payload[0..11]`: Activity id, NUL-padded
 - `payload[12]`: `0x01` number pad off (`numpadDisabled` of the activity in the remote map),
   `0x02` favourites on (`favoritesEnabled`), `0x04` favourites drawn as icons only
@@ -450,7 +450,11 @@ the button list; only to remotes that report `RF_CAP_ACT_UI_OPTS`:
   turned off, favourites off or empty). A remote reads only the bits it knows: an older one
   ignores bits 3..4 and opens the activity's commands, so the Hub sends them to every remote with
   `RF_CAP_ACT_UI_OPTS`, with no capability bit of their own. `0x20` (`RF_ACT_FLAG_NAV_KEYS`): the
-  frame carries the activity's navigation keys (`navKeys`; for `-1`, Off) in `payload[13..24]`
+  frame carries the activity's navigation keys (`navKeys`; for `-1`, Off) in `payload[13..24]`.
+  `0x40` (`RF_ACT_FLAG_MUSIC`): a music activity, by its `type` in `activities.json`, or by its icon
+  and name when the type names no kind (`rf_activity_is_music()`); the remote's **Activity Pages**
+  setting puts these on a page of their own. Sent for an activity the slot's map does not list too;
+  an older remote ignores the bit
 - `payload[13..24]`, with `0x20` only: six big-endian 16-bit RF key codes (the codes of
   `RF_MSG_BUTTON_PRESS`), in the order Up, Down, Left (previous page), Right (next page), Select,
   Back (`RF_NAV_ROLE_UP`..`RF_NAV_ROLE_BACK`); `0` for a role without a key. The frame is then 25

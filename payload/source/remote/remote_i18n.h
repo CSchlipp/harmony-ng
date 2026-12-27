@@ -377,6 +377,11 @@ typedef enum {
     STR_HA_BY_DOMAIN,
     STR_HA_NO_AREA,
     STR_HA_ROOM,
+
+    /* Settings > Preferences > Activity Pages, and the two pages */
+    STR_ACTIVITY_PAGES,
+    STR_PAGE_WATCH,
+    STR_PAGE_MUSIC,
     STR_COUNT
 } remote_str_id_t;
 

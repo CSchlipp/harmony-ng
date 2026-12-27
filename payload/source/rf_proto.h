@@ -479,6 +479,9 @@ static inline int rf_plugin_id_valid(const char *id) {
  * map). Context "-1" is the one used with no activity running. A remote that predates the bit
  * ignores it and the bytes. */
 #define RF_ACT_FLAG_NAV_KEYS           0x20
+/* Bit 6: a music activity (rf_activity_is_music()), for the Watch and Music pages of the activity
+ * list. A remote that predates it ignores it and keeps one list. */
+#define RF_ACT_FLAG_MUSIC              0x40
 
 /* The screen actions a physical key can do (navKeys in the remote map, RF_ACT_FLAG_NAV_KEYS) */
 #define RF_NAV_ROLE_UP                 0
@@ -915,6 +918,16 @@ static inline uint8_t rf_activity_icon_type(const char *icon, const char *name, 
     if (!t) t = rf_activity_icon_match(name);
     if (!t) t = rf_activity_icon_match(type);
     return t ? t : 1;
+}
+
+/* Whether an activity is for listening. Its type decides ("ListenToMusic", the stock "VirtualCdMulti");
+   a type that names no kind (none, "Custom", "VirtualGeneric") leaves it to the icon, then the name:
+   music, Sonos or hi-fi. */
+static inline int rf_activity_is_music(const char *icon, const char *name, const char *type) {
+    if (type && strncmp(type, "VirtualCd", 9) == 0) return 1;
+    uint8_t t = rf_activity_icon_match(type);
+    if (!t) t = rf_activity_icon_type(icon, name, NULL);
+    return t == 3 || t == 14 || t == 22;
 }
 
 /* Short button name mapping (key_code -> 12-byte short name) */
