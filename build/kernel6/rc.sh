@@ -613,6 +613,26 @@ fi
 # A healthy boot (the network and SSH are up): U-Boot-NG's boot count starts over. Seven starts
 # in a row that never get here make it start fastboot instead (harmony_bootstate).
 echo 0 > /sys/devices/platform/bootstate/count 2>/dev/null
+# The old data-on-stick mode (usb_storage.sh) is kept only until the stick is a system that
+# U-Boot-NG boots (docs/USB_BOOT.md): with U-Boot-NG, update.sh stick-convert fetches the USB
+# kernel of this release, makes the stick that system, and the Hub restarts onto it (after this
+# healthy boot U-Boot-NG tries the stick). Without U-Boot-NG the old mode keeps running.
+if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ -s $F/usb-storage ] && grep -q ' /usb ' /proc/mounts &&
+   ! grep -q 'harmony.usb=' /proc/cmdline; then
+    if grep -q '"u-boot-ng"' /proc/mtd 2>/dev/null; then
+        echo "rc.sh: data on a USB stick of the old kind: making the stick a U-Boot-NG system"
+        (n=0
+         while [ $n -lt 90 ] && ! ip route 2>/dev/null | grep -q '^default'; do sleep 2; n=$((n + 1)); done
+         if HARMONY_HUB_UTIL=$T/hub_util sh $K/update.sh stick-convert > /tmp/stick_convert.log 2>&1; then
+             echo "rc.sh: the stick is a U-Boot-NG system now: restarting onto it" > /dev/kmsg
+             /data/harmony/safe_reboot.sh > /dev/null 2>&1
+         else
+             echo "rc.sh: the stick could not be made a U-Boot-NG system (/tmp/stick_convert.log); the old mode stays" > /dev/kmsg
+         fi) &
+    else
+        echo "rc.sh: data on a USB stick need U-Boot-NG: install it (tools/install_kernel6.py --uboot-ng), the next boot moves them" > /dev/kmsg
+    fi
+fi
 up "done (rcS.local returned)"
 if [ $SERIAL = 1 ]; then
     # Only plain sh: the BusyBox on a Hub's /cache may lack setsid and cttyhack. The sleep keeps

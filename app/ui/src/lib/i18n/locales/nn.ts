@@ -3746,32 +3746,6 @@ const nn: Catalog = {
     input_steps: 'Aktivitetar der ein inngang vert eit startsteg: {count}',
     power_steps: 'Aktivitetar der av/på-stega blir endra: {count}',
   },
-  usb: {
-    title: 'USB-lagring',
-    data_on: 'Data, ikon og utvidingar',
-    busy: 'Ei handling køyrer på huben…',
-    on_stick: 'På USB-pinnen {device}: {free} ledig av {total}',
-    stick_missing:
-      'Sett opp på ein USB-pinne som mangla ved oppstart: huben køyrer i redningsmodus',
-    on_flash: 'På flashminnet i huben',
-    scan: 'Søk',
-    scan_title: 'Leite etter USB-pinnar?',
-    scan_message:
-      'USB-porten byter til vertsmodus fram til neste omstart: eit USB-nettverk til ei datamaskin stoppar.',
-    scan_note:
-      'Ein pinne i USB-porten på huben, gjennom ein USB-hubkabel, blir vist her etter eit søk.',
-    drivers_missing: 'Drivarane for USB-lagring blir lasta ned først.',
-    setup: 'Set opp',
-    setup_title: 'Slette {device} ({size})?',
-    setup_message:
-      'Alt på disken blir sletta. Huben stoppar tenestene sine, formaterer disken, kopierer data og mellomlager over på han og startar på nytt frå han. Utan pinnen ved oppstart køyrer han i redningsmodus.',
-    disable: 'Bruk flashminnet',
-    disable_title: 'Gå tilbake til flashminnet?',
-    disable_message:
-      'Frå neste omstart brukar huben flashminnet att, med dataa slik dei var ved oppsettet. Seinare endringar blir liggjande på pinnen.',
-    load_failed: 'Kunne ikkje lese USB-lagringa: {error}',
-    action_failed: 'Huben avviste: {error}',
-  },
   connection: {
     connected: '{name} · tilkopla',
     connecting_short: '{name} · koplar til…',

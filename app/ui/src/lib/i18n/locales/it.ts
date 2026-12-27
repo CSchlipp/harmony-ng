@@ -3762,32 +3762,6 @@ const it: Catalog = {
     input_steps: 'Attività in cui un ingresso diventa un passo di avvio: {count}',
     power_steps: 'Attività i cui passi di accensione e spegnimento cambiano: {count}',
   },
-  usb: {
-    title: 'Archiviazione USB',
-    data_on: 'Dati, icone e plugin',
-    busy: 'Un’azione è in corso sull’Hub…',
-    on_stick: 'Sulla chiavetta USB {device}: {free} liberi su {total}',
-    stick_missing:
-      'Configurato su una chiavetta USB assente all’avvio: l’Hub funziona in modalità di ripristino',
-    on_flash: 'Sulla memoria flash dell’Hub',
-    scan: 'Cerca',
-    scan_title: 'Cercare chiavette USB?',
-    scan_message:
-      'La porta USB passa in modalità host fino al prossimo riavvio: una rete USB verso un computer si interrompe.',
-    scan_note:
-      'Una chiavetta sulla porta USB dell’Hub, tramite un cavo hub USB, compare qui dopo una ricerca.',
-    drivers_missing: 'I driver di archiviazione USB vengono scaricati prima.',
-    setup: 'Configura',
-    setup_title: 'Cancellare {device} ({size})?',
-    setup_message:
-      'Tutto ciò che è sul disco viene cancellato. L’Hub ferma i suoi servizi, formatta il disco, vi copia dati e cache e si riavvia da esso. Senza la chiavetta all’avvio, funziona in modalità di ripristino.',
-    disable: 'Usa la flash',
-    disable_title: 'Tornare alla memoria flash?',
-    disable_message:
-      'Dal prossimo riavvio l’Hub usa di nuovo la sua memoria flash, con i dati com’erano alla configurazione. Le modifiche successive restano sulla chiavetta.',
-    load_failed: 'Impossibile leggere l’archiviazione USB: {error}',
-    action_failed: 'L’Hub ha rifiutato: {error}',
-  },
   connection: {
     connected: '{name} · connesso',
     connecting_short: '{name} · connessione…',

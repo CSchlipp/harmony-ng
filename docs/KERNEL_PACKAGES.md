@@ -109,7 +109,10 @@ The user never has to install a package by hand:
 - **An adapter found at boot without the package** (the switch on, the install had failed, for
   example without a network): `rc.sh` starts one `kpkg-install usb-wifi` once a default route is
   up (at most 3 minutes), as the same job. The adapter is taken at the next restart.
-- **USB storage set-up**: `usb_storage.sh scan` and `setup` install the package first.
+- **A USB stick from the flash system** (`usb_boot.sh format` and `install`, through
+  `usb_storage.sh scan`): the scan installs the package first. The old set-up (`usb_storage.sh
+  setup`, data and cache on a stick) is gone: such a Hub becomes a U-Boot-NG stick system
+  ([USB_BOOT.md](USB_BOOT.md)).
 - **Rescue boot of a stick Hub without the package**: `rc.sh` installs it and restarts onto the
   stick; when the update source holds a newer system, it runs the update instead, which brings the
   package and restarts. It runs the root image's own `update.sh` and `hub_util`
@@ -136,11 +139,11 @@ The user never has to install a package by hand:
 - **USB Wi-Fi**: an adapter at boot without the package: `rc.sh` keeps the built-in Wi-Fi, notes
   the driver (`/tmp/harmony_usb_wifi_pkg_missing`) and installs the package (5.1);
   `GET /api/kernel-packages` reports it `needed` (`reason: adapter`), then `restart_needed`.
-- **USB storage, set up**: `usb_storage.sh boot` cannot mount the stick: the Hub starts in rescue mode
+- **USB storage of the old kind** (until converted): `usb_storage.sh boot` cannot mount the stick: the Hub starts in rescue mode
   (Wi-Fi, SSH) with `/cache/kernel6/usb-pkg-missing`, and installs it (5.1). If that fails: the hint
   names the command and `tools/install_kernel6.py`.
-- **USB storage, not set up**: `scan` and `setup` install it first; without a network they stop
-  with the command to install it.
+- **A USB stick from the flash system**: `usb_storage.sh scan` installs it first; without a network
+  it stops with the command to install it.
 
 ## 8. Kernel updates
 
@@ -159,7 +162,7 @@ new build's packages **before** it writes the kernel:
 - **the others** (installed, except `usb-storage` when not on a stick, or in `kpkg-wanted`, and
   nothing uses them now — plus a deferred `usb-wifi`): after the install, when there is room and
   RAM (`kpkg_bring_optional`). One that cannot come is named in the log, and never stops an update
-  (`usb_storage.sh disable` removes `usb-storage` from `kpkg-wanted`). A refusal for lack of room
+  A refusal for lack of room
   names them with the command to remove them;
 - a package the new release does not publish is skipped: its root file system has those drivers;
 - every package must have the release's platform and kernel build, whatever its file says;
@@ -213,7 +216,7 @@ The project rule: no change adds more than 100 KB of RAM per 100 KB of flash it 
   `driver`, `restart_needed`), `busy`, `failed`, `update_required`, `message`.
 - `POST /api/kernel-packages` `{"action": "install"|"remove", "name": ...}`: 202, follow `busy`.
 - `POST /api/ethernet-save`: `package_install` when the adapter switch started the install.
-- `GET /api/usb-storage`: `package` (`installed`, `missing`, `builtin`), `update_required`.
+- `GET /api/usb-storage`: `package` (`installed`, `missing`, `builtin`).
 
 See [API.md](API.md#get-apikernel-packages). Web UIs: the legacy UI (`android-app/`) shows the
 state under the USB Wi-Fi adapter switch (Network) and on the USB storage card (System), with

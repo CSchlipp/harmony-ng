@@ -3819,32 +3819,6 @@ const de: Catalog = {
     input_steps: 'Aktivitäten, in denen ein Eingang zu einem Startschritt wird: {count}',
     power_steps: 'Aktivitäten, deren Ein-/Aus-Schritte sich ändern: {count}',
   },
-  usb: {
-    title: 'USB-Speicher',
-    data_on: 'Daten, Symbole und Plugins',
-    busy: 'Auf dem Hub läuft eine Aktion…',
-    on_stick: 'Auf dem USB-Stick {device}: {free} frei von {total}',
-    stick_missing:
-      'Auf einem USB-Stick eingerichtet, der beim Start fehlte: Der Hub läuft im Rettungsmodus',
-    on_flash: 'Im Flash-Speicher des Hubs',
-    scan: 'Suchen',
-    scan_title: 'Nach USB-Sticks suchen?',
-    scan_message:
-      'Der USB-Anschluss wechselt bis zum nächsten Neustart in den Host-Modus: Ein USB-Netzwerk zu einem Computer endet.',
-    scan_note:
-      'Ein Stick am USB-Anschluss des Hubs, über ein USB-Hub-Kabel, erscheint hier nach einer Suche.',
-    drivers_missing: 'Die USB-Speichertreiber werden zuerst heruntergeladen.',
-    setup: 'Einrichten',
-    setup_title: '{device} ({size}) löschen?',
-    setup_message:
-      'Alles auf dem Datenträger wird gelöscht. Der Hub stoppt seine Dienste, formatiert den Datenträger, kopiert seine Daten und seinen Cache darauf und startet davon neu. Ohne den Stick beim Start läuft er im Rettungsmodus.',
-    disable: 'Flash verwenden',
-    disable_title: 'Zurück zum Flash-Speicher?',
-    disable_message:
-      'Ab dem nächsten Neustart nutzt der Hub wieder seinen Flash-Speicher, mit den Daten vom Zeitpunkt der Einrichtung. Spätere Änderungen bleiben auf dem Stick.',
-    load_failed: 'Der USB-Speicher konnte nicht gelesen werden: {error}',
-    action_failed: 'Der Hub hat abgelehnt: {error}',
-  },
   connection: {
     connected: '{name} · verbunden',
     connecting_short: '{name} · verbindet…',

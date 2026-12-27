@@ -3797,31 +3797,6 @@ const fr: Catalog = {
     input_steps: 'Activités où une entrée devient une étape de démarrage : {count}',
     power_steps: 'Activités dont les étapes d’alimentation changent : {count}',
   },
-  usb: {
-    title: 'Stockage USB',
-    data_on: 'Données, icônes et plugins',
-    busy: 'Une action est en cours sur le Hub…',
-    on_stick: 'Sur la clé USB {device} : {free} libres sur {total}',
-    stick_missing: 'Installé sur une clé USB absente au démarrage : le Hub tourne en mode secours',
-    on_flash: 'Sur la mémoire flash du Hub',
-    scan: 'Rechercher',
-    scan_title: 'Rechercher des clés USB ?',
-    scan_message:
-      "Le port USB passe en mode hôte jusqu'au prochain redémarrage : un réseau USB vers un ordinateur s'arrête.",
-    scan_note:
-      'Une clé sur le port USB du Hub, branchée par un câble hub USB, apparaît ici après une recherche.',
-    drivers_missing: "Les pilotes de stockage USB sont d'abord téléchargés.",
-    setup: 'Installer',
-    setup_title: 'Effacer {device} ({size}) ?',
-    setup_message:
-      'Tout le contenu du disque est effacé. Le Hub arrête ses services, formate le disque, y copie ses données et son cache et redémarre dessus. Sans la clé au démarrage, il tourne en mode secours.',
-    disable: 'Revenir à la flash',
-    disable_title: 'Revenir à la mémoire flash ?',
-    disable_message:
-      "Dès le prochain redémarrage, le Hub utilise de nouveau sa mémoire flash, avec les données telles qu'elles étaient à l'installation. Les changements faits depuis restent sur la clé.",
-    load_failed: 'Impossible de lire le stockage USB : {error}',
-    action_failed: 'Le Hub a refusé : {error}',
-  },
   connection: {
     connected: '{name} · connecté',
     connecting_short: '{name} · connexion…',
