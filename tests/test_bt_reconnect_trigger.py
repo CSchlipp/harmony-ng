@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """
-Bluetooth reconnect trigger of hw_action.c (check_and_trigger_bt_reconnect_for_command), on
-hub_daemon_test in dry-run mode. The daemon logs one "BT reconnect trigger" line per device it
-reconnects; the test reads the log after each POST /api/ir-send.
+Bluetooth reconnect rules, on hub_daemon_test in dry-run mode: after a command
+(check_and_trigger_bt_reconnect_for_command in hw_action.c) and at the start of an activity
+(bt_activity_event in orchestrator.c). The daemon logs one "BT reconnect trigger" or "BT connect at activity
+start" line per device it reconnects; the test reads the log after each request.
 
 A Bluetooth device is reconnected when a command named by its btTriggerCommandName (optionally
 "<deviceId>:<command>") is sent to the trigger device, or when a command is sent to the device
 itself; a held key does it once, at its press. Never for power-down commands, never for a device
 with btAutoReconnect 0, never while no activity runs. btReconnectDurationSec goes with it: how long
 hub_btstack tries, 0 without a value.
+
+When another activity becomes the current one (the Switched point of its start), the hosts of its
+Bluetooth devices are connected without a command: a command of the start sequence comes before that
+point, and from off none of them reconnects. Not a device with btAutoReconnect 0, one that waits for
+its btTriggerCommandName, one that is not in the activity, or a host that is connected already. The
+same activity asked for again connects a host that is not connected.
 
 Replaces tests/test_bt_reconnect_trigger.c, which tested a copy of the function kept inside the
 test file (the copy had already lost the "no activity" rule).
@@ -24,6 +31,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
 PORT = 9266
+MEDIA_BOX = "00:11:22:33:44:88"
+TABLET = "00:11:22:33:44:99"
+BTHID_STATUS = "/tmp/bthid_status"  # hub_btstack's: the host it is connected to
 failed = 0
 
 
@@ -49,7 +59,35 @@ def devices_config():
         {"id": "7", "name": "Audio Link", "type": "BT", "bdaddr": "00:11:22:33:44:77",
          "btTriggerCommandName": "1:InputHdmi1", "btReconnectDelaySec": 0,
          "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
+        {"id": "8", "name": "Media Box", "type": "BT", "bdaddr": MEDIA_BOX, "btReconnectDurationSec": 90,
+         "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
+        {"id": "11", "name": "Quiet Phone", "type": "BT", "bdaddr": "00:11:22:33:44:BB", "btAutoReconnect": 0,
+         "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
+        {"id": "9", "name": "Tablet", "type": "BT", "bdaddr": TABLET,
+         "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
     ]
+    return cfg
+
+
+def activities_config():
+    with open(os.path.join(SAMPLE_CONFIG, "activities.json")) as f:
+        cfg = json.load(f)
+    home = {"type": "Command", "deviceId": "8", "command": "Home"}
+    cfg["activities"] += [
+        # the TV (infrared), a device with its own trigger, two that never reconnect, and the box
+        {"id": "20", "name": "Play Media", "type": "Custom", "deviceIds": ["1", "5", "6", "8", "11"],
+         "startSequence": [home, {"type": "Switched"}, {"type": "Delay", "delay": 3000},
+                           {"type": "Command", "deviceId": "1", "command": "PowerOn"}],
+         "stopSequence": []},
+        {"id": "21", "name": "Two Hosts", "type": "Custom", "deviceIds": ["8", "9"],
+         "startSequence": [], "stopSequence": []},
+    ]
+    # "off" is no activity, whatever devices a configuration gives it
+    off = [a for a in cfg["activities"] if str(a["id"]) == "-1"]
+    if not off:
+        off = [{"id": "-1", "name": "PowerOff", "startSequence": [], "stopSequence": []}]
+        cfg["activities"] += off
+    off[0]["deviceIds"] = ["8"]
     return cfg
 
 
@@ -75,18 +113,93 @@ def triggered(text):
     return names
 
 
+def connected(text):
+    """The hosts connected at an activity start, with the seconds they are tried for"""
+    lines = text.splitlines()
+    n = sum("BT connect at activity start:" in line for line in lines)
+    hosts = [line.split("connect_host ", 1)[1] for line in lines if "simulated: connect_host " in line]
+    return hosts if n == len(hosts) else ["%d start lines for %s" % (n, hosts)]
+
+
+def switch(hub, activity, sending_ok=False):
+    """Asks for an activity and waits until the Hub is in it (sending_ok: its last steps may still go out)"""
+    st, r = hub.http_post("/api/activity", {"activity": activity})
+    check(st == 200, "activity %s asked for" % activity, "%s %s" % (st, r))
+    return wait_for(hub, activity, sending_ok)
+
+
+def wait_for(hub, activity, sending_ok=False):
+    for _ in range(60):
+        st, a = hub.http_get("/api/activity")
+        if isinstance(a, dict) and str(a.get("activity")) == activity and not a.get("busy") and \
+                (sending_ok or not a.get("sending")):
+            return a
+        time.sleep(0.1)
+    check(False, "the Hub is in activity %s" % activity, str(a))
+    return a
+
+
+def activity_starts(hub, log):
+    print("[-] an activity starts")
+    a = switch(hub, "20", sending_ok=True)
+    text = log.new_lines()
+    check(connected(text) == ["%s 90" % MEDIA_BOX],
+          "from off: its Bluetooth host is connected, for its btReconnectDurationSec; not the one with "
+          "its own trigger, the one with btAutoReconnect 0 or one of another activity", str(connected(text)))
+    check(triggered(text) == [], "its Home before the Switched point triggers nothing", text)
+    # the last step still runs after the host was connected
+    for _ in range(20):
+        if a.get("sending"):
+            break
+        time.sleep(0.05)
+        a = hub.http_get("/api/activity")[1] or {}
+    check(a.get("sending") is True, "it does not wait for the steps after the Switched point", str(a))
+    wait_for(hub, "20")
+    time.sleep(1)
+    text = log.new_lines()
+    check("BT connect at activity start:" not in text, "once, not again when the last step went out", text)
+    check(triggered(text) == ["Stream Box"], "that step is the command the device with its own trigger waits for", text)
+
+    switch(hub, "20", sending_ok=True)
+    got = connected(log.new_lines())
+    check(got == ["%s 90" % MEDIA_BOX], "asked for again while it runs: its host again", str(got))
+    wait_for(hub, "20")
+    log.new_lines()
+
+    switch(hub, "21")
+    got = connected(log.new_lines())
+    check(sorted(got) == ["%s 90" % MEDIA_BOX, "%s 0" % TABLET], "another activity: every host of it", str(got))
+
+    switch(hub, "-1")
+    check(connected(log.new_lines()) == [], "a power off connects nothing")
+
+    with open(BTHID_STATUS, "w") as f:
+        json.dump({"ok": True, "state": "listening", "target": MEDIA_BOX}, f, separators=(",", ":"))
+    try:
+        switch(hub, "21")
+        got = connected(log.new_lines())
+        check(got == ["%s 0" % TABLET], "a host that is connected already is left alone", str(got))
+    finally:
+        os.unlink(BTHID_STATUS)
+    switch(hub, "-1")
+    log.new_lines()
+
+
 def main():
     log_path = tempfile.mktemp(prefix="bt_trigger_", suffix=".log")
     try:
         with HubHarness(port=PORT, log_path=log_path,
                         # the trigger lines are developer-level lines (payload/source/hub_log.h)
-                        extra_config_files={"devices.json": devices_config(), "log_level": "2\n"}) as hub:
+                        extra_config_files={"devices.json": devices_config(),
+                                            "activities.json": activities_config(), "log_level": "2\n"}) as hub:
             log = Log(log_path)
             log.new_lines()
 
             print("[-] no activity running: nothing is reconnected")
             hub.http_post("/api/ir-send", {"deviceId": "1", "command": "PowerOn"})
             check(triggered(log.new_lines()) == [], "PowerOn while off triggers nothing")
+
+            activity_starts(hub, log)
 
             st, r = hub.http_post("/api/activity", {"activity": "10"})
             check(st == 200, "activity 10 starts", "%s %s" % (st, r))

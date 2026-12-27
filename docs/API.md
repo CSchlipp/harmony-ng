@@ -1412,9 +1412,15 @@ and keys), `hideInDevicesTab` (true leaves the device out of the Devices tab of 
 and of the device list on the Remote tab of `app/ui`; the physical remote and the device editor
 still list it), `powerOnSequence`, `powerOffSequence`, and for a Bluetooth device `bdaddr`
 (older name `btHost`), `btAutoReconnect` (default on), `btReconnectDurationSec` (how long the Hub
-tries to connect the host after a command, in seconds; 0 or not set: as long as the activity runs),
+tries to connect the host, in seconds; 0 or not set: as long as the activity runs),
 `btReconnectDelaySec`, `btTriggerDeviceId` and `btTriggerCommandName`. The MQTT pulse length is
 `mqttPulseMs` (milliseconds, default 1000); only `POST /api/device-mqtt-test` also takes `mqttPulse`.
+With `btAutoReconnect` on, the Hub connects the host when an activity that uses the device becomes
+the current one, and after a command to the device. Help, a restart of the activity and asking for
+the running activity again connect a host that is not connected as well. A device with a
+`btTriggerCommandName` waits for that command instead of the activity start (a command sent while
+the Hub is still starting from off does not count); a command to the device itself connects its host
+too.
 A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` reads it by
 `bdaddr` from `devices.json` before it connects to the host):
 

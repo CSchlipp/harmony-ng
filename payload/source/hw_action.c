@@ -912,6 +912,24 @@ static cJSON *find_device(const cJSON *devs, const char *target, int match_mode,
     return NULL;
 }
 
+/* btAutoReconnect 0 ("Reconnect by itself" off): the Hub never connects this device's host unasked */
+static int bt_reconnect_is_off(const cJSON *dev) {
+    const cJSON *j_rec = cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect");
+    if (!j_rec) return 0;
+    if (cJSON_IsNumber(j_rec)) return (int)j_rec->valuedouble == 0;
+    if (cJSON_IsBool(j_rec)) return !cJSON_IsTrue(j_rec);
+    return j_rec->valuestring ? atoi(j_rec->valuestring) == 0 : 0;
+}
+
+/* btReconnectDurationSec: how long hub_btstack tries to connect the host; 0, not set: no limit */
+static int bt_reconnect_secs(const cJSON *dev) {
+    const cJSON *j_dur = cJSON_GetObjectItemCaseSensitive(dev, "btReconnectDurationSec");
+    int secs = 0;
+    if (cJSON_IsNumber(j_dur) && j_dur->valuedouble > 0) secs = (int)j_dur->valuedouble;
+    else if (cJSON_IsString(j_dur) && j_dur->valuestring) secs = atoi(j_dur->valuestring);
+    return secs > 0 ? secs : 0;
+}
+
 static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const char *executed_dev_id, const char *executed_dev_name, const char *executed_cmd) {
     if (!devs || !executed_cmd || !executed_cmd[0]) return;
 
@@ -957,11 +975,7 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
 
         if (!is_bt) continue;
 
-        cJSON *j_rec = cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect");
-        if (j_rec) {
-            int rec_val = cJSON_IsNumber(j_rec) ? (int)j_rec->valuedouble : (cJSON_IsBool(j_rec) ? (cJSON_IsTrue(j_rec) ? 1 : 0) : (j_rec->valuestring ? atoi(j_rec->valuestring) : 1));
-            if (rec_val == 0) continue;
-        }
+        if (bt_reconnect_is_off(dev)) continue;
 
         char cur_id[64] = {0};
         cJSON *jid = cJSON_GetObjectItemCaseSensitive(dev, "id");
@@ -983,13 +997,7 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
             else if (cJSON_IsString(jd_dly) && jd_dly->valuestring && jd_dly->valuestring[0]) target_dev_delay = atoi(jd_dly->valuestring);
         }
 
-        int dur = 0;
-        cJSON *jd_dur = cJSON_GetObjectItemCaseSensitive(dev, "btReconnectDurationSec");
-        if (jd_dur) {
-            if (cJSON_IsNumber(jd_dur) && jd_dur->valuedouble > 0) dur = (int)jd_dur->valuedouble;
-            else if (cJSON_IsString(jd_dur) && jd_dur->valuestring) dur = atoi(jd_dur->valuestring);
-        }
-        if (dur < 0) dur = 0; /* 0, not set: no limit */
+        int dur = bt_reconnect_secs(dev);
 
         char trig_did_buf[64] = {0};
         cJSON *j_trig_dev = cJSON_GetObjectItemCaseSensitive(dev, "btTriggerDeviceId");
@@ -3009,6 +3017,26 @@ int hw_device_bt_host_inst(const char *device_id, char *out, size_t outlen, char
 
 int hw_device_bt_host(const char *device_id, char *out, size_t outlen) {
     return hw_device_bt_host_inst(device_id, out, outlen, NULL);
+}
+
+int hw_device_bt_connect(const char *device_id) {
+    struct cfg_snap *snap = NULL;
+    const cJSON *root = get_device_list_acquire(&snap);
+    const cJSON *dev = root ? find_device(cJSON_GetObjectItemCaseSensitive(root, "devices"), device_id, 1, NULL, 0) : NULL;
+    const cJSON *trig = dev ? cJSON_GetObjectItemCaseSensitive(dev, "btTriggerCommandName") : NULL;
+    int own_command = cJSON_IsNumber(trig) || (cJSON_IsString(trig) && trig->valuestring[0]);
+    char addr[32];
+    bt_inst_id_t inst;
+    int rc = -1;
+    if (dev && !own_command && !bt_reconnect_is_off(dev) &&
+        device_bt_host_in(root, device_id, addr, sizeof(addr), inst) && !is_bt_device_connected(inst, addr)) {
+        HUB_LOG_DEV("BT connect at activity start: device=%s target=%s", device_id, addr);
+        char cmd[64];
+        snprintf(cmd, sizeof(cmd), "connect_host %s %d\n", addr, bt_reconnect_secs(dev));
+        rc = hub_send_btstack_cmd_to(inst, cmd);
+    }
+    release_device_list(&snap);
+    return rc;
 }
 
 int hw_device_bt_disconnect(const char *device_id) {

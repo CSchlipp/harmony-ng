@@ -2331,7 +2331,8 @@ const en = {
       'Start pairing, then on the TV or box search for Bluetooth devices and pick the name above. Once paired, the host is linked to this device.',
     bt_reconnect: 'Reconnect',
     bt_auto_reconnect: 'Reconnect by itself',
-    bt_auto_reconnect_detail: 'The Hub connects to the host again when a command wakes it.',
+    bt_auto_reconnect_detail:
+      'The Hub connects to the host when an activity with this device starts and when a key is sent to the device.',
     bt_identity: 'Advertised identity',
     bt_identity_help:
       'What the Hub shows the host when it connects as a keyboard: its Bluetooth name and the vendor and product ids of its SDP Device ID record. Leave a field empty for the Hub default. Set them before pairing or connecting the host to the device.',
@@ -2344,8 +2345,8 @@ const en = {
     bt_id_invalid: 'A vendor or product ID is 1 to 4 hex digits, such as 0x000D.',
     bt_trigger: 'Reconnect after',
     bt_trigger_hint:
-      'The command that wakes the host, such as the PowerOn of the smart plug it is on.',
-    bt_trigger_any: 'Any key sent to this device',
+      'The command that wakes the host, such as the PowerOn of the smart plug it is on. The Hub then waits for it, not for the activity start. In a start from off it counts only after the Switched point.',
+    bt_trigger_any: 'The activity start or any key sent to this device',
     bt_trigger_any_device: '{command} on any device',
     bt_delay: 'Wait before reconnecting (s)',
     bt_delay_hint: 'After the command above. A key sent to the device reconnects at once.',

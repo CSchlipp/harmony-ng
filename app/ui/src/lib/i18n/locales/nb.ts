@@ -2359,7 +2359,8 @@ const nb: Catalog = {
       'Start paringen, søk deretter etter Bluetooth-enheter på TV-en eller boksen og velg navnet ovenfor. Når den er paret, kobles verten til denne enheten.',
     bt_reconnect: 'Koble til igjen',
     bt_auto_reconnect: 'Koble til igjen automatisk',
-    bt_auto_reconnect_detail: 'Huben kobler seg til verten igjen når en kommando vekker den.',
+    bt_auto_reconnect_detail:
+      'Huben kobler seg til verten når en aktivitet med denne enheten starter, og når en tast sendes til enheten.',
     bt_identity: 'Annonsert identitet',
     bt_identity_help:
       'Det Huben viser verten når den kobler til som tastatur: Bluetooth-navnet og leverandør- og produkt-ID-en i SDP Device ID-oppføringen. La et felt stå tomt for Hubens standardverdi. Endre dem før du parer eller kobler en vert til enheten.',
@@ -2373,8 +2374,8 @@ const nb: Catalog = {
       'En leverandør- eller produkt-ID har 1 til 4 heksadesimale sifre, for eksempel 0x000D.',
     bt_trigger: 'Koble til igjen etter',
     bt_trigger_hint:
-      'Kommandoen som vekker verten, for eksempel PowerOn for smartpluggen den står i.',
-    bt_trigger_any: 'Hvilken som helst tast sendt til denne enheten',
+      'Kommandoen som vekker verten, for eksempel PowerOn for smartpluggen den står i. Huben venter da på den i stedet for på at aktiviteten starter. Ved start fra avslått teller den først etter punktet «Byttet».',
+    bt_trigger_any: 'Start av aktiviteten eller hvilken som helst tast sendt til denne enheten',
     bt_trigger_any_device: '{command} på hvilken som helst enhet',
     bt_delay: 'Vent før ny tilkobling (s)',
     bt_delay_hint:

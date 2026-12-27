@@ -2389,7 +2389,8 @@ const nl: Catalog = {
       'Start het koppelen, zoek dan op de tv of box naar Bluetooth-apparaten en kies de naam hierboven. Na het koppelen is de host aan dit apparaat gekoppeld.',
     bt_reconnect: 'Opnieuw verbinden',
     bt_auto_reconnect: 'Zelf opnieuw verbinden',
-    bt_auto_reconnect_detail: 'De Hub verbindt weer met de host als een commando die wekt.',
+    bt_auto_reconnect_detail:
+      'De Hub verbindt met de host als een activiteit met dit apparaat start en als er een toets naar het apparaat gaat.',
     bt_identity: 'Getoonde identiteit',
     bt_identity_help:
       'Wat de Hub aan de host laat zien wanneer hij als toetsenbord verbindt: zijn Bluetooth-naam en de vendor- en product-id’s van zijn SDP Device ID-record. Laat een veld leeg voor de standaardwaarde van de Hub. Wijzig ze voordat u een host aan het apparaat koppelt of verbindt.',
@@ -2403,8 +2404,8 @@ const nl: Catalog = {
       'Een vendor- of product-ID heeft 1 tot 4 hexadecimale cijfers, bijvoorbeeld 0x000D.',
     bt_trigger: 'Opnieuw verbinden na',
     bt_trigger_hint:
-      'Het commando dat de host wekt, zoals de PowerOn van de slimme stekker waar hij aan hangt.',
-    bt_trigger_any: 'Elke toets die naar dit apparaat gaat',
+      'Het commando dat de host wekt, zoals de PowerOn van de slimme stekker waar hij aan hangt. De Hub wacht dan daarop en niet op de start van de activiteit. Bij een start vanuit uit telt het pas na het Switched-punt.',
+    bt_trigger_any: 'De start van de activiteit of elke toets die naar dit apparaat gaat',
     bt_trigger_any_device: '{command} op elk apparaat',
     bt_delay: 'Wachten voor verbinden (s)',
     bt_delay_hint: 'Na het commando hierboven. Een toets naar het apparaat verbindt meteen.',

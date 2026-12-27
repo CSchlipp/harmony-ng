@@ -713,8 +713,31 @@ static void orch_check_current_known(void) {
     pthread_mutex_unlock(&g_act_lock);
 }
 
-static void orch_config_sink(const hub_event_t *ev, void *user) {
+/* Another activity became the current one: its devices' Bluetooth hosts are connected, as
+ * hub_btstack does itself for the running activity when it starts. A command connects a host too,
+ * but not while the Hub is off, and during a start from off it still is until the Switched marker;
+ * most starts send the host nothing after it. */
+static char g_bt_act[32]; /* the activity whose hosts were connected last, "" since a transition began (main loop only) */
+static void bt_hosts_connect(const char *act_id);
+
+static void bt_activity_event(const cJSON *payload) {
+    const char *act = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(payload, "activity"));
+    if (!act) return;
+    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(payload, "busy"))) {
+        /* The event names the activity being left. Links may be closed from here on, so the activity
+         * the Hub ends up in has its hosts connected, the same one too (one that is up is left alone) */
+        g_bt_act[0] = '\0';
+        return;
+    }
+    /* another transition may have begun by the time the event is read: its end has an event too */
+    if (strcmp(act, g_bt_act) == 0 || orch_is_busy()) return;
+    snprintf(g_bt_act, sizeof(g_bt_act), "%s", act);
+    if (strcmp(act, ORCH_POWEROFF_ID) != 0) bt_hosts_connect(act);
+}
+
+static void orch_event_sink(const hub_event_t *ev, void *user) {
     (void)user;
+    if (ev && ev->type == HUB_EV_ACTIVITY_STATE) bt_activity_event(ev->payload);
     if (!ev || ev->type != HUB_EV_CONFIG_CHANGED) return;
     const cJSON *files = cJSON_GetObjectItemCaseSensitive(ev->payload, "files");
     const cJSON *f = NULL;
@@ -750,11 +773,12 @@ int orch_init(void) {
     }
     write_activity_mirror(g_current_act);
     clear_activity_target();
+    snprintf(g_bt_act, sizeof(g_bt_act), "%s", g_current_act); /* its hosts: hub_btstack's own start */
     /* Emits the baseline activity_state event */
     set_state((strcmp(g_current_act, ORCH_POWEROFF_ID) == 0) ? ORCH_STATE_IDLE : ORCH_STATE_RUNNING);
     pthread_mutex_unlock(&g_act_lock);
-    if (hub_events_subscribe(orch_config_sink, NULL) != 0) {
-        fprintf(stderr, "[-] Orch: could not subscribe to configuration changes\n");
+    if (hub_events_subscribe(orch_event_sink, NULL) != 0) {
+        fprintf(stderr, "[-] Orch: could not subscribe to the event bus\n");
     }
     return 0;
 }
@@ -2512,6 +2536,15 @@ static struct activity_inventory *acts_load(void) {
 static void acts_free(struct activity_inventory *acts) {
     if (acts) free_activity_inventory(acts);
     free(acts);
+}
+
+static void bt_hosts_connect(const char *act_id) {
+    struct activity_inventory *acts = acts_load();
+    for (int i = 0; acts && i < acts->count; i++) {
+        const struct activity_item *a = &acts->items[i];
+        for (int d = 0; strcmp(a->id, act_id) == 0 && d < a->device_count; d++) hw_device_bt_connect(a->device_ids[d]);
+    }
+    acts_free(acts);
 }
 
 static void if_start_drop(void) {
