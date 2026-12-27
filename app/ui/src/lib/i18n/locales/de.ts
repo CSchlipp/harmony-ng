@@ -1922,6 +1922,10 @@ const de: Catalog = {
     debug_detail: 'Wird auf der Fernbedienung in /tmp/power_debug.log geschrieben',
     saved:
       'Gespeichert. Eine Fernbedienung im Ruhezustand erhält die Einstellungen beim Aufwachen.',
+    theme_missing_after_save:
+      'Gespeichert, aber die Fernbedienung hat das Design {theme} nicht und hat {current} behalten.',
+    theme_missing_after_save_unknown:
+      'Gespeichert, aber die Fernbedienung hat das Design {theme} nicht und hat das bisherige behalten.',
     save_failed: 'Die Einstellungen wurden nicht gespeichert: {error}',
   },
   equipment: {

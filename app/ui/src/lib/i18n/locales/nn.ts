@@ -1883,6 +1883,10 @@ const nn: Catalog = {
     debug: 'Feilsøkingslogg for straum',
     debug_detail: 'Blir skriven til /tmp/power_debug.log på fjernkontrollen',
     saved: 'Lagra. Ein fjernkontroll som søv, får innstillingane når han vaknar.',
+    theme_missing_after_save:
+      'Lagra, men fjernkontrollen har ikkje temaet {theme} og heldt på {current}.',
+    theme_missing_after_save_unknown:
+      'Lagra, men fjernkontrollen har ikkje temaet {theme} og heldt på det han hadde.',
     save_failed: 'Innstillingane vart ikkje lagra: {error}',
   },
   equipment: {

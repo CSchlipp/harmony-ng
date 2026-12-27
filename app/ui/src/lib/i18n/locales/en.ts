@@ -1856,6 +1856,10 @@ const en = {
     debug: 'Power debug log',
     debug_detail: 'Written to /tmp/power_debug.log on the remote',
     saved: 'Saved. A remote that is asleep gets the settings when it wakes.',
+    theme_missing_after_save:
+      'Saved, but the remote does not have the {theme} theme and kept {current}.',
+    theme_missing_after_save_unknown:
+      'Saved, but the remote does not have the {theme} theme and kept the one it had.',
     save_failed: 'The settings were not saved: {error}',
   },
   equipment: {
