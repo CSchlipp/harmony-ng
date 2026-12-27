@@ -147,7 +147,9 @@ int main(void) {
     write_file(s_map_path,
                "{\"activities\":{\"100\":{"
                "\"VolumeUp\":{\"type\":\"command\",\"deviceId\":\"23\",\"command\":\"Level\",\"value\":0.25},"
-               "\"screen_buttons\":[{\"label\":\"Input\",\"deviceId\":\"23\",\"command\":\"Input\",\"value\":\"HDMI 2\"}],"
+               "\"screen_buttons\":[{\"label\":\"Input\",\"deviceId\":\"23\",\"command\":\"Input\",\"value\":\"HDMI 2\"},"
+               "{\"label\":\"Up\",\"deviceId\":\"23\",\"command\":\"Level\",\"by\":5,"
+               "\"longPress\":{\"type\":\"command\",\"deviceId\":\"23\",\"command\":\"Level\",\"by\":20}}],"
                "\"favorites\":[{\"label\":\"Half\",\"deviceId\":\"23\",\"command\":\"Level\",\"value\":0.5}],"
                "\"VolumeDown\":{\"type\":\"command\",\"deviceId\":\"23\",\"command\":\"Level\",\"value\":0.1,"
                "\"longPress\":{\"type\":\"command\",\"deviceId\":\"23\",\"command\":\"Input\",\"value\":\"HDMI 1\"},"
@@ -228,6 +230,19 @@ int main(void) {
     CHECK(strcmp(jstr(k4, "value"), "HDMI 2") == 0, "screen button tap: value HDMI 2 (%s)",
           s_post_count > 0 ? s_posts[0].body : "nothing");
     cJSON_Delete(k4);
+    clear_posts();
+    s_now_ms = 8400;
+    enqueue_remote_screen_button(1, "100", 1, 0, "press");
+    s_now_ms = 9000;
+    rf_keymap_tick_disambig();
+    wait_posts(1);
+    k4 = s_post_count > 0 ? cJSON_Parse(s_posts[0].body) : NULL;
+    CHECK(cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(k4, "by")) == 20,
+          "screen button long press: its by (%s)", s_post_count > 0 ? s_posts[0].body : "nothing");
+    cJSON_Delete(k4);
+    clear_posts();
+    enqueue_remote_screen_button(1, "100", 1, 0, "release");
+    wait_posts(1);
     clear_posts();
     s_now_ms = 9000;
     dispatch_remote_button(1, "OK", "press", "23");

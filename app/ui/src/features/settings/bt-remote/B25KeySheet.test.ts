@@ -46,6 +46,15 @@ function open(binding: BtKeyBinding, onapply = vi.fn()) {
 }
 
 describe('B25KeySheet: a Home Assistant value (docs/API.md 12.4)', () => {
+  it('has nothing against a stored step above the present range', async () => {
+    open({ action: 'device_cmd', deviceId: '22', command: 'Brightness', by: 120 });
+    const field = screen.getByRole('spinbutton', { name: 'Amount (%)' });
+    expect(field).toHaveValue(120);
+    expect(screen.queryByText(/saved without a value/)).toBeNull();
+    await userEvent.type(field, '1');
+    expect(screen.getByText(/saved without a value/)).toBeInTheDocument();
+  });
+
   it('drops the value typed for a slider when another command is picked', async () => {
     const onapply = open({ action: 'device_cmd', deviceId: '21', command: 'Brightness' });
     await userEvent.type(screen.getByRole('spinbutton', { name: 'Value (%)' }), '60');

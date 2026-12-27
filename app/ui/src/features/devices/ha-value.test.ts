@@ -11,6 +11,7 @@ import {
   haValueSpec,
   heldWith,
   nameWithStep,
+  stepUnit,
   replacedBySlider,
   valueFromText,
   valueProblem,
@@ -315,12 +316,12 @@ describe('a slider changed by a step (docs/API.md 12.4 `by`)', () => {
 
   it('names a command with its step', () => {
     const range = { low: 15, high: 32, step: 0.5, unit: '°C' };
-    expect(nameWithStep('Brightness', level, 5)).toBe('Brightness +5 %');
-    expect(nameWithStep('Temperature', { kind: 'slider', range }, -0.5)).toBe(
+    expect(nameWithStep('Brightness', stepUnit(level), 5)).toBe('Brightness +5 %');
+    expect(nameWithStep('Temperature', stepUnit({ kind: 'slider', range }), -0.5)).toBe(
       'Temperature -0.5 °C',
     );
-    expect(nameWithStep('Brightness', slider, -5)).toBe('Brightness -5');
-    expect(nameWithStep('Brightness', level, undefined)).toBe('Brightness');
+    expect(nameWithStep('Brightness', stepUnit(slider), -5)).toBe('Brightness -5');
+    expect(nameWithStep('Brightness', stepUnit(level), undefined)).toBe('Brightness');
   });
 
   it('says that a step is not offered now', () => {

@@ -14,6 +14,7 @@ import {
   boundValue,
   firstOffered,
   nameWithStep,
+  stepUnit,
   type FixedValue,
 } from '../../devices/ha-value';
 import { DOUBLE_PRESS_MS, LONG_PRESS_MS } from './remote-config';
@@ -197,7 +198,7 @@ function describeAction(a: RemoteBindingAction | undefined, names: Names): strin
     // The Hub ignores a step on any other command.
     const spec = bindingValueSpec(device, a, names.devices);
     const by = spec?.kind === 'slider' ? a.by : undefined;
-    return `${device.name} › ${nameWithStep(a.command, spec, by)}`;
+    return `${device.name} › ${nameWithStep(a.command, stepUnit(spec), by)}`;
   }
   return a.action ?? a.type ?? null;
 }

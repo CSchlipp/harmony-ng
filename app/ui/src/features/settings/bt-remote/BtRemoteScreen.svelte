@@ -41,7 +41,7 @@
     RfStatus,
   } from '../../../lib/services/types';
   import { errorMessage } from '../../../lib/util/errors';
-  import { bindingValueSpec, nameWithStep } from '../../devices/ha-value';
+  import { bindingValueSpec, nameWithStep, stepUnit } from '../../devices/ha-value';
   import { BT_REMOTE, LivePress } from '../remotes/live-press.svelte';
   import { BT_KEYS } from './bt-layouts';
   import { keyName, type BtKey } from './b25-keys';
@@ -234,7 +234,7 @@
         const spec = binding ? bindingValueSpec(device, { ...binding, command }, devices) : null;
         const by = spec?.kind === 'slider' ? binding?.by : undefined;
         return t('b25.action_device', {
-          command: nameWithStep(command, spec, by),
+          command: nameWithStep(command, stepUnit(spec), by),
           device: deviceName(id),
         });
       }

@@ -251,13 +251,16 @@ export function boundText(spec: HaValueSpec | null, stored: Stored | null | unde
     : valueText(spec, value);
 }
 
+/** The unit of the step a key changes a slider by; undefined where the catalog gives none now. */
+export const stepUnit = (spec: HaValueSpec | null): string | undefined =>
+  spec?.kind === 'slider' ? (spec.by?.unit ?? spec.range?.unit) : undefined;
+
 /**
- * A command's name with the step a key changes it by: "Brightness +5 %". The unit is left out where
- * the catalog gives none now; the name alone for a key without a step.
+ * A command's name with the step a key changes it by: "Brightness +5 %". The name alone for a key
+ * without a step.
  */
-export function nameWithStep(name: string, spec: HaValueSpec | null, by: unknown): string {
+export function nameWithStep(name: string, unit: string | undefined, by: unknown): string {
   if (typeof by !== 'number') return name;
-  const unit = spec?.kind === 'slider' ? (spec.by?.unit ?? spec.range?.unit) : undefined;
   const step = formatNumber(by, { signDisplay: 'always', maximumFractionDigits: 3 });
   return `${name} ${step}${unit ? ` ${unit}` : ''}`;
 }

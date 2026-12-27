@@ -12,6 +12,8 @@ export interface KeyBinding {
   readonly value?: number | string;
   /** Instead of `value`: how much the button changes a slider by (12.4). */
   readonly by?: number;
+  /** The unit of `by`, which a Combined device's slider has on another device; none if unknown. */
+  readonly unit?: string;
   /**
    * The caption of a key saved in a layout, in place of its role's (docs/UI_DESIGN.md 7.3): the
    * one the admin gave it, or its command's name when it sends none of the role's commands.
@@ -219,14 +221,17 @@ export function roleKey(role: KeyRole, bindings: KeyBindings): RemoteKey {
   };
 }
 
+/** The command a key sends, with the step it changes a slider by: "Brightness +5 %". */
+export const sentName = ({ command, by, unit }: KeyBinding): string =>
+  nameWithStep(command.name, unit, by);
+
 /** "OK → Shield · Select": what a key sends, for the status line and the hover preview. */
 export function keyTarget({ label, binding }: RemoteKey): string {
   if (!binding) return t('remote.key_unbound', { key: label });
-  const { device, command, by } = binding;
   return t('remote.key_target', {
     key: label,
-    device: device.name,
-    command: nameWithStep(command.name, haValueSpec(device, command, [device]), by),
+    device: binding.device.name,
+    command: sentName(binding),
   });
 }
 

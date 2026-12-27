@@ -259,15 +259,16 @@ int main(void) {
     dispatch_bd_button_event("right", 1);
     usleep(100 * 1000);
     CHECK(!find_body("/api/ir-send", 5), "unassigned buttons never send a command");
+    reset_requests();
     cJSON_AddItemToObject(base, "classic:blue",
         cJSON_Parse("{\"action\":\"device_cmd\",\"deviceId\":\"65\",\"command\":\"Level\",\"by\":-5}"));
     dispatch_bd_button_event("blue", 1);
     dispatch_bd_button_event("blue", 2);
     dispatch_bd_button_event("blue", 0);
-    wait_requests(12);
+    wait_requests(3);
     static const char *const bd_acts[] = { "press", "hold", "release" };
     for (int i = 0; i < 3; i++) {
-        const char *stepped = find_body("/api/ir-send", 5 + i);
+        const char *stepped = find_body("/api/ir-send", i);
         cJSON *jsb = stepped ? cJSON_Parse(stepped) : NULL;
         const char *act = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(jsb, "action"));
         CHECK(act && strcmp(act, bd_acts[i]) == 0 && cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(jsb, "by")) == -5,

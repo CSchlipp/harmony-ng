@@ -452,10 +452,14 @@ describe('BtRemoteScreen', () => {
       type: 'HomeAssistant',
       commands: [{ name: 'Brightness', kind: 'slider', by: true, ha: { key: 'brightness' } }],
     };
-    const map = { activities: { '-1': { vol_down: dim, vol_up: { ...dim, by: 5 } } } };
+    lamp.commands.push({ name: 'Flash', kind: 'button', ha: { key: 'flash' } });
+    const flash = { ...dim, command: 'Flash' };
+    const map = { activities: { '-1': { vol_down: dim, vol_up: { ...dim, by: 5 }, mute: flash } } };
     setup({ map }, undefined, undefined, {}, [lamp]);
     await waitFor(() => expect(key('Volume up: Brightness +5 % on Lamp')).toBeInTheDocument());
     expect(key('Volume down: Brightness -5 % on Lamp')).toBeInTheDocument();
+    // Any other command ignores a step.
+    expect(key('Mute: Flash on Lamp')).toBeInTheDocument();
   });
 
   it("keeps a key's fixed value when it is applied again, not on another command", async () => {

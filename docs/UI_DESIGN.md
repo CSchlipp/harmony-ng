@@ -315,9 +315,9 @@ name"). Ctrl/Cmd+Z in the label field undoes the whole label, as one change of t
 
 A key says what it sends. It may get a label of its own. Without one, it keeps its name and icon
 while it sends one of its own commands (any device's `Menu` on Menu); given another command (a
-set-top box's `TVGuide` on Menu), it shows that command's name. The key's caption, its accessible
-name and the "what it sends" line say the same. Reset to default gives the key its name and icon
-back.
+set-top box's `TVGuide` on Menu), it shows that command's name, with the step for one that changes a
+slider by a step (`Brightness +5 %`). The key's accessible name and the "what it sends" line name the
+command in the same way. Reset to default gives the key its name and icon back.
 
 **Control layout** (Settings → App) defaults to Standard, the keypad above. The optional
 Navigation + playback layout has two tabs, with the volume keys above both. Navigation shows the

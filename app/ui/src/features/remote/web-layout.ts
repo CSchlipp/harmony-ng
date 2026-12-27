@@ -6,7 +6,6 @@ import {
   type RemoteLayouts,
 } from '../../lib/services/remote-layouts';
 import type { Device } from '../../lib/services/types';
-import { haValueSpec, nameWithStep } from '../devices/ha-value';
 import { isRecord } from '../../lib/util/guards';
 import {
   bindingRepeats,
@@ -14,6 +13,7 @@ import {
   isRoleCommand,
   KEY_COLOURS,
   roleKey,
+  sentName,
   type KeyBindings,
   type KeyRole,
   type RemoteKey,
@@ -288,13 +288,7 @@ function webKey(stored: WebKey, bindings: KeyBindings, devices: readonly Device[
   const command = own?.binding?.command;
   const caption =
     (typeof cell.label === 'string' && cell.label.trim()) ||
-    (command && !isRoleCommand(role, command.name)
-      ? nameWithStep(
-          command.name,
-          haValueSpec(own?.binding?.device, command, devices),
-          own?.binding?.by,
-        )
-      : undefined);
+    (command && !isRoleCommand(role, command.name) ? sentName(own!.binding!) : undefined);
   return {
     role,
     label: caption ?? key.label,

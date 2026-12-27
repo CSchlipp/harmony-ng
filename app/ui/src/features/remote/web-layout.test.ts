@@ -11,7 +11,7 @@ import {
   tv,
 } from '../../test/fixtures/remote';
 import { asKey } from '../../test/legacy-key';
-import { bindKeys, type KeyRole } from './keys';
+import { bindKeys, keyTarget, type KeyRole } from './keys';
 import { EDITABLE_KEYS, legacyKeypadCell } from './layout';
 import { legacyDefaultGrid } from './legacy-layout';
 import { usableKeys, usableSections, webLayout, webRemote, type LayoutSource } from './web-layout';
@@ -394,6 +394,10 @@ describe('the web remote’s layout', () => {
     expect(shownKeys.map((key) => [key?.label, key?.binding?.by, key?.repeats])).toEqual([
       ['Warmer +1 °C', 1, false],
       ['Light +1 %', 1, true],
+    ]);
+    expect(shownKeys.map((key) => keyTarget(key!))).toEqual([
+      'Warmer +1 °C → Room · Warmer +1 °C',
+      'Light +1 % → Room · Light +1 %',
     ]);
   });
 

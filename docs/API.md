@@ -7729,8 +7729,8 @@ on the main loop blocks at all:
   - The Hub does no sum: the state it knows can be seconds old. The integration adds `by` to the
     slider's present value and keeps the result within what the entity takes. For 3 s it
     counts from the value it sent last, so quick presses add up while the entity still reports the
-    old one. It rounds `by` to whole steps of the slider, whole percents where it has none of its
-    own (2.5 changes a brightness by 2). Less than one step of a fan's speeds or of a target is one
+    old one. It rounds `by` to whole steps of the slider; where it has none of its own, to whole
+    percents (2.5 changes a brightness by 2), or to whole kelvins for a light's white. Less than one step of a fan's speeds or of a target is one
     step of it (a fan with three speeds goes to the next one). Home Assistant does not tell the steps
     of a volume, a brightness or a white, so there a small `by` can be less than the device's own step
     and change nothing. The brightness of a light and the speed of a fan that are off count as 0: more

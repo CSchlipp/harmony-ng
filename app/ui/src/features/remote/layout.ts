@@ -1,11 +1,12 @@
 import { commandOf } from '../../lib/services/devices';
 import type { LayoutButton } from '../../lib/services/remote-layouts';
 import type { Device, DeviceCommand } from '../../lib/services/types';
-import { haValueSpec, nameWithStep } from '../devices/ha-value';
+import { haValueSpec, stepUnit } from '../devices/ha-value';
 import {
   commandKeyName,
   bindingRepeats,
   isRoleCommand,
+  sentName,
   type KeyBinding,
   type KeyBindings,
   type KeyColour,
@@ -69,15 +70,16 @@ export function savedKey(button: LayoutButton, devices: readonly Device[]): Remo
     String(device.type).toLowerCase() === 'homeassistant' || command.transport === 'ha';
   const { value } = button;
   const by = homeAssistant && typeof button.by === 'number' ? button.by : undefined;
+  const unit = by === undefined ? undefined : stepUnit(haValueSpec(device, command, devices));
   const fixed = typeof value === 'number' || typeof value === 'string' ? value : undefined;
   const binding: KeyBinding = {
     device,
     command,
+    ...(unit !== undefined && { unit }),
     ...(by !== undefined ? { by } : homeAssistant && fixed !== undefined && { value: fixed }),
   };
   // "+" and "-" of one slider are told apart by their step.
-  const label =
-    button.label || nameWithStep(command.name, haValueSpec(device, command, devices), by);
+  const label = button.label || sentName(binding);
   return {
     label,
     binding,

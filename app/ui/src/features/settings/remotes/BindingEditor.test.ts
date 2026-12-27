@@ -72,6 +72,21 @@ function open(
 }
 
 describe('BindingEditor: a Home Assistant value (docs/API.md 12.4)', () => {
+  /** More than its range is wide now, stored while it was wider. */
+  const far = { deviceId: '23', command: 'Temperature', by: -20 };
+
+  it.each<[string, RemoteKeyBinding]>([
+    ['press', { action: 'device_cmd', ...far }],
+    ['layer toggle', { action: 'layer_toggle', on: far }],
+  ])('has nothing against the stored step of a %s, above the present range', async (_, key) => {
+    open(key);
+    const field = screen.getByRole('spinbutton', { name: 'Amount (°C)' });
+    expect(field).toHaveValue(20);
+    expect(screen.queryByText(/saved without a value/)).toBeNull();
+    await userEvent.type(field, '1');
+    expect(screen.getByText(/saved without a value/)).toBeInTheDocument();
+  });
+
   it('drops the value typed for a slider when another command is picked', async () => {
     const onapply = open({ action: 'device_cmd', deviceId: '21', command: 'Brightness' });
     await userEvent.type(screen.getByRole('spinbutton', { name: 'Value (%)' }), '60');
