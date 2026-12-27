@@ -37,13 +37,18 @@ starts the Pro exactly as before.
 
 3. **What should appear:**
    - `U-Boot 2026.10 ...`, then `Pair:  released` and a `Boot:` line.
-   - `Bad Magic Number` or a similar kernel error, then `Fastboot: kernel`. This is expected: the Pro's
+   - `Net:   eth0: eth@0x1a000000`, the jack. A `setup failed` or `no switch on MDIO` line here is an error:
+     send it back.
+   - `EHCI timed out` lines: expected, the USB port carries power only.
+   - `Wrong Image Type for bootm command` or a similar kernel error, then `Fastboot: kernel`. This is expected: the Pro's
      flash still has the old layout, so U-Boot-NG finds no kernel where it looks and goes to fastboot.
    - `BOOTP broadcast 1` ..., then `DHCP client bound to address A.B.C.D`.
    - `Using eth... device` and `Listening for fastboot command on A.B.C.D`.
 
    If DHCP gets no answer, U-Boot-NG asks again, about every 30 s, until it does. Note in your report how long
-   it took. Also try it once with the Ethernet cable unplugged at the start and plugged in a minute later.
+   it took. If the Pro is not powered over Ethernet (PoE), also try it once with the Ethernet cable unplugged
+   at the start and plugged in a minute later. Ctrl-C does not stop the DHCP loop. For a prompt, start again and
+   type `hub` within the second after `Type hub to stop autoboot`.
 4. **Talk to it from your computer** (A.B.C.D from the `Listening` line):
 
    ```text
