@@ -64,7 +64,8 @@ stays there until it is restarted.
 - An adapter plugged in after the start counts from the next power on.
 - U-Boot-NG sets the adapter up at a normal start too, whenever it looks for a USB stick (the first
   start after a power cut or a healthy boot), so such a start can take a little longer.
-- Without a password, anyone on the network can write the Hub's flash while it is amber:
+- Without a password, or when Pair started recovery, anyone on the network can write the Hub's
+  flash while it is amber:
   [set one](#a-password-for-recovery-on-the-network).
 - Built, not yet tried on a Hub.
 
@@ -79,7 +80,11 @@ ssh root@<HUB_IP> "hub_util fastboot-password status"   # set, or not set
 ssh root@<HUB_IP> "hub_util fastboot-password clear"
 ```
 
-In recovery on the network, the Hub then answers only questions (`getvar`) until it gets the password.
+The Hub asks for it only when recovery started by itself: after failed starts, without a kernel that
+starts, or by `reboot fastboot`. When you hold Pair at power on, recovery is open until the Hub
+restarts, because you are at the Hub.
+
+When it asks, the Hub answers only questions (`getvar`) until it gets the password.
 The installer app asks for it. By hand:
 
 ```bash
@@ -89,8 +94,8 @@ fastboot -s udp:<HUB_IP> flash kernel harmony-hub-flash.uImage
 
 After that the Hub takes commands from that computer only, until it leaves recovery.
 
-- Fastboot over USB never asks: whoever holds the Hub can always repair it. Forgot the password? Repair
-  over USB, or clear it over SSH once the Hub runs.
+- Fastboot over USB never asks. Forgot the password? Hold Pair at power on, or repair over USB; clear
+  the password over SSH once the Hub runs.
 - The password goes over the network in plain text, so someone who can listen on your network while you
   repair can read it. Use one you use nowhere else.
 - Without a password, or when its place in the flash is erased or damaged, recovery is open.
