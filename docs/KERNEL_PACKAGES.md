@@ -141,8 +141,9 @@ The user never has to install a package by hand:
   the driver (`/tmp/harmony_usb_wifi_pkg_missing`) and installs the package (5.1);
   `GET /api/kernel-packages` reports it `needed` (`reason: adapter`), then `restart_needed`.
 - **USB Bluetooth**: `bt_adapters.json` names an adapter besides `default` and the package is not
-  there: `rc.sh` notes it (`/tmp/harmony_usb_bt_pkg_missing`) and installs it (5.1);
-  `GET /api/kernel-packages` reports it `needed` (`reason: bt-adapter`), then `restart_needed`.
+  there: `rc.sh` installs it (5.1); `GET /api/kernel-packages` reports it `needed`
+  (`reason: bt-adapter`), then `restart_needed` until a boot loads `btusb` for the file
+  (`/tmp/harmony_bt_adapter`), also for an adapter added to the file after the boot.
 - **USB storage, set up**: `usb_storage.sh boot` cannot mount the stick: the Hub starts in rescue mode
   (Wi-Fi, SSH) with `/cache/kernel6/usb-pkg-missing`, and installs it (5.1). If that fails: the hint
   names the command and `tools/install_kernel6.py`.

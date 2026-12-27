@@ -448,9 +448,11 @@ static cJSON *kpkg_json(void) {
     struct stat sb;
     int usb_data = slash && stat(path, &sb) == 0 && sb.st_size > 0;
     int adapter_on = wifi_usb_adapter_setting(config_store_path("ethernet.conf"));
-    /* an adapter besides the Hub's own radio in bt_adapters.json; the boot found no package for it */
+    /* an adapter besides the Hub's own radio in bt_adapters.json; bt_taken: this boot loaded btusb
+     * for it (rc.sh), else the adapter comes with the next restart (package missing at boot, or
+     * the adapter added to the file later) */
     int bt_on = bt_route_multi();
-    int bt_missed = access(job_path(path, sizeof(path), "harmony_usb_bt_pkg_missing"), F_OK) == 0;
+    int bt_taken = access(job_path(path, sizeof(path), "harmony_bt_adapter"), F_OK) == 0;
     cJSON *arr = cJSON_CreateArray();
     for (int i = 0; i < n; i++) {
         cJSON *p = cJSON_CreateObject();
@@ -468,8 +470,9 @@ static cJSON *kpkg_json(void) {
                                          (strcmp(names[i], "usb-wifi") == 0 && adapter_on) || (is_bt && bt_on));
         if (why) cJSON_AddStringToObject(p, "reason", why);
         if (why && strcmp(why, "adapter") == 0) cJSON_AddStringToObject(p, "driver", adapter);
-        /* installed after the boot found the adapter without it: taken at the next restart */
-        if (inst && ((strcmp(names[i], "usb-wifi") == 0 && adapter[0]) || (is_bt && bt_on && bt_missed))) cJSON_AddBoolToObject(p, "restart_needed", 1);
+        /* installed, and the adapter is taken at the next restart: usb-wifi after the boot found the
+         * adapter without it, usb-bluetooth while this boot did not load btusb for the file */
+        if (inst && ((strcmp(names[i], "usb-wifi") == 0 && adapter[0]) || (is_bt && bt_on && !bt_taken))) cJSON_AddBoolToObject(p, "restart_needed", 1);
         cJSON_AddItemToArray(arr, p);
     }
     cJSON_AddItemToObject(o, "packages", arr);

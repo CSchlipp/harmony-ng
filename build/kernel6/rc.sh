@@ -376,13 +376,11 @@ fi
 # Not with Bluetooth turned off (bt_disabled.conf). Root file system boot only; init.sh starts each
 # adapter's hub_btstack.
 BT_USB=0
-rm -f /tmp/harmony_usb_bt_pkg_missing
 if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/bt_disabled.conf ] &&
    grep -o '"id"[[:space:]]*:[[:space:]]*"[a-z0-9]*"' /data/harmony/config/bt_adapters.json 2>/dev/null |
    grep -qv '"default"'; then
     if ! kpkg_ok usb-bluetooth; then
         up "USB Bluetooth adapter: the usb-bluetooth package is not installed: installing it (the adapter at the next restart)"
-        echo btusb > /tmp/harmony_usb_bt_pkg_missing
         KPKG_BG="$KPKG_BG usb-bluetooth"
     else
         [ $USBDATA = 1 ] || [ -n "$WIFI_DRV" ] || echo host > $R 2>/dev/null

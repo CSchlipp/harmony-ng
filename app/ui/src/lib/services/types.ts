@@ -1132,10 +1132,10 @@ export interface KernelPackage {
   needed: boolean;
   /** The Hub cannot do without it (the data on a stick, the adapter switch on): not removable. */
   used?: boolean;
-  reason?: 'usb-data' | 'adapter';
+  reason?: 'usb-data' | 'adapter' | 'bt-adapter';
   /** With `reason: 'adapter'`: the adapter's driver. */
   driver?: string;
-  /** Installed after the boot found the adapter: taken at the next restart. */
+  /** Installed, and the adapter is taken at the next restart. */
   restart_needed?: boolean;
 }
 

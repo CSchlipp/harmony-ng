@@ -384,16 +384,20 @@ the Hub runs (else update first), and an update replaces the installed packages 
     names a USB Bluetooth adapter): `remove` is refused, and an update always brings it, except
     `usb-bluetooth`, which never stops an update: when it cannot come, the Hub installs it after the
     restart and the adapter works from the one after.
-  - `restart_needed` (only when `true`): `usb-wifi` was installed after the boot found the
-    adapter; a restart takes the adapter.
+  - `restart_needed` (only when `true`): a restart takes the adapter. `usb-wifi`: installed after
+    the boot found the adapter. `usb-bluetooth`: installed while `bt_adapters.json` names an
+    adapter this boot did not load `btusb` for (the package came after the boot, or the adapter was
+    added to the file later).
   - `busy`: an install or remove is running; `failed` (only when `true`) and `message` (the last
     output line) describe the last one. `update_required` (only when `true`): the install found only a
     newer system on the update source; the next software update (`POST /api/update-apply`)
     installs the package with that system.
   - The Hub installs packages by itself: `usb-wifi` when the adapter switch is turned on
     (`POST /api/ethernet-save` answers `package_install: true` then) and when the boot finds an
-    adapter without it; `usb-storage` with `POST /api/usb-storage` `scan` or `setup`. An update
-    brings every package that is `used`, or does not update the system; the other installed ones
+    adapter without it; `usb-bluetooth` when the boot finds `bt_adapters.json` naming an adapter
+    besides `default` without it; `usb-storage` with `POST /api/usb-storage` `scan` or `setup`.
+    An update brings every package that is `used`, or does not update the system, except
+    `usb-bluetooth` (installed after the restart when it cannot come); the other installed ones
     when there is room.
 
 #### `POST /api/kernel-packages`
@@ -4552,8 +4556,9 @@ the `usb-bluetooth` kernel package, which it installs in the background when it 
 adapter works from the next restart). The file alone decides, also with the adapter unplugged (it
 is found when it is plugged in later). The port does not go back to device mode, unlike with a USB
 Wi-Fi adapter that is not there: a Hub that has lost its Wi-Fi then offers no Wi-Fi setup over USB.
-The ways back are a USB Ethernet adapter (when Ethernet over USB is on) and the rescue system, which
-keeps the USB device side. CSR and Broadcom dongles work without a firmware file.
+The ways back are a USB Ethernet adapter (when Ethernet over USB is on) and, on a Hub without
+U-Boot-NG, a factory reset with the Pair button: it erases the file, and the port is in device mode
+again. CSR and Broadcom dongles work without a firmware file.
 The `default` adapter of a Hub is its CSR chip. On other Linux hardware, the platform's service
 manager runs one `hub_btstack --instance <id>` per id that `--list-instances` prints, and
 restarts them when the file changes.

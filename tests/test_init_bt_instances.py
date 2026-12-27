@@ -149,10 +149,15 @@ class NamedInstances(unittest.TestCase):
 class UartHci(unittest.TestCase):
     """bt_uart_hci: the hciN of the Hub's own radio, the one on the UART"""
 
-    def run_in(self, links: dict[str, str] | None) -> str:
-        """links None: no /sys/class/bluetooth at all"""
+    def run_in(self, links: dict[str, str] | None, named: str = "usb1", mark: bool = False,
+               readlink: str = "") -> str:
+        """links None: no /sys/class/bluetooth at all; mark: /tmp/harmony_bt_adapter (a dongle kept
+        from this boot); readlink: a shell function in place of readlink"""
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
+            (root / "tmp").mkdir()
+            if mark:
+                (root / "tmp/harmony_bt_adapter").write_text("usb1\n")
             cls = root / "sys" / "class" / "bluetooth"
             (root / "sys" / "class").mkdir(parents=True)
             if links is not None:
@@ -166,9 +171,9 @@ class UartHci(unittest.TestCase):
             text = INIT.read_text()
             start = text.index("    bt_uart_hci() {")
             body = text[start:text.index("\n    }\n", start) + len("\n    }\n")]
-            body = re.sub(r"(?<![\w./$-])/sys/", f"{root}/sys/", body)
-            return subprocess.run(["sh", "-c", "_bt_named=usb1\n" + body + "bt_uart_hci\n"], capture_output=True, text=True,
-                                  check=True, timeout=10).stdout.strip()
+            body = re.sub(r"(?<![\w./$-])/(sys|tmp)/", lambda m: f"{root}{m.group(0)}", body)
+            return subprocess.run(["sh", "-c", f"_bt_named={named}\n{readlink}\n" + body + "bt_uart_hci\n"],
+                                  capture_output=True, text=True, check=True, timeout=10).stdout.strip()
 
     def test_usb_first(self):
         """A dongle at boot is hci0, the CSR chip on the UART hci1: hci1"""
@@ -188,6 +193,20 @@ class UartHci(unittest.TestCase):
         """No device links (no class folder, or a test's): hci0, as before"""
         self.assertEqual(self.run_in({"hci0": ""}), "hci0")
         self.assertEqual(self.run_in(None), "hci0")
+
+    def test_readlink_says_nothing(self):
+        """A readlink that prints nothing (no -f): hci0, not hci99 (not attached)"""
+        self.assertEqual(self.run_in({"hci0": "/sys/devices/platform/ahb/1b000000.usb/usb1/1-1/1-1:1.0"},
+                                     readlink="readlink() { :; }"), "hci0")
+
+    USB_FIRST = {"hci0": "/sys/devices/platform/ahb/1b000000.usb/usb1/1-1/1-1:1.0",
+                 "hci1": "/sys/devices/platform/ahb/ahb:apb/18020000.serial/tty/ttyATH0"}
+
+    def test_one_adapter_with_a_dongle_kept(self):
+        """Back to one adapter while the dongle of this boot is still hci0 (btusb stays loaded): the
+        UART controller is looked for; with one adapter and no dongle, hci0 as always"""
+        self.assertEqual(self.run_in(self.USB_FIRST, named="", mark=True), "hci1")
+        self.assertEqual(self.run_in(self.USB_FIRST, named=""), "hci0")
 
 
 # hciconfig of BlueZ 5.55 reads the id with atoi(name + 3): a name without a number is hci0
@@ -364,6 +383,35 @@ class Section(unittest.TestCase):
         self.assertEqual(log.count("not plugged in"), 1, log)
         self.assertEqual(log.count("adapter not found"), 1, log)
         self.assertEqual(log.count("BTstack (usb1) exited"), 1, "a crash later is logged: " + log)
+
+    def test_file_change_ends_the_backoff(self):
+        """usb1 and the default wait their backoff; a change of the file starts them at once"""
+        self.adapters("default", "usb1")
+        self.radio()
+        (self.root / "no_dongle").touch()
+        n = "; ".join(f"pass {t}" for t in range(100, 200, 5))
+        out = self.run_steps(
+            f"{n}; rm no_dongle; grep -c usb1 starts\n"
+            "printf 'default\\nusb1\\nusb2\\n' > ids\n"
+            "echo '{\"adapters\":[{\"id\":\"default\"},{\"id\":\"usb1\"},{\"id\":\"usb2\"}]}' > data/harmony/config/bt_adapters.json\n"
+            "pass 200; grep -c usb1 starts; grep -c default starts")
+        self.assertEqual(int(out[1]), int(out[0]) + 1, "usb1 started at the change, not after its backoff")
+        self.assertEqual(int(out[2]), 2, "the default too")
+
+    def test_not_plugged_in_noted_again_after_a_minute(self):
+        """The note of a missing dongle is cleared after a minute of running: unplugged again, it
+        is noted again (and its return is noted)"""
+        self.adapters("default", "usb1")
+        self.radio()
+        (self.root / "no_dongle").touch()
+        self.program(self.root / "data/harmony/bin/hub_btstack", BTSTACK.replace(
+            'exec "@ROOT@/hub_btstack_real" 60',
+            '[ -n "$2" ] && [ -e "@ROOT@/quit3" ] && { "@ROOT@/hub_btstack_real" 1; exit 3; }\n'
+            'exec "@ROOT@/hub_btstack_real" 60'))
+        self.run_steps("pass 100; pass 105; rm no_dongle; touch quit3; pass 110; pass 175; /bin/sleep 1.2; pass 180")
+        log = (self.root / "log").read_text()
+        self.assertEqual(log.count("not plugged in"), 2, log)
+        self.assertEqual(log.count("plugged in now"), 1, log)
 
     def test_bluetooth_off_and_on(self):
         self.adapters("default", "usb1")

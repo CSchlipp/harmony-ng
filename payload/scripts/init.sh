@@ -556,9 +556,10 @@ cap_log() {
     # hciN of the Hub's own radio, the one on the UART: a USB adapter plugged in at boot comes
     # before hciattach and may be hci0. "hci99", a number no Hub has, when none is on a serial port
     # (not attached): hciconfig reads the digits after "hci", and a name without any is hci0 to it.
-    # hci0 with one adapter, and when nothing says (no class folder, no device links, no readlink)
+    # hci0 with one adapter and no dongle kept from this boot (/tmp/harmony_bt_adapter: btusb stays
+    # loaded until the next restart), and when nothing says (no class folder, no device links, no readlink)
     bt_uart_hci() {
-      [ -n "$_bt_named" ] && [ -d /sys/class/bluetooth ] || { echo hci0; return; }
+      { [ -n "$_bt_named" ] || [ -e /tmp/harmony_bt_adapter ]; } && [ -d /sys/class/bluetooth ] || { echo hci0; return; }
       _u=""; _any=0; _links=0
       for _h in /sys/class/bluetooth/hci*; do
         [ -e "$_h" ] || continue
@@ -601,7 +602,10 @@ cap_log() {
       fi
       if [ "$_alive" = 1 ]; then
         if [ "$_ns" -gt 0 ]; then
-          [ $(( _now - _ns )) -ge 60 ] 2>/dev/null && { _nb=5; _nm=0; }
+          if [ $(( _now - _ns )) -ge 60 ] 2>/dev/null; then
+            [ "$_nm" = 1 ] && echo "$(date) BTstack ($_bi): its adapter is plugged in now, running" >> "$LOG"
+            _nb=5; _nm=0
+          fi
         else
           _ns=$_now
         fi
@@ -667,6 +671,8 @@ cap_log() {
             echo "$(date) bt_adapters.json changed (adapters: default $_bt_new), restarting hub_btstack" >> "$LOG"
             # -9 for one that does not stop: left running, it would count as the default instance
             killall hub_btstack 2>/dev/null && { sleep 1; killall -9 hub_btstack 2>/dev/null; }
+            # the default starts again at once too, not after its backoff
+            _delay_btstack=0; _backoff_btstack=5; _started_btstack=0; _pid_btstack=""
           fi
           _bt_named=$_bt_new
           for _bi in $_bt_named; do eval "_pid_bt_$_bi=''; _started_bt_$_bi=0; _delay_bt_$_bi=0; _backoff_bt_$_bi=5; _miss_bt_$_bi=0"; done

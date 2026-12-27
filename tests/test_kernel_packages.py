@@ -1056,7 +1056,7 @@ class RcPackages(unittest.TestCase):
         role at the end, and what was printed"""
         role = self.root / "role"
         role.write_text("none\n")
-        for f in ("harmony_bt_adapter", "harmony_usb_bt_pkg_missing", "harmony_usb_port_mode"):
+        for f in ("harmony_bt_adapter", "harmony_usb_port_mode"):
             (self.root / "tmp" / f).unlink(missing_ok=True)
         (self.root / "data/harmony/config").mkdir(exist_ok=True)
         conf = self.root / "data/harmony/config/bt_adapters.json"
@@ -1096,7 +1096,7 @@ class RcPackages(unittest.TestCase):
         role, out = self.usb_port(two, installed=False)
         self.assertEqual(role, "gadget", "nothing to drive the adapter with yet")
         self.assertIn("install usb-wifi usb-bluetooth\n", out, "one job for both")
-        self.assertTrue((self.root / "tmp/harmony_usb_bt_pkg_missing").exists())
+        self.assertFalse((self.root / "tmp/harmony_bt_adapter").exists(), "btusb not loaded: restart_needed")
 
     def test_rescue_for_another_cause_fetches_nothing(self):
         # the note of another build (a root file system written since)
@@ -1191,7 +1191,6 @@ class KpkgApi(unittest.TestCase):
                 self.assertEqual(hub.http_get("/api/kernel-packages")[1]["packages"], [
                     {"name": "usb-bluetooth", "installed": False, "needed": False, "used": False}])
                 (t / "bt_adapters.json").write_text('{"adapters": [{"id": "default"}, {"id": "usb1", "hci": "hci1"}]}')
-                (t / "harmony_usb_bt_pkg_missing").write_text("btusb\n")
                 import time
                 time.sleep(1.1)  # the file is looked at once a second
                 self.assertEqual(hub.http_get("/api/kernel-packages")[1]["packages"], [
@@ -1200,6 +1199,12 @@ class KpkgApi(unittest.TestCase):
                 (pkg / BUILD / "usb-bluetooth" / "PACKAGE").write_text("name=usb-bluetooth\n")
                 self.assertEqual(hub.http_get("/api/kernel-packages")[1]["packages"], [
                     {"name": "usb-bluetooth", "installed": True, "needed": False, "used": True, "restart_needed": True}])
+                # the boot loaded btusb for the file: no restart needed; without it (an adapter added
+                # to the file after the boot, the package already there) a restart is needed
+                (t / "harmony_bt_adapter").write_text("btusb\n")
+                self.assertNotIn("restart_needed", hub.http_get("/api/kernel-packages")[1]["packages"][0])
+                (t / "harmony_bt_adapter").unlink()
+                self.assertTrue(hub.http_get("/api/kernel-packages")[1]["packages"][0]["restart_needed"])
                 (lib / "kpkg.index").write_text("usb-storage kernel/a.ko\nusb-storage kernel/b.ko\nusb-wifi kernel/c.ko\n")
 
                 for body in ({"action": "install"}, {"action": "install", "name": "usb-ethernet"},

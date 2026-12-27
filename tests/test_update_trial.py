@@ -179,6 +179,7 @@ class BtstackInstances(unittest.TestCase):
                     p.wait()
 
 
+@unittest.skipUnless(os.path.isdir("/proc/self"), "needs /proc")
 class UpdateTrial(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1190,7 +1191,7 @@ class UpdateTrial(unittest.TestCase):
 
 
 def run_one(name: str) -> tuple[str, int, str]:
-    r = subprocess.run([sys.executable, __file__, f"UpdateTrial.{name}"], capture_output=True, text=True, timeout=600)
+    r = subprocess.run([sys.executable, __file__, name], capture_output=True, text=True, timeout=600)
     return name, r.returncode, r.stdout + r.stderr
 
 
@@ -1200,7 +1201,9 @@ if __name__ == "__main__":
     # each test waits for real seconds in a sandbox of its own: a few at a time
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        for test, code, output in pool.map(run_one, unittest.TestLoader().getTestCaseNames(UpdateTrial)):
+        names = [f"{c.__name__}.{n}" for c in (BtstackInstances, UpdateTrial)
+                 for n in unittest.TestLoader().getTestCaseNames(c)]
+        for test, code, output in pool.map(run_one, names):
             print(f"{'ok' if code == 0 else 'FAIL'} {test}" + ("" if code == 0 else f"\n{output}"), flush=True)
             bad += code != 0
     sys.exit(1 if bad else 0)
