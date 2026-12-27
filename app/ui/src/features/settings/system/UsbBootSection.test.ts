@@ -30,10 +30,11 @@ function renderSection(status: UsbBootStatus | Error, reply?: (body: unknown) =>
 
 describe('UsbBootSection', () => {
   it('says what happens to data on a stick of the old kind', async () => {
-    const http = mockHubHttp(async (path: string): Promise<unknown> =>
-      path === '/api/usb-storage'
-        ? { ok: true, mode: 'usb', legacy: true, convert: 'not-started' }
-        : { ...onStick, running: '', systems: [], default: '' },
+    const http = mockHubHttp(
+      async (path: string): Promise<unknown> =>
+        path === '/api/usb-storage'
+          ? { ok: true, mode: 'usb', legacy: true, convert: 'not-started' }
+          : { ...onStick, running: '', systems: [], default: '' },
       async (): Promise<unknown> => ({ ok: true }),
     );
     render(UsbBootSection, { http });

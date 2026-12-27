@@ -55,13 +55,15 @@
 
   const legacyKey = $derived(
     storage?.legacy
-      ? ({
-          'uboot-ng': 'usb_boot.legacy_uboot_ng',
-          pending: 'usb_boot.legacy_pending',
-          held: 'usb_boot.legacy_held',
-          failed: 'usb_boot.legacy_failed',
-          'not-started': 'usb_boot.legacy_not_started',
-        } as const)[storage.convert ?? 'pending'] ?? 'usb_boot.legacy_pending'
+      ? ((
+          {
+            'uboot-ng': 'usb_boot.legacy_uboot_ng',
+            pending: 'usb_boot.legacy_pending',
+            held: 'usb_boot.legacy_held',
+            failed: 'usb_boot.legacy_failed',
+            'not-started': 'usb_boot.legacy_not_started',
+          } as const
+        )[storage.convert ?? 'pending'] ?? 'usb_boot.legacy_pending')
       : null,
   );
 
