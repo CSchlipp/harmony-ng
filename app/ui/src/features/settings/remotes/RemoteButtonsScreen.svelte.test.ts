@@ -14,6 +14,7 @@ import type {
   ConfigFileName,
   Device,
   RemoteSlotMap,
+  RfRemoteConfig,
   RfStatusEvent,
 } from '../../../lib/services/types';
 import { remoteConfigFixture } from '../../../test/fixtures/rfRemoteConfig';
@@ -272,6 +273,88 @@ describe('RemoteButtonsScreen', () => {
     await userEvent.click(save());
     expect(posts).toHaveLength(2);
     expect(posts[1]!.path).toContain(refused);
+  });
+
+  describe('a theme the remote does not have', () => {
+    const SAVED = 'Saved. A remote that is asleep gets the settings when it wakes.';
+    const LACKS_KNOWN = 'Saved, but the remote does not have the Dark theme and kept Colourful.';
+    const LACKS_UNKNOWN =
+      'Saved, but the remote does not have the Dark theme and kept the one it had.';
+
+    /** Picks Dark, and saves; the settings file then holds what `reported` makes of the POST. */
+    async function saveDark(reported: (sent: RfRemoteConfig) => RfRemoteConfig) {
+      const page = setup({ config: remoteConfigFixture, expanded: true });
+      const get = page.http.get.getMockImplementation()!;
+      const post = page.http.post.getMockImplementation()!;
+      page.http.post.mockImplementation(async (path, body) => {
+        const reply = await post(path, body);
+        page.http.get.mockImplementation(async (asked) =>
+          asked.startsWith('/api/rf/remote-config') ? reported(body as RfRemoteConfig) : get(asked),
+        );
+        return reply;
+      });
+      await ready();
+      await userEvent.click(screen.getByRole('button', { name: /^Theme/ }));
+      const sheet = await screen.findByRole('dialog');
+      await userEvent.click(within(sheet).getByRole('radio', { name: 'Dark' }));
+      await userEvent.click(save());
+      await waitFor(() => expect(page.snackbar.show).toHaveBeenCalled());
+      expect(page.posts[0]?.body).toMatchObject({ theme: 'dark' });
+      return page;
+    }
+
+    it.each([
+      ['the theme it kept', { theme: 'colourful' }, 'Colourful', LACKS_KNOWN],
+      // Original and the catalog themes have no id in the report: the Hub stores no theme.
+      ['a theme without an id', { theme: undefined }, 'Set on remote', LACKS_UNKNOWN],
+    ])('says so when the remote reports %s', async (_, kept, shown, expected) => {
+      const { snackbar } = await saveDark((sent) => ({ ...sent, ...kept }));
+      expect(snackbar.show.mock.calls.map(([message]) => message)).toEqual([expected]);
+      expect(screen.getByRole('button', { name: /^Theme/ })).toHaveTextContent(shown);
+      expect(save()).toBeDisabled();
+    });
+
+    it.each([
+      ['the remote has it, sleeps, or its report is lost', (sent: RfRemoteConfig) => sent],
+      [
+        'the settings cannot be read back',
+        () => {
+          throw new Error('timeout');
+        },
+      ],
+    ])('says nothing of it when %s', async (_, reported) => {
+      const { snackbar } = await saveDark(reported);
+      expect(snackbar.show).toHaveBeenCalledExactlyOnceWith(SAVED);
+      expect(screen.getByRole('button', { name: /^Theme/ })).toHaveTextContent('Dark');
+    });
+
+    it('says nothing of it when no theme was chosen', async () => {
+      const unset = { ...remoteConfigFixture, theme: undefined };
+      const { http, snackbar } = setup({ config: unset, expanded: true });
+      const get = http.get.getMockImplementation()!;
+      await ready();
+      await userEvent.click(screen.getByRole('button', { name: 'Brighter' }));
+      http.get.mockImplementation(async (path) =>
+        path.startsWith('/api/rf/remote-config') ? remoteConfigFixture : get(path),
+      );
+      await userEvent.click(save());
+      await waitFor(() => expect(snackbar.show).toHaveBeenCalledExactlyOnceWith(SAVED));
+    });
+
+    it('shows a refused save before the settings are read again', async () => {
+      const { http, snackbar } = setup({ config: remoteConfigFixture, expanded: true });
+      await ready();
+      await userEvent.click(screen.getByRole('button', { name: 'Brighter' }));
+      http.post.mockRejectedValueOnce(new Error('Refused'));
+      const release = holdNextCall(http.get);
+      await userEvent.click(save());
+      await waitFor(() =>
+        expect(snackbar.show).toHaveBeenCalledWith(expect.stringContaining('Refused'), {
+          duration: 8000,
+        }),
+      );
+      release();
+    });
   });
 
   it('keeps unsaved settings when the map changes on the Hub, and Revert brings both back', async () => {
@@ -1554,6 +1637,47 @@ describe('RemoteButtonsScreen', () => {
         },
       },
     });
+  });
+
+  it('reports the presses of a key as events only, and gives a press back to nothing', async () => {
+    const eventOnly = { type: 'event_only', action: 'event_only' };
+    const { posts } = setup({ map: { activities: { '-1': { Guide: ampMute } } } });
+    await ready();
+    await userEvent.click(key('Guide'));
+    let editor = await screen.findByRole('dialog', { name: /Guide/ });
+    for (const press of ['Long press', 'Double press']) {
+      await userEvent.click(within(editor).getByRole('tab', { name: press }));
+      await userEvent.selectOptions(
+        within(editor).getByLabelText('Action type'),
+        'Event only (no command)',
+      );
+    }
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    expect(key('Guide')).toHaveAccessibleName(
+      'Guide: Amp › Mute · Long press: Event only (no command) · Double press: Event only (no command) (Set here)',
+    );
+
+    // Back to nothing: the entry goes, and with it the wait for a double press.
+    await userEvent.click(key('Guide'));
+    editor = await screen.findByRole('dialog', { name: /Guide/ });
+    await userEvent.click(within(editor).getByRole('tab', { name: 'Double press' }));
+    expect(within(editor).getByLabelText('Action type')).toHaveValue('event_only');
+    await userEvent.selectOptions(within(editor).getByLabelText('Action type'), 'none');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await userEvent.click(save());
+    const { activities: saved } = posts[0]!.body as RemoteSlotMap;
+    expect(saved['-1']!['Guide']).toEqual({ ...ampMute, longPress: eventOnly });
+  });
+
+  it('offers no event for a held screen button, which sends none', async () => {
+    const lights = { ...ampMute, label: 'Lights' };
+    setup({ activity: '100', map: { activities: { '100': { screen_buttons: [lights] } } } });
+    await ready();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Lights' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Long and double press' }));
+    const editor = await screen.findByRole('dialog', { name: /Lights/ });
+    const options = within(within(editor).getByLabelText('Action type')).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).not.toContain('Event only (no command)');
   });
 
   it("saves a change of a key's timing alone", async () => {
