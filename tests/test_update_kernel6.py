@@ -1368,10 +1368,11 @@ class DoApplyKernel6(unittest.TestCase):
         man = json.loads((r / "serve/manifest.json").read_text())
         man["files"]["kernel6/harmony-hub-usb.uImage"] = {}
         self.u.write(r / "serve/manifest.json", json.dumps(man, indent=2))
-        self.u.write(r / "serve/kernel6/harmony-hub-usb.uImage", b"U" * 24 + b"\x12\xab\x00\x7f" + b"U" * 972)
+        (r / "serve/kernel6/harmony-hub-usb.uImage").write_bytes(b"U" * 24 + b"\x12\xab\x00\x7f" + b"U" * 972)
         s = r / "usb/harmony/main"
-        self.u.write(s / "uImage", b"O" * 100)
-        self.u.write(s / "rootfs.sqfs", b"o" * 100)
+        s.mkdir(parents=True, exist_ok=True)
+        (s / "uImage").write_bytes(b"O" * 100)
+        (s / "rootfs.sqfs").write_bytes(b"o" * 100)
         a = self.u.run_apply(extra_env={"K6_USB_MNT": str(r / "usb")})
         self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
         self.assertNotIn("system image already", a.stdout)
