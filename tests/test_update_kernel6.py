@@ -1339,7 +1339,7 @@ class DoApplyKernel6(unittest.TestCase):
                             "sha256": m["files"]["kernel6/harmony-hub-rootfs.sqfs"]["sha256"],
                         },
                     },
-                }),
+                }, indent=2),
             ),
             "missing mtd partition": lambda: self.u.write(
                 self.root / "proc/mtd",
