@@ -4000,6 +4000,7 @@ const nn: Catalog = {
     permissions_title: 'La {name} bruke:',
     permissions_sensitive:
       'Nokre av desse går utover fjernkontrollen: tillat dei berre for appar du stolar på.',
+    permissions_plugins: 'Spør desse hub-plugina: {plugins}',
     accept: 'Tillat og installer',
     apps_need_auth: 'Slå på pålogging på huben før du installerer appar.',
     version: 'Versjon {version}',

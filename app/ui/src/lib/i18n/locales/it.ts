@@ -4019,6 +4019,7 @@ const it: Catalog = {
     permissions_title: 'Consenti a {name} di usare:',
     permissions_sensitive:
       'Alcuni vanno oltre il telecomando: consentili solo ad app di cui ti fidi.',
+    permissions_plugins: 'Interroga questi plugin dell’Hub: {plugins}',
     accept: 'Consenti e installa',
     apps_need_auth: 'Attiva l’accesso sull’Hub prima di installare app.',
     version: 'Versione {version}',

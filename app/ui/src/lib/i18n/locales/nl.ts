@@ -4046,6 +4046,7 @@ const nl: Catalog = {
     permissions_title: '{name} toestaan om te gebruiken:',
     permissions_sensitive:
       'Sommige reiken verder dan de afstandsbediening: sta ze alleen toe voor een app die je vertrouwt.',
+    permissions_plugins: 'Vraagt deze Hub-plugins: {plugins}',
     accept: 'Toestaan en installeren',
     apps_need_auth: 'Zet aanmelden op de Hub aan voordat je apps installeert.',
     version: 'Versie {version}',

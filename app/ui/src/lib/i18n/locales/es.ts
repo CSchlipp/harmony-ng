@@ -4019,6 +4019,7 @@ const es: Catalog = {
     running: 'En ejecución',
     permissions_title: 'Permitir que {name} use:',
     permissions_sensitive: 'Algunos van más allá del mando: permítelos solo a apps de confianza.',
+    permissions_plugins: 'Consulta estos plugins del Hub: {plugins}',
     accept: 'Permitir e instalar',
     apps_need_auth: 'Activa el inicio de sesión en el Hub antes de instalar apps.',
     version: 'Versión {version}',

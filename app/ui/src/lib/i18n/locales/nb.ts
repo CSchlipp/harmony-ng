@@ -3995,6 +3995,7 @@ const nb: Catalog = {
     permissions_title: 'La {name} bruke:',
     permissions_sensitive:
       'Noen av disse går utover fjernkontrollen: tillat dem bare for apper du stoler på.',
+    permissions_plugins: 'Spør disse hub-pluginene: {plugins}',
     accept: 'Tillat og installer',
     apps_need_auth: 'Slå på pålogging på huben før du installerer apper.',
     version: 'Versjon {version}',

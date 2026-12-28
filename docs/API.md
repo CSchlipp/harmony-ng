@@ -5322,7 +5322,8 @@ library against the remote's), stages it in `/tmp`, and hub_rf sends it over the
 - `202` `{"ok": true, "status": "started", "id", "name", "type", "version", "size", "unpacked",
   "expected_seconds"}`: follow it with `GET /api/remote-plugins/progress`.
 - `409` `{"status": "needs_acceptance", "permissions": [...], "sensitive": [...]}`: an app asks for
-  permissions; show them and send again with `accept_permissions`.
+  permissions; show them and send again with `accept_permissions`. With `plugin.call` among them,
+  `plugins` lists the Hub plugins the app asks.
 - `400` a package the checks refuse (`error` says which; an archive with a link, a `../` or an
   absolute name is refused before the Hub unpacks it), `403` an app with authentication off,
   `409` the remote cannot take it (stock kernel, older firmware, another transfer), or a catalog
