@@ -2277,6 +2277,14 @@ const fr: Catalog = {
     command_missing: 'L’appareil n’a pas de commande de ce nom.',
     invalid: 'Corrigez d’abord les entrées.',
   },
+  device_links: {
+    title: 'Appareils liés',
+    help: 'Liez les appareils qui fonctionnent ensemble, comme un téléviseur et sa barre de son. Leurs plugins peuvent alors utiliser l’état de l’autre. Un lien n’allume et n’éteint jamais un appareil.',
+    add: 'Lier un appareil',
+    remove: 'Retirer',
+    pick_title: 'Lier à {name}',
+    none: 'Il n’y a pas d’autre appareil.',
+  },
   device_settings: {
     details: 'Détails',
     name: 'Nom',
@@ -2404,7 +2412,8 @@ const fr: Catalog = {
       'Lancez l’appairage, puis sur la TV ou le boîtier cherchez les appareils Bluetooth et choisissez le nom ci-dessus. Une fois appairé, l’hôte est lié à cet appareil.',
     bt_reconnect: 'Reconnexion',
     bt_auto_reconnect: 'Se reconnecter seul',
-    bt_auto_reconnect_detail: 'Le Hub se reconnecte à l’hôte quand une commande le réveille.',
+    bt_auto_reconnect_detail:
+      'Le Hub se connecte à l’hôte quand une activité avec cet appareil démarre et quand une touche est envoyée à l’appareil.',
     bt_identity: 'Identité annoncée',
     bt_identity_help:
       'Ce que le Hub présente à l’hôte quand il se connecte en clavier : son nom Bluetooth et les identifiants vendeur et produit de son enregistrement SDP Device ID. Laissez un champ vide pour la valeur par défaut du Hub. Modifiez-les avant d’appairer ou de connecter un hôte à l’appareil.',
@@ -2417,14 +2426,15 @@ const fr: Catalog = {
     bt_id_invalid: 'Un ID vendeur ou produit fait 1 à 4 chiffres hexadécimaux, par exemple 0x000D.',
     bt_trigger: 'Se reconnecter après',
     bt_trigger_hint:
-      'La commande qui réveille l’hôte, comme le PowerOn de la prise connectée qui l’alimente.',
-    bt_trigger_any: 'Toute touche envoyée à cet appareil',
+      'La commande qui réveille l’hôte, comme le PowerOn de la prise connectée qui l’alimente. Le Hub l’attend alors au lieu du démarrage de l’activité.',
+    bt_trigger_any: 'Le démarrage de l’activité ou toute touche envoyée à cet appareil',
     bt_trigger_any_device: '{command} sur n’importe quel appareil',
     bt_delay: 'Attente avant la reconnexion (s)',
     bt_delay_hint:
-      'Après la commande ci-dessus. Une touche envoyée à l’appareil reconnecte tout de suite.',
+      'Après la commande ci-dessus. Le démarrage de l’activité et une touche envoyée à l’appareil connectent tout de suite.',
     bt_duration: 'Essayer pendant (s)',
-    bt_duration_hint: '0 : tant que l’activité est en cours.',
+    bt_duration_hint:
+      '0 : tant que l’activité est en cours, mais au plus 120 s pour la connexion au démarrage de l’activité.',
     calibrate: 'Mesurer le délai',
     calibrate_intro:
       'Éteignez l’appareil puis lancez : le Hub envoie la commande ci-dessous et mesure le temps que l’hôte met à se connecter.',
@@ -4060,6 +4070,7 @@ const fr: Catalog = {
     permissions_title: 'Autoriser {name} à utiliser :',
     permissions_sensitive:
       'Certaines vont au-delà de la télécommande : ne les autorisez que pour une app de confiance.',
+    permissions_plugins: 'Interroge ces plugins du Hub : {plugins}',
     accept: 'Autoriser et installer',
     apps_need_auth: 'Activez la connexion sur le Hub avant d’installer des apps.',
     version: 'Version {version}',
