@@ -2299,6 +2299,8 @@ const de: Catalog = {
     remove: 'Entfernen',
     pick_title: 'Mit {name} verknüpfen',
     none: 'Es gibt kein anderes Gerät.',
+    full: '{name} hat {max} Verknüpfungen, mehr kann ein Gerät nicht haben. Entferne ein Häkchen, um ein anderes Gerät zu verknüpfen.',
+    other_full: 'Hat schon {max} Verknüpfungen.',
   },
   device_settings: {
     details: 'Details',
@@ -2425,7 +2427,7 @@ const de: Catalog = {
     bt_reconnect: 'Neu verbinden',
     bt_auto_reconnect: 'Selbst neu verbinden',
     bt_auto_reconnect_detail:
-      'Der Hub verbindet sich wieder mit dem Host, wenn ein Befehl ihn weckt.',
+      'Der Hub verbindet sich mit dem Host, wenn eine Aktivität mit diesem Gerät startet und wenn eine Taste an das Gerät gesendet wird.',
     bt_identity: 'Angezeigte Identität',
     bt_identity_help:
       'Was der Hub dem Host zeigt, wenn er sich als Tastatur verbindet: sein Bluetooth-Name sowie Hersteller- und Produkt-ID seines SDP-Device-ID-Eintrags. Lassen Sie ein Feld leer für die Voreinstellung des Hubs. Ändern Sie sie, bevor Sie einen Host mit dem Gerät koppeln oder verbinden.',
@@ -2438,13 +2440,15 @@ const de: Catalog = {
     bt_id_invalid: 'Eine Hersteller- oder Produkt-ID hat 1 bis 4 Hexadezimalziffern, etwa 0x000D.',
     bt_trigger: 'Neu verbinden nach',
     bt_trigger_hint:
-      'Der Befehl, der den Host weckt, etwa PowerOn der smarten Steckdose, an der er hängt.',
-    bt_trigger_any: 'Jede an dieses Gerät gesendete Taste',
+      'Der Befehl, der den Host weckt, etwa PowerOn der smarten Steckdose, an der er hängt. Der Hub wartet dann auf ihn statt auf den Start der Aktivität.',
+    bt_trigger_any: 'Start der Aktivität oder jede an dieses Gerät gesendete Taste',
     bt_trigger_any_device: '{command} auf einem beliebigen Gerät',
     bt_delay: 'Warten vor dem Verbinden (s)',
-    bt_delay_hint: 'Nach dem Befehl oben. Eine an das Gerät gesendete Taste verbindet sofort.',
+    bt_delay_hint:
+      'Nach dem Befehl oben. Der Start der Aktivität und eine an das Gerät gesendete Taste verbinden sofort.',
     bt_duration: 'Versuchen für (s)',
-    bt_duration_hint: '0: solange die Aktivität läuft.',
+    bt_duration_hint:
+      '0: solange die Aktivität läuft, beim Verbinden zum Start der Aktivität aber höchstens 120 s.',
     calibrate: 'Verzögerung messen',
     calibrate_intro:
       'Schalten Sie das Gerät aus und starten Sie: Der Hub sendet den Befehl unten und misst, wie lange der Host zum Verbinden braucht.',
@@ -2561,6 +2565,17 @@ const de: Catalog = {
     name_required: 'Gib der Aktion einen Namen.',
     order: 'Anzeigereihenfolge',
     order_hint: 'Kleinere Zahlen kommen zuerst, auch auf den Fernbedienungen.',
+    page: 'Seite auf der Fernbedienung',
+    page_hint_first:
+      'Zum Beispiel Filme: So bekommt die Aktionsliste einer Fernbedienung mit Touchscreen eigene Seiten. Schalten Sie auf der Fernbedienung „Getrennte Seiten“ ein.',
+    page_hint_none: 'Ohne Seite steht sie auf der ersten, {page}.',
+    page_hint:
+      'Bis zu {max} Seiten, auf Fernbedienungen mit Touchscreen, auf denen „Getrennte Seiten“ eingeschaltet ist.',
+    page_hint_full: 'Es gibt schon {max} Seiten, daher stünde sie auf der ersten, {page}.',
+    page_hint_pushes_out:
+      'Es passen nur {max} Seiten: {page} würde nicht angezeigt, und die Aktionen davon stünden auf der ersten, {first}.',
+    page_too_long: 'Dieser Name ist zu lang für die Fernbedienung.',
+    pages_used: 'Verwendete Seiten',
     more_icons: 'Weitere Symbole',
     icon: 'Symbol',
     power_order: 'Einschaltreihenfolge',
@@ -2734,6 +2749,9 @@ const de: Catalog = {
     state_seconds: 'Höchstens (Sekunden)',
     state_seconds_hint:
       'Eine Netzwerkprüfung oder Home Assistant kann eine Änderung einige Sekunden später bemerken.',
+    suggest_wait:
+      'Nach diesem Befehl wartet der Hub nur {wait} s. Er kann auch warten, bis der Zustand des Geräts „{state}“ zeigt, höchstens {limit} s. Die feste Wartezeit bleibt.',
+    suggest_wait_take: 'Auch auf den Zustand warten',
     if_it_fails: 'Bei einem Fehler',
     fail_go_on: 'Mit dem nächsten Schritt weitermachen',
     fail_retry: 'Noch einmal senden',
@@ -2772,6 +2790,7 @@ const de: Catalog = {
     },
     inputs: 'Eingänge',
     problem_name_missing: 'Die Aktion hat keinen Namen.',
+    problem_page_too_long: 'Der Name der Seite ist zu lang.',
     problem_device_missing:
       'Gerät {device} gibt es auf dem Hub nicht mehr: entferne es aus den Geräten.',
     problem_step_device_missing:
@@ -3939,6 +3958,30 @@ const de: Catalog = {
     theme_plugin_hint: 'Ein Theme-Plugin dieses Hubs.',
     theme_plugin_missing:
       'Dieser Hub führt dieses Theme gerade nicht. Es kommt zurück, wenn der Hub es wieder hat.',
+    theme_import: 'Theme importieren',
+    theme_import_replace: 'Importiertes Theme ersetzen',
+    theme_import_remove: 'Importiertes Theme entfernen',
+    theme_imported_hint: 'Aus einer Datei importiert, nur auf diesem Gerät.',
+    theme_file_too_large: 'Diese Datei ist zu groß für ein Theme.',
+    theme_file_not_json: 'Diese Datei ist kein Theme: Sie enthält kein gültiges JSON.',
+    theme_file_not_theme:
+      'Diese Datei ist kein Theme für diese App. Sie braucht „name“, „base“ („dark“ oder „light“) und „tokens“.',
+    theme_file_no_colour: 'Dieses Theme hat keine Farbe, die diese App verwenden kann.',
+    theme_file_bad_value:
+      'Dieses Theme wurde nicht importiert: Die App kann den Wert für {token} nicht verwenden.',
+    theme_contrast_title: 'Dieses Theme ist vielleicht schwer lesbar',
+    theme_contrast_message: 'Einige Teile haben zu wenig Kontrast zu ihrem Hintergrund.',
+    theme_contrast_ratio: '{part}: {ratio}:1, nötig sind mindestens {target}:1',
+    theme_contrast_use: 'Trotzdem verwenden',
+    theme_part_text: 'Text',
+    theme_part_secondary: 'Sekundärer Text',
+    theme_part_links: 'Links, Abschnittstitel und Tastaturfokus',
+    theme_part_status: 'Status- und Fehlerfarben',
+    theme_part_buttons: 'Schaltflächen und ausgewählte Elemente',
+    theme_part_power: 'Schaltflächen zum Ausschalten und Löschen',
+    theme_part_messages: 'Kurze Meldungen unten',
+    theme_part_borders: 'Ränder von Feldern und Schaltflächen',
+    theme_part_equipment: 'Bedienfeld der Geräte',
     about: 'Über',
     version: 'Version',
     licences: 'Lizenzen',

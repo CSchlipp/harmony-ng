@@ -403,7 +403,9 @@ void stock_label(int x,int y,int w,int h,const char *label,uint16_t color) {
 }
 
 static const char *home_title(ui_view_t page) {
-    return tr(!home_has_pages() ? STR_ACTIVITIES : page == VIEW_MUSIC ? STR_PAGE_MUSIC : STR_PAGE_WATCH);
+    int p = home_page_index(page);
+    if (home_has_pages() && g_rf_act_page_count) return g_home_page_names[p];
+    return tr(!home_has_pages() ? STR_ACTIVITIES : p ? STR_PAGE_MUSIC : STR_PAGE_WATCH);
 }
 
 static void render_footer_title(const header_layout_t *l) {
@@ -509,6 +511,57 @@ static void draw_battery_percent(int x, int y, int percent, uint16_t color) {
             for (int col = 0; col < w; col++)
                 if (bits[row] & (1 << (w-1-col))) fb_fill_rect(x+col, y+row, 1, 1, color);
         x += w + 1;
+    }
+}
+
+/* The icon with its level as a number inside, without a percent sign, in the 15 by 7 pixels
+ * inside the shell: 100 has narrower zeros, so that it does not touch the shell. filled: a solid
+ * body, bright up to the level, and digits in the color on_level on the bright part. Otherwise the
+ * icon's own shell, with the level in a darker shade behind the digits. */
+static void draw_battery_number(int x, int y, int percent, uint16_t color, uint16_t bar, uint16_t on_level,
+                                bool filled) {
+    static const uint8_t glyphs[10][7] = {
+        {14,17,17,17,17,17,14}, {2,6,2,2,2,2,7},       {14,17,1,2,4,8,31},   {31,2,4,2,1,17,14},
+        {2,6,10,18,31,2,2},     {31,16,30,1,1,17,14},  {6,8,16,30,17,17,14}, {31,1,2,4,8,8,8},
+        {14,17,17,14,17,17,14}, {14,17,17,15,1,2,12}
+    };
+    static const uint8_t narrow_zero[7] = {6,9,9,9,9,9,6};
+    enum { BODY_W = BATT_W - 2, INSIDE_W = BODY_W - 4 };
+    status_mask(x, y, BATT_W, BATT_H, status_battery, filled ? color : RGB_WHITE);
+    int level; /* first column past the level */
+    if (filled) {
+        level = BODY_W * percent / 100;
+        if (level < 2) level = 2;
+        uint16_t empty = fb_mix(bar, RGB_WHITE, 10);
+        for (int j = 0; j < BATT_H; j++) {
+            for (int i = 0; i < BODY_W; i++) {
+                int ex = i < BODY_W - 1 - i ? i : BODY_W - 1 - i, ey = j < BATT_H - 1 - j ? j : BATT_H - 1 - j;
+                if (ex + ey == 0) continue; /* a cut corner, softened beside it */
+                uint16_t ink = i < level ? color : empty;
+                fb_fill_rect(x + i, y + j, 1, 1, ex + ey == 1 ? fb_mix(bar, ink, 18) : ink);
+            }
+        }
+    } else {
+        level = INSIDE_W * percent / 100;
+        if (level < 1) level = 1;
+        uint16_t shade = fb_mix(bar, color, color == RGB_WHITE ? 12 : 18);
+        fb_round(x + 2, y + 2, level, BATT_H - 4, 1, shade, shade);
+        level += 2;
+    }
+
+    char digits[4];
+    snprintf(digits, sizeof(digits), "%d", percent);
+    int digit_w = percent == 100 ? 4 : 5, width = -1; /* a 1 has 3 columns */
+    for (const char *p = digits; *p; p++) width += (*p == '1' ? 3 : digit_w) + 1;
+    int col = (BODY_W - width) / 2;
+    for (const char *p = digits; *p; p++) {
+        int w = *p == '1' ? 3 : digit_w;
+        const uint8_t *bits = w == 4 ? narrow_zero : glyphs[*p - '0'];
+        for (int row = 0; row < 7; row++)
+            for (int k = 0; k < w; k++)
+                if (bits[row] & (1 << (w - 1 - k)))
+                    fb_fill_rect(x + col + k, y + 2 + row, 1, 1, filled && col + k < level ? on_level : RGB_WHITE);
+        col += w + 1;
     }
 }
 
@@ -644,6 +697,11 @@ static void draw_header(ui_view_t page, bool live) {
     uint16_t fill = g_battery_info.charging ? RGB_TEAL : pct <= 20 ? RGB_RED : RGB_WHITE;
     if (g_battery_display == BATTERY_DISPLAY_PERCENT) {
         draw_battery_percent(bx, by + 1, pct, fill);
+    } else if (g_battery_display != BATTERY_DISPLAY_ICON) {
+        uint16_t bar = footer ? g_theme.pal.status_bg : RGB_HEADER;
+        /* the bar's color can be close to the accent (Original: green on cyan) */
+        draw_battery_number(bx, by, pct, fill, bar, g_battery_info.charging ? g_theme.pal.on_accent : bar,
+                            g_battery_display == BATTERY_DISPLAY_FILLED);
     } else {
         status_mask(bx, by, BATT_W, BATT_H, status_battery, RGB_WHITE);
         int fw = (BATT_W - 6) * pct / 100;
@@ -726,7 +784,7 @@ int ui_list_page_size(void) {
 }
 
 int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
-    ui_view_t list[8];
+    ui_view_t list[TOP_NAV_MAX];
     int n = 0;
     if (!is_remote_paired()) {
         list[n++] = VIEW_NOT_PAIRED;
@@ -735,7 +793,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         bool has_acts = has_configured_activities();
         bool running = remote_activity_running();
         if (has_acts) list[n++] = VIEW_ACTIVITIES;
-        if (home_has_pages()) list[n++] = VIEW_MUSIC;
+        for (int p = 1; has_acts && p < home_page_count(); p++) list[n++] = home_page_view(p);
         if (app_page_id()) list[n++] = VIEW_APP;
         if (running) {
             list[n++] = VIEW_DEVICES;
@@ -781,7 +839,7 @@ static int header_margin(const header_layout_t *l, bool lower) {
 
 /* Preserve the 18px stroke even alongside the longest translated warning.
  * Only the space between dots tightens. */
-enum { MAX_BAR_PAGES = 8, MAX_TRACK_W = PAGE_MARK_W + (MAX_BAR_PAGES - 1) * 8 };
+enum { MAX_BAR_PAGES = TOP_NAV_MAX, MAX_TRACK_W = PAGE_MARK_W + (MAX_BAR_PAGES - 1) * 8 };
 static int track_pitch(const header_layout_t *l, int pages) {
     if (pages < 2 || pages > MAX_BAR_PAGES) return 0;
     int space = FB_WIDTH - 2 * (header_margin(l, true) + 3) - PAGE_MARK_W;
@@ -806,7 +864,7 @@ static const char *page_title(ui_view_t page) {
     if (ui_help_active() || ui_sleep_active()) return NULL;
     switch (page) {
         case VIEW_ACTIVITIES:
-        case VIEW_MUSIC:          return home_title(page);
+        case VIEW_PAGE_2: case VIEW_PAGE_3: case VIEW_PAGE_4: return home_title(page);
         case VIEW_APP:            return app_page_name();
         case VIEW_DEVICE_BROWSER: return tr(STR_DEVICES);
         case VIEW_SETTINGS:       return tr(STR_SETTINGS);
@@ -925,8 +983,8 @@ static void draw_page_title(const header_layout_t *l, ui_view_t page) {
     int cur = 0;
     int pages = activity_pages(&cur);
     if (page != ui_current_page() && page != VIEW_GESTURES) {
-        ui_view_t views[8];
-        pages = ui_top_nav_pages(views, 8, NULL);
+        ui_view_t views[TOP_NAV_MAX];
+        pages = ui_top_nav_pages(views, TOP_NAV_MAX, NULL);
         for (int i = 0; i < pages; i++) if (views[i] == page) cur = i;
     }
     s_heading = (ui_heading_t){0};
@@ -1243,7 +1301,7 @@ void render_adjacent_page(ui_view_t page) {
     draw_header(page, false);
     switch (page) {
         case VIEW_ACTIVITIES:
-        case VIEW_MUSIC:          render_activities_page(page); break;
+        case VIEW_PAGE_2: case VIEW_PAGE_3: case VIEW_PAGE_4: render_activities_page(page); break;
         case VIEW_APP:            break; /* its app is not running yet */
         case VIEW_DEVICES:        render_devices_screen(); break;
         case VIEW_GESTURES:       render_gestures_screen(); break;
@@ -1386,7 +1444,7 @@ void render_frame(void) {
 
 /* What the frame shows, for the frame timing log */
 static const char *screen_name(void) {
-    static const char *views[VIEW_COUNT] = { "activities", "activity", "settings", "pairing", "not-paired", "devices", "numpad", "favorites", "gestures", "activities", "app-page" };
+    static const char *views[VIEW_COUNT] = { "activities", "activity", "settings", "pairing", "not-paired", "devices", "numpad", "favorites", "gestures", "activities", "activities", "activities", "app-page" };
     static char name[32];
     if (g_is_ota_updating) return "ota";
     if (g_is_syncing_config) return "sync";

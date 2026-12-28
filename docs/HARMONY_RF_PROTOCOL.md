@@ -286,6 +286,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x4A` | `RF_MSG_STEP_STATE` | Hub -> Remote | The step a running activity switch is at, and its result (no ACK); only to remotes that report `RF_CAP9_STEP_STATE` in `VERSION_REPORT` `payload[9]` |
 | `0x4B` | `RF_MSG_FIX_REQUEST` | Remote -> Hub | Help: the list of single fixes of the running activity, or one fix of it |
 | `0x4C` | `RF_MSG_FIX_STATUS` | Hub -> Remote | Help: the list's entries, or what came of a fix (ACK'd except `heard`); sent only in reply to `RF_MSG_FIX_REQUEST` |
+| `0x4D` | `RF_MSG_ACT_PAGE` | Hub -> Remote | A page of the activity list: its name and its activities (ACK'd); only to remotes that report `RF_CAP9_ACT_PAGES` in `VERSION_REPORT` `payload[9]` |
 
 The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_CONFIG_BACKUP`, `RF_MSG_VERSION_REPORT`, `RF_MSG_UNIT_ID` and `RF_MSG_OTA_REQUEST`; the Hub answers each of them with `RF_MSG_ACK` all the same (not the first two while an RF OTA runs).
 
@@ -383,16 +384,17 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
     (`RF_MSG_HA_TEXT` `4`), and the state fields `mode` and `fan_mode`. To a remote without the bit
     the Hub sends such a slider as not sendable (`0xF`), since it would set the target by the percent,
     and no `4`. The bit makes the Hub push again too.
+  - `0x40` (`RF_CAP9_ACT_PAGES`): takes `RF_MSG_ACT_PAGE`. The bit makes the Hub push again too.
 - `payload[10]`: the remote plugin (app) API the remote runs (`RF_REMOTE_PLUGIN_API`), `0` = none.
 - `payload[11]`: the theme package API (`RF_REMOTE_THEME_API`), `0` = none. Both are `0` on the
   stock kernel (read from `uname` at each report, like `RF_CAP_TIME64_KERNEL`): the Hub offers
-  such a remote neither themes nor apps. The Hub keeps them in memory only and shows them as
+  such a remote neither themes nor apps. The Hub keeps them in the slot's version file and shows them as
   `plugin_api` and `theme_api` in `GET /api/rf/status`. Versions, not capability bits: a newer
   API (more gateway calls, more theme fields) raises the number, and the Hub sends a package only
   to a remote whose number is at least the manifest's `api` (`theme_api` for a theme). Such a
   remote sends 12 bytes.
 
-The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9` when it is not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
+The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `plugin_api` and `theme_api` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
 
 #### `RF_MSG_DEVICE_CMD_ICONS` (`0x46`, Hub -> Remote, ACK'd)
 Sent only to remotes reporting `RF_CAP9_DEVICE_ICONS` (`0x01` in `VERSION_REPORT` `payload[9]`), and only for runs of consecutive entries that have an icon or a flag. Each frame follows the `RF_MSG_DEVICE_CMD_CHUNK` (`0x12`) frames of the entries it covers: the Hub sends a run when a later entry with an icon or a flag does not follow it directly, after its seventh entry, or at the end of the page, so the frame can come between the `0x12` frames of one device (for entries 0 to 6, after entry 7's `0x12`):
@@ -470,6 +472,17 @@ music activity, in the config push after the button list; only to remotes that r
   `RF_MSG_BUTTON_PRESS`), in the order Up, Down, Left (previous page), Right (next page), Select,
   Back (`RF_NAV_ROLE_UP`..`RF_NAV_ROLE_BACK`); `0` for a role without a key. The frame is then 25
   bytes long. A remote whose software predates it ignores the bit and the bytes
+
+#### `RF_MSG_ACT_PAGE` (`0x4D`)
+Hub -> remote, in the config push after the activities, one frame per page the user named (`page` of the
+activities, docs/API.md 4.6); only to remotes that report `RF_CAP9_ACT_PAGES`, none when no activity
+has a page. The remote's **Activity Pages** setting then shows these instead of Watch and Music:
+- `payload[0]`: page, `0` first; `payload[1]`: pages, at most 4 (`RF_ACT_PAGES_MAX`)
+- `payload[2..5]`: its activities, little-endian, bit `n` for activity `n` of `RF_MSG_ACTIVITY_LIST_CHUNK`
+- `payload[6..24]`: its name, UTF-8, NUL-padded
+
+The pages are in the order in which the activities first name them. An activity without a page, or
+with a fifth name, is on the first page.
 
 #### `RF_MSG_CONFIRM_KEY` (`0x36`)
 Hub -> remote, in the config push after `RF_MSG_ACT_FLAGS`; only to remotes that report

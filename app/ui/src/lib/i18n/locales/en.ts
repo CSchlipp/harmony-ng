@@ -2225,6 +2225,8 @@ const en = {
     remove: 'Remove',
     pick_title: 'Link to {name}',
     none: 'There is no other device.',
+    full: '{name} has {max} links, the most a device can have. Untick one to link another device.',
+    other_full: 'Already has {max} links.',
   },
   device_settings: {
     details: 'Details',
@@ -2347,7 +2349,8 @@ const en = {
       'Start pairing, then on the TV or box search for Bluetooth devices and pick the name above. Once paired, the host is linked to this device.',
     bt_reconnect: 'Reconnect',
     bt_auto_reconnect: 'Reconnect by itself',
-    bt_auto_reconnect_detail: 'The Hub connects to the host again when a command wakes it.',
+    bt_auto_reconnect_detail:
+      'The Hub connects to the host when an activity with this device starts and when a key is sent to the device.',
     bt_identity: 'Advertised identity',
     bt_identity_help:
       'What the Hub shows the host when it connects as a keyboard: its Bluetooth name and the vendor and product ids of its SDP Device ID record. Leave a field empty for the Hub default. Set them before pairing or connecting the host to the device.',
@@ -2360,13 +2363,15 @@ const en = {
     bt_id_invalid: 'A vendor or product ID is 1 to 4 hex digits, such as 0x000D.',
     bt_trigger: 'Reconnect after',
     bt_trigger_hint:
-      'The command that wakes the host, such as the PowerOn of the smart plug it is on.',
-    bt_trigger_any: 'Any key sent to this device',
+      'The command that wakes the host, such as the PowerOn of the smart plug it is on. The Hub then waits for it, not for the activity start.',
+    bt_trigger_any: 'The activity start or any key sent to this device',
     bt_trigger_any_device: '{command} on any device',
     bt_delay: 'Wait before reconnecting (s)',
-    bt_delay_hint: 'After the command above. A key sent to the device reconnects at once.',
+    bt_delay_hint:
+      'After the command above. The activity start and a key sent to the device connect at once.',
     bt_duration: 'Keep trying for (s)',
-    bt_duration_hint: '0: as long as the activity runs.',
+    bt_duration_hint:
+      '0: as long as the activity runs, but at most 120 s for the connect at the activity start.',
     calibrate: 'Measure the delay',
     calibrate_intro:
       'Turn the device off, then start: the Hub sends the command below and times how long the host takes to connect.',
@@ -2482,6 +2487,16 @@ const en = {
     name_required: 'Give the activity a name.',
     order: 'Display order',
     order_hint: 'Lower numbers come first, on the remotes too.',
+    page: 'Page on the remote',
+    page_hint_first:
+      'For example Movies: gives the activity list of a touchscreen remote pages of your own. Turn on Activity Pages on the remote.',
+    page_hint_none: 'Without a page it is on the first one, {page}.',
+    page_hint: 'Up to {max} pages, on touchscreen remotes with Activity Pages on.',
+    page_hint_full: 'There are {max} pages already, so it would be on the first one, {page}.',
+    page_hint_pushes_out:
+      'Only {max} pages fit: {page} would not be shown, and its activities would be on the first one, {first}.',
+    page_too_long: 'This name is too long for the remote.',
+    pages_used: 'Pages in use',
     more_icons: 'More icons',
     icon: 'Icon',
     power_order: 'Power-on order',
@@ -2647,6 +2662,9 @@ const en = {
     state_never: 'The device’s state never shows this after this command: choose another one.',
     state_seconds: 'For at most (seconds)',
     state_seconds_hint: 'A network check or Home Assistant can notice a change some seconds late.',
+    suggest_wait:
+      'After this command the Hub only waits {wait} s. It can also wait until the device’s state shows “{state}”, for {limit} s at most. The fixed wait stays.',
+    suggest_wait_take: 'Also wait for the state',
     if_it_fails: 'If it fails',
     fail_go_on: 'Go on with the next step',
     fail_retry: 'Send it once more',
@@ -2682,6 +2700,7 @@ const en = {
     },
     inputs: 'Inputs',
     problem_name_missing: 'The activity has no name.',
+    problem_page_too_long: 'The name of the page is too long.',
     problem_device_missing: 'Device {device} is no longer on the Hub: remove it from the devices.',
     problem_step_device_missing:
       '{sequence}, step {step}: its device is no longer on the Hub ({command}).',
@@ -3807,6 +3826,29 @@ const en = {
     theme_plugin_hint: 'A theme plugin of this Hub.',
     theme_plugin_missing:
       'This Hub does not list this theme now. It comes back when the Hub has it again.',
+    theme_import: 'Import a theme',
+    theme_import_replace: 'Replace the imported theme',
+    theme_import_remove: 'Remove the imported theme',
+    theme_imported_hint: 'Imported from a file, on this device only.',
+    theme_file_too_large: 'This file is too large for a theme.',
+    theme_file_not_json: 'This file is not a theme: it is not valid JSON.',
+    theme_file_not_theme:
+      'This file is not a theme for this app. It needs a “name”, a “base” (“dark” or “light”) and “tokens”.',
+    theme_file_no_colour: 'This theme has no colour that this app can use.',
+    theme_file_bad_value: 'This theme was not imported: the app cannot use its value for {token}.',
+    theme_contrast_title: 'This theme may be hard to read',
+    theme_contrast_message: 'Some parts have too little contrast with their background.',
+    theme_contrast_ratio: '{part}: {ratio}:1, at least {target}:1 is needed',
+    theme_contrast_use: 'Use it anyway',
+    theme_part_text: 'Text',
+    theme_part_secondary: 'Secondary text',
+    theme_part_links: 'Links, section titles and keyboard focus',
+    theme_part_status: 'Status and error colours',
+    theme_part_buttons: 'Buttons and selected items',
+    theme_part_power: 'Power and delete buttons',
+    theme_part_messages: 'Short messages at the bottom',
+    theme_part_borders: 'Borders of fields and buttons',
+    theme_part_equipment: 'Device control panel',
     about: 'About',
     version: 'Version',
     licences: 'Licences',

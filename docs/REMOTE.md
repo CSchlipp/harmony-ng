@@ -336,11 +336,18 @@ Live hardware telemetry was captured via battery ADC moving-average tracking (`/
 
 ## Status Bar
 
-Settings > POWER > Battery display selects **Icon** (default) or **Percent**. The modes
-are mutually exclusive and use the same 21-pixel slot in the status bar, leaving the clock
-and connection warnings unchanged. Compact percentage digits use the charging/low-battery
-color of the icon. The choice is saved locally in `battery_display` (0 or 1); it does not
-change the battery estimate, sampling schedule or RF protocol.
+Settings > POWER > Battery display selects one of four modes:
+
+| Mode | `battery_display` | What it shows |
+|---|---|---|
+| **Icon** (default) | 0 | A battery filled up to its level |
+| **Percent** | 1 | The percentage as compact digits, in the charging/low-battery color of the icon |
+| **Filled + %** | 2 | A solid battery, bright up to its level, with the number inside |
+| **Icon + %** | 3 | The outline of a battery with the number inside and the level in a darker shade behind it |
+
+All four use the same 21-pixel slot in the status bar, leaving the title, the clock and the
+connection warnings unchanged. Inside the battery the number has no percent sign, so that 100 fits. The choice is saved locally
+in `battery_display`; it does not change the battery estimate, sampling schedule or RF protocol.
 
 ## Physical Button Navigation
 
@@ -439,7 +446,7 @@ Tap the page heading, swipe left to right or press Back to return to the categor
 - **`Sync Config from Hub`**: shows the config version (`[NEW]` when the Hub has a newer one) and asks the Hub for a full config push.
 - **`Activity Order`**: `[ YOURS ]` (the Hub's order) or `[ MOST USED ]`.
 - **`Number Pad`**: `[ ON ]` (default) or `[ OFF ]`: the number pad of every activity (an activity can also turn its own off in the web UI, `numpadDisabled`). Kept by the Hub as `numpadEnabled` of the remote settings.
-- **`Activity Pages`**: `[ OFF ]` (default) or `[ ON ]`: the activity list as two pages, **Watch** and **Music**, side by side. A right-to-left swipe goes from Watch to Music, and the next one to the running activity's commands (or the Device Browser). Each page has its own dot in the status bar, scrolls on its own and keeps the order chosen under `Activity Order`. The `Activities` key opens the page of the running activity, Watch when nothing runs. The Hub says which activities are music: those of type `ListenToMusic`. When the type names no kind (`Custom`, which the web UIs give a new activity), the icon decides: one with the Music, Sonos or Hi-Fi icon is on Music. The name counts only with the Custom icon or a picture of your own ("Listen to Music", "Musik hören", "Vinyl"). A new activity starts with the TV icon, so it is on Watch until you choose another one. Every other activity is on Watch. It stays one list when all activities are of one kind, when the Hub's software predates the setting, and in the **Carousel** layout, whose cards already use the sideways swipe (the music cards come last there). A local key of the remote (`activity_pages` in `/data/remote_settings.conf`): the Hub does not keep or push it.
+- **`Activity Pages`**: `[ OFF ]` (default) or `[ ON ]`: the activity list as two pages, **Watch** and **Music**, side by side. A right-to-left swipe goes from Watch to Music, and the next one to the running activity's commands (or the Device Browser). Each page has its own dot in the status bar, scrolls on its own and keeps the order chosen under `Activity Order`. The `Activities` key opens the page of the running activity, Watch when nothing runs. The Hub says which activities are music: those of type `ListenToMusic`. When the type names no kind (`Custom`, which the web UIs give a new activity), the icon decides: one with the Music, Sonos or Hi-Fi icon is on Music. The name counts only with the Custom icon or a picture of your own ("Listen to Music", "Musik hören", "Vinyl"). A new activity starts with the TV icon, so it is on Watch until you choose another one. Every other activity is on Watch. It stays one list when all activities are of one kind, when the Hub's software predates the setting, and in the **Carousel** layout, whose cards already use the sideways swipe (the music cards come last there). With pages of your own (**Page on the remote** in the web app's activity editor, `page` in docs/API.md 4.6) it shows those instead, at most four, with their names and in the order of the activities. A local key of the remote (`activity_pages` in `/data/remote_settings.conf`): the Hub does not keep or push it.
 - **`<App> page`** (for example `Weather page`): `[ OFF ]` (default) or `[ ON ]`. Shown only while an installed app can be a page (`"page": true` in its manifest). Puts that app after the activities as a main page with its own dot: a right-to-left swipe from the last activity page opens it, and a swipe past its last page goes on to the running activity's commands (or the Device Browser). With more than one such app, each tap picks the next one, then off. A local key of the remote (`app_page` in `/data/remote_settings.conf`): the Hub does not keep or push it. See [REMOTE_PLUGINS.md](REMOTE_PLUGINS.md), section 5.
 - **`Row Height`**: `[ NORMAL ]`, `[ LARGE ]` (8 px more) or `[ X-LARGE ]` (16 px more), for the rows of the command and device lists and the screen buttons of an activity, on top of the height Text size gives them. With `[ LARGE ]` or `[ X-LARGE ]`, a favourite or a screen button of a third of the width is a tile at least as tall as it is wide, with a larger icon, and the icons of the device list and of a device's page grow with the row, less next to a long name (neither in the Original themes). Fewer rows then fit on a page. A local key of the remote (`row_size` in `/data/remote_settings.conf`): the Hub does not keep or push it.
 
@@ -516,7 +523,7 @@ settings does not restore the schedule. The schedule itself uses no extra RF fie
 - **Battery level** shows the percentage. Tap the row for voltage and charging state.
   - The percentage (`remote_battery.c`): the voltage maps to a curve through the stock firmware's points for this remote (3.55 V shutdown = 0 %, 3.70 V = 30 %, 3.85 V = 75 %, 3.90 V = 90 %, 3.95 V and up = 100 %, linear between them).
   - The voltage sags under load, so with the screen on the percentage falls by at most one point per 2 minutes; a reading after 30 s with the screen off sets it. A restart of `remote_ui` without a reboot (an update or **Restart remote** on battery, a crash) goes on from the last percentage, kept in `/tmp/remote_battery_state` for 10 minutes.
-- **Battery display** switches between an icon and a percentage in the status bar.
+- **Battery display** switches between an icon, a percentage and two icons with the number inside in the status bar.
 - **Suspend** opens a 10-second countdown. Choose Cancel or Sleep now. On USB power it refuses ("Unplug USB first!"), on the cradle it only blanks the screen, and it does not suspend while a sync, an update, a pairing or an activity switch runs.
 
 ### 5. System
