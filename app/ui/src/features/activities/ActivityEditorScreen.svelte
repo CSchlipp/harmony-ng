@@ -34,13 +34,11 @@
     draftFromActivity,
     hasNewWarning,
     inputCount,
-    pageNames,
     pageTooLong,
     proposeInputs,
     withoutProposed,
     type ActivityDraft,
     type DraftProblem,
-    type PagesInUse,
     type ProposedInputs,
   } from './draft';
   import { ActivityButtons } from './editor/activity-buttons.svelte';
@@ -97,8 +95,8 @@
   const devices = $derived<Device[]>([...(inventory.devices ?? [])]);
   let saved = $state<ActivityDraft | null>(null);
   let draft = $state<ActivityDraft | null>(null);
-  /** The pages the activities name, and those the others do. */
-  let pagesInUse = $state.raw<PagesInUse>({ all: [], others: [] });
+  /** The Hub's activities, as last read. */
+  let stored = $state.raw<readonly Activity[]>([]);
   let missing = $state(false);
   let failed = $state(false);
   let current = $state(0);
@@ -127,9 +125,7 @@
   );
   const rules = $derived(hasStepRules(hub));
   const conditions = $derived(hasStepConditions(hub));
-  const pages = $derived(
-    hub.snapshot?.hub.capabilities.includes('activity_pages') ? pagesInUse : undefined,
-  );
+  const hasPages = $derived(hub.snapshot?.hub.capabilities.includes('activity_pages') === true);
   const problems = $derived(draft ? checkDraft(draft, inventory.devices, rules) : []);
   /** The first problem that keeps the activity from being saved. */
   const blocking = $derived(problems.find((problem) => problem.level === 'error'));
@@ -166,10 +162,7 @@
   function show({ address, activities }: Read): void | false {
     if (address !== opening) return false;
     const opened = openDraft(activities, params);
-    pagesInUse = {
-      all: pageNames(activities),
-      others: pageNames(activities.filter((activity) => activity.id !== editId)),
-    };
+    stored = activities;
     missing = opened === null;
     failed = false;
     // A copy or a new activity is not on the Hub: a change made there leaves it as it is.
@@ -446,7 +439,7 @@
     <!-- Off while saving: the editor closes on the answer, which would lose a later edit. -->
     <fieldset disabled={saving} bind:this={stepElement}>
       {#if step === 'name'}
-        <NameStep bind:draft showErrors={tried} {pages} {http} />
+        <NameStep bind:draft showErrors={tried} activities={hasPages ? stored : undefined} {http} />
       {:else if step === 'devices'}
         <DevicesStep bind:draft {devices} />
       {:else if step === 'inputs'}

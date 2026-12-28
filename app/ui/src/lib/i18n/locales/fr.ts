@@ -2557,6 +2557,8 @@ const fr: Catalog = {
     page_hint:
       'Jusqu’à {max} pages, sur les télécommandes à écran tactile où « Pages séparées » est activé.',
     page_hint_full: 'Il y a déjà {max} pages : elle serait donc sur la première, {page}.',
+    page_hint_pushes_out:
+      'Il n’y a de place que pour {max} pages : {page} ne serait pas affichée et ses activités seraient sur la première, {first}.',
     page_too_long: 'Ce nom est trop long pour la télécommande.',
     pages_used: 'Pages utilisées',
     more_icons: 'Plus d’icônes',

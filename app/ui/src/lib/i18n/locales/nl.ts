@@ -2553,6 +2553,8 @@ const nl: Catalog = {
     page_hint:
       'Tot {max} pagina’s, op afstandsbedieningen met aanraakscherm waarop ‘Aparte pagina’s’ aanstaat.',
     page_hint_full: 'Er zijn al {max} pagina’s, dus deze zou op de eerste staan, {page}.',
+    page_hint_pushes_out:
+      'Er passen maar {max} pagina’s: {page} zou niet te zien zijn, en de activiteiten daarvan zouden op de eerste staan, {first}.',
     page_too_long: 'Deze naam is te lang voor de afstandsbediening.',
     pages_used: 'Gebruikte pagina’s',
     more_icons: 'Meer pictogrammen',

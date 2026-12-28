@@ -2570,6 +2570,8 @@ const de: Catalog = {
     page_hint:
       'Bis zu {max} Seiten, auf Fernbedienungen mit Touchscreen, auf denen „Getrennte Seiten“ eingeschaltet ist.',
     page_hint_full: 'Es gibt schon {max} Seiten, daher stünde sie auf der ersten, {page}.',
+    page_hint_pushes_out:
+      'Es passen nur {max} Seiten: {page} würde nicht angezeigt, und die Aktionen davon stünden auf der ersten, {first}.',
     page_too_long: 'Dieser Name ist zu lang für die Fernbedienung.',
     pages_used: 'Verwendete Seiten',
     more_icons: 'Weitere Symbole',

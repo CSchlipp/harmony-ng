@@ -2530,6 +2530,8 @@ const es: Catalog = {
     page_hint:
       'Hasta {max} páginas, en los mandos con pantalla táctil que tienen activado «Páginas aparte».',
     page_hint_full: 'Ya hay {max} páginas, así que estaría en la primera, {page}.',
+    page_hint_pushes_out:
+      'Solo caben {max} páginas: {page} no se mostraría y sus actividades estarían en la primera, {first}.',
     page_too_long: 'Este nombre es demasiado largo para el mando.',
     pages_used: 'Páginas en uso',
     more_icons: 'Más iconos',

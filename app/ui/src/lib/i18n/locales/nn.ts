@@ -2527,6 +2527,8 @@ const nn: Catalog = {
     page_hint:
       'Opptil {max} sider, på fjernkontrollar med berøringsskjerm der «Activity pages» er på.',
     page_hint_full: 'Det er alt {max} sider, så han ville vore på den første, {page}.',
+    page_hint_pushes_out:
+      'Det er berre plass til {max} sider: {page} ville ikkje blitt vist, og aktivitetane der ville vore på den første, {first}.',
     page_too_long: 'Dette namnet er for langt for fjernkontrollen.',
     pages_used: 'Sider i bruk',
     more_icons: 'Fleire ikon',

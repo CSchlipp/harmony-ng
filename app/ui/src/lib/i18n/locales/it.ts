@@ -2533,6 +2533,8 @@ const it: Catalog = {
     page_hint:
       'Fino a {max} pagine, sui telecomandi con touchscreen in cui «Pagine separate» è attivo.',
     page_hint_full: 'Ci sono già {max} pagine, quindi sarebbe sulla prima, {page}.',
+    page_hint_pushes_out:
+      'C’è posto solo per {max} pagine: {page} non verrebbe mostrata e le sue attività sarebbero sulla prima, {first}.',
     page_too_long: 'Questo nome è troppo lungo per il telecomando.',
     pages_used: 'Pagine in uso',
     more_icons: 'Altre icone',

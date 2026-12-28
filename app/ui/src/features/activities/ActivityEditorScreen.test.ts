@@ -1577,11 +1577,11 @@ describe('ActivityEditorScreen, Save on every step of an existing activity', () 
 });
 
 describe('ActivityEditorScreen, the page on the remote', () => {
-  const on = (id: string, page?: string): Activity => ({
+  const on = (id: string, page?: string, order = Number(id)): Activity => ({
     ...music,
     id,
     name: `Activity ${id}`,
-    order: Number(id),
+    order,
     ...(page !== undefined && { page }),
   });
   const field = () => screen.getByRole('textbox', { name: 'Page on the remote' });
@@ -1647,14 +1647,57 @@ describe('ActivityEditorScreen, the page on the remote', () => {
     expect(screen.queryByRole('group', { name: 'Pages in use' })).toBeNull();
   });
 
-  it('says where a fifth page leaves the activity, and not for one of the four', async () => {
-    await edit(on('1', 'TV'), on('2'), on('3', 'Theater'), on('4', 'Music'), on('5', 'Kids'));
+  it('says that a fifth page leaves the activity on the first one', async () => {
+    await edit(
+      on('1', 'TV'),
+      on('2', '', 6),
+      on('3', 'Theater'),
+      on('4', 'Music'),
+      on('5', 'Kids'),
+    );
     await userEvent.type(field(), 'Games');
     expect(field()).toHaveAccessibleDescription(/^There are 4 pages already.*first one, TV\.$/);
 
     await userEvent.clear(field());
     await userEvent.type(field(), 'Kids');
     expect(field()).toHaveAccessibleDescription(/^Up to 4 pages/);
+  });
+
+  it('names the page that an earlier activity pushes out, and follows its display order', async () => {
+    await edit(
+      on('1', 'TV'),
+      on('2', '', 0),
+      on('3', 'Theater'),
+      on('4', 'Music'),
+      on('5', 'Kids'),
+    );
+    await userEvent.type(field(), 'Games');
+    expect(field()).toHaveAccessibleDescription(
+      'Only 4 pages fit: Kids would not be shown, and its activities would be on the first one, Games.',
+    );
+
+    const more = screen.getByRole('button', { name: 'More: Display order' });
+    for (let order = 0; order < 6; order++) await userEvent.click(more);
+    expect(field()).toHaveAccessibleDescription(/^There are 4 pages already.*first one, TV\.$/);
+  });
+
+  it('says so for the fifth page of another activity too', async () => {
+    await edit(
+      ...['TV', 'Theater', 'Music', 'Kids', 'Games'].map((page, i) => on(`${i + 3}`, page)),
+      on('2', '', 9),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Games' }));
+
+    expect(field()).toHaveAccessibleDescription(/^There are 4 pages already.*first one, TV\.$/);
+  });
+
+  it('takes the spelling of the other activities when only the case differs', async () => {
+    const { saves } = await edit(on('1', 'TV'), on('2'));
+    await userEvent.type(field(), 'tv');
+    await save();
+
+    expect(field()).toHaveValue('TV');
+    expect(saves[0]).toMatchObject({ id: '2', page: 'TV' });
   });
 
   it('lets the only activity of a page rename it, with four pages in use', async () => {

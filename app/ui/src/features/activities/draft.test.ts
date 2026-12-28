@@ -13,6 +13,8 @@ import {
   newDraft,
   nextOrder,
   pageNames,
+  pagePlaces,
+  sharedPageName,
   powerRole,
   proposedInput,
   proposeInputs,
@@ -440,6 +442,53 @@ describe('the page of an activity', () => {
     const activities = [on('1', 5, 'Music'), on('2', 1, 'TV'), on('3', 2), on('4', 3, 'TV')];
 
     expect(pageNames([...activities, on('5', 4, ''), on('6', 0, 7)])).toEqual(['TV', 'Music']);
+  });
+
+  it('works out the pages of the remote as the Hub does, with the draft in its place', () => {
+    const others = [
+      on('1', 1, 'TV'),
+      on('3', 3, 'Theater'),
+      on('4', 4, 'Music'),
+      on('5', 5, 'Kids'),
+    ];
+    const places = (order: number, page: string, id?: string) =>
+      pagePlaces({ ...newDraft([]), id, order, page }, [...others, on('2', 9)]);
+
+    expect(places(0, 'Games', '2')).toMatchObject({
+      shown: ['Games', 'TV', 'Theater', 'Music'],
+      pushedOut: 'Kids',
+    });
+    expect(places(6, 'Games', '2')).toMatchObject({
+      others: ['TV', 'Theater', 'Music', 'Kids'],
+      shown: ['TV', 'Theater', 'Music', 'Kids'],
+      pushedOut: undefined,
+    });
+    // a page that did not fit before is not pushed out by this activity
+    const five = [...others, on('6', 6, 'Games'), on('2', 9)];
+    expect(pagePlaces({ ...newDraft([]), id: '2', order: 9, page: 'TV' }, five).pushedOut).toBe(
+      undefined,
+    );
+    // of the same Display Order: in its own place, and a new one after the others
+    const tied = [on('1', 1, 'TV'), on('2', 1), on('3', 1, 'Theater')];
+    const draft = { ...newDraft([]), order: 1, page: 'Games' };
+    expect(pagePlaces({ ...draft, id: '2' }, tied).shown).toEqual(['TV', 'Games', 'Theater']);
+    expect(pagePlaces(draft, tied).shown).toEqual(['TV', 'Theater', 'Games']);
+  });
+
+  it('is spelled as on the other activities, which leaves its only one free to change it', () => {
+    const stored = [on('1', 1, 'TV'), on('2', 2, 'Kids'), on('3', 3, 'Café')];
+    const spelled = (page: string) => sharedPageName({ ...newDraft([]), id: '2', page }, stored);
+
+    expect(['tv ', 'CAFÉ', 'cafe', 'KIDS', ''].map(spelled)).toEqual([
+      'TV',
+      'Café',
+      'cafe',
+      'KIDS',
+      '',
+    ]);
+
+    const both = [...stored, on('4', 4, 'tv')];
+    expect(sharedPageName({ ...newDraft([]), id: '2', page: 'tv' }, both)).toBe('tv');
   });
 
   it('sends it trimmed, and none for an activity that never had one', () => {

@@ -101,18 +101,48 @@ export const MAX_PAGE_BYTES = 19;
 export const pageTooLong = (draft: ActivityDraft): boolean =>
   byteLength(draft.page.trim()) > MAX_PAGE_BYTES;
 
-/** The pages in use: of every activity, and of all but the one being edited. */
-export interface PagesInUse {
-  readonly all: readonly string[];
-  readonly others: readonly string[];
-}
-
 /** The pages the activities name, in the order the remote shows them. */
-export function pageNames(activities: readonly Activity[]): string[] {
+export function pageNames(
+  activities: readonly { readonly order: number; readonly page?: unknown }[],
+): string[] {
   const names = [...activities]
     .sort((a, b) => a.order - b.order)
     .map(({ page }) => (typeof page === 'string' ? page : ''));
   return [...new Set(names.filter((name) => name !== ''))];
+}
+
+/** What saving `draft` does to the pages of the remote. */
+export interface PagePlaces {
+  /** The pages the other activities name. */
+  readonly others: readonly string[];
+  /** The pages the remote then shows: the first ones, in the order of the activities. */
+  readonly shown: readonly string[];
+  /** A page of the others that would be shown without this activity's own. */
+  readonly pushedOut: string | undefined;
+}
+
+export function pagePlaces(draft: ActivityDraft, activities: readonly Activity[]): PagePlaces {
+  const page = sharedPageName(draft, activities);
+  const at = activities.findIndex((activity) => activity.id === draft.id);
+  // As the Hub does: a new activity goes after the others of the same Display Order.
+  const own = { order: draft.order, page };
+  const saved =
+    at < 0 ? [...activities, own] : activities.map((activity, i) => (i === at ? own : activity));
+  const others = pageNames(activities.filter((activity) => activity.id !== draft.id));
+  const shown = pageNames(saved).slice(0, MAX_PAGES);
+  const pushedOut = others.slice(0, MAX_PAGES).find((name) => !shown.includes(name));
+  return { others, shown, pushedOut };
+}
+
+const sameLetters = (a: string, b: string): boolean =>
+  a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
+
+/** The page of `draft`, spelled as the other activities do: "tv" is not a second page beside "TV". */
+export function sharedPageName(draft: ActivityDraft, activities: readonly Activity[]): string {
+  const page = draft.page.trim();
+  const others = pageNames(activities.filter((activity) => activity.id !== draft.id));
+  if (others.includes(page)) return page;
+  return others.find((name) => sameLetters(name, page)) ?? page;
 }
 
 export function saveRequest(draft: ActivityDraft): ActivitySaveRequest {

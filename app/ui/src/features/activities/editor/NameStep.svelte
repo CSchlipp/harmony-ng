@@ -9,7 +9,16 @@
   import { t } from '../../../lib/i18n/index.svelte';
   import ActivityIconGrid from '../ActivityIconGrid.svelte';
   import ActivityIconPicker from '../ActivityIconPicker.svelte';
-  import { MAX_ORDER, MAX_PAGES, pageTooLong, type ActivityDraft, type PagesInUse } from '../draft';
+  import type { Activity } from '../../../lib/services/types';
+  import {
+    MAX_ORDER,
+    MAX_PAGES,
+    pageNames,
+    pagePlaces,
+    pageTooLong,
+    sharedPageName,
+    type ActivityDraft,
+  } from '../draft';
 
   /**
    * Name, Display Order, page and icon (docs/UI_INVENTORY.md 6.08): the 28 icons of the legacy
@@ -19,22 +28,31 @@
     draft: ActivityDraft;
     /** Shows the missing name as an error, once the user tried to go on. */
     showErrors: boolean;
-    /** Absent on a Hub without pages. */
-    pages?: PagesInUse;
+    /** Those on the Hub, for their pages. Absent on a Hub without pages. */
+    activities?: readonly Activity[];
     http?: IconPickerHttp;
   }
 
-  let { draft = $bindable(), showErrors, pages, http }: Props = $props();
+  let { draft = $bindable(), showErrors, activities, http }: Props = $props();
 
   let choosingIcon = $state(false);
   const activity = $derived({ name: draft.name, type: draft.rest.type as string | undefined });
   const page = $derived(draft.page.trim());
+  const stored = $derived(activities ?? []);
+  const pagesInUse = $derived(pageNames(stored));
   const pageHint = $derived.by(() => {
-    const others = pages?.others ?? [];
+    const { others, shown, pushedOut } = pagePlaces(draft, stored);
     if (others.length === 0) return t('activity_editor.page_hint_first');
-    if (page === '') return t('activity_editor.page_hint_none', { page: others[0] });
-    if (others.length >= MAX_PAGES && !others.includes(page)) {
-      return t('activity_editor.page_hint_full', { max: MAX_PAGES, page: others[0] });
+    if (page === '') return t('activity_editor.page_hint_none', { page: shown[0] });
+    if (!shown.includes(sharedPageName(draft, stored))) {
+      return t('activity_editor.page_hint_full', { max: MAX_PAGES, page: shown[0] });
+    }
+    if (pushedOut !== undefined) {
+      return t('activity_editor.page_hint_pushes_out', {
+        max: MAX_PAGES,
+        page: pushedOut,
+        first: shown[0],
+      });
     }
     return t('activity_editor.page_hint', { max: MAX_PAGES });
   });
@@ -54,18 +72,19 @@
     min={0}
     max={MAX_ORDER}
   />
-  {#if pages}
+  {#if activities}
     <div class="page">
       <TextField
         label={t('activity_editor.page')}
         bind:value={draft.page}
         autocomplete="off"
+        onblur={() => (draft.page = sharedPageName(draft, stored))}
         hint={pageHint}
         error={pageTooLong(draft) ? t('activity_editor.page_too_long') : undefined}
       />
-      {#if pages.all.length > 0}
+      {#if pagesInUse.length > 0}
         <div class="names" role="group" aria-label={t('activity_editor.pages_used')}>
-          {#each pages.all as name (name)}
+          {#each pagesInUse as name (name)}
             <Chip
               variant="filter"
               label={name}
