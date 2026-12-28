@@ -136,6 +136,8 @@ int main(void) {
     run_blob("as a blob", RF_BLOB_SENT, RF_BLOB_OK, 300, false);
     run_blob("a remote without the blob kind", RF_BLOB_REFUSED, RF_BLOB_BAD_KIND, 300, true);
     run_blob("another blob on its way", RF_BLOB_LOCAL, 0, 300, true);
+    run_blob("a remote with another blob open", RF_BLOB_REFUSED, RF_BLOB_BUSY, 300, true);
+    run_blob("a remote without room for it", RF_BLOB_REFUSED, RF_BLOB_NO_SPACE, 300, true);
     run_blob("a remote that did not complete it", RF_BLOB_REFUSED, RF_BLOB_INSTALL_FAILED, -1, false);
     run_blob("a remote that is gone", RF_BLOB_NO_ANSWER, 0, -1, false);
     if (s_fail) { printf("[-] test_rf_push_stream: FAILED\n"); return 1; }

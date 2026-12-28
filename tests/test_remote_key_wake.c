@@ -151,6 +151,7 @@ int __wrap_open(const char *path, int flags, ...) {
 /* The number of the newest request about Help's single fixes; the key presses sent */
 static volatile uint8_t s_fix_nr;
 static volatile int s_presses;
+static uint8_t s_ack[25]; /* the payload of the last ACK */
 
 /* Every write to the radio: the re-sync packet (0x12 ...) or a frame (0x20, mode|slot, 0x12, ...) */
 ssize_t __real_write(int fd, const void *buf, size_t n);
@@ -177,7 +178,8 @@ ssize_t __wrap_write(int fd, const void *buf, size_t n) {
                 if (key == RF_KEY_SWIPE_UP) note(b[9] == 0x01 ? "swipe-press" : (b[9] == 0x02 ? "swipe-hold" : "swipe-rel"));
                 else if (key != RF_VOLUMEUP) note("other-key");
                 else note(b[9] == 0x01 ? "press" : (b[9] == 0x02 ? "hold" : "release"));
-            } else if (b[5] == RF_MSG_ACTIVITY_REQUEST) note("activity");
+            } else if (b[5] == RF_MSG_ACK) memcpy(s_ack, &b[7], sizeof(s_ack));
+            else if (b[5] == RF_MSG_ACTIVITY_REQUEST) note("activity");
             else if (b[5] == RF_MSG_SYNC_REQUEST) note("sync");
             else if (b[5] == RF_MSG_FIX_REQUEST) {
                 s_fix_nr = b[7 + 21];
@@ -472,6 +474,23 @@ int main(void) {
     CHECK(wait_screen(true, 2000), "the screen is on after the start");
     usleep(300000);
     g_charging_page_until_ms = 0; /* so does the charging page of a power source seen at the start */
+
+    /* remote_ui takes the blobs that a Hub offers it: an icon after its ICON_START, a config push */
+    printf("[-] the blob kinds\n");
+    uint8_t ist[25] = { 0, 40, 0, 2, 0, 't', 'v' }, bst[10] = { RF_BLOB_KIND_ICON, RF_BLOB_FMT_RAW, 40 };
+    rf_frame_t bf;
+    rf_build_frame(&bf, 1, RF_MSG_ICON_START, 1, RF_FLAG_ACK_REQ, ist, sizeof(ist));
+    handle_hub_frame_remote(&bf);
+    CHECK(s_ack[1] == RF_ICON_STATUS_OK && s_ack[2] == RF_ICON_BY_BLOB, "an ICON_START asks for a blob");
+    rf_build_frame(&bf, 1, RF_MSG_BLOB_START, 2, RF_FLAG_ACK_REQ, bst, sizeof(bst));
+    handle_hub_frame_remote(&bf);
+    CHECK(s_ack[1] == RF_BLOB_OK, "and takes it (status %u)", s_ack[1]);
+    rf_build_frame(&bf, 1, RF_MSG_BLOB_END, 3, RF_FLAG_ACK_REQ, bst, sizeof(bst)); /* no data: closed */
+    handle_hub_frame_remote(&bf);
+    bst[0] = RF_BLOB_KIND_CONFIG;
+    rf_build_frame(&bf, 1, RF_MSG_BLOB_START, 4, RF_FLAG_ACK_REQ, bst, sizeof(bst));
+    handle_hub_frame_remote(&bf);
+    CHECK(s_ack[1] == RF_BLOB_BUSY, "a config push without its clear: busy, the kind is known (status %u)", s_ack[1]);
 
     char seq[512];
     int m, press, unblank, render, resync, release;
@@ -1008,6 +1027,7 @@ int main(void) {
     touch_event(EV_SYN, 0, 0);
     wait_screen(true, 1500);
     wait_for("swipe-rel", woken, 1000);
+    usleep(20000); /* the main loop clears the held key after the frame is out */
     CHECK(count("swipe-rel", woken) == 1 && !gestures_key_held() && g_held_rf_code == 0, "the wake releases the key");
     usleep(100000);
     finger(false, 0, 0);

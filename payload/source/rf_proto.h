@@ -83,7 +83,7 @@
 #define RF_OTA_HDR_ACK             0x10
 #define RF_OTA_DATA_BYTES          26
 /* The same frame with 59 data bytes. It goes in bursts, which need a radio on both sides that has
- * them: the nRF52840 dongle's bulk channel and the remote's CC2544 with the loop of tools/cc2544, whose
+ * them: the nRF52840 dongle's bulk channel, or a CC2544 with changed firmware (not the stock one). The remote's
  * frames are 21 <number> <0x60 | idx[3:0] | ack> <idx[11:4]> <data[59]>. A remote_ui that takes them
  * puts RF_LARGE_DATA_BYTES in payload[9] of its START ACK and the chunk to resume from, in chunks of this
  * size, in [10..12]. It does not know its CC2544's loop: a Hub that gets no answer to large frames

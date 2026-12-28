@@ -320,6 +320,9 @@ static int hub_large(struct cc2544 *c, const u8 *rec)
 	spi_bus_lock(c->spi->controller);
 	preempt_disable();
 	frame = gpiod_get_value(c->dc);
+	/* the question reads 4 bytes, and the stock code may drop the rest of a waiting frame: after it */
+	if (frame && !rec[1])
+		goto unlock;
 	ioc = readl_relaxed(c->regs + ATH79_IOC) & ~(ATH79_IOC_DO | ATH79_IOC_CLK);
 	gpiod_set_value(cs, 1);
 	udelay(c->var->cs_setup_us);
@@ -341,6 +344,7 @@ static int hub_large(struct cc2544 *c, const u8 *rec)
 	gpiod_set_value(cs, 0);
 	if (rec[1] && ret == MAX_FRAME && time_after_eq(jiffies, c->limit_at))
 		hub_limit(c, cs, ioc, rec[1] - 1);
+unlock:
 	preempt_enable();
 	spi_bus_unlock(c->spi->controller);
 out:
@@ -503,7 +507,7 @@ ready:
 		if (!ret && !rx_len && rxb[0] &&
 		    !(rxb[0] == 0xff && time_before(jiffies, c->resume_until)))
 			dev_warn_ratelimited(&c->spi->dev, "frame length 0x%02x unknown\n", rxb[0]);
-		/* the Hub's offer of a burst (tools/cc2544) is for the CC2544 only */
+		/* the Hub's offer of a burst is for the CC2544 only */
 		if (rxb[0] == 0x20 && rxb[2] == 0x13 && rxb[3] == 0x4E)
 			rx_len = 0;
 		goto done;

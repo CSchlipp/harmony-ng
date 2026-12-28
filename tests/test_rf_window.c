@@ -2,10 +2,15 @@
  * overflow the queue (a refused frame costs a rewind), recover from a lost frame, count past
  * 65535 chunks (transfers above 1.7 MB), fall back to the fixed pace with a radio that does
  * not report deliveries, and leave the fixed pace when the reports only came late. Large frames:
- * as they come, over a loss, and small ones for a remote whose radio has none. Runs the real
- * hub_rf sources (main renamed), /dev/rfspi is a socket pair. */
+ * as they come, over a loss, and small ones for a remote whose radio has none, also in a slot that
+ * took large ones before; large ones again after 10 minutes. Two frames in one report, and one
+ * delivery report for several frames, with a radio that has them. Runs the real hub_rf sources
+ * (main renamed), /dev/rfspi is a socket pair. */
 #undef main
+#include <linux/hidraw.h>
+#include <sys/ioctl.h>
 #include <pthread.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -16,6 +21,7 @@
 #include "rf_state.h"
 
 #define RADIO_QUEUE 7
+#define PAIR_QUEUE  32 /* the dongle that takes two frames per report */
 static int s_fd = -1;
 static volatile int s_reports = 1;
 static volatile int s_few; /* without s_reports: this many reports, then none again */
@@ -23,9 +29,33 @@ static volatile uint32_t s_total, s_contig, s_lose, s_refused, s_bad;
 static int s_failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("  [FAIL] " __VA_ARGS__); printf("\n"); s_failures++; } } while (0)
 
-static void deliver(const uint8_t *q) {
-    uint8_t r[32] = {0x20, 1, 0x42};
+/* the clock, which the test can set ahead */
+static volatile uint64_t s_ahead_ms;
+uint64_t __real_get_monotonic_ms(void);
+uint64_t __wrap_get_monotonic_ms(void) { return __real_get_monotonic_ms() + s_ahead_ms; }
+
+/* the report descriptor of a dongle with report 0x13 */
+static volatile int s_pairs;
+static uint8_t s_pair[58];
+static volatile uint32_t s_pairs_got, s_unreported;
+int __wrap_ioctl(int fd, unsigned long req, void *arg) {
+    static const uint8_t d[] = { 0x05, 0x01, 0x85, 0x13, 0x09, 0x13 };
+    (void)fd;
+    if (req == HIDIOCGRDESCSIZE) *(int *)arg = sizeof(d);
+    else if (req == HIDIOCGRDESC) memcpy(((struct hidraw_report_descriptor *)arg)->value, d, sizeof(d));
+    else return -1;
+    return 0;
+}
+
+static void deliver(const uint8_t *q, bool last) {
+    uint8_t r[32] = {0x20, q[1], 0x42};
+    if (s_pairs) { /* one report for up to 8 frames, their number in it */
+        if (++s_unreported < 8 && !last) goto taken;
+        r[4] = (uint8_t)s_unreported;
+        s_unreported = 0;
+    }
     if (s_reports || (s_few && s_contig > 100 && s_few-- > 0)) send(s_fd, r, sizeof(r), 0);
+taken:;
     uint32_t idx = (s_contig & ~0xFFFu) | (q[2] & 0x0F) | (uint32_t)q[3] << 4;
     if (idx > s_contig + 2048 && idx >= 0x1000) idx -= 0x1000;
     else if (idx + 2048 < s_contig) idx += 0x1000;
@@ -38,10 +68,10 @@ static void deliver(const uint8_t *q) {
     }
     if (q[2] & RF_OTA_HDR_ACK) {
         rf_frame_t ack;
-        rf_build_ack(&ack, 1, q[2] & 0x0F, 0);
+        rf_build_ack(&ack, q[1], q[2] & 0x0F, 0);
         rf_put_contig(ack.payload, s_contig);
         ack.payload[4] = RF_OTA_WINDOWED;
-        uint8_t a[32] = {0x20, 1, 0x12, 1, (uint8_t)(0x40 | (q[2] & 0x0F)), RF_MSG_ACK, RF_FLAG_IS_ACK};
+        uint8_t a[32] = {0x20, q[1], 0x12, q[1], (uint8_t)(0x40 | (q[2] & 0x0F)), RF_MSG_ACK, RF_FLAG_IS_ACK};
         memcpy(&a[7], ack.payload, sizeof(ack.payload));
         send(s_fd, a, sizeof(a), 0);
     }
@@ -49,14 +79,24 @@ static void deliver(const uint8_t *q) {
 
 static void *radio(void *arg) {
     (void)arg;
-    static uint8_t q[RADIO_QUEUE][30];
+    static uint8_t q[PAIR_QUEUE][30];
     int n = 0;
     for (;;) {
         uint8_t b[64];
         ssize_t r;
         while ((r = recv(s_fd, b, sizeof(b), MSG_DONTWAIT)) > 0) {
+            if (b[0] == 0x13 && r == 58) {
+                memcpy(s_pair, b, sizeof(s_pair));
+                s_pairs_got++;
+                if (n + 2 > PAIR_QUEUE) { s_refused++; continue; }
+                memcpy(q[n++], b, 30);
+                q[n][0] = 0x12;
+                q[n][1] = b[1];
+                memcpy(&q[n++][2], &b[30], 28);
+                continue;
+            }
             if (r < 30 || b[0] != 0x12) continue;
-            if (n == RADIO_QUEUE) {
+            if (n == (s_pairs ? PAIR_QUEUE : RADIO_QUEUE)) {
                 uint8_t nak[7] = {0x10, 1, 0x8F, 0x12, b[3], 0x05, 0};
                 send(s_fd, nak, sizeof(nak), 0);
                 s_refused++;
@@ -67,7 +107,7 @@ static void *radio(void *arg) {
             uint8_t f[30];
             memcpy(f, q[0], 30);
             memmove(q[0], q[1], (size_t)(--n) * 30);
-            deliver(f);
+            deliver(f, n == 0);
         }
         usleep(s_reports ? 20 : 1000);
     }
@@ -136,6 +176,12 @@ int main(void) {
 
     s_large = s_large_dead = 1;
     CHECK(transfer(400) && s_contig == 400 && !s_large_got, "no small frames for a radio without large ones");
+    /* no large ones again before 10 minutes: each try costs 2 s */
+    uint64_t tr0 = get_monotonic_ms();
+    CHECK(transfer(400) && get_monotonic_ms() - tr0 < 1500, "large frames tried again at once");
+    s_ahead_ms += 10 * 60 * 1000 + 1000;
+    tr0 = get_monotonic_ms();
+    CHECK(transfer(400) && get_monotonic_ms() - tr0 > 1500, "large frames not tried again after 10 minutes");
     s_large = 0;
     s_lose = 5000;
     CHECK(transfer(70000), "70000 chunks did not arrive");
@@ -170,6 +216,38 @@ int main(void) {
     CHECK(transfer(70000), "70000 large chunks did not arrive");
     CHECK(get_monotonic_ms() - tl0 < 900, "a lost large chunk waited for the timeout");
     CHECK(s_large_got == 70000 && !s_bad, "large: %u chunks, %u wrong", s_large_got, s_bad);
+
+    /* the same slot, now a remote whose radio takes no large frames */
+    s_large_dead = 1;
+    CHECK(transfer(400) && s_contig == 400, "large frames worked before, now they do not: no small ones");
+    s_large = 0;
+
+    /* two frames in one report */
+    setenv("RF_SPI_DEV", "/dev/null", 1);
+    CHECK(rf_spi_open() == 0 && rf_radio_pairs(), "report 0x13 not found in the descriptor");
+    close(g_rf_fd);
+    g_rf_fd = sv[0];
+    s_pairs = s_reports = 1;
+    uint8_t two[2 * RF_OTA_DATA_BYTES];
+    for (size_t i = 0; i < sizeof(two); i++) two[i] = (uint8_t)(i + 1);
+    s_contig = 0;
+    rf_send_ota_data_pair(1, 0x12F, false, true, two, sizeof(two) - 1);
+    for (int i = 0; i < 100 && !s_pairs_got; i++) usleep(2000);
+    two[sizeof(two) - 1] = 0; /* a short last chunk */
+    bool pair_ok = s_pair[2] == (RF_OTA_HDR_DATA | 0x0F) && s_pair[3] == 0x12 &&
+                   s_pair[30] == (RF_OTA_HDR_DATA | RF_OTA_HDR_ACK) && s_pair[31] == 0x13 &&
+                   memcmp(&s_pair[4], two, RF_OTA_DATA_BYTES) == 0 &&
+                   memcmp(&s_pair[32], &two[RF_OTA_DATA_BYTES], RF_OTA_DATA_BYTES) == 0;
+    CHECK(pair_ok, "a pair: chunks 0x12F and 0x130 expected, headers %02X %02X and %02X %02X", s_pair[2], s_pair[3],
+          s_pair[30], s_pair[31]);
+    if (pair_ok) {
+        t0 = now_s();
+        s_pairs_got = 0;
+        CHECK(transfer(10001) && s_contig == 10001 && !s_bad, "pairs: %u chunks, %u wrong", s_contig, s_bad);
+        el = now_s() - t0;
+        CHECK(s_pairs_got > 4000 && !s_refused, "%u pairs, %u refused", s_pairs_got, s_refused);
+        CHECK(el < 6, "pairs: %.1f s, the reports for several frames do not free the queue", el);
+    }
 
     printf(s_failures ? "test_rf_window: %d FAILED\n" : "test_rf_window: OK\n", s_failures);
     fflush(stdout);
