@@ -5,6 +5,7 @@
 #include "atomic_file.h"
 #include "http_util.h"
 #include "config_store.h"
+#include "cmd_control.h"
 #include "cmd_range.h"
 #include "cmd_ir_alt.h"
 #include "config_sanitize.h"
@@ -2773,8 +2774,16 @@ static int validate_manifest(const cJSON *m, const char *src_dir, char *err_msg,
         const cJSON *dc = dd ? cJSON_GetObjectItemCaseSensitive(dd, cmd_keys[i]) : NULL;
         const cJSON *c = NULL;
         cJSON_ArrayForEach(c, (cJSON_IsArray(dc) ? dc : NULL)) {
+            const char *why = cmd_control_check_entry(dd, j_id->valuestring, c);
+            if (why) {
+                const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(c, "name"));
+                if (err_msg) snprintf(err_msg, err_msg_sz, "Command '%.40s' in %s: %s", name ? name : "", cmd_keys[i], why);
+                return -1;
+            }
+            /* the range of a slider has its own rules, checked above */
+            int is_control = cmd_control_field(c, "kind") != NULL;
             const cJSON *r = cJSON_GetObjectItemCaseSensitive(c, "range");
-            if (r && !cmd_range_valid(r)) {
+            if (r && !is_control && !cmd_range_valid(r)) {
                 if (err_msg) snprintf(err_msg, err_msg_sz, "An entry in %s has a range that must be [min, max] (integers, min <= max)", cmd_keys[i]);
                 return -1;
             }
