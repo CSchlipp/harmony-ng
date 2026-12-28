@@ -15,6 +15,7 @@
 #include "ir_encoder.h"
 #include "config_sanitize.h"
 #include "utf8_cut.h"
+#include "cmd_control.h"
 #include "cmd_range.h"
 #include "cmd_ir_alt.h"
 #include "cmd_icon.h"
@@ -2629,6 +2630,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                                 cJSON *cmd_it = NULL;
                                 cJSON_ArrayForEach(cmd_it, (cJSON_IsArray(def_cmds) ? def_cmds : NULL)) {
                                     cJSON *clone = cJSON_Duplicate(cmd_it, 1);
+                                    cmd_control_strip_clone(clone);
                                     cJSON *raw = cJSON_GetObjectItemCaseSensitive(clone, "raw");
                                     cJSON *kc = cJSON_GetObjectItemCaseSensitive(clone, "keyCode");
                                     if (!raw && kc && cJSON_IsString(kc)) cJSON_AddStringToObject(clone, "raw", kc->valuestring);
@@ -2706,6 +2708,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                                     cJSON *cloned_cmds = cJSON_Duplicate(def_cmds, 1);
                                     cJSON *cmd_it = NULL;
                                     cJSON_ArrayForEach(cmd_it, cloned_cmds) {
+                                        cmd_control_strip_clone(cmd_it);
                                         cJSON *raw = cJSON_GetObjectItemCaseSensitive(cmd_it, "raw");
                                         cJSON *kc = cJSON_GetObjectItemCaseSensitive(cmd_it, "keyCode");
                                         if (!raw && kc && cJSON_IsString(kc)) {

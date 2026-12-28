@@ -5,6 +5,7 @@
  * Kept through device saves and reloads; hw_action refuses a value outside it. */
 
 #include "cJSON.h"
+#include "cmd_control.h"
 #include <string.h>
 
 /* 1 for an array of two integers with min <= max */
@@ -44,7 +45,8 @@ static inline void cmd_range_copy(cJSON *dst, const cJSON *src) {
 }
 
 /* A command without "range" takes the one of the manifest's default_commands or optional_commands
- * entry of the same name (dev_def: the plugin's device_definition); nothing when the command has one */
+ * entry of the same name (dev_def: the plugin's device_definition); nothing when the command has one,
+ * or when the entry is a slider or select, whose range stays in the manifest */
 static inline void cmd_range_fill_from_manifest(cJSON *cmd, const cJSON *dev_def) {
     static const char *const keys[2] = { "default_commands", "optional_commands" };
     const cJSON *cn = cJSON_GetObjectItemCaseSensitive(cmd, "name");
@@ -55,7 +57,7 @@ static inline void cmd_range_fill_from_manifest(cJSON *cmd, const cJSON *dev_def
         cJSON_ArrayForEach(d, (cJSON_IsArray(dc) ? dc : NULL)) {
             const cJSON *dn = cJSON_GetObjectItemCaseSensitive(d, "name");
             if (cJSON_IsString(dn) && strcmp(dn->valuestring, cn->valuestring) == 0) {
-                cmd_range_copy(cmd, d);
+                if (!cmd_control_is_control(d)) cmd_range_copy(cmd, d);
                 return;
             }
         }

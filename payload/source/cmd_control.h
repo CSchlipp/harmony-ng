@@ -139,6 +139,21 @@ static inline const char *cmd_control_read(const cJSON *entry, cmd_control_t *ou
     return out->kind == CMD_CONTROL_SLIDER ? cmd_control_read_slider(entry, out) : cmd_control_read_select(entry, out);
 }
 
+/* 1 when a manifest entry is a slider or select */
+static inline int cmd_control_is_control(const cJSON *entry) {
+    cmd_control_t control;
+    return !cmd_control_read(entry, &control) && control.kind != CMD_CONTROL_NONE;
+}
+
+/* Takes the control's fields off a device command that was cloned from a manifest entry: they stay
+ * in the manifest alone, so an update of the plugin can change them. A plain command keeps its range. */
+static inline void cmd_control_strip_clone(cJSON *cmd) {
+    static const char *const fields[] = { "kind", "stateField", "range", "step", "unit", "options" };
+    if (!cmd_control_is_control(cmd)) return;
+    for (size_t f = 0; f < sizeof(fields) / sizeof(fields[0]); f++)
+        cJSON_DeleteItemFromObjectCaseSensitive(cmd, fields[f]);
+}
+
 /* Moves value to the slider's nearest step, counted from the start of the range. The end of the range
  * counts as a step too, also when it is no whole step away. 0 when value is outside the range */
 static inline int cmd_control_slider_value(const cmd_control_t *control, double value, double *out) {

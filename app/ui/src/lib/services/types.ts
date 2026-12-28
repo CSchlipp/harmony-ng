@@ -1703,6 +1703,8 @@ export interface PluginDefaultCommand {
   transport?: string;
   commandClass?: CommandClass;
   macroSteps?: MacroStep[];
+  /** `slider` or `select`; a plain button has none (docs/PLUGINS.md, Sliders and selects). */
+  kind?: string;
   range?: number[];
   irKeyCode?: string;
   irWhen?: string;

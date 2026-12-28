@@ -6,6 +6,7 @@ daemon with the plugin's side of the socket played here:
  - a value the manifest does not allow, or none, is refused and nothing is sent
  - the manifest counts, not a "range" an older version stored on the device
  - plain commands of the same plugin work as before
+ - a command made from the manifest gets none of a control's fields, a plain one its range
  - a save refuses only a value of the wrong kind and keeps the others, also while the plugin is not
    installed; Test Live checks against the manifest
 """
@@ -219,6 +220,42 @@ def test_saves(hub, plugin, dev):
     check(st == 400 and "value out of range" in str(res) and got == [], "Test Live checks the manifest", (st, res, got))
 
 
+def test_not_copied(hub):
+    """Every way the Hub makes a device command from the manifest."""
+    print("[-] commands made from the manifest")
+    control_fields = {"kind", "stateField", "range", "step", "unit", "options"}
+    names = ["Power", "Level", "Temperature", "Volume", "Mode"]
+
+    def stored(dev):
+        """{command name: its control fields}, from the file: an answer of the Hub can add them"""
+        with open(os.path.join(hub.data_dir, "config", "devices.json"), encoding="utf-8") as f:
+            devices = json.load(f)["devices"]
+        commands = next((d["commands"] for d in devices if str(d["id"]) == dev), [])
+        return {c["name"]: {k: v for k, v in c.items() if k in control_fields} for c in commands}
+
+    def is_clean(dev):
+        got = stored(dev)
+        check(got == dict({n: {} for n in names}, Level={"range": [0, 10]}), "only the plain command has a range", got)
+
+    def new_device(name, **fields):
+        st, res = hub.http_post("/api/device-save", dict(fields, name=name))
+        dev = str(res.get("deviceId")) if isinstance(res, dict) else ""
+        check(st == 200 and dev, name + " saved", (st, res))
+        return dev
+
+    plugin = {"type": "plugin:" + PID, "plugin": PID, "config": {"host": "192.0.2.91"}}
+    is_clean(new_device("Without commands", **plugin))
+    is_clean(new_device("Combined", type="combined", transports=["plugin"], plugins={PID: {"host": "192.0.2.92"}}))
+    bare = [{"name": n, "keyCode": code(n), "raw": code(n)} for n in names]
+    is_clean(new_device("With bare commands", commands=bare, **plugin))
+
+    dev = new_device("One by one", commands=bare[:1], **plugin)
+    for name in names[1:]:
+        st, res = hub.http_post("/api/command-save", {"deviceId": dev, "name": name, "raw": code(name), "mode": "plugin"})
+        check(st == 200, "command-save " + name, (st, res))
+    is_clean(dev)
+
+
 def test_not_installed(hub, dev):
     print("[-] while the plugin is not installed")
     st, res = save_activity(hub, [step(dev, "Temperature", 21.5), step(dev, "Mode", "Cool")])
@@ -246,6 +283,7 @@ def main():
             check(st == 200 and dev, "device saved", (st, res))
             test_sends(hub, plugin, dev)
             test_saves(hub, plugin, dev)
+            test_not_copied(hub)
 
             hub.restart(while_down=lambda: install(hub, ["Auto", "Heat"]))
             plugin.take(0)
