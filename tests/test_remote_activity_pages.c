@@ -183,6 +183,83 @@ static void looks_alone(const act_t *all, int n, bool music, int at, const char 
 
 #define BIT(id) (1u << ((id) - 1)) /* the place of an activity in the pushes below: its id, from 1 */
 
+/* Four pages, and an activity that runs with a number pad and favorites: nine pages, which a finger
+ * drags as it does fewer */
+static void nine_pages(const act_t *all, int n, const page_t *four) {
+    ui_view_t pages[TOP_NAV_MAX];
+    header_layout_t hl;
+    act_t with[MAX_ACTIVITIES];
+    memcpy(with, all, (size_t)n * sizeof(*all));
+    with[3].flags |= RF_ACT_FLAG_FAVORITES_ENABLED;
+    s_pages = four;
+    s_page_count = 4;
+    push(with, n);
+    bool numpad = g_numpad_enabled;
+    g_numpad_enabled = true;
+    running("4");
+    memset(&g_rf_buttons[0], 0, sizeof(g_rf_buttons[0]));
+    g_rf_buttons[0].context_type = RF_CTYPE_FAVORITE;
+    snprintf(g_rf_buttons[0].context_id, sizeof(g_rf_buttons[0].context_id), "4");
+    g_rf_button_count = 1;
+    home(0);
+    int count = ui_top_nav_pages(pages, TOP_NAV_MAX, NULL);
+    CHECK(count == 9 && pages[7] == VIEW_DEVICE_BROWSER && pages[8] == VIEW_SETTINGS, "nine pages (%d)", count);
+    header_layout(&hl);
+    CHECK(page_dots_x(&hl, count) > 0, "which all have their dot");
+    g_touch_is_down = true;
+    g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+    for (int i = 0; i < count; i++) {
+        if (home_page_index(pages[i]) >= 0) home(home_page_index(pages[i]));
+        else g_current_view = pages[i];
+        transition_reset();
+        transition_prepare(screen_place());
+        CHECK(transition_drag(-20) == (i < count - 1), "page %d dragged to the next one", i);
+        CHECK(transition_drag(20) == (i > 0), "page %d dragged to the one before", i);
+        transition_drag(0);
+    }
+    g_touch_is_down = false;
+    transition_reset();
+
+    home(3);
+    screen_place_t last = screen_place();
+    g_current_view = VIEW_APP;
+    screen_place_t app = screen_place();
+    g_current_view = VIEW_DEVICES;
+    screen_place_t commands = screen_place();
+    CHECK(transition_between(last, app) == TRANSITION_PUSH && transition_between(app, last) == TRANSITION_POP &&
+          transition_between(app, commands) == TRANSITION_PUSH, "an app's page slides in between the fourth page and the commands");
+    g_numpad_enabled = numpad;
+    g_rf_button_count = 0;
+    running("-1");
+}
+
+/* As many activities as a push can have, six on each of four pages */
+static void many_activities(void) {
+    static char ids[24][4], names[24][8];
+    act_t all[24];
+    page_t pages[4] = { { "A", 0 }, { "B", 0 }, { "C", 0 }, { "D", 0 } };
+    for (int i = 0; i < 24; i++) {
+        snprintf(ids[i], sizeof(ids[i]), "%d", i + 1);
+        snprintf(names[i], sizeof(names[i]), "Act %d", i + 1);
+        all[i] = (act_t){ ids[i], names[i], 0 };
+        pages[i % 4].activities |= 1u << i;
+    }
+    s_pages = pages;
+    s_page_count = 4;
+    push(all, 24);
+    CHECK(strcmp(order(), "1 5 9 13 17 21 2 6 10 14 18 22 3 7 11 15 19 23 4 8 12 16 20 24") == 0, "each of 24 activities is on its page (%s)", order());
+    g_theme.footer_navigation = true;
+    home(0);
+    for (int p = 1; p < 4; p++) {
+        list_scroll_to(1000);
+        swipe_left();
+        CHECK(home_page_index(ui_current_page()) == p && list_scroll_offset() == 0 && atoi(tapped()) == p + 1,
+              "a scrolled page %d leaves page %d at its top (%s)", p, p + 1, tapped());
+    }
+    g_theme.footer_navigation = false;
+    list_scroll_cancel();
+}
+
 /* The pages the user named, in place of Watch and Music */
 static void named_pages(const act_t *all, int n) {
     static const page_t three[] = {
@@ -280,6 +357,19 @@ static void named_pages(const act_t *all, int n) {
     push(all, n);
     home(3);
     CHECK(ui_current_page() == VIEW_PAGE_4 && activity_list_count() == 6 && strcmp(title(), "D") == 0, "four pages (%s)", title());
+
+    nine_pages(all, n, four);
+    many_activities();
+    s_pages = four;
+    s_page_count = 4;
+
+    /* a name with control characters is drawn without them */
+    static const page_t dirty[] = { { "Big\nRoom\x7f", BIT(1) }, { "B", 0x1FE } };
+    s_pages = dirty;
+    s_page_count = 2;
+    push(all, n);
+    home(0);
+    CHECK(strcmp(title(), "Big Room ") == 0, "its title has spaces for them (%s)", title());
 
     /* one page for everything is the one list */
     static const page_t one[] = { { "All", 0x1FF } };
@@ -739,6 +829,19 @@ int main(void) {
     g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
     execute_settings_action(PAGE_ACTIVITY);
     CHECK(!home_has_pages() && strcmp(order(), "1 2 3 4 5 6 7 8 9") == 0, "off again: the Hub's order (%s)", order());
+
+    /* A remote that is unpaired forgets the pages of its Hub */
+    static const page_t two[] = { { "A", BIT(1) }, { "B", 0x1FE } };
+    s_pages = two;
+    s_page_count = 2;
+    push(mixed, n);
+    CHECK(g_rf_act_page_count == 2, "two pages");
+    int fd = g_rf_fd;
+    g_rf_fd = open("/dev/null", O_RDWR);
+    rf_perform_unpair_cleanup(false);
+    close(g_rf_fd);
+    g_rf_fd = fd;
+    CHECK(g_rf_act_page_count == 0 && !home_has_pages(), "unpaired: no pages (%d)", g_rf_act_page_count);
 
     if (s_failures) {
         printf("[-] test_remote_activity_pages: %d of %d checks failed\n", s_failures, s_checks);

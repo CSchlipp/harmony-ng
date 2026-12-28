@@ -230,8 +230,8 @@ static bool neighbour(int delta, bool vertical, ui_view_t *target) {
     if (g_current_view == VIEW_GESTURES || g_current_view == VIEW_PAIRING ||
         (g_current_view == VIEW_ACTIVITIES && home_layout_is_carousel()) ||
         g_current_view == VIEW_NOT_PAIRED) return false;
-    ui_view_t pages[8];
-    int cur = 0, n = ui_top_nav_pages(pages, 8, &cur);
+    ui_view_t pages[TOP_NAV_MAX];
+    int cur = 0, n = ui_top_nav_pages(pages, TOP_NAV_MAX, &cur);
     int next = cur + (delta < 0 ? 1 : -1);
     if (next < 0 || next >= n || pages[cur] != ui_current_page() || pages[next] == VIEW_NOT_PAIRED)
         return false;
