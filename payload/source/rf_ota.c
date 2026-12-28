@@ -65,11 +65,14 @@
 
 static volatile uint32_t s_win_contig;
 static volatile uint32_t s_win_repeats; /* ACKs that brought the count no further */
+static volatile uint8_t s_win_chunk; /* data bytes of its chunks */
 static volatile uint8_t s_win_slot; /* slot of the windowed transfer in progress, 0 = none */
 
 void ota_note_chunk_ack(uint8_t slot, const uint8_t *payload) {
     if (!payload || payload[4] != RF_OTA_WINDOWED) return;
     if (!s_win_slot || (slot & 0x0F) != s_win_slot) return; /* another remote's ACK */
+    /* a late one from the try with large frames: its count is of other chunks */
+    if (rf_is_data_ack(payload) && payload[14] && payload[14] != s_win_chunk) return;
     uint32_t c = rf_get_contig(payload);
     if (c > s_win_contig) s_win_contig = c; /* ACKs can arrive out of order */
     else if (c == s_win_contig) s_win_repeats++;
@@ -87,6 +90,7 @@ static bool send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t
                           void (*progress)(uint32_t sent, uint32_t total), const char *label, bool *no_large,
                           char *err, size_t err_sz) {
     s_win_contig = start;
+    s_win_chunk = large ? RF_LARGE_DATA_BYTES : RF_OTA_DATA_BYTES;
     s_win_slot = target_slot & 0x0F;
     uint32_t next = start, last_contig = start, last_logged = start;
     /* last_progress moves only when the remote's count grows (stall abort); last_rewind paces

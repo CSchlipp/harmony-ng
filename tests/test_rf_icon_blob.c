@@ -39,7 +39,7 @@ static void *remote(void *arg) {
             if (!(b[2] & RF_OTA_HDR_ACK)) continue;
             rf_put_contig(p, s_contig);
             p[4] = RF_OTA_WINDOWED;
-            rf_mark_data_ack(p);
+            rf_mark_data_ack(p, RF_OTA_DATA_BYTES);
         } else {
             if (!(b[4] & RF_FLAG_ACK_REQ)) { if (b[3] == RF_MSG_ICON_CHUNK) s_chunks++; continue; }
             if (b[3] == RF_MSG_ICON_START) p[2] = RF_ICON_BY_BLOB;

@@ -188,7 +188,7 @@ static void ota_send_chunk_ack(uint8_t seq, bool windowed) {
     ack.payload[2] = (uint8_t)(contig & 0xFF);
     ack.payload[3] = (uint8_t)((contig >> 8) & 0xFF);
     ack.payload[4] = RF_OTA_WINDOWED;
-    if (windowed) rf_mark_data_ack(ack.payload);
+    if (windowed) rf_mark_data_ack(ack.payload, s_chunk_bytes);
     rf_send_frame(&ack);
 
     /* Resume checkpoint, at most twice a second (a windowed Hub asks for an ACK about 15 times

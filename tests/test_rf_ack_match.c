@@ -50,7 +50,7 @@ static void *radio_worker(void *arg) {
             uint8_t r[32] = {0x20, 1, 0x12, 1, (uint8_t)(0x40 | seq), RF_MSG_ACK, RF_FLAG_IS_ACK, seq};
             rf_put_contig(&r[7], 700);
             r[7 + 4] = RF_OTA_WINDOWED;
-            rf_mark_data_ack(&r[7]);
+            rf_mark_data_ack(&r[7], RF_OTA_DATA_BYTES);
             send(s_radio_fd, r, sizeof(r), 0);
             if (s_data_ack == 2) send_ack(1, seq, RF_BLOB_BUSY);
             continue;

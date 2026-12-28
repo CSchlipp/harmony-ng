@@ -55,8 +55,10 @@ static uint8_t accept_system(uint8_t fmt, uint32_t size, uint32_t crc) {
     if (statvfs(SYS_DIR, &sv) != 0 ||
         (uint64_t)sv.f_bavail * sv.f_frsize < (uint64_t)size + SYS_ROOM_BYTES)
         return RF_BLOB_NO_SPACE;
-    if (statvfs("/tmp", &sv) != 0 || (uint64_t)sv.f_bavail * sv.f_frsize < size ||
-        ram_available() < (uint64_t)size + SYS_RAM_BYTES)
+    /* flash gets the whole bundle, unpacked; /tmp has a part of it already on a resume */
+    uint32_t left = size - remote_blob_held();
+    if (statvfs("/tmp", &sv) != 0 || (uint64_t)sv.f_bavail * sv.f_frsize < left ||
+        ram_available() < (uint64_t)left + SYS_RAM_BYTES)
         return RF_BLOB_NO_SPACE;
     return RF_BLOB_OK;
 }

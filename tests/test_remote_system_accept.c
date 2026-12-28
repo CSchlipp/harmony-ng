@@ -42,6 +42,9 @@ bool remote_on_external_power(void) { return s_power; }
 void remote_blob_register(const remote_blob_kind_t *k) { (void)k; }
 uint64_t get_monotonic_ms(void) { return 0; }
 
+static uint32_t s_held;
+uint32_t remote_blob_held(void) { return s_held; }
+
 static int s_failures;
 static void expect(const char *what, uint8_t want) {
     uint8_t got = s_kind.accept(RF_BLOB_FMT_TAR, 3u * 1024 * 1024, 1);
@@ -62,7 +65,18 @@ int main(void) {
     s_tmp_kb++;
     s_flash_kb--;
     expect("no room on flash", RF_BLOB_NO_SPACE);
+    /* a resume with 2 of the 3 MB in /tmp */
+    s_held = 2u * 1024 * 1024;
+    s_ram_kb -= 2 * 1024;
+    s_tmp_kb -= 2 * 1024;
+    expect("a resume, no room on flash for the whole bundle", RF_BLOB_NO_SPACE);
     s_flash_kb++;
+    expect("a resume, room for the rest", RF_BLOB_OK);
+    s_tmp_kb--;
+    expect("a resume, no room in /tmp for the rest", RF_BLOB_NO_SPACE);
+    s_held = 0;
+    s_ram_kb += 2 * 1024;
+    s_tmp_kb += 2 * 1024 + 1;
     s_power = 0;
     expect("on battery", RF_BLOB_NO_POWER);
     s_power = 1;

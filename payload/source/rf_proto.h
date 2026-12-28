@@ -853,8 +853,12 @@ static inline void rf_put_contig(uint8_t *payload, uint32_t c) { /* a data ACK *
 }
 /* The ACK of a windowed data frame has 4 bits of a chunk number where others have the number of the frame
  * they answer: with this mark a Hub does not take a late one for the answer to its START or END. The START
- * was then refused or not there yet, and the remote dropped every chunk of the blob until the Hub gave up. */
-static inline void rf_mark_data_ack(uint8_t *payload) { payload[13] = 0xDA; }
+ * was then refused or not there yet, and the remote dropped every chunk of the blob until the Hub gave up.
+ * payload[14]: the data bytes of the chunks it counts (0 from older remotes). */
+static inline void rf_mark_data_ack(uint8_t *payload, uint16_t chunk_bytes) {
+    payload[13] = 0xDA;
+    payload[14] = (uint8_t)chunk_bytes;
+}
 static inline bool rf_is_data_ack(const uint8_t *payload) { return payload[13] == 0xDA; }
 static inline uint32_t rf_get_contig(const uint8_t *payload) {
     return (uint32_t)payload[2] | (uint32_t)payload[3] << 8 | (uint32_t)payload[5] << 16;

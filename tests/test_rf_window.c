@@ -3,7 +3,7 @@
  * 65535 chunks (transfers above 1.7 MB), fall back to the fixed pace with a radio that does
  * not report deliveries, and leave the fixed pace when the reports only came late. Large frames:
  * as they come, over a loss, and small ones for a remote whose radio has none, also in a slot that
- * took large ones before; large ones again after 10 minutes. Two frames in one report, and one
+ * took large ones before (a late ACK of the large try does not count); large ones again after 10 minutes. Two frames in one report, and one
  * delivery report for several frames, with a radio that has them. Runs the real hub_rf sources
  * (main renamed), /dev/rfspi is a socket pair. */
 #undef main
@@ -47,7 +47,17 @@ int __wrap_ioctl(int fd, unsigned long req, void *arg) {
     return 0;
 }
 
+static volatile uint32_t s_late; /* the count of a large try's ACK that comes in the small transfer */
 static void deliver(const uint8_t *q, bool last) {
+    if (s_late && s_contig == 10) {
+        rf_frame_t ack;
+        rf_build_ack(&ack, q[1], 0, 0);
+        rf_put_contig(ack.payload, s_late);
+        ack.payload[4] = RF_OTA_WINDOWED;
+        rf_mark_data_ack(ack.payload, RF_LARGE_DATA_BYTES);
+        s_late = 0;
+        ota_note_chunk_ack(q[1], ack.payload);
+    }
     uint8_t r[32] = {0x20, q[1], 0x42};
     if (s_pairs) { /* one report for up to 8 frames, their number in it */
         if (++s_unreported < 8 && !last) goto taken;
@@ -132,6 +142,7 @@ int __wrap_rf_send_ota_large(uint8_t slot, uint32_t idx, bool ack_req, const uin
         rf_build_ack(&ack, 1, idx & 0x0F, 0);
         rf_put_contig(ack.payload, s_contig);
         ack.payload[4] = RF_OTA_WINDOWED;
+        rf_mark_data_ack(ack.payload, RF_LARGE_DATA_BYTES);
         ota_note_chunk_ack(slot, ack.payload);
     }
     return 1;
@@ -175,7 +186,9 @@ int main(void) {
     pthread_create(&b, NULL, rx_worker, NULL);
 
     s_large = s_large_dead = 1;
-    CHECK(transfer(400) && s_contig == 400 && !s_large_got, "no small frames for a radio without large ones");
+    s_late = 160;
+    CHECK(transfer(400) && s_contig == 400 && !s_large_got, "no small frames for a radio without large ones, or a late ACK of the large try counted");
+    CHECK(!s_late, "the late ACK was not sent");
     /* no large ones again before 10 minutes: each try costs 2 s */
     uint64_t tr0 = get_monotonic_ms();
     CHECK(transfer(400) && get_monotonic_ms() - tr0 < 1500, "large frames tried again at once");

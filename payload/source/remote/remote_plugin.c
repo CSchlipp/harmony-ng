@@ -550,7 +550,7 @@ static void send_ack(uint8_t seq, uint8_t status, uint8_t detail, bool with_cont
         uint32_t c = blob_contig();
         rf_put_contig(ack.payload, c);
         ack.payload[4] = RF_OTA_WINDOWED;
-        if (windowed) rf_mark_data_ack(ack.payload);
+        if (windowed) rf_mark_data_ack(ack.payload, s_blob.chunk_bytes);
     } else {
         ack.payload[2] = detail;
     }

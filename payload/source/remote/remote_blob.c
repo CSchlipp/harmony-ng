@@ -146,7 +146,7 @@ static void send_ack(uint8_t seq, uint8_t status, uint8_t detail, bool with_cont
         uint32_t c = blob_contig();
         rf_put_contig(ack.payload, c);
         ack.payload[4] = RF_OTA_WINDOWED;
-        if (windowed) rf_mark_data_ack(ack.payload);
+        if (windowed) rf_mark_data_ack(ack.payload, s_blob.chunk_bytes);
     } else {
         ack.payload[2] = detail;
     }
@@ -194,6 +194,11 @@ static uint32_t le32(const uint8_t *p) {
  * it saw 20 s without data now and then, closed the new blob, and the Hub waited until it gave up */
 static pthread_mutex_t s_start_lock = PTHREAD_MUTEX_INITIALIZER;
 
+static uint32_t s_held;
+uint32_t remote_blob_held(void) {
+    return s_held;
+}
+
 static uint8_t blob_start(const rf_frame_t *f) {
     uint8_t fmt = f->payload[1];
     uint32_t size = le32(&f->payload[2]), crc = le32(&f->payload[6]);
@@ -202,15 +207,11 @@ static uint8_t blob_start(const rf_frame_t *f) {
     if (g_is_ota_updating) return RF_BLOB_BUSY;
     if (size == 0 || size > RF_BLOB_MAX_BYTES) return RF_BLOB_TOO_LARGE;
     bool same = s_blob.resumable && s_blob.k == k && s_blob.size == size && s_blob.crc == crc;
-    /* a resume is checked again (external power, an unconfirmed system), except the room: the
-     * part already received holds its share of it */
+    /* a resume is checked again (external power, an unconfirmed system, the room for the rest) */
+    s_held = same ? blob_contig() * s_blob.chunk_bytes : 0;
+    if (s_held > size) s_held = size;
     uint8_t st = k->accept(fmt, size, crc);
-    if (st != RF_BLOB_OK) {
-        if (!same || st != RF_BLOB_NO_SPACE) return st;
-        /* on a resume, re-check room for the remaining part not yet held in the file */
-        uint32_t done = s_blob.chunk_bytes ? blob_contig() * s_blob.chunk_bytes : 0;
-        if (done < size && k->accept(fmt, size - done, crc) != RF_BLOB_OK) return st;
-    }
+    if (st != RF_BLOB_OK) return st;
     if (!same) {
         blob_close(false);
         memset(s_bitmap, 0, sizeof(s_bitmap));

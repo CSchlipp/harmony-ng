@@ -29,7 +29,12 @@ bool remote_plugin_blob_active(void) { return s_plugin_on; }
 void remote_rf_set_power_mode(uint8_t mode) { s_pm = mode; }
 int rf_send_frame(rf_frame_t *f) { s_ack = *f; return 0; }
 
-static uint8_t accept_any(uint8_t fmt, uint32_t size, uint32_t crc) { (void)fmt; (void)size; (void)crc; return RF_BLOB_OK; }
+static uint32_t s_held_seen;
+static uint8_t accept_any(uint8_t fmt, uint32_t size, uint32_t crc) {
+    (void)fmt; (void)size; (void)crc;
+    s_held_seen = remote_blob_held();
+    return RF_BLOB_OK;
+}
 static uint8_t install(const char *path, uint8_t *detail) {
     (void)detail;
     FILE *f = fopen(path, "rb");
@@ -98,6 +103,7 @@ int main(void) {
     static const uint32_t sizes[] = { RF_LARGE_DATA_BYTES, RF_OTA_DATA_BYTES };
     for (int s = 0; s < 2; s++) {
         start();
+        assert(s_held_seen == 0);
         transfer(0, sizes[s], UINT32_MAX);
         end();
         /* cut by silence, resumed */
@@ -108,6 +114,7 @@ int main(void) {
         assert(!remote_blob_active());
         start();
         uint32_t resume = s ? rf_get_resume(s_ack.payload) : rf_get_large_resume(s_ack.payload);
+        assert(s_held_seen == had * sizes[s]);
         assert(resume == had && (s ? rf_get_large_resume(s_ack.payload) : rf_get_resume(s_ack.payload)) == 0);
         transfer(resume, sizes[s], UINT32_MAX);
         end();
@@ -126,7 +133,7 @@ int main(void) {
         if (i != tot - 3) chunk(i, bytes, false);
     memset(&s_ack, 0, sizeof(s_ack));
     chunk(tot - 3, bytes, false);
-    assert(rf_is_data_ack(s_ack.payload) && rf_get_contig(s_ack.payload) == tot);
+    assert(rf_is_data_ack(s_ack.payload) && s_ack.payload[14] == bytes && rf_get_contig(s_ack.payload) == tot);
     end();
 
     /* a chunk more than 64 KB ahead would overwrite one that is not in the file yet: not taken */

@@ -1382,7 +1382,8 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   - `hub_rf` asks `/dev/rfspi` at its start with a record for remote 0 (`B5 00 ...`): 64 when the
     CC2544 has large frames, an error or 0 when it does not, `EAGAIN` while a frame of a remote waits.
   - Data ACKs carry `payload[13]` = `0xDA` so a late data ACK is never taken for the answer to START
-    or END.
+    or END, and `payload[14]` = the data bytes of the chunks it counts (0 from older remotes): the Hub
+    ignores a late one of the large try in the small transfer.
   - On the remote, `RF_LARGE_MIXED` frames are XOR-unmixed before handling.
 - Data: the OTA data frames (header `0x60`, 26 bytes, windowed, see the RF OTA transfer above),
   which a remote takes while a blob is open and no OTA runs; or `RF_MSG_BLOB_CHUNK` (`0x41`, ACK'd,
