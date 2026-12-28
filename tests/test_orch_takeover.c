@@ -365,6 +365,7 @@ int hw_device_bt_host_inst(const char *id, char *out, size_t len, char *inst) {
 }
 int hw_device_bt_disconnect(const char *id) { rec("send %s/close", id); return 0; }
 int hw_device_bt_connect(const char *id) { rec("connect %s", id); return 0; }
+int hw_bt_connect_command(const char *id, const char *addr, const char *inst) { (void)addr; (void)inst; rec("connect %s", id ? id : "default"); return 0; }
 
 cJSON *device_state_entries(const char *device) {
     cJSON *arr = cJSON_CreateArray();

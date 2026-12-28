@@ -1433,14 +1433,15 @@ and of the device list on the Remote tab of `app/ui`; the physical remote and th
 still list it), `powerOnSequence`, `powerOffSequence`, and for a Bluetooth device `bdaddr`
 (older name `btHost`), `btAutoReconnect` (default on), `btReconnectDurationSec` (how long the Hub
 tries to connect the host, in seconds; 0 or not set: as long as the activity runs, but at most 120 s
-when the start of the activity asks for it, by one of its steps or at its `Switched` point; a key or
-command to the device later tries again without a limit), `btReconnectDelaySec`, `btTriggerDeviceId` and `btTriggerCommandName`. The MQTT pulse length is
+when the start of the activity or Help (4.11) asks for it, by one of its steps, a Connect step
+included, or at the `Switched` point; a key or command to the device later tries again without a limit), `btReconnectDelaySec`, `btTriggerDeviceId` and `btTriggerCommandName`. The MQTT pulse length is
 `mqttPulseMs` (milliseconds, default 1000); only `POST /api/device-mqtt-test` also takes `mqttPulse`.
 With `btAutoReconnect` on, the Hub connects the host when an activity that uses the device becomes
 the current one, and after a command to the device. Help, a restart of the activity and asking for
 the running activity again connect a host that is not connected as well. A device with a
 `btTriggerCommandName` waits for that command instead, which may be a step of the start itself; a
-command to the device itself connects its host too.
+step counts only in an activity that uses the device. A power off during `btReconnectDelaySec` ends the
+wait, and the host is not connected. A command to the device itself connects its host too.
 A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` reads it by
 `bdaddr` from `devices.json` before it connects to the host):
 

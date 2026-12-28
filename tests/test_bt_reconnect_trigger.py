@@ -7,10 +7,11 @@ start" line per device it reconnects; the test reads the log after each request.
 
 A Bluetooth device is reconnected when a command named by its btTriggerCommandName (optionally
 "<deviceId>:<command>") is sent to the trigger device, or when a command is sent to the device
-itself; a held key does it once, at its press. Never for power-down commands, never for a device
+itself; a held key does it once, at its press. The trigger command as a step of an activity counts
+only for the devices of that activity. Never for power-down commands, never for a device
 with btAutoReconnect 0, never while no activity runs or starts; the first steps of a start from off
 count too. btReconnectDurationSec goes with it: how long hub_btstack tries, 0 without a value, and
-for a step of an activity 120 s, once.
+for a step of an activity or of Help 120 s, once, also for a Connect step.
 
 When another activity becomes the current one (the Switched point of its start), the hosts of its
 Bluetooth devices are connected without a command. Not a device with btAutoReconnect 0, one that waits
@@ -36,6 +37,9 @@ PORT = 9266
 MEDIA_BOX = "00:11:22:33:44:88"
 TABLET = "00:11:22:33:44:99"
 COMBI_BOX = "00:11:22:33:44:CC"
+PLUG_BOX = "00:11:22:33:44:DD"
+STICK = "00:11:22:33:44:EE"
+TIMED_STICK = "00:11:22:33:44:FF"
 BTHID_STATUS = "/tmp/bthid_status"  # hub_btstack's: the host it is connected to
 failed = 0
 
@@ -72,6 +76,15 @@ def devices_config():
          "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
         {"id": "12", "name": "Combi Box", "type": "Combined", "transports": ["bt", "ir"], "bdaddr": COMBI_BOX,
          "commands": [dict(ir_power, name="IRPower", transport="ir")]},
+        # these two wait for a volume key, one of them with a delay and one without an address
+        {"id": "13", "name": "Plug Box", "type": "BT", "bdaddr": PLUG_BOX, "btTriggerCommandName": "1:VolumeUp",
+         "btReconnectDelaySec": 3, "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
+        {"id": "14", "name": "No Address", "type": "BT", "btTriggerCommandName": "1:VolumeUp",
+         "btReconnectDelaySec": 0, "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
+        {"id": "15", "name": "Stick", "type": "BT", "bdaddr": STICK, "btAutoReconnect": 0,
+         "commands": [{"name": "Connect", "raw": "Connect"}]},
+        {"id": "16", "name": "Timed Stick", "type": "BT", "bdaddr": TIMED_STICK, "btAutoReconnect": 0,
+         "btReconnectDurationSec": 30, "commands": [{"name": "Connect", "raw": "Connect"}]},
     ]
     return cfg
 
@@ -93,6 +106,14 @@ def activities_config():
         {"id": "22", "name": "Combined Box", "type": "Custom", "deviceIds": ["1", "7", "12"],
          "startSequence": [box_on, {"type": "Command", "deviceId": "1", "command": "InputHdmi1"},
                            {"type": "Switched"}, box_on], "stopSequence": []},
+        {"id": "23", "name": "Volume Key", "type": "Custom", "deviceIds": ["1", "13", "14"],
+         "startSequence": [{"type": "Command", "deviceId": "1", "command": "VolumeUp"}], "stopSequence": []},
+        {"id": "24", "name": "Connect Steps", "type": "Custom", "deviceIds": ["15", "16"],
+         "startSequence": [{"type": "Command", "deviceId": "15", "command": "Connect"},
+                           {"type": "Command", "deviceId": "16", "command": "Connect"},
+                           {"type": "BTCommand", "deviceId": "15", "command": "CONNECT"},
+                           {"type": "BTCommand", "deviceId": "16", "command": "CONNECT"},
+                           {"type": "BTCommand", "command": "CONNECT"}], "stopSequence": []},
     ]
     # "off" is no activity, whatever devices a configuration gives it
     off = [a for a in cfg["activities"] if str(a["id"]) == "-1"]
@@ -207,19 +228,52 @@ def activity_starts(hub, log):
     log.new_lines()
 
 
+def hosts_sent(text):
+    """What follows connect_host in each command to hub_btstack"""
+    return [x.split("connect_host ", 1)[1] for x in text.splitlines() if "simulated: connect_host " in x]
+
+
 def steps_have_the_limit(hub, log):
     print("[-] the steps of an activity start, for devices without btReconnectDurationSec")
     switch(hub, "22")
     time.sleep(1)
     text = log.new_lines()
-    sent = [x.split("connect_host ", 1)[1] for x in text.splitlines() if "simulated: connect_host " in x]
-    # the start switches the TV on by itself, which the Stream Box waits for
-    check(triggered(text) == ["Stream Box", "Combi Box", "Audio Link", "Combi Box"], "its steps connect the hosts", text)
-    check(sorted(sent) == ["00:11:22:33:44:55 45", "00:11:22:33:44:77 120 once"] + ["%s 120 once" % COMBI_BOX] * 3,
-          "each of them for 120 s, once, as the Switched point; a time that is set stays", str(sent))
+    sent = hosts_sent(text)
+    check(triggered(text) == ["Combi Box", "Audio Link", "Combi Box"],
+          "its steps connect its hosts, not the Stream Box, which waits for the TV's PowerOn too but is not in it", text)
+    check(sorted(sent) == ["00:11:22:33:44:77 120 once"] + ["%s 120 once" % COMBI_BOX] * 3,
+          "each of them for 120 s, once, as the Switched point", str(sent))
     hub.http_post("/api/ir-send", {"deviceId": "12", "command": "IRPower"})
     text = log.new_lines()
     check("connect_host %s 0\n" % COMBI_BOX in text, "a command that is no step: without a limit", text)
+
+    st, r = hub.http_post("/api/activity/help", {})
+    check(st == 200, "Help", "%s %s" % (st, r))
+    wait_for(hub, "22")
+    time.sleep(1)
+    text = log.new_lines()
+    sent = hosts_sent(text)
+    check("Audio Link" in triggered(text) and "Stream Box" not in triggered(text),
+          "its steps connect the hosts of the activity too", text)
+    check(sent and all(x.endswith(" 120 once") for x in sent), "for 120 s, once", str(sent))
+
+    switch(hub, "23")
+    time.sleep(1)
+    text = log.new_lines()
+    check("BT reconnect simulated: %s 120 3 default once\n" % PLUG_BOX in text, "with a delay: the script gets the limit", text)
+    check("simulated: connect_host 120 once\n" in text, "a device without an address has it too", text)
+    hub.http_post("/api/ir-send", {"deviceId": "1", "command": "VolumeUp"})
+    text = log.new_lines()
+    check("BT reconnect simulated: %s 0 3 default\n" % PLUG_BOX in text, "a key: the script gets none", text)
+
+    switch(hub, "24")
+    time.sleep(1)
+    sent = hosts_sent(log.new_lines())
+    check(sent == ["%s 120 once" % STICK, "%s 30" % TIMED_STICK] * 2 + ["120 once"],
+          "Connect steps, of a command and of a BTCommand, with and without a device", str(sent))
+    hub.http_post("/api/ir-send", {"deviceId": "15", "command": "Connect"})
+    sent = hosts_sent(log.new_lines())
+    check(sent == ["%s 0" % STICK], "a Connect key: without a limit", str(sent))
     switch(hub, "-1")
     log.new_lines()
 

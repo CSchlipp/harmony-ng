@@ -1180,9 +1180,10 @@ static bool activity_reconnects_host(const char *act_id, const bd_addr_t host) {
 void host_choose_for_activity(const bd_addr_t addr) {
     char cur_act[64] = "-1";
     bd_addr_t found;
+    int i = g_active_host_idx;
+    if (i >= 0 && i < MAX_HOST_CONNS && memcmp(g_hosts[i].addr, addr, 6) == 0) return; /* chosen already */
     read_current_activity(cur_act, sizeof(cur_act));
     if (!activity_find_host(cur_act, NULL, addr, false, found)) return;
-    int i = g_active_host_idx;
     if (i >= 0 && i < MAX_HOST_CONNS && !is_null_bd_addr(g_hosts[i].addr) &&
         activity_find_host(cur_act, NULL, g_hosts[i].addr, false, found)) return;
     host_conn_t *h = register_host_target(addr, NULL);

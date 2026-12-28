@@ -1489,13 +1489,11 @@ static int execute_step(const orch_step_t *step, const step_from_t *from, step_s
                 bt_inst_id_t inst;
                 if (step->device_id[0] && strncmp(step->device_id, "bt_", 3) != 0 &&
                     hw_device_bt_host_inst(step->device_id, addr, sizeof(addr), inst)) {
-                    char cmd[64];
-                    snprintf(cmd, sizeof(cmd), "connect_host %s", addr);
-                    rc = hub_send_btstack_cmd_to(inst, cmd);
+                    rc = hw_bt_connect_command(step->device_id, addr, inst);
                 } else {
                     /* no device: the default host of the adapter with the HID host role */
                     bt_route_role(BT_ROLE_HID_HOST, inst);
-                    rc = hub_send_btstack_cmd_to(inst, "connect_host");
+                    rc = hw_bt_connect_command(NULL, NULL, inst);
                 }
             } else if (strcasecmp(step->command_name, "DISCONNECT") == 0) {
                 /* With a device: close that device's host link (power off, see orchestrator_queue.c) */
@@ -2536,6 +2534,13 @@ static struct activity_inventory *acts_load(void) {
 static void acts_free(struct activity_inventory *acts) {
     if (acts) free_activity_inventory(acts);
     free(acts);
+}
+
+int orch_activity_uses(const char *activity_id, const char *device_id) {
+    struct activity_inventory *acts = acts_load();
+    int uses = !acts || act_uses(acts, activity_id, device_id);
+    acts_free(acts);
+    return uses;
 }
 
 static void bt_hosts_connect(const char *act_id) {

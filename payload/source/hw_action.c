@@ -944,6 +944,20 @@ static int bt_connect_secs(const cJSON *dev, int activity_start, const char **on
     return limit ? BT_ACTIVITY_START_SECS : secs;
 }
 
+/* The calling thread sends a step of an activity, or of Help, which sends them again; not a key pressed
+ * meanwhile */
+static int ctx_is_step(void) {
+    return g_ha_ctx && (g_ha_ctx->origin == HA_ORIGIN_ACTIVITY || g_ha_ctx->origin == HA_ORIGIN_REPAIR);
+}
+
+/* connect_host for a Connect command: a step has the limit of an activity start, any other tries without
+ * one. No addr: the default host */
+static void bt_connect_cmd(const cJSON *dev, const char *addr, char *out, size_t outlen) {
+    const char *once = "";
+    int secs = ctx_is_step() ? bt_connect_secs(dev, 1, &once) : 0;
+    snprintf(out, outlen, "connect_host%s%s %d%s\n", addr ? " " : "", addr ? addr : "", secs, once);
+}
+
 static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const char *executed_dev_id, const char *executed_dev_name, const char *executed_cmd) {
     if (!devs || !executed_cmd || !executed_cmd[0]) return;
 
@@ -965,8 +979,7 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
         return;
     }
 
-    /* a step of an activity, or of Help, which sends them again; not a key pressed meanwhile */
-    int is_step = g_ha_ctx && (g_ha_ctx->origin == HA_ORIGIN_ACTIVITY || g_ha_ctx->origin == HA_ORIGIN_REPAIR);
+    int is_step = ctx_is_step();
 
     const cJSON *item = NULL;
     cJSON_ArrayForEach(item, devs) {
@@ -1067,6 +1080,10 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
                     if (executed_dev_id && (strcmp(executed_dev_id, trig_did) == 0 || strcasecmp(executed_dev_id, trig_did) == 0)) match_dev = 1;
                     if (!match_dev && executed_dev_name && (strcmp(executed_dev_name, trig_did) == 0 || strcasecmp(executed_dev_name, trig_did) == 0)) match_dev = 1;
                 }
+                /* A step connects only the devices of its activity: another one that switches the TV on
+                 * must not wake the box that waits for the TV */
+                if (match_dev && is_step && g_ha_ctx->activity && g_ha_ctx->activity[0] && cur_id[0] &&
+                    !orch_activity_uses(g_ha_ctx->activity, cur_id)) match_dev = 0;
                 if (match_dev) {
                     should_reconnect = 1;
                     dly = (target_dev_delay >= 0) ? target_dev_delay : 2;
@@ -1105,15 +1122,15 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
         /* the hub_btstack of the device's adapter (bt_route.h) */
         bt_inst_id_t inst;
         bt_route_device(dev, BT_ROLE_HID_HOST, inst);
+        char args[96]; /* of bt_reconnect.sh */
+        snprintf(args, sizeof(args), "%s %d %d %s%s", target_bdaddr[0] ? target_bdaddr : "\"\"", dur, dly, inst, once);
         if (dly > 0 && g_dry_run) {
             /* dry run: the delayed reconnect script is not started (the immediate one below goes
              * through hub_send_btstack_cmd(), which prints it) */
-            printf("[DRY-RUN] BT reconnect simulated: %s in %ds\n", target_bdaddr[0] ? target_bdaddr : "default host", dly);
+            printf("[DRY-RUN] BT reconnect simulated: %s\n", args);
         } else if (dly > 0) {
             char sh_cmd[256];
-            snprintf(sh_cmd, sizeof(sh_cmd),
-                     "/data/harmony/bt_reconnect.sh %s %d %d %s%s >/dev/null 2>&1 &",
-                     target_bdaddr[0] ? target_bdaddr : "\"\"", dur, dly, inst, once);
+            snprintf(sh_cmd, sizeof(sh_cmd), "/data/harmony/bt_reconnect.sh %s >/dev/null 2>&1 &", args);
             system(sh_cmd);
         } else {
             if (target_bdaddr[0] && is_bt_device_connected(inst, target_bdaddr)) {
@@ -2083,7 +2100,8 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
                 ret = 0; /* once per tap or press: a held key's repeats and its release send nothing */
             } else {
                 char bt_cmd[64];
-                snprintf(bt_cmd, sizeof(bt_cmd), "%s %s\n", is_connect ? "connect_host" : "disconnect_host", bdaddr);
+                if (is_connect) bt_connect_cmd(target_dev, bdaddr, bt_cmd, sizeof(bt_cmd));
+                else snprintf(bt_cmd, sizeof(bt_cmd), "disconnect_host %s\n", bdaddr);
                 ret = hub_send_btstack_cmd_to(bt_inst, bt_cmd) == 0 ? 0 : -1;
             }
         } else if (strncmp(keycode_str, BT_SCRIPT_PREFIX, BT_SCRIPT_PREFIX_LEN) == 0) {
@@ -3084,6 +3102,16 @@ int hw_device_bt_connect(const char *device_id) {
     }
     release_device_list(&snap);
     return rc;
+}
+
+int hw_bt_connect_command(const char *device_id, const char *addr, const char *inst) {
+    struct cfg_snap *snap = NULL;
+    const cJSON *root = device_id ? get_device_list_acquire(&snap) : NULL;
+    const cJSON *dev = root ? find_device(cJSON_GetObjectItemCaseSensitive(root, "devices"), device_id, 1, NULL, 0) : NULL;
+    char cmd[64];
+    bt_connect_cmd(dev, addr, cmd, sizeof(cmd));
+    if (device_id) release_device_list(&snap);
+    return hub_send_btstack_cmd_to(inst, cmd);
 }
 
 int hw_device_bt_disconnect(const char *device_id) {

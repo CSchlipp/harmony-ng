@@ -47,9 +47,22 @@ DURATION="$LIMIT"
 DELAY="${3:-0}"
 ONCE=""
 [ "$5" = "once" ] && ONCE=" once"
+# Off, or on the way to it
+is_off() {
+    ACT=$(cat /tmp/activity_target 2>/dev/null || cat /tmp/current_activity 2>/dev/null)
+    [ "$ACT" = "-1" ]
+}
 if [ "$DELAY" -gt 0 ]; then
+    # A power off meanwhile ends the wait: the connect could wake the host again. Not when the Hub
+    # was off already: then it was asked for (POST /bt/reconnect)
+    WAS_OFF=0
+    is_off && WAS_OFF=1
     log "BT reconnect: waiting ${DELAY}s before starting supervision"
     sleep "$DELAY"
+    if [ "$WAS_OFF" = 0 ] && is_off; then
+        log "BT reconnect: powered off meanwhile, not connecting"
+        exit 0
+    fi
 fi
 if [ "$DURATION" -lt 3 ]; then
     DURATION=3
