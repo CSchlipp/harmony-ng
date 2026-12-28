@@ -2258,6 +2258,8 @@ const es: Catalog = {
     remove: 'Quitar',
     pick_title: 'Vincular con {name}',
     none: 'No hay ningún otro dispositivo.',
+    full: '{name} tiene {max} vínculos, el máximo de un dispositivo. Desmarca uno para vincular otro dispositivo.',
+    other_full: 'Ya tiene {max} vínculos.',
   },
   device_settings: {
     details: 'Detalles',
