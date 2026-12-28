@@ -894,6 +894,35 @@ cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *k
     return result;
 }
 
+/* A copy of the control with this keyCode without the keyCode, NULL when there is none */
+static cJSON *controls_copy_fields(const cJSON *controls, const char *key_code) {
+    const cJSON *entry = cmd_controls_find(controls, key_code);
+    cJSON *fields = entry ? cJSON_Duplicate(entry, 1) : NULL;
+    cJSON_DeleteItemFromObjectCaseSensitive(fields, "keyCode");
+    return fields;
+}
+
+cJSON *plugin_mgr_control_fields(const char *plugin_id, const char *key_code) {
+    if (!plugin_id || !key_code || !is_safe_plugin_id(plugin_id)) return NULL;
+    cJSON *fields = NULL;
+    pthread_mutex_lock(&s_meta_lock);
+    int ready = s_meta_ready;
+    for (int i = 0; i < MAX_PLUGIN_META; i++) {
+        if (strcmp(s_meta[i].id, plugin_id) != 0) continue;
+        fields = controls_copy_fields(s_meta_controls[i], key_code);
+        break;
+    }
+    pthread_mutex_unlock(&s_meta_lock);
+    if (fields || ready) return fields;
+
+    /* more plugins than the cache holds */
+    plugin_meta_t m;
+    cJSON *controls = NULL;
+    if (meta_read_disk(plugin_id, &m, &controls) == 0) fields = controls_copy_fields(controls, key_code);
+    cJSON_Delete(controls);
+    return fields;
+}
+
 int plugin_mgr_is_on_demand(const char *plugin_id) {
     plugin_meta_t m;
     return meta_get(plugin_id, &m) && m.on_demand;

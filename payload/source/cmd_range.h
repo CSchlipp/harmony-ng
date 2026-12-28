@@ -22,17 +22,19 @@ static inline int cmd_range_is_clear(const cJSON *r) {
     return cJSON_IsNull(r) || (cJSON_IsArray(r) && cJSON_GetArraySize(r) == 0);
 }
 
-/* 1 when src has no "range", a valid one, or a clear one (requests: anything else is a 400) */
+/* 1 when src has no "range", a valid one, or a clear one (requests: anything else is a 400). The
+ * range of a slider can have fractions: a client got it from GET /api/devices, it is not stored */
 static inline int cmd_range_request_ok(const cJSON *src) {
     const cJSON *r = cJSON_GetObjectItemCaseSensitive(src, "range");
-    return !r || cmd_range_valid(r) || cmd_range_is_clear(r);
+    return !r || cmd_control_has_kind(src) || cmd_range_valid(r) || cmd_range_is_clear(r);
 }
 
 /* Copies a valid "range" of src to dst (replacing dst's); null or [] removes dst's; a missing
- * one keeps it, an invalid one is left out */
+ * one keeps it, an invalid one is left out. A slider or select ("kind") never gets one: its range
+ * stays in the manifest (cmd_control.h) */
 static inline void cmd_range_copy(cJSON *dst, const cJSON *src) {
     const cJSON *r = cJSON_GetObjectItemCaseSensitive(src, "range");
-    if (cmd_range_is_clear(r)) {
+    if (cmd_control_has_kind(src) || cmd_range_is_clear(r)) {
         cJSON_DeleteItemFromObjectCaseSensitive(dst, "range");
         return;
     }
@@ -57,7 +59,7 @@ static inline void cmd_range_fill_from_manifest(cJSON *cmd, const cJSON *dev_def
         cJSON_ArrayForEach(d, (cJSON_IsArray(dc) ? dc : NULL)) {
             const cJSON *dn = cJSON_GetObjectItemCaseSensitive(d, "name");
             if (cJSON_IsString(dn) && strcmp(dn->valuestring, cn->valuestring) == 0) {
-                if (!cmd_control_is_control(d)) cmd_range_copy(cmd, d);
+                cmd_range_copy(cmd, d);
                 return;
             }
         }

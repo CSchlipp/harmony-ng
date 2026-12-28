@@ -22,6 +22,12 @@ typedef struct {
     const cJSON *options;     /* select: the array of the manifest */
 } cmd_control_t;
 
+/* The fields of a control one after the other, NULL after the last */
+static inline const char *cmd_control_field_name(size_t index) {
+    static const char *const names[] = { "kind", "stateField", "range", "step", "unit", "options" };
+    return index < sizeof(names) / sizeof(names[0]) ? names[index] : NULL;
+}
+
 /* A field that is there and not null */
 static inline const cJSON *cmd_control_field(const cJSON *entry, const char *name) {
     const cJSON *field = cJSON_GetObjectItemCaseSensitive(entry, name);
@@ -139,19 +145,21 @@ static inline const char *cmd_control_read(const cJSON *entry, cmd_control_t *ou
     return out->kind == CMD_CONTROL_SLIDER ? cmd_control_read_slider(entry, out) : cmd_control_read_select(entry, out);
 }
 
-/* 1 when a manifest entry is a slider or select */
-static inline int cmd_control_is_control(const cJSON *entry) {
-    cmd_control_t control;
-    return !cmd_control_read(entry, &control) && control.kind != CMD_CONTROL_NONE;
+/* 1 when a manifest entry, or a command a client sends back as it got it, is a slider or select */
+static inline int cmd_control_has_kind(const cJSON *entry) {
+    const char *kind = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(entry, "kind"));
+    return kind && (strcmp(kind, "slider") == 0 || strcmp(kind, "select") == 0);
+}
+
+static inline void cmd_control_remove_fields(cJSON *cmd) {
+    for (size_t f = 0; cmd_control_field_name(f); f++)
+        cJSON_DeleteItemFromObjectCaseSensitive(cmd, cmd_control_field_name(f));
 }
 
 /* Takes the control's fields off a device command that was cloned from a manifest entry: they stay
  * in the manifest alone, so an update of the plugin can change them. A plain command keeps its range. */
 static inline void cmd_control_strip_clone(cJSON *cmd) {
-    static const char *const fields[] = { "kind", "stateField", "range", "step", "unit", "options" };
-    if (!cmd_control_is_control(cmd)) return;
-    for (size_t f = 0; f < sizeof(fields) / sizeof(fields[0]); f++)
-        cJSON_DeleteItemFromObjectCaseSensitive(cmd, fields[f]);
+    if (cmd_control_has_kind(cmd)) cmd_control_remove_fields(cmd);
 }
 
 /* Moves value to the slider's nearest step, counted from the start of the range. The end of the range
@@ -264,7 +272,6 @@ static inline const char *cmd_control_check_entry(const cJSON *dev_def, const ch
  * put there by hand, counts as a plain command. */
 static inline cJSON *cmd_controls_of_manifest(const cJSON *manifest, const char *plugin_id) {
     static const char *const lists[2] = { "default_commands", "optional_commands" };
-    static const char *const fields[] = { "kind", "stateField", "range", "step", "unit", "options" };
     const cJSON *dev_def = cJSON_GetObjectItemCaseSensitive(manifest, "device_definition");
     cJSON *controls = NULL;
     for (int i = 0; i < 2; i++) {
@@ -275,9 +282,9 @@ static inline cJSON *cmd_controls_of_manifest(const cJSON *manifest, const char 
             cJSON *copy = cJSON_CreateObject();
             cmd_control_key_code(entry, plugin_id, code, sizeof(code));
             cJSON_AddStringToObject(copy, "keyCode", code);
-            for (size_t f = 0; f < sizeof(fields) / sizeof(fields[0]); f++) {
-                const cJSON *field = cmd_control_field(entry, fields[f]);
-                if (field) cJSON_AddItemToObject(copy, fields[f], cJSON_Duplicate(field, 1));
+            for (size_t f = 0; cmd_control_field_name(f); f++) {
+                const cJSON *field = cmd_control_field(entry, cmd_control_field_name(f));
+                if (field) cJSON_AddItemToObject(copy, cmd_control_field_name(f), cJSON_Duplicate(field, 1));
             }
             if (!controls) controls = cJSON_CreateArray();
             cJSON_AddItemToArray(controls, copy);

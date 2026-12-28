@@ -1461,21 +1461,25 @@ static int plugin_command_is_ir_now(const cJSON *dev, const cJSON *cmd) {
 static int plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name, const char *command,
                                int action, double value, const char *option, const cJSON *config);
 
+int hw_command_plugin_code(const cJSON *dev, const cJSON *cmd, char *plugin_id, size_t id_size,
+                           char *code, size_t code_size) {
+    if (!cmd || device_command_is_macro(cmd) || !is_plugin_command(dev, cmd)) return 0;
+    if (!device_command_plugin_id(dev, cmd, plugin_id, id_size)) return 0;
+    const char *stored = json_text(cmd, "keyCode");
+    if (!stored[0]) stored = json_text(cmd, "raw");
+    if (stored[0]) snprintf(code, code_size, "%s", stored);
+    else snprintf(code, code_size, "PLUGIN:%s:%s", plugin_id, json_text(cmd, "name"));
+    return 1;
+}
+
 /* The value of a plugin device's slider or select (docs/PLUGINS.md "Sliders and selects"), checked
  * against the plugin's manifest; CMD_VALUE_PLAIN for every other command. at_save: only its kind. */
 static cmd_value_result_t plugin_control_value(const cJSON *dev, const cJSON *cmd, const cJSON *value, int at_save,
                                                cmd_control_value_t *out) {
-    char plugin_id[64] = {0}, made_code[256];
+    char plugin_id[64] = {0}, code[256];
     memset(out, 0, sizeof(*out));
-    if (!cmd || device_command_is_macro(cmd) || !is_plugin_command(dev, cmd)) return CMD_VALUE_PLAIN;
+    if (!hw_command_plugin_code(dev, cmd, plugin_id, sizeof(plugin_id), code, sizeof(code))) return CMD_VALUE_PLAIN;
     if (!at_save && plugin_command_is_ir_now(dev, cmd)) return CMD_VALUE_PLAIN;
-    if (!device_command_plugin_id(dev, cmd, plugin_id, sizeof(plugin_id))) return CMD_VALUE_PLAIN;
-    const char *code = json_text(cmd, "keyCode");
-    if (!code[0]) code = json_text(cmd, "raw");
-    if (!code[0]) {
-        snprintf(made_code, sizeof(made_code), "PLUGIN:%s:%s", plugin_id, json_text(cmd, "name"));
-        code = made_code;
-    }
     return plugin_mgr_control_value(plugin_id, code, value, at_save, out);
 }
 

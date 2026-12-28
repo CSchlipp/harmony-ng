@@ -7,6 +7,8 @@ daemon with the plugin's side of the socket played here:
  - the manifest counts, not a "range" an older version stored on the device
  - plain commands of the same plugin work as before
  - a command made from the manifest gets none of a control's fields, a plain one its range
+ - GET /api/devices and /api/inventory show the fields of the manifest, and a save of what they
+   gave stores none of them
  - a save refuses only a value of the wrong kind and keeps the others, also while the plugin is not
    installed; Test Live checks against the manifest
 """
@@ -104,6 +106,16 @@ def install(hub, modes):
     with open(program, "w") as f:
         f.write("#!/bin/sh\nexec sleep 300\n")
     os.chmod(program, 0o755)
+
+
+def wait_for_plugin(hub, plugin, dev):
+    """The Hub removes the socket when it starts the plugin: waits until a plain command arrives."""
+    end = time.time() + 10
+    while time.time() < end:
+        hub.http_post("/api/ir-send", {"deviceId": dev, "command": "Power"})
+        if plugin.take(1, timeout=0.3):
+            return
+    raise RuntimeError("the plugin's socket gets nothing")
 
 
 def test_sends(hub, plugin, dev):
@@ -220,21 +232,31 @@ def test_saves(hub, plugin, dev):
     check(st == 400 and "value out of range" in str(res) and got == [], "Test Live checks the manifest", (st, res, got))
 
 
+CONTROL_FIELDS = {"kind", "stateField", "range", "step", "unit", "options"}
+
+
+def stored_devices(hub):
+    """The devices of the file: an answer of the Hub adds fields"""
+    with open(os.path.join(hub.data_dir, "config", "devices.json"), encoding="utf-8") as f:
+        return json.load(f)["devices"]
+
+
+def commands_of(devices, dev):
+    return next((d["commands"] for d in devices if str(d["id"]) == dev), [])
+
+
+def control_fields(commands):
+    """{command name: its control fields}"""
+    return {c["name"]: {k: v for k, v in c.items() if k in CONTROL_FIELDS} for c in commands}
+
+
 def test_not_copied(hub):
-    """Every way the Hub makes a device command from the manifest."""
+    """Every way the Hub makes a device command from the manifest. Returns the combined device."""
     print("[-] commands made from the manifest")
-    control_fields = {"kind", "stateField", "range", "step", "unit", "options"}
     names = ["Power", "Level", "Temperature", "Volume", "Mode"]
 
-    def stored(dev):
-        """{command name: its control fields}, from the file: an answer of the Hub can add them"""
-        with open(os.path.join(hub.data_dir, "config", "devices.json"), encoding="utf-8") as f:
-            devices = json.load(f)["devices"]
-        commands = next((d["commands"] for d in devices if str(d["id"]) == dev), [])
-        return {c["name"]: {k: v for k, v in c.items() if k in control_fields} for c in commands}
-
     def is_clean(dev):
-        got = stored(dev)
+        got = control_fields(commands_of(stored_devices(hub), dev))
         check(got == dict({n: {} for n in names}, Level={"range": [0, 10]}), "only the plain command has a range", got)
 
     def new_device(name, **fields):
@@ -245,7 +267,8 @@ def test_not_copied(hub):
 
     plugin = {"type": "plugin:" + PID, "plugin": PID, "config": {"host": "192.0.2.91"}}
     is_clean(new_device("Without commands", **plugin))
-    is_clean(new_device("Combined", type="combined", transports=["plugin"], plugins={PID: {"host": "192.0.2.92"}}))
+    combined = new_device("Combined", type="combined", transports=["plugin"], plugins={PID: {"host": "192.0.2.92"}})
+    is_clean(combined)
     bare = [{"name": n, "keyCode": code(n), "raw": code(n)} for n in names]
     is_clean(new_device("With bare commands", commands=bare, **plugin))
 
@@ -254,6 +277,61 @@ def test_not_copied(hub):
         st, res = hub.http_post("/api/command-save", {"deviceId": dev, "name": name, "raw": code(name), "mode": "plugin"})
         check(st == 200, "command-save " + name, (st, res))
     is_clean(dev)
+    return combined
+
+
+def listed(hub, path="/api/devices"):
+    st, res = hub.http_get(path)
+    return res.get("devices", []) if st == 200 and isinstance(res, dict) else []
+
+
+def test_read(hub, dev, combined):
+    """The fields of the manifest in the answers, and what a save of an answer stores."""
+    print("[-] fields in the device list")
+    entries = manifest(MODES)["device_definition"]["default_commands"]
+    want = control_fields(entries)
+    for path in ("/api/devices", "/api/inventory"):
+        got = control_fields(commands_of(listed(hub, path), combined))
+        check(got == want, path + ": the fields the manifest has", got)
+    # Temperature of this device has the stored range [16, 20], "Betriebsart" the keyCode of Mode
+    got = control_fields(commands_of(listed(hub), dev))
+    check(got == dict(want, Betriebsart=want["Mode"]), "the manifest's range, not a stored one; a renamed command", got)
+
+    before = stored_devices(hub)
+    others = [d for d in listed(hub) if str(d["id"]) not in (dev, combined)]
+    check(all(c.keys().isdisjoint({"kind", "options"}) for d in others if d.get("plugin") != PID for c in d.get("commands", [])
+              if isinstance(c, dict)), "devices without the plugin get nothing")
+
+    # a client sends back what it got: a whole device, one command, several commands
+    device = next(d for d in listed(hub) if str(d["id"]) == combined)
+    commands = {c["name"]: c for c in device["commands"]}
+    temperature = dict(commands["Temperature"], range=[16.5, 30])
+    st, res = hub.http_post("/api/device-save", dict(device, deviceId=combined))
+    check(st == 200, "device-save takes it", (st, res))
+    st, res = hub.http_post("/api/command-save", dict(temperature, deviceId=combined, mode="plugin"))
+    check(st == 200, "command-save takes it, also a range with a fraction", (st, res))
+    st, res = hub.http_post("/api/commands-batch", {"deviceId": combined, "commands": [temperature, commands["Mode"]]})
+    check(st == 200, "commands-batch takes it", (st, res))
+    after = commands_of(stored_devices(hub), combined)
+    check(after == commands_of(before, combined), "and the device is stored as before", after)
+
+    # with a password to hide the answer is made from a copy
+    st, res = hub.http_post("/api/device-save", {"name": "With password", "type": "HTTP", "ip": "192.0.2.93",
+                                                 "httpAuthType": "basic", "httpUser": "u",
+                                                 "httpPassword": "hidden-pw", "commands": []})
+    check(st == 200, "device with a password saved", (st, res))
+    devices = listed(hub)
+    check(control_fields(commands_of(devices, combined)) == want and "hidden-pw" not in json.dumps(devices)
+          and any(d.get("hasHttpPassword") for d in devices), "the fields are there and the password is hidden")
+
+
+def test_plugin_down(hub, dev):
+    print("[-] while nothing listens on the plugin's socket")
+    st, res = hub.http_post("/api/ir-send", {"deviceId": dev, "command": "Temperature", "value": 21.5})
+    check(isinstance(res, dict) and res.get("ok") is False and "integer" not in str(res),
+          "the answer does not blame the good value", (st, res))
+    st, res = hub.http_post("/api/ir-send", {"deviceId": dev, "command": "Power", "value": 21.5})
+    check(st == 400 and "value must be an integer" in str(res), "a button's value is still refused", (st, res))
 
 
 def test_not_installed(hub, dev):
@@ -262,6 +340,8 @@ def test_not_installed(hub, dev):
     check(st == 200 and saved_values(hub) == [21.5, "Cool"], "a save keeps both kinds of value", (st, res, saved_values(hub)))
     st, res = save_key(hub, dev, "Mode", "<b>")
     check(st == 400, "a text no select can have is still refused", (st, res))
+    got = control_fields(commands_of(listed(hub), dev))
+    check(not any("kind" in fields or "options" in fields for fields in got.values()), "the device list has no fields", got)
 
 
 def main():
@@ -281,14 +361,21 @@ def main():
                     {"name": "Betriebsart", "keyCode": code("Mode")}])})
             dev = str(res.get("deviceId") or res.get("id")) if isinstance(res, dict) else ""
             check(st == 200 and dev, "device saved", (st, res))
+            wait_for_plugin(hub, plugin, dev)
             test_sends(hub, plugin, dev)
             test_saves(hub, plugin, dev)
-            test_not_copied(hub)
+            combined = test_not_copied(hub)
+            test_read(hub, dev, combined)
 
             hub.restart(while_down=lambda: install(hub, ["Auto", "Heat"]))
             plugin.take(0)
             st, res = hub.http_post("/api/ir-send", {"deviceId": dev, "command": "Mode", "value": "Cool"})
             check(st == 400 and plugin.take(0) == [], "an option an update dropped is not sent", (st, res))
+            got = control_fields(commands_of(listed(hub), dev))["Mode"].get("options")
+            check(got == ["Auto", "Heat"], "the device list follows the update", got)
+
+            plugin.close()
+            test_plugin_down(hub, dev)
 
             hub.restart(while_down=lambda: shutil.rmtree(plugin_dir(hub)))
             test_not_installed(hub, dev)

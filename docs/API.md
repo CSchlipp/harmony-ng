@@ -1416,7 +1416,7 @@ Returns all registered devices and basic commands from `/data/harmony/config/dev
   `inputs` made from the `options` of its input `select` (12.2), in the same shape, so a client
   reads one format for every device. A device without a list has no `inputs` field.
   Any kind of device has `linkedDevices` when it is linked to others (3.12).
-  Planned (capability `plugin_controls`, #1246): a command of a plugin device whose manifest entry has a
+  Capability `plugin_controls` (#1246): a command of a plugin device whose manifest entry has a
   `kind` (docs/PLUGINS.md, "Sliders and selects") gets its `kind`, `stateField`, `range`, `step`, `unit`
   and `options` from the manifest here and in `GET /api/devices`, those the entry has. They are not stored:
   a save that sends them back leaves them out, and while the plugin is not installed they are missing.
@@ -1425,7 +1425,7 @@ Returns all registered devices and basic commands from `/data/harmony/config/dev
 #### `GET /api/devices`
 Returns `devices.json` as stored (`{"devices": [...]}`), `404` when it cannot be read. The
 credentials of HTTP devices are hidden and the `inputs` of `HomeAssistant` devices added as in
-`GET /api/inventory` (planned: also the fields of a plugin's sliders and selects).
+`GET /api/inventory`, and so are the fields of a plugin's sliders and selects.
 
 ### 3.2 Save Device
 #### `POST /api/device-save` or `POST /ir/device`
