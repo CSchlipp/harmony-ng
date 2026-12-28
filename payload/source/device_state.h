@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include "cJSON.h"
 #include "state_rule.h"
+#include "media_control.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -124,6 +125,35 @@ int device_state_report(const cJSON *obj, int sender, cJSON **answer);
  * (13.1, 13.3): a source the device cannot have, a stateProbe that cannot be used (whatever the
  * source), or a 33rd probe counted as the loader counts. Run on every save of a device. */
 int device_state_check_save(const cJSON *dev, const cJSON *devs, char *err, size_t err_sz);
+
+#if HARMONY_NOW_PLAYING_V2
+/* Held session overlay passed to device_state_select_now_playing() (docs/NOW_PLAYING_DESIGN.md 4, 5). */
+typedef struct {
+    char device[64];
+    int playing;       /* 1 playing, 2 paused, 0 none */
+    int has_title;     /* non-zero when the held session has a non-empty title */
+} ds_np_hold_t;
+
+/* Selected media device summary (docs/NOW_PLAYING_DESIGN.md 4). */
+typedef struct {
+    char device[64];
+    int playing;       /* 1 playing, 2 paused */
+    int has_title;
+    long long media_ms;
+    int from_hold;
+} ds_np_sel_t;
+
+/* Select the Now Playing device for the running activity (docs/NOW_PLAYING_DESIGN.md 4).
+ * Returns 1 and fills *out when a device is selected, 0 when nothing is selected. */
+int device_state_select_now_playing(const char *media_device,
+                                    const char *const *device_ids, int n_devices,
+                                    const ds_np_hold_t *hold,
+                                    ds_np_sel_t *out);
+
+/* Update a device's coverHash (PR 2 hook). If cover_url matches the device's current cover URL,
+ * stores cover_hash (16 lowercase hex chars, or NULL/"" to clear) and marks the entry dirty. */
+int device_state_set_cover_hash(const char *device, const char *cover_url, const char *cover_hash);
+#endif
 
 #ifdef __cplusplus
 }
