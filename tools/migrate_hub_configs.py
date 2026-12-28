@@ -881,9 +881,11 @@ def migrate_stock_devices(device_list_path: str, function_list_path: Optional[st
         p_on = _stock_action_steps(power.get("PowerOnActions"))
         p_off = _stock_action_steps(power.get("PowerOffActions"))
         toggle = _stock_action_steps(power.get("PowerToggleActions"))
+        # Stock switches a manual PlayStation 4 only when it has explicit power actions.
+        manual = power.get("PowerTypeId") in (0, 3) and not (mdl == "PlayStation 4" and (p_on or p_off))
+        is_always_on = bool(power.get("IsPowerAlwaysOn")) or manual
         if toggle and not p_on and not p_off and toggle[0]["command"].lower() not in ("powertoggle", "power"):
             p_on, p_off = toggle, [dict(st) for st in toggle]
-        is_always_on = bool(power.get("IsPowerAlwaysOn"))
 
         dev_obj: Dict[str, Any] = {
             "id": raw_id,
