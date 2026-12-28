@@ -153,6 +153,48 @@ static inline int cmd_control_slider_value(const cmd_control_t *control, double 
     return 1;
 }
 
+/* A checked value for a control: the slider's number on its step, or the select's option */
+typedef struct {
+    cmd_control_kind_t kind; /* also set when the value is missing or refused */
+    double number;
+    char option[HA_OPTION_MAX + 1];
+} cmd_control_value_t;
+
+typedef enum {
+    CMD_VALUE_OK = 0,
+    CMD_VALUE_MISSING,       /* a control, and no value was given */
+    CMD_VALUE_REFUSED,       /* a control that does not take this value */
+    CMD_VALUE_PLAIN,         /* no control: a plain command */
+    CMD_VALUE_NOT_INSTALLED  /* the plugin is not there: nobody knows what the command is */
+} cmd_value_result_t;
+
+/* 1 for a value some slider or select could take: all that can be said without the manifest */
+static inline int cmd_control_value_kind_ok(cmd_control_kind_t kind, const cJSON *value) {
+    int number = cJSON_IsNumber(value) && value->valuedouble == value->valuedouble;
+    int text = cmd_control_text_ok(value, HA_OPTION_MAX);
+    if (kind == CMD_CONTROL_SLIDER) return number;
+    if (kind == CMD_CONTROL_SELECT) return text;
+    return number || text;
+}
+
+/* Checks value for a control and puts it in out. at_save: a binding or step is saved, which only
+ * needs a value of the right kind: an update of the plugin can drop an option or narrow a range,
+ * and must not make every later save fail (docs/API.md 12.4) */
+static inline cmd_value_result_t cmd_control_take(const cmd_control_t *control, const cJSON *value, int at_save,
+                                                  cmd_control_value_t *out) {
+    memset(out, 0, sizeof(*out));
+    out->kind = control->kind;
+    if (control->kind == CMD_CONTROL_NONE) return CMD_VALUE_PLAIN;
+    if (!value || cJSON_IsNull(value)) return CMD_VALUE_MISSING;
+    if (!cmd_control_value_kind_ok(control->kind, value)) return CMD_VALUE_REFUSED;
+    if (at_save) return CMD_VALUE_OK;
+    if (control->kind == CMD_CONTROL_SLIDER)
+        return cmd_control_slider_value(control, value->valuedouble, &out->number) ? CMD_VALUE_OK : CMD_VALUE_REFUSED;
+    if (!cmd_control_has_option(control, value->valuestring)) return CMD_VALUE_REFUSED;
+    snprintf(out->option, sizeof(out->option), "%s", value->valuestring);
+    return CMD_VALUE_OK;
+}
+
 /* The code a manifest entry's command has on a device: its keyCode, or PLUGIN:<id>:<name> */
 static inline void cmd_control_key_code(const cJSON *entry, const char *plugin_id, char *out, size_t out_size) {
     const char *code = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(entry, "keyCode"));
@@ -197,6 +239,43 @@ static inline const char *cmd_control_check_entry(const cJSON *dev_def, const ch
     if (cJSON_GetObjectItemCaseSensitive(entry, "irKeyCode"))
         return "irKeyCode cannot be used with a kind: an infrared code cannot carry the value";
     return cmd_control_check_unique(dev_def, plugin_id, entry, &control);
+}
+
+/* The controls of a manifest for the memory of the Hub: an array with the keyCode and the fields
+ * above of each, NULL when there are none (most plugins). An entry that breaks a rule, in a folder
+ * put there by hand, counts as a plain command. */
+static inline cJSON *cmd_controls_of_manifest(const cJSON *manifest, const char *plugin_id) {
+    static const char *const lists[2] = { "default_commands", "optional_commands" };
+    static const char *const fields[] = { "kind", "stateField", "range", "step", "unit", "options" };
+    const cJSON *dev_def = cJSON_GetObjectItemCaseSensitive(manifest, "device_definition");
+    cJSON *controls = NULL;
+    for (int i = 0; i < 2; i++) {
+        const cJSON *list = cJSON_GetObjectItemCaseSensitive(dev_def, lists[i]), *entry;
+        cJSON_ArrayForEach(entry, (cJSON_IsArray(list) ? list : NULL)) {
+            char code[256];
+            if (!cmd_control_field(entry, "kind") || cmd_control_check_entry(dev_def, plugin_id, entry)) continue;
+            cJSON *copy = cJSON_CreateObject();
+            cmd_control_key_code(entry, plugin_id, code, sizeof(code));
+            cJSON_AddStringToObject(copy, "keyCode", code);
+            for (size_t f = 0; f < sizeof(fields) / sizeof(fields[0]); f++) {
+                const cJSON *field = cmd_control_field(entry, fields[f]);
+                if (field) cJSON_AddItemToObject(copy, fields[f], cJSON_Duplicate(field, 1));
+            }
+            if (!controls) controls = cJSON_CreateArray();
+            cJSON_AddItemToArray(controls, copy);
+        }
+    }
+    return controls;
+}
+
+/* The control with this keyCode in what cmd_controls_of_manifest() gave, or NULL */
+static inline const cJSON *cmd_controls_find(const cJSON *controls, const char *key_code) {
+    const cJSON *entry;
+    cJSON_ArrayForEach(entry, controls) {
+        const char *code = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(entry, "keyCode"));
+        if (code && strcmp(code, key_code) == 0) return entry;
+    }
+    return NULL;
 }
 
 #endif

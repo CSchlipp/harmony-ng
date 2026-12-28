@@ -148,10 +148,56 @@ static void test_values(void) {
     cJSON_Delete(entry);
 }
 
+static cmd_value_result_t take(const cJSON *controls, const char *code, const char *value, int at_save,
+                               cmd_control_value_t *out) {
+    cmd_control_t control;
+    const cJSON *entry = cmd_controls_find(controls, code);
+    memset(out, 0, sizeof(*out));
+    if (!entry || cmd_control_read(entry, &control)) return CMD_VALUE_PLAIN;
+    cJSON *v = value ? cJSON_Parse(value) : NULL;
+    cmd_value_result_t result = cmd_control_take(&control, v, at_save, out);
+    cJSON_Delete(v);
+    return result;
+}
+
+static void test_take(void) {
+    cmd_control_value_t out;
+    cJSON *manifest = cJSON_Parse(
+        "{\"device_definition\": {\"default_commands\": [{\"name\": \"Power\", \"keyCode\": \"P\"},"
+        "{" TEMP "\"range\": [16, 30], \"step\": 0.5}], \"optional_commands\": ["
+        "{" MODE "\"keyCode\": \"X\", \"options\": [\"Auto\", \"Cool\"]},"
+        "{\"name\": \"Bad\", \"keyCode\": \"B\", \"kind\": \"dial\"}]}}");
+    cJSON *controls = cmd_controls_of_manifest(manifest, "p");
+    cJSON_Delete(manifest); /* what is kept does not point into it */
+    printf("[-] the controls kept in memory, and the value they take\n");
+    check(cJSON_GetArraySize(controls) == 2, "only the slider and the select are kept");
+    check(take(controls, "P", "1", 0, &out) == CMD_VALUE_PLAIN, "a button is a plain command");
+    check(take(controls, "B", "1", 0, &out) == CMD_VALUE_PLAIN, "so is an entry that breaks a rule");
+    check(take(controls, "PLUGIN:p:T", "21.3", 0, &out) == CMD_VALUE_OK && out.kind == CMD_CONTROL_SLIDER && out.number == 21.5,
+          "a slider's number");
+    check(take(controls, "X", "\"Cool\"", 0, &out) == CMD_VALUE_OK && strcmp(out.option, "Cool") == 0, "a select's option");
+    check(take(controls, "X", NULL, 0, &out) == CMD_VALUE_MISSING && out.kind == CMD_CONTROL_SELECT, "no value: the kind is told");
+    check(take(controls, "X", "null", 0, &out) == CMD_VALUE_MISSING, "null is no value");
+    check(take(controls, "X", "\"Dry\"", 0, &out) == CMD_VALUE_REFUSED, "an unknown option is refused at a press");
+    check(take(controls, "X", "\"Dry\"", 1, &out) == CMD_VALUE_OK, "and kept at a save");
+    check(take(controls, "PLUGIN:p:T", "99", 1, &out) == CMD_VALUE_OK, "a number outside the range is kept at a save");
+    check(take(controls, "PLUGIN:p:T", "\"Cool\"", 1, &out) == CMD_VALUE_REFUSED, "a text for a slider is not");
+    check(take(controls, "X", "true", 1, &out) == CMD_VALUE_REFUSED, "nor a value that is no text for a select");
+    cJSON_Delete(controls);
+
+    manifest = cJSON_Parse("{\"device_definition\": {\"default_commands\": [{\"name\": \"Power\"}]}}");
+    check(cmd_controls_of_manifest(manifest, "p") == NULL, "a plugin without controls costs no memory");
+    cJSON_Delete(manifest);
+    manifest = cJSON_Parse("{}");
+    check(cmd_controls_of_manifest(manifest, "p") == NULL, "nor one without a device_definition");
+    cJSON_Delete(manifest);
+}
+
 int main(void) {
     test_entries();
     test_unique();
     test_values();
+    test_take();
     printf(g_failed ? "%d FAILED\n" : "All passed\n", g_failed);
     return g_failed ? 1 : 0;
 }

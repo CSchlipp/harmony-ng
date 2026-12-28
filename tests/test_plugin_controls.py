@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Sliders and selects of a plugin device (docs/PLUGINS.md "Sliders and selects", #1246), on the
+daemon with the plugin's side of the socket played here:
+ - a slider's value reaches the plugin in its own unit on the nearest step, a select's as "option",
+   each once as a tap, also from a held key
+ - a value the manifest does not allow, or none, is refused and nothing is sent
+ - the manifest counts, not a "range" an older version stored on the device
+ - plain commands of the same plugin work as before
+ - a save refuses only a value of the wrong kind and keeps the others, also while the plugin is not
+   installed; Test Live checks against the manifest
+"""
+import json
+import os
+import shutil
+import socket
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hub_harness import HubHarness, PLUGIN_RUN_DIR  # noqa: E402
+
+PORT = 9643
+PID = "test-aircon"
+MODES = ["Auto", "Heat", "Cool"]
+failures = []
+
+
+def check(cond, name, detail=""):
+    print("  [%s] %s%s" % ("PASS" if cond else "FAIL", name, (" (" + str(detail) + ")") if detail and not cond else ""))
+    if not cond:
+        failures.append(name)
+
+
+def code(name):
+    return "PLUGIN:%s:%s" % (PID, name)
+
+
+def manifest(modes):
+    return {"id": PID, "version": "1.0.0", "entrypoint": "bin/drv", "device_definition": {
+        "display_name": "Test aircon", "default_commands": [
+            {"name": "Power", "keyCode": code("Power")},
+            {"name": "Level", "keyCode": code("Level"), "range": [0, 10]},
+            {"name": "Temperature", "kind": "slider", "range": [16, 30], "step": 0.5, "unit": "°C"},
+            {"name": "Volume", "keyCode": code("Volume"), "kind": "slider", "stateField": "volume", "range": [0, 100]},
+            {"name": "Mode", "keyCode": code("Mode"), "kind": "select", "stateField": "mode", "options": modes}]}}
+
+
+class PluginSide:
+    """Records every datagram the Hub sends to the plugin."""
+
+    def __init__(self):
+        os.makedirs(PLUGIN_RUN_DIR, exist_ok=True)
+        self.path = os.path.join(PLUGIN_RUN_DIR, PID + ".sock")
+        self.got = []
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self):
+        sock = None
+        while not self.stop.is_set():
+            if sock is None or not os.path.exists(self.path):
+                if sock:
+                    sock.close()
+                sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+                sock.bind(self.path)
+                sock.settimeout(0.05)
+            try:
+                message = json.loads(sock.recv(8192).decode("utf-8"))
+            except socket.timeout:
+                continue
+            self.got.append(message)  # after the wait: take() may have replaced the list meanwhile
+        sock.close()
+        if os.path.exists(self.path):
+            os.unlink(self.path)
+
+    def take(self, count, timeout=5.0):
+        """The datagrams since the last call, as (command, action, value, option): waits for count of
+        them, and a moment more for one that should not come."""
+        end = time.time() + timeout
+        while len(self.got) < count and time.time() < end:
+            time.sleep(0.02)
+        time.sleep(0.2)
+        got, self.got = self.got, []
+        return [(m.get("command"), m.get("action"), m.get("value"), m.get("option")) for m in got]
+
+    def close(self):
+        self.stop.set()
+        self.thread.join()
+
+
+def plugin_dir(hub):
+    return os.path.join(hub.data_dir, "plugins", PID)
+
+
+def install(hub, modes):
+    folder = os.path.join(plugin_dir(hub), "bin")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(plugin_dir(hub), "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest(modes), f)
+    program = os.path.join(folder, "drv")
+    with open(program, "w") as f:
+        f.write("#!/bin/sh\nexec sleep 300\n")
+    os.chmod(program, 0o755)
+
+
+def test_sends(hub, plugin, dev):
+    def send(command, **fields):
+        return hub.http_post("/api/ir-send", dict(fields, deviceId=dev, command=command))
+
+    def sent(name, want, command, **fields):
+        st, res = send(command, **fields)
+        got = plugin.take(1)
+        check(st == 200 and got == [want], name, (st, res, got))
+
+    def refused(name, text, command, **fields):
+        st, res = send(command, **fields)
+        got = plugin.take(0)
+        check(st == 400 and text in str(res) and got == [], name, (st, res, got))
+
+    print("[-] what the plugin receives")
+    sent("a slider's value goes to the nearest step", ("Temperature", "tap", 21.5, None), "Temperature", value=21.3)
+    sent("no rounding error on the way", ("Temperature", "tap", 29.5, None), "Temperature", value=29.5)
+    sent("the manifest's range counts, not the one stored on the device", ("Temperature", "tap", 30, None),
+         "Temperature", value=30)
+    sent("a percentage is a whole number", ("Volume", "tap", 35, None), "Volume", value=35.4)
+    sent("a select's text is the option", ("Mode", "tap", 0, "Cool"), "Mode", value="Cool")
+    sent("a remote's key brings its value", ("Temperature", "tap", 22.5, None), "Temperature", value=22.5,
+         origin="remote", slot=1, action="press")
+    sent("a renamed command keeps its control", ("Mode", "tap", 0, "Heat"), "Betriebsart", value="Heat")
+
+    print("[-] what is refused")
+    refused("above the range", "value out of range", "Temperature", value=30.5)
+    refused("a slider with a text", "value out of range", "Temperature", value="warm")
+    refused("a slider without a value", "value required", "Temperature")
+    refused("an unknown option", "value out of range", "Mode", value="Dry")
+    refused("a select with a number", "value out of range", "Mode", value=1)
+    refused("a select without a value", "value required", "Mode")
+
+    print("[-] a held key, and values in a burst")
+    for action in ("press", "repeat", "repeat", "release"):
+        send("Temperature", action=action, value=20, live=True)
+    got = plugin.take(1)
+    check(got == [("Temperature", "tap", 20, None)], "a held key sends once", got)
+    for value in (17, 18, 19):
+        send("Temperature", value=value, live=True)
+    got = plugin.take(3)
+    check([g[2] for g in got] == [17, 18, 19], "values right after each other all arrive", got)
+
+    print("[-] plain commands work as before")
+    sent("a plain command", ("Power", "tap", 0, None), "Power")
+    sent("a plain command with an integer", ("Power", "tap", 3, None), "Power", value=3)
+    refused("a plain command with a fraction", "integer", "Power", value=1.5)
+    sent("a plain command with a range", ("Level", "tap", 5, None), "Level", value=5)
+    refused("a plain command outside its range", "value out of range", "Level", value=11)
+    refused("a plain command with a range and no value", "value required (the command has a range)", "Level")
+
+    print("[-] over the WebSocket")
+    ws = hub.ws()
+    for command, value, want in (("Temperature", 21.5, 200), ("Temperature", 40, 400), ("Mode", "Auto", 200)):
+        ws.send_json({"action": "send_command", "msgId": 7, "deviceId": dev, "command": command, "value": value})
+        reply, end = None, time.time() + 5.0
+        while time.time() < end and not (isinstance(reply, dict) and reply.get("msgId") == 7):
+            reply = ws.recv_json(timeout=1.0)
+        check(isinstance(reply, dict) and reply.get("ok") is (want == 200) and reply.get("code", want) == want,
+              "%s %s: %d" % (command, value, want), reply)
+    ws.close()
+    got = plugin.take(2)
+    check(got == [("Temperature", "tap", 21.5, None), ("Mode", "tap", 0, "Auto")], "both good values arrived", got)
+
+
+def step(dev, command, value):
+    return {"type": "Command", "deviceId": dev, "command": command, "value": value}
+
+
+def save_activity(hub, steps):
+    return hub.http_post("/api/activity-save", {"id": "61", "name": "Cool down", "deviceIds": [],
+                                                "startSequence": steps, "stopSequence": []})
+
+
+def saved_values(hub):
+    st, res = hub.http_get("/api/activities")
+    acts = res.get("activities") if isinstance(res, dict) else res
+    for act in acts or []:
+        if str(act.get("id")) == "61":
+            return [s.get("value") for s in act.get("startSequence") or []]
+    return None
+
+
+def save_key(hub, dev, command, value):
+    binding = {"action": "device_cmd", "deviceId": dev, "command": command, "value": value}
+    return hub.http_post("/api/rf-mapping-save?slot=1", {"activities": {"-1": {"VolumeUp": binding}}})
+
+
+def test_saves(hub, plugin, dev):
+    print("[-] saves")
+    st, res = save_activity(hub, [step(dev, "Temperature", 21.5), step(dev, "Mode", "Cool"), step(dev, "Power", 3)])
+    check(st == 200 and saved_values(hub) == [21.5, "Cool", None],
+          "an activity keeps the values of a slider and a select, not of a button", (st, res, saved_values(hub)))
+    st, res = hub.http_post("/api/activity", {"activity": "61"})
+    got = plugin.take(3, timeout=15.0)
+    check(got[:2] == [("Temperature", "tap", 21.5, None), ("Mode", "tap", 0, "Cool")], "its steps send them", (st, res, got))
+    hub.http_post("/api/activity", {"activity": "-1"})
+
+    for command, value in (("Temperature", 99), ("Mode", "Dry")):
+        st, res = save_key(hub, dev, command, value)
+        check(st == 200, "a key keeps a value an update may have dropped: %s %s" % (command, value), (st, res))
+    for command, value in (("Temperature", "warm"), ("Mode", 5), ("Mode", "<b>")):
+        st, res = save_key(hub, dev, command, value)
+        check(st == 400 and "value out of range" in str(res), "a value of the wrong kind is refused: %s %s" % (command, value),
+              (st, res))
+        st, res = save_activity(hub, [step(dev, command, value)])
+        check(st == 400 and "startSequence[0]" in str(res), "in an activity too: %s %s" % (command, value), (st, res))
+
+    plugin.take(0)
+    st, res = hub.http_post("/api/activity-test-sequence", {"steps": [step(dev, "Mode", "Dry")]})
+    got = plugin.take(0)
+    check(st == 400 and "value out of range" in str(res) and got == [], "Test Live checks the manifest", (st, res, got))
+
+
+def test_not_installed(hub, dev):
+    print("[-] while the plugin is not installed")
+    st, res = save_activity(hub, [step(dev, "Temperature", 21.5), step(dev, "Mode", "Cool")])
+    check(st == 200 and saved_values(hub) == [21.5, "Cool"], "a save keeps both kinds of value", (st, res, saved_values(hub)))
+    st, res = save_key(hub, dev, "Mode", "<b>")
+    check(st == 400, "a text no select can have is still refused", (st, res))
+
+
+def main():
+    log = os.path.join(os.environ.get("TMPDIR", "/tmp"), "test_plugin_controls_%d.log" % os.getpid())
+    with HubHarness(port=PORT, log_path=log, dry_run=False) as hub:
+        hub.restart(while_down=lambda: install(hub, MODES))
+        plugin = PluginSide()
+        try:
+            st, res = hub.http_post("/ir/new-device", {
+                "name": "Aircon", "type": "plugin:" + PID, "plugin": PID, "config": json.dumps({"host": "192.0.2.90"}),
+                "commands": json.dumps([
+                    {"name": "Power", "keyCode": code("Power")},
+                    {"name": "Level", "keyCode": code("Level"), "range": [0, 10]},
+                    {"name": "Temperature", "keyCode": code("Temperature"), "range": [16, 20]},
+                    {"name": "Volume", "keyCode": code("Volume")},
+                    {"name": "Mode", "keyCode": code("Mode")},
+                    {"name": "Betriebsart", "keyCode": code("Mode")}])})
+            dev = str(res.get("deviceId") or res.get("id")) if isinstance(res, dict) else ""
+            check(st == 200 and dev, "device saved", (st, res))
+            test_sends(hub, plugin, dev)
+            test_saves(hub, plugin, dev)
+
+            hub.restart(while_down=lambda: install(hub, ["Auto", "Heat"]))
+            plugin.take(0)
+            st, res = hub.http_post("/api/ir-send", {"deviceId": dev, "command": "Mode", "value": "Cool"})
+            check(st == 400 and plugin.take(0) == [], "an option an update dropped is not sent", (st, res))
+
+            hub.restart(while_down=lambda: shutil.rmtree(plugin_dir(hub)))
+            test_not_installed(hub, dev)
+        finally:
+            plugin.close()
+    if failures:
+        print("[-] test_plugin_controls: %d failed, log: %s" % (len(failures), log))
+        return 1
+    os.unlink(log)
+    print("[+] test_plugin_controls: all checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -788,9 +788,28 @@ int main(void) {
     rc = plugin_mgr_install_archive("/tmp/test_aircon.tar.gz", NULL, err, sizeof(err));
     if (rc != 0) fprintf(stderr, "slider and select install: rc=%d err=%s\n", rc, err);
     assert(rc == 0);
+    cmd_control_value_t taken;
+    cJSON *cool = cJSON_CreateString("Cool"), *dry = cJSON_CreateString("Dry");
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", cool, 0, &taken) == CMD_VALUE_OK);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, 0, &taken) == CMD_VALUE_REFUSED);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Other", dry, 0, &taken) == CMD_VALUE_PLAIN);
+    /* an update changes the options */
+    make_src("aircon", "2", "exec sleep 300");
+    write_file(SRC "/manifest.json",
+               "{\"id\": \"aircon\", \"version\": \"2\", \"entrypoint\": \"bin/drv\", \"device_definition\": {\"default_commands\": ["
+               "{\"name\": \"Mode\", \"kind\": \"select\", \"stateField\": \"mode\", \"options\": [\"Auto\", \"Dry\"]}]}}", 0);
+    pack("/tmp/test_aircon.tar.gz");
+    rc = plugin_mgr_install_archive("/tmp/test_aircon.tar.gz", NULL, err, sizeof(err));
+    if (rc != 0) fprintf(stderr, "slider and select update: rc=%d err=%s\n", rc, err);
+    assert(rc == 0);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", cool, 0, &taken) == CMD_VALUE_REFUSED);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, 0, &taken) == CMD_VALUE_OK);
     plugin_mgr_uninstall("aircon");
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, 0, &taken) == CMD_VALUE_NOT_INSTALLED);
+    cJSON_Delete(cool);
+    cJSON_Delete(dry);
     unlink("/tmp/test_aircon.tar.gz");
-    printf("[+] default_commands with a slider and a select: installed.\n");
+    printf("[+] default_commands with a slider and a select: installed, updated, removed.\n");
 
     /* The sequence of docs/PLUGINS.md is accepted, its step names in any case; 33 steps are not */
     for (int nsteps = 32; nsteps <= 33; nsteps++) {

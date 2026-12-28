@@ -322,7 +322,7 @@ int hw_device_command_ha_class_ref(const char *target, int match_mode,
                                    const char *command_id, const char *command,
                                    const char *transport, const char *plugin_id,
                                    char *cls, size_t cls_len);
-/* The fixed value of a binding or step that names a Home Assistant slider or select (12.4
+/* The fixed value of a binding or step that names a Home Assistant or plugin slider or select (12.4
  * "Fixed values in bindings"): 0 (also for any other command, one not found, or no value given:
  * such a binding saves and sends nothing at a press), or HW_ERR_VALUE_RANGE for a value the
  * command does not take. at_save: checked as a save checks it, where a select option need only be
