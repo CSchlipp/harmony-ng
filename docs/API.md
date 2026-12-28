@@ -3615,6 +3615,13 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   the range the device's command of that name had, `null` or `[]` removes it (a removed range
   stays removed), and a command the device did not have gets the one of the plugin manifest's
   `default_commands` or `optional_commands` entry of the same name.
+  *Planned, capability `plugin_controls`* (docs/PLUGINS.md, "Sliders and selects"; #1246): a plugin
+  command whose manifest entry has a `kind` takes `"value"` as a Home Assistant one does (12.4), a
+  number for a `slider` and one of the `options` as text for a `select`. Two things differ: the number
+  is in the slider's own unit (`21.5`, not 0 to 1), and the plugin gets the text of a select as the
+  datagram's `option`. The Hub moves the number to the nearest step. Outside the `range`, or not one of
+  the `options`: `400` "value out of range"; without `value`: `400` "value required". Such a command can be
+  used by keys, screen buttons and activity steps.
   *Note on `wait` (plugin commands, capability `plugin_reply` 1.2):* `"wait": true` (or a positive
   millisecond count, capped at `2000`) makes `POST /api/ir-send` wait up to 2 s for the plugin's
   reply datagram on `HARMONY_HUB_SOCKET`, returning a `"reply"` object:
@@ -7794,6 +7801,11 @@ on the main loop blocks at all:
   input step: the activity engine sends the input command with the activity's chosen option as the
   value. The integration may still export each input as its own `button` with class `input`
   instead.
+  Planned (capability `plugin_controls`, #1246): a `slider` or `select` of a plugin device (5.1) takes a
+  fixed `value` in all these places too, the number in the slider's own unit: `{"action": "device_cmd",
+  "deviceId": "4", "command": "Temperature", "value": 21.5}`. A value the plugin's manifest does not
+  allow is refused at the save. One that a later version of the plugin no longer allows is kept, and at a
+  press it sends nothing and is logged. `by` ("Steps", next point) is not offered for these commands yet.
 - **Steps** (capability `ha_value_by`). A binding of a `slider` may carry `by` instead of `value`:
   how much each press changes it, `{"action": "device_cmd", "deviceId": "23", "command":
   "Brightness", "by": -5}`. It is in the slider's own unit: percent, or, for a slider with a `range`,
@@ -8204,6 +8216,7 @@ A reporter sends the state of every device it reports in one object:
 | `color_temp`, `hue` | 0 to 1 each (capability `ha_light_color`), a light's white (0 the warmest, 1 the coldest) and colour (0 to 1 for 0 to 360 degrees); each may be null or left out. A light shows one of them: the reporter fills in the one its `color_mode` names and sends null for the other, since Home Assistant can give an `hs_color` for a light in white too. A light with only colours names no white: there a colour close to a white Home Assistant mixes is sent as that `color_temp`. A colour without saturation has no `hue`: null |
 | `mode`, `fan_mode` | string of 1 to 31 bytes each (capability `ha_climate`), a thermostat's mode and fan speed: one of the `options` of its `select` with that `stateField` (12.2); each may be null or left out. A thermostat whose mode is off reports `power` `off`; one with any other mode reports `on` |
 | `temperature` | a number from -999 to 9999 (capability `ha_climate`), the temperature a thermostat measures, in the `unit` of its target; may be null or left out |
+| `assumed` | bool, optional, `false` when left out. **Planned** (capability `plugin_controls`, #1246), for a plugin reporter only: `true` says that the values of this entry are what the reporter last sent and that the device never confirmed them (rule 2) |
 | `commands` | object or null, optional: the state of single commands of the device, by command name, for a device that is a group of things switched one command each (the lights of a room behind one MQTT device, for example). Each value is `"on"`, `"off"`, `"unknown"`, or `{"power": ..., "level": 0 to 1 or null}`. A level is kept in whole percent (0.455 is given out as 0.46). Names are 1 to 63 bytes of UTF-8 text without control characters, each once per device (without case for ASCII letters), at most 24 per device; a name the device does not have is kept and shown nowhere. `commands` never rejects the entry: what cannot be kept is left out and listed in `commands_dropped` (below). The name is that of the command on the Hub: after a command is renamed there, the reporter must send the new name. A device whose `available` is false has every command `unknown`; a device left out of a report, or whose reporter went silent for 90 s, loses its command states. A plugin reporter may send them too. `GET /api/device-state` and the `device_state` event list them under `commands` (power and level), only for a device that has some. The remotes that report `RF_CAP_UI_STATE` draw them on the on-screen buttons, favourites and device page rows that send that command, compared without case for ASCII letters, at most 256 per remote, the buttons first (`docs/HARMONY_RF_PROTOCOL.md`, `RF_MSG_UI_STATE`) |
 
 `input`, `app`, `title`, `artist`, `album`, `mode` and `fan_mode` are UTF-8 text without control characters (U+0000 to U+001F, U+007F to
@@ -8310,6 +8323,12 @@ Rules (design section 5.2):
 2. **Never invent state.** A field the reporter cannot read is `unknown` or null, never `off`. An
    entry with `available` false has `power` `unknown`; the Hub stores it that way whatever the
    entry says.
+   Planned (capability `plugin_controls`, #1246): a plugin whose device cannot confirm anything, such as an
+   infrared one, may report the values it last sent in an entry with `"assumed": true`. The Hub stores such
+   an entry with `power` `unknown` and `input` null whatever the entry says, since the activity engine uses
+   them (rule 8). `available` then means that the plugin can send. `GET /api/device-state`, the
+   `device_state` event and the MQTT list (13.5) give `"assumed": true` for it and leave the field out
+   otherwise, and the interfaces mark the values as assumed. Rule 3 holds for it like for any other entry.
 3. **Freshness on the Hub's clock.** A reporter sends a report at least every 30 s even when
    nothing changed. When the Hub has accepted nothing from a reporter for 90 s (measured on its
    own monotonic clock), every device of that reporter goes to `unknown`. The reporter's own
