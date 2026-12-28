@@ -514,7 +514,7 @@ which fill the page until Save (`BUTTON_EDITING_DESIGN.md` 4.5).
 | Badge | 12 px label in a small pill: IR, Bluetooth, Network, Plugin, Home Assistant; "Admin" on admin-only rows |
 | Chip | 32 px pill; state chips (read only) and filter chips (pressed state) |
 | Buttons | filled (primary), tonal (primary container), outlined, text, all pills 40 to 52 px high; round icon button 48 px; power button on the power container |
-| Segmented tabs | pill track on `--key` that ends after its last tab, selected segment on `--primary-container`; a tab may have a 20 px icon before its label, filled when selected |
+| Segmented tabs | pill track on `--key` that ends after its last tab (full width when the tabs take more than one row), selected segment on `--primary-container`; a tab may have a 20 px icon before its label, filled when selected |
 | Field | label above, 8 px radius, outline border, hint or error below; password fields have a show toggle |
 | Switch row | a row whose trailing control is a switch; the whole row toggles |
 | Radio rows | one choice among rows in a group |

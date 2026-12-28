@@ -148,7 +148,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--space-2);
+    /* The icon takes room from the padding: more tabs fit on a row of a phone. */
+    gap: var(--space-1);
+    padding-inline: var(--space-3);
   }
 
   /* Give long lists (e.g. IR sources) a second row before breaking words. */
