@@ -4,6 +4,8 @@
 #include "remote_blob.h"
 #include "remote_rf.h"
 #include "remote_rf_ota.h"
+#include "remote_rf_sync.h"
+#include "remote_plugin.h"
 #include "remote_state.h"
 #include "mono_cond.h"
 #include "../sha256.h"
@@ -17,6 +19,7 @@
 #include <unistd.h>
 
 #define BLOB_IDLE_MS   20000 /* a blob with no data this long is closed (kept for a resume) */
+#define BLOB_RESUME_TTL_MS (15u * 60u * 1000u) /* drop a partial system bundle kept in /tmp after 15 min */
 #define BLOB_KINDS_MAX 8
 #define BLOB_STREAM_MS 1000
 
@@ -160,6 +163,11 @@ static bool blob_write(uint32_t idx, const uint8_t *data, uint32_t len) {
     chunk_mark(idx);
     s_blob.last_ms = get_monotonic_ms();
     g_last_activity_time = time(NULL); /* a transfer keeps the remote awake */
+    if (s_blob.k && s_blob.k->kind == RF_BLOB_KIND_CONFIG) {
+        pthread_mutex_lock(&g_sync_lock);
+        g_sync_last_packet_ms = s_blob.last_ms;
+        pthread_mutex_unlock(&g_sync_lock);
+    }
     return blob_flush(false);
 }
 
@@ -197,7 +205,12 @@ static uint8_t blob_start(const rf_frame_t *f) {
     /* a resume is checked again (external power, an unconfirmed system), except the room: the
      * part already received holds its share of it */
     uint8_t st = k->accept(fmt, size, crc);
-    if (st != RF_BLOB_OK && (!same || st != RF_BLOB_NO_SPACE)) return st;
+    if (st != RF_BLOB_OK) {
+        if (!same || st != RF_BLOB_NO_SPACE) return st;
+        /* on a resume, re-check room for the remaining part not yet held in the file */
+        uint32_t done = s_blob.chunk_bytes ? blob_contig() * s_blob.chunk_bytes : 0;
+        if (done < size && k->accept(fmt, size - done, crc) != RF_BLOB_OK) return st;
+    }
     if (!same) {
         blob_close(false);
         memset(s_bitmap, 0, sizeof(s_bitmap));
@@ -319,12 +332,18 @@ void remote_blob_tick(uint64_t now_ms) {
     if (pthread_mutex_trylock(&s_start_lock) != 0) return; /* a blob starts: the next tick sees it */
     if (s_stream_ms && !s_blob.open && ms_since(now_ms, s_stream_ms) > BLOB_STREAM_MS) {
         s_stream_ms = 0;
-        if (!g_is_ota_updating) remote_rf_set_power_mode(RF_PM_ACTIVE);
+        if (!g_is_ota_updating && !remote_stream_active() && !remote_plugin_blob_active())
+            remote_rf_set_power_mode(RF_PM_ACTIVE);
     }
     if (s_blob.open && ms_since(now_ms, s_blob.last_ms) > BLOB_IDLE_MS) {
         printf("[*] Blob kind %u: no data for %d s, closed (kept for a resume)\n", (unsigned)s_blob.k->kind,
                BLOB_IDLE_MS / 1000);
         blob_close(true);
+    } else if (!s_blob.open && s_blob.resumable && s_blob.k && s_blob.k->kind == RF_BLOB_KIND_SYSTEM &&
+               ms_since(now_ms, s_blob.last_ms) > BLOB_RESUME_TTL_MS) {
+        printf("[*] Blob kind %u: partial bundle expired after %u min, removed\n",
+               (unsigned)s_blob.k->kind, (unsigned)(BLOB_RESUME_TTL_MS / 60000u));
+        blob_close(false);
     }
     pthread_mutex_unlock(&s_start_lock);
 }

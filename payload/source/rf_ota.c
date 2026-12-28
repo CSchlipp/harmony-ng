@@ -81,11 +81,7 @@ static bool win_want_ack(uint32_t idx, uint32_t tot_chunks) {
 
 /* Large frames: what the remote of a slot did with them. One that never took any gets the small ones,
  * and a new try after OTA_WIN_LARGE_RETRY_MS (its CC2544 may have the loop by then). */
-typedef struct {
-    bool works;
-    uint64_t retry_ms;
-} large_state_t;
-static large_state_t s_large[16];
+static uint64_t s_large_retry_ms[16];
 
 static bool send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t tot_chunks, uint32_t tot_bytes, bool large,
                           void (*progress)(uint32_t sent, uint32_t total), const char *label, bool *no_large,
@@ -116,10 +112,9 @@ static bool send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t
         if (contig > last_contig) {
             last_contig = contig;
             last_progress = now;
-            if (large) s_large[target_slot & 0x0F] = (large_state_t){ .works = true };
         }
-        if (large && !s_large[target_slot & 0x0F].works && now - t0 > OTA_WIN_LARGE_TRY_MS) {
-            s_large[target_slot & 0x0F].retry_ms = now + OTA_WIN_LARGE_RETRY_MS;
+        if (large && last_contig == start && now - t0 > OTA_WIN_LARGE_TRY_MS) {
+            s_large_retry_ms[target_slot & 0x0F] = now + OTA_WIN_LARGE_RETRY_MS;
             s_win_slot = 0;
             *no_large = true;
             return false;
@@ -231,7 +226,7 @@ bool rf_send_windowed(FILE *f, uint8_t target_slot, const uint8_t *start_ack, ui
     uint32_t resume = rf_get_resume(start_ack);
     uint32_t tot = (tot_bytes + RF_OTA_DATA_BYTES - 1) / RF_OTA_DATA_BYTES;
     if (rf_radio_large() && start_ack[9] == RF_LARGE_DATA_BYTES &&
-        get_monotonic_ms() >= s_large[target_slot & 0x0F].retry_ms) {
+        get_monotonic_ms() >= s_large_retry_ms[target_slot & 0x0F]) {
         uint32_t tot_large = (tot_bytes + RF_LARGE_DATA_BYTES - 1) / RF_LARGE_DATA_BYTES;
         uint32_t from = rf_get_large_resume(start_ack);
         bool no_large = false;

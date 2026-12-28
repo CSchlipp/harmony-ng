@@ -1287,8 +1287,18 @@ bit `0x80` ("RF remote", `IR_PORT_REMOTE`) is sent from the remote, not from the
   while the other runs. Kinds (`RF_BLOB_KIND_*`): `0x01` a remote plugin package (`tar.gz`),
   `0x02` the IR protocol table (`ir_tables.h`, `HIRT` 1), `0x03` the remote's IR config
   (`ir_remote_config.h`, format 1, its own config version in byte 1), `0x04` a learned code (raw
-  timings as text, remote to Hub), `0x05` a system update of the remote. Formats: `0x01` `tar.gz`, `0x02` raw (the IR kinds: the data
-  names its format; a wrong one fails at the install).
+  timings as text, remote to Hub), `0x05` a system update of the remote, `0x07` an icon (below),
+  `0x08` a config push (below). Formats: `0x01` `tar.gz`, `0x02` raw (the IR kinds: the data names
+  its format; a wrong one fails at the install).
+  - **Icon (`0x07`, raw).** A remote that takes it answers `RF_MSG_ICON_START` with `0x00` and `0xF3`
+    (`RF_ICON_BY_BLOB`) in `payload[2]`. The Hub then sends the PNG as one blob in place of
+    `RF_MSG_ICON_CHUNK` and `RF_MSG_ICON_END`; the id is the one of that `RF_MSG_ICON_START`. A
+    2 KB icon takes 0.1 s this way and about 4 s as chunks.
+  - **Config push (`0x08`, raw).** Only from a Hub radio with large frames, after the `CONFIG_END`
+    clear: the frames of the push, up to and with `CONFIG_END` complete, as records of message type,
+    payload length (the zeros at the end left out) and payload. The remote handles them in order and
+    answers the END with `0x00` only when it holds the new version. A remote that refuses the kind
+    (`0x05`), is busy (`0x01`) or has no room (`0x03`) gets the push as streamed frames.
   - `RF_MSG_BLOB_START` (ACK'd): `[0]` kind, `[1]` format, `[2..5]` size (LE, at most 16 MB; a plugin package at most 4 MB),
     `[6..9]` CRC-32 of the blob (LE); size and CRC name the transfer for a resume. ACK
     `payload[1]` status (`RF_BLOB_*`): `0x00` send it, `0x01` busy (an update, another blob),
@@ -1345,6 +1355,18 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   older remotes), `payload[2..3]` the
   22-byte chunk to resume from. The Hub sends up to 4 `RF_MSG_WAKE` first and both sides use power
   mode `0x30` for the transfer, as for an OTA.
+- Large frames, bursts: the same data frames with 59 data bytes, for a remote whose CC2544 has the fast
+  receive loop (a Hub and a remote with stock CC2544 firmware keep 26-byte frames and window 64; window
+  112 is for the nRF52840 dongle only). `remote_ui` offers large frames in the START ACK
+  (`payload[9]` = 59, `[10..12]` = the chunk to resume from in that size). The remote cannot tell which
+  CC2544 firmware it runs, so if no large chunk is confirmed within 2 s, the Hub falls back to small
+  frames and retries large frames after 10 minutes.
+  - `hub_rf` writes 64-byte records, `B5 <pipe> <0x60 | idx[3:0] | ack> <idx[11:4]> <data[59]> 00`,
+    to the dongle's second serial port or `/dev/rfspi` (returns 64, or `EAGAIN` when full).
+  - Report `0x13` pairs two consecutive 26-byte chunks in one SPI report when supported.
+  - Data ACKs carry `payload[13]` = `0xDA` so a late data ACK is never taken for the answer to START
+    or END.
+  - On the remote, `RF_LARGE_MIXED` frames are XOR-unmixed before handling.
 - Data: the OTA data frames (header `0x60`, 26 bytes, windowed, see the RF OTA transfer above),
   which a remote takes while a blob is open and no OTA runs; or `RF_MSG_BLOB_CHUNK` (`0x41`, ACK'd,
   `payload[0..1]` chunk index, `payload[2]` length, `payload[3..24]` up to 22 bytes; the ACK carries

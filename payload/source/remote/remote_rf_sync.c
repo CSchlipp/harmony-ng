@@ -91,6 +91,10 @@ static void stream_start(void) {
     remote_rf_set_power_mode(RF_PM_TRANSFER);
 }
 
+bool remote_stream_active(void) {
+    return s_stream_active;
+}
+
 void remote_stream_tick(uint64_t now_ms) {
     if (!s_stream_active || ms_since(now_ms, s_stream_last_ms) < STREAM_QUIET_MS) return;
     s_stream_active = false;
@@ -174,6 +178,7 @@ static uint8_t config_blob_accept(uint8_t fmt, uint32_t size, uint32_t crc) {
 
 static uint8_t config_blob_install(const char *path, uint8_t *detail) {
     (void)detail;
+    if (!g_is_syncing_config) return RF_BLOB_INSTALL_FAILED; /* the main loop already gave up on this sync */
     FILE *fp = fopen(path, "rb");
     if (!fp) return RF_BLOB_INSTALL_FAILED;
     uint8_t head[2];

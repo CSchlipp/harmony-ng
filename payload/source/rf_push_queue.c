@@ -109,7 +109,7 @@ static int push_blob(uint8_t slot, const push_queue_t *q) {
                (unsigned long long)(get_monotonic_ms() - t0));
         return 0;
     }
-    return r == RF_BLOB_LOCAL || (r == RF_BLOB_REFUSED && (status == RF_BLOB_BAD_KIND || status == RF_BLOB_BUSY)) ? 1 : -1;
+    return r == RF_BLOB_LOCAL || (r == RF_BLOB_REFUSED && (status == RF_BLOB_BAD_KIND || status == RF_BLOB_BUSY || status == RF_BLOB_NO_SPACE)) ? 1 : -1;
 }
 
 /* Config frames are lost when the CC2544 NAKs a send; retry until the remote ACKs. */

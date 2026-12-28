@@ -85,7 +85,7 @@ static void radio_detect_pairs(void) {
 
 /* The dongle's bulk channel for large frames, a second serial port (USB interface 3) of its device.
  * Records of 64 bytes: B5 <pipe> <61 bytes of the frame> 00. A Hub's driver takes the same records if
- * its CC2544 has the bursts of tools/cc2544/hub_v39.asm. */
+ * its CC2544 has the patched burst firmware. */
 static int s_large_fd = -1;
 
 bool rf_radio_large(void) {

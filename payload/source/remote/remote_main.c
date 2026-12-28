@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -269,6 +270,23 @@ static void nav_key_event(int code, int role, int value) {
         }
     }
     handle_navigation_key(step, value);
+}
+
+/* With the touchscreen and the touch keys both off, Linux 6 stops listening to the panel (a damaged one
+ * reports touches all the time). Older kernels have no such file. */
+static void touch_inhibit_sync(void) {
+    static int s_inhibited = -1;
+    int inhibit = !g_touch_enabled && !g_cap_buttons_enabled;
+    if (g_touch_fd < 0 || inhibit == s_inhibited) return;
+    s_inhibited = inhibit;
+    struct stat st;
+    char path[64];
+    if (fstat(g_touch_fd, &st) != 0) return;
+    snprintf(path, sizeof(path), "/sys/dev/char/%u:%u/device/inhibited", major(st.st_rdev), minor(st.st_rdev));
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    if (write(fd, inhibit ? "1" : "0", 1) == 1) printf("[*] Touch panel %s\n", inhibit ? "off" : "on");
+    close(fd);
 }
 
 static void touch_probe_range(int fd) {
@@ -708,6 +726,8 @@ int main(int argc, char **argv) {
     start_thread(&th_power, power_manager, "power manager"); /* without it: no blank, no suspend */
     start_thread(&th_repeat, key_repeat_thread, "key repeat"); /* without it: held keys do not repeat */
     remote_system_init();
+    remote_blob_register(&g_icon_blob_kind);
+    remote_blob_register(&g_config_blob_kind);
     remote_ir_init(); /* the IR config the Hub sent before, and the IR worker */
 
     if (!is_remote_paired() && g_current_view != VIEW_PAIRING) {
@@ -903,6 +923,7 @@ int main(int argc, char **argv) {
         ui_sleep_tick(now_ms);
         remote_stream_tick(now_ms);
         remote_blob_tick(now_ms);
+        touch_inhibit_sync();
         remote_system_tick(now_ms);
         remote_ir_tick(now_ms);
         ui_ir_learn_tick(now_ms);

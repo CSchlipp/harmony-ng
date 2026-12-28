@@ -18,7 +18,7 @@
  * between its bytes.
  *
  * A write of 64 bytes B5 <remote, from 1> <61 bytes> 00 is a large frame for the ring of a CC2544 with
- * the bursts of tools/cc2544/hub_v39.asm. It returns 64, or -EAGAIN: no room; remote 0 asks only
+ * the bursts of the patched Hub CC2544 firmware. It returns 64, or -EAGAIN: no room; remote 0 asks only
  * whether the CC2544 has them (-EOPNOTSUPP: no).
  *
  * GPIO 15 is the CC2544's reset (active low). The probe drives it high, as the stock module did:
@@ -271,8 +271,6 @@ static void hub_direct_send(void __iomem *regs, u32 ioc, u8 b)
 	readl_relaxed(regs + ATH79_RDS);
 }
 
-/* A large frame, not by the SPI core: that takes some 10 us per byte. The core drives the same
- * registers, and only with the bus locked. */
 /*
  * The CC2544 leaves the channel when a remote is silent for the time that the remote gave plus 12 ms,
  * 13 ms in all: a short disturbance then ends a transfer for a second. Writes the high byte of this
@@ -295,6 +293,8 @@ static void hub_limit(struct cc2544 *c, struct gpio_desc *cs, u32 ioc, u8 entry)
 	c->limit_at = jiffies + msecs_to_jiffies(10);
 }
 
+/* A large frame, not by the SPI core: that takes some 10 us per byte. The core drives the same
+ * registers, and only with the bus locked. */
 static int hub_large(struct cc2544 *c, const u8 *rec)
 {
 	struct gpio_desc *cs = spi_get_csgpiod(c->spi, 0);
@@ -482,6 +482,8 @@ ready:
 		/* reads only: a frame of ours goes slower, and without the SPI core's delays 1 in 100 was lost */
 		if (!tx && c->hz && c->hz == remote_hz) {
 			ret = remote_direct_xfer(c, n);
+			if (ret)
+				c->hz = 0;
 		} else {
 			ret = remote_xfer(c, n, tx);
 			c->hz = ret || tx ? 0 : remote_hz;

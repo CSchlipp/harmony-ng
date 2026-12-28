@@ -16,11 +16,17 @@ static int s_installed;
 static uint64_t s_now = 1000;
 
 volatile bool g_running = true, g_is_ota_updating;
+pthread_mutex_t g_sync_lock = PTHREAD_MUTEX_INITIALIZER;
+uint64_t g_sync_last_packet_ms;
+static bool s_stream_on, s_plugin_on;
+static uint8_t s_pm = RF_PM_ACTIVE;
 uint8_t g_remote_slot = 1, g_tx_seq;
 int g_rf_fd = -1;
 time_t g_last_activity_time;
 uint64_t get_monotonic_ms(void) { return s_now; }
-void remote_rf_set_power_mode(uint8_t mode) { (void)mode; }
+bool remote_stream_active(void) { return s_stream_on; }
+bool remote_plugin_blob_active(void) { return s_plugin_on; }
+void remote_rf_set_power_mode(uint8_t mode) { s_pm = mode; }
 int rf_send_frame(rf_frame_t *f) { s_ack = *f; return 0; }
 
 static uint8_t accept_any(uint8_t fmt, uint32_t size, uint32_t crc) { (void)fmt; (void)size; (void)crc; return RF_BLOB_OK; }
@@ -111,6 +117,40 @@ int main(void) {
         end();
     }
     assert(s_installed == 6 && access(path, F_OK) != 0);
-    printf("[+] test_remote_blob: any order, losses, resume, both sizes\n");
+
+    /* Finding #4: remote_blob_tick() must not drop to RF_PM_ACTIVE during streamed push or plugin blob */
+    s_pm = RF_PM_TRANSFER;
+    s_stream_on = true;
+    s_now += 2000;
+    remote_blob_tick(s_now);
+    assert(s_pm == RF_PM_TRANSFER);
+    s_stream_on = false;
+    s_plugin_on = true;
+    s_now += 2000;
+    remote_blob_tick(s_now);
+    assert(s_pm == RF_PM_TRANSFER);
+    s_plugin_on = false;
+
+    /* Finding #6: a closed partial system bundle is removed after 15 minutes */
+    const char *sys_path = "/tmp/test_remote_blob_sys.bin";
+    unlink(sys_path);
+    static const remote_blob_kind_t sys_kind = { RF_BLOB_KIND_SYSTEM, "/tmp/test_remote_blob_sys.bin", accept_any, install, true };
+    remote_blob_register(&sys_kind);
+    uint8_t p[10] = { RF_BLOB_KIND_SYSTEM, RF_BLOB_FMT_TAR };
+    uint32_t size = SIZE, crc = rf_crc32(s_data, SIZE);
+    memcpy(&p[2], &size, 4);
+    memcpy(&p[6], &crc, 4);
+    rf_frame_t sf;
+    rf_build_frame(&sf, 1, RF_MSG_BLOB_START, 2, RF_FLAG_ACK_REQ, p, sizeof(p));
+    assert(remote_blob_handle_frame(&sf) && s_ack.payload[1] == RF_BLOB_OK);
+    transfer(0, RF_LARGE_DATA_BYTES, 100);
+    s_now += 25000;
+    remote_blob_tick(s_now); /* closed, kept for resume */
+    assert(!remote_blob_active() && access(sys_path, F_OK) == 0);
+    s_now += 15u * 60u * 1000u + 1000u;
+    remote_blob_tick(s_now); /* expired, removed */
+    assert(access(sys_path, F_OK) != 0);
+
+    printf("[+] test_remote_blob: any order, losses, resume, both sizes, stream/plugin guard, system TTL\n");
     return 0;
 }

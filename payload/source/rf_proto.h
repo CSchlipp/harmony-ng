@@ -452,7 +452,7 @@ static inline int rf_plugin_id_valid(const char *id) {
 #define RF_BLOB_KIND_IR_CONFIG     0x03  /* Hub -> Remote: the codes and bindings the remote sends (ir_remote_config.h) */
 #define RF_BLOB_KIND_IR_LEARNED    0x04  /* Remote -> Hub: a code learned on the remote (raw timings, text) */
 #define RF_BLOB_KIND_SYSTEM        0x05  /* Hub -> Remote: kernel, root file system and their installer (remote_system.h) */
-#define RF_BLOB_KIND_PICTURE       0x06  /* Hub -> Remote: a JPEG or pictures of an MPEG-1 video (RF_BLOB_FMT_RAW), shown full screen at once (remote_picture.h) */
+#define RF_BLOB_KIND_PICTURE       0x06  /* reserved for full-screen picture/video blobs */
 #define RF_BLOB_KIND_ICON          0x07  /* Hub -> Remote: the PNG of the RF_MSG_ICON_START before it (RF_ICON_BY_BLOB) */
 #define RF_BLOB_KIND_CONFIG        0x08  /* Hub -> Remote: the frames of a config push, after its CONFIG_END clear, as records:
                                             type, payload length n (its zeros at the end left out), n payload bytes */
