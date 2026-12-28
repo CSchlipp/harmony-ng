@@ -34,6 +34,7 @@
 #include "cJSON.h"
 #include "tweetnacl.h"
 #include "sha256.h"
+#include "rf_blob.h"
 
 static int g_failures;
 #define CHECK(cond, msg) do { if (!(cond)) { g_failures++; printf("  FAIL %s (line %d)\n", msg, __LINE__); } else { printf("  PASS %s\n", msg); } } while (0)
@@ -48,6 +49,11 @@ static int s_end_status = -1;
 void hub_led_show(int mode) { (void)mode; }
 void hub_led_show_failure(void) {}
 void hub_led_restore(void) {}
+rf_blob_result_t rf_blob_send_buf(const uint8_t *data, size_t len, uint8_t slot, uint8_t kind, uint8_t fmt,
+                                  const char *what, uint8_t *status_out, char *err, size_t err_sz) {
+    (void)data; (void)len; (void)slot; (void)kind; (void)fmt; (void)what; (void)status_out; (void)err; (void)err_sz;
+    return RF_BLOB_LOCAL;
+}
 int rf_set_power_mode(uint8_t mode) { (void)mode; return 0; }
 int rf_send_frame(rf_frame_t *f) { (void)f; return 0; }
 int rf_send_frame_acked(rf_frame_t *f, int timeout_ms) {
