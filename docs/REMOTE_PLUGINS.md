@@ -221,7 +221,8 @@ and Back, Light Off and Plug On to go back (the keys these roles fall back to wi
   code, press, repeat, release). Every other key goes to the Hub as always (volume works during a
   game), also one that is a navigation key of the activity (it does not step the page behind).
   Back, or the activity's Back navigation key, leaves an app that does not take it; the
-  Activities and Devices keys always leave.
+  Activities and Devices keys always leave. The remotes' Back button (Linux code 412) counts as
+  `back`, not `channel`, and reaches the app as 158.
   A key held when the app starts is not sent to it; the press that leaves it is not sent on.
   Touch: an app that lists `touch` gets the lifts, each with the place where the finger went down
   (`x0`, `y0`), so it can tell the direction of a swipe; in front, no tap or swipe reaches the
@@ -328,7 +329,7 @@ updates.
 | `activity.start` | `activity` | `activity` | `state` |
 | `activity.stop` | `activity` | | |
 | `devices.list` | `devices.read` | `device` (optional) | `devices`: `id`, `name`; with `device`, that one with `commands` |
-| `devices.state` | `devices.read` | `deviceId` | as `device_state` |
+| `devices.state` | `devices.read` | `deviceId` (optional) | `devices`: the entries of `GET /api/device-state` (docs/API.md 13.5), empty for a device without a state source; without `deviceId` every device, code 413 from about 10 devices on |
 | `devices.command` | `devices` | `deviceId`, `command`, `cmdAction`, `repeat`, `hold`, `value`, `by` | as `send_command`, on the device's own transport |
 | `ir.raw` | `ir.raw` | `timings`, `frequency`, `port`, `repeats` | `count`, `duration_ms` |
 | `bt.status` | `bt` | | `pairing`, `profile`, `pin`, `hosts`, `connected`, `powered` |
