@@ -693,13 +693,18 @@ static void *picture_worker(void *arg) {
     uint8_t status = 0;
     rf_blob_result_t rc = RF_BLOB_LOCAL;
     int fd = open(RF_PICTURE_FILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    FILE *f = fd >= 0 ? fdopen(fd, "rb") : NULL;
-    struct stat st;
-    if (f && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= (off_t)RF_PICTURE_MAX_BYTES)
-        rc = rf_blob_send(f, (uint32_t)st.st_size, r.slot, RF_BLOB_KIND_PICTURE, RF_BLOB_FMT_RAW, NULL, "picture",
-                          &status, NULL, err, sizeof(err));
-    if (f) fclose(f);
-    else if (fd >= 0) close(fd);
+    if (fd >= 0) {
+        FILE *f = fdopen(fd, "rb");
+        if (f) {
+            struct stat st;
+            if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= (off_t)RF_PICTURE_MAX_BYTES)
+                rc = rf_blob_send(f, (uint32_t)st.st_size, r.slot, RF_BLOB_KIND_PICTURE, RF_BLOB_FMT_RAW, NULL, "picture",
+                                  &status, NULL, err, sizeof(err));
+            fclose(f);
+        } else {
+            close(fd);
+        }
+    }
     bool ok = rc == RF_BLOB_SENT;
     int n = snprintf(res, sizeof(res),
         "HTTP/1.1 %s\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
