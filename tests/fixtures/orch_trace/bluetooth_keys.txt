@@ -18,6 +18,7 @@
     982 progress keys state=1 3/8 error=0 failed=-1 "Warmup delay 3000ms"
    3982 bt connect box 00:11:22:33:44:55
    3982 progress keys state=1 4/8 error=0 failed=-1 "Starting: CONNECT"
+   4302 bt step key box 00:11:22:33:44:55
    4302 bt btkeyboard Select to 00:11:22:33:44:55 origin=activity activity=keys step=5
    4352 progress keys state=1 5/8 error=0 failed=-1 "Starting: Select"
    4632 send box Up press origin=activity activity=keys step=6 hold rc=0
@@ -89,6 +90,7 @@
     962 progress keys state=1 3/8 error=0 failed=-1 "Warmup delay 3000ms"
    3962 bt connect box 00:11:22:33:44:55
    3962 progress keys state=1 4/8 error=0 failed=-1 "Starting: CONNECT"
+   4262 bt step key box 00:11:22:33:44:55
    4262 bt btkeyboard Select to 00:11:22:33:44:55 origin=activity activity=keys step=5
    4312 progress keys state=1 5/8 error=0 failed=-1 "Starting: Select"
    4562 send box Up press origin=activity activity=keys step=6 hold rc=0

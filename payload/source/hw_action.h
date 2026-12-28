@@ -473,6 +473,9 @@ int hw_device_bt_connect(const char *device_id);
 /* A CONNECT step (BTCommand): connect_host for this host of the device, for an activity with the same limit;
  * NULL and NULL: the default host of the adapter. 0 when sent, else -1. */
 int hw_bt_connect_command(const char *device_id, const char *addr, const char *inst);
+/* Before the key of a BTCommand step: connect_host with that limit, else hub_btstack connects the key's
+ * host without one. Only for a step of an activity or of Help, not at a power off. */
+void hw_bt_step_key(const char *device_id, const char *addr, const char *inst);
 /*
  * Plugin socket command dispatcher: sends formatted command JSON to /tmp/plugins/<plugin_id>.sock
  */

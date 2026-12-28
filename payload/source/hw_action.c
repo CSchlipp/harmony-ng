@@ -950,12 +950,31 @@ static int ctx_is_step(void) {
     return g_ha_ctx && (g_ha_ctx->origin == HA_ORIGIN_ACTIVITY || g_ha_ctx->origin == HA_ORIGIN_REPAIR);
 }
 
-/* connect_host for a Connect command: a step has the limit of an activity start, any other tries without
- * one. No addr: the default host */
+/* connect_host for a Connect command: for the device's own time; without one a step has the limit of an
+ * activity start, any other tries without a limit. No addr: the default host */
 static void bt_connect_cmd(const cJSON *dev, const char *addr, char *out, size_t outlen) {
-    const char *once = "";
-    int secs = ctx_is_step() ? bt_connect_secs(dev, 1, &once) : 0;
+    const char *once;
+    int secs = bt_connect_secs(dev, ctx_is_step(), &once);
     snprintf(out, outlen, "connect_host%s%s %d%s\n", addr ? " " : "", addr ? addr : "", secs, once);
+}
+
+/* hub_btstack connects the host of a key by itself, without a limit when none was sent: a step's key gets
+ * the one of an activity start here. Not a step of a power off: connect_host connects also while the Hub
+ * is off, and hub_btstack ends its own tries then */
+static void bt_step_key_limit(const cJSON *dev, const char *addr, const char *inst) {
+    orch_state_t state = orch_get_state();
+    if (!ctx_is_step() || (state != ORCH_STATE_STARTING && state != ORCH_STATE_RUNNING)) return;
+    char cmd[64];
+    bt_connect_cmd(dev, addr, cmd, sizeof(cmd));
+    hub_send_btstack_cmd_to(inst, cmd);
+}
+
+static int is_power_down_command(const char *command) {
+    return strcasecmp(command, "PowerOff") == 0 ||
+        strcasecmp(command, "Sleep") == 0 ||
+        strcasecmp(command, "PowerToggle") == 0 ||
+        strcasecmp(command, "Power") == 0 ||
+        strcasecmp(command, "Standby") == 0;
 }
 
 static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const char *executed_dev_id, const char *executed_dev_name, const char *executed_cmd) {
@@ -971,13 +990,7 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
     }
 
     /* Do not trigger BT reconnect for power-down or standby commands */
-    if (strcasecmp(executed_cmd, "PowerOff") == 0 ||
-        strcasecmp(executed_cmd, "Sleep") == 0 ||
-        strcasecmp(executed_cmd, "PowerToggle") == 0 ||
-        strcasecmp(executed_cmd, "Power") == 0 ||
-        strcasecmp(executed_cmd, "Standby") == 0) {
-        return;
-    }
+    if (is_power_down_command(executed_cmd)) return;
 
     int is_step = ctx_is_step();
 
@@ -2090,9 +2103,15 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
 
         char pipe_cmd[256] = {0};
         unsigned int page = 0, usage = 0;
+        int is_link_cmd = strcasecmp(command, "Connect") == 0 || strcasecmp(command, "BT_CONNECT") == 0 ||
+                          strcasecmp(command, "Disconnect") == 0 || strcasecmp(command, "BT_DISCONNECT") == 0;
 
-        if (strcasecmp(command, "Connect") == 0 || strcasecmp(command, "BT_CONNECT") == 0 ||
-            strcasecmp(command, "Disconnect") == 0 || strcasecmp(command, "BT_DISCONNECT") == 0) {
+        /* for the other keys check_and_trigger_bt_reconnect_for_command() has sent it */
+        if (!is_link_cmd && (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS) &&
+            (bt_reconnect_is_off(target_dev) || is_power_down_command(command)))
+            bt_step_key_limit(target_dev, bdaddr, bt_inst);
+
+        if (is_link_cmd) {
             /* A command to hub_btstack, not a key: on the key pipe "CONNECT" / "DISCONNECT" were
                taken for key names and sent as consumer usages 0x0C / 0x0D */
             int is_connect = strcasecmp(command, "Connect") == 0 || strcasecmp(command, "BT_CONNECT") == 0;
@@ -3112,6 +3131,13 @@ int hw_bt_connect_command(const char *device_id, const char *addr, const char *i
     bt_connect_cmd(dev, addr, cmd, sizeof(cmd));
     if (device_id) release_device_list(&snap);
     return hub_send_btstack_cmd_to(inst, cmd);
+}
+
+void hw_bt_step_key(const char *device_id, const char *addr, const char *inst) {
+    struct cfg_snap *snap = NULL;
+    const cJSON *root = get_device_list_acquire(&snap);
+    bt_step_key_limit(root ? find_device(cJSON_GetObjectItemCaseSensitive(root, "devices"), device_id, 1, NULL, 0) : NULL, addr, inst);
+    release_device_list(&snap);
 }
 
 int hw_device_bt_disconnect(const char *device_id) {

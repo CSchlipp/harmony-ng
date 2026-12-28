@@ -11,7 +11,9 @@ itself; a held key does it once, at its press. The trigger command as a step of 
 only for the devices of that activity. Never for power-down commands, never for a device
 with btAutoReconnect 0, never while no activity runs or starts; the first steps of a start from off
 count too. btReconnectDurationSec goes with it: how long hub_btstack tries, 0 without a value, and
-for a step of an activity or of Help 120 s, once, also for a Connect step.
+for a step of an activity or of Help 120 s, once, also for a Connect step. hub_btstack connects the host
+of a key by itself, so such a step sends the limit too when the key does not reconnect its device here:
+btAutoReconnect 0, a power command, a raw key. Not at a power off.
 
 When another activity becomes the current one (the Switched point of its start), the hosts of its
 Bluetooth devices are connected without a command. Not a device with btAutoReconnect 0, one that waits
@@ -38,6 +40,7 @@ MEDIA_BOX = "00:11:22:33:44:88"
 TABLET = "00:11:22:33:44:99"
 COMBI_BOX = "00:11:22:33:44:CC"
 PLUG_BOX = "00:11:22:33:44:DD"
+QUIET_PHONE = "00:11:22:33:44:BB"
 STICK = "00:11:22:33:44:EE"
 TIMED_STICK = "00:11:22:33:44:FF"
 BTHID_STATUS = "/tmp/bthid_status"  # hub_btstack's: the host it is connected to
@@ -70,10 +73,10 @@ def devices_config():
          "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
         {"id": "8", "name": "Media Box", "type": "BT", "bdaddr": MEDIA_BOX, "btReconnectDurationSec": 90,
          "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
-        {"id": "11", "name": "Quiet Phone", "type": "BT", "bdaddr": "00:11:22:33:44:BB", "btAutoReconnect": 0,
+        {"id": "11", "name": "Quiet Phone", "type": "BT", "bdaddr": QUIET_PHONE, "btAutoReconnect": 0,
          "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
         {"id": "9", "name": "Tablet", "type": "BT", "bdaddr": TABLET,
-         "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
+         "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}, {"name": "PowerToggle", "keyCode": "HID:0C:0030"}]},
         {"id": "12", "name": "Combi Box", "type": "Combined", "transports": ["bt", "ir"], "bdaddr": COMBI_BOX,
          "commands": [dict(ir_power, name="IRPower", transport="ir")]},
         # these two wait for a volume key, one of them with a delay and one without an address
@@ -84,7 +87,8 @@ def devices_config():
         {"id": "15", "name": "Stick", "type": "BT", "bdaddr": STICK, "btAutoReconnect": 0,
          "commands": [{"name": "Connect", "raw": "Connect"}]},
         {"id": "16", "name": "Timed Stick", "type": "BT", "bdaddr": TIMED_STICK, "btAutoReconnect": 0,
-         "btReconnectDurationSec": 30, "commands": [{"name": "Connect", "raw": "Connect"}]},
+         "btReconnectDurationSec": 30, "commands": [{"name": "Connect", "raw": "Connect"},
+                                                    {"name": "Home", "keyCode": "HID:0C:0223"}]},
     ]
     return cfg
 
@@ -95,6 +99,8 @@ def activities_config():
     home = {"type": "Command", "deviceId": "8", "command": "Home"}
     tv_on = {"type": "Command", "deviceId": "1", "command": "PowerOn"}
     box_on = {"type": "Command", "deviceId": "12", "command": "IRPower"}
+    quiet_home = {"type": "Command", "deviceId": "11", "command": "Home"}
+    plug_key = {"type": "BTCommand", "deviceId": "13", "command": "HID:0C:0223"}
     cfg["activities"] += [
         # the TV (infrared), a device with its own trigger, two that never reconnect, and the box
         {"id": "20", "name": "Play Media", "type": "Custom", "deviceIds": ["1", "5", "6", "8", "11"],
@@ -114,6 +120,12 @@ def activities_config():
                            {"type": "BTCommand", "deviceId": "15", "command": "CONNECT"},
                            {"type": "BTCommand", "deviceId": "16", "command": "CONNECT"},
                            {"type": "BTCommand", "command": "CONNECT"}], "stopSequence": []},
+        # keys that do not reconnect their device in hub_daemon; the Plug Box waits for a volume key
+        {"id": "25", "name": "Key Steps", "type": "Custom", "deviceIds": ["9", "11", "13", "16"],
+         "startSequence": [quiet_home, dict(quiet_home, hold=700), {"type": "Command", "deviceId": "16", "command": "Home"},
+                           {"type": "Command", "deviceId": "9", "command": "PowerToggle"}, dict(plug_key, deviceId="16"),
+                           plug_key, {"type": "Switched"}, plug_key],
+         "stopSequence": [quiet_home, plug_key]},
     ]
     # "off" is no activity, whatever devices a configuration gives it
     off = [a for a in cfg["activities"] if str(a["id"]) == "-1"]
@@ -274,8 +286,61 @@ def steps_have_the_limit(hub, log):
     hub.http_post("/api/ir-send", {"deviceId": "15", "command": "Connect"})
     sent = hosts_sent(log.new_lines())
     check(sent == ["%s 0" % STICK], "a Connect key: without a limit", str(sent))
+    hub.http_post("/api/ir-send", {"deviceId": "16", "command": "Connect"})
+    sent = hosts_sent(log.new_lines())
+    check(sent == ["%s 30" % TIMED_STICK], "or for the device's own time", str(sent))
     switch(hub, "-1")
     log.new_lines()
+
+
+def key_steps_have_the_limit(hub, log):
+    print("[-] key steps to a host that hub_btstack connects by itself")
+    quiet, plug = "%s 120 once" % QUIET_PHONE, "%s 120 once" % PLUG_BOX
+    # somebody reads the keys: a press that goes out has a release
+    pipe_path = os.path.join(hub.mock_dir, "bthid_input")
+    os.mkfifo(pipe_path)
+    pipe = os.open(pipe_path, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        switch(hub, "25")
+        time.sleep(1)
+    finally:
+        os.close(pipe)
+        os.unlink(pipe_path)
+    text = log.new_lines()
+    sent = hosts_sent(text)
+    # the Switched point (the Tablet again) and the key after it are sent by two threads
+    timed = "%s 30" % TIMED_STICK
+    check(sent[:6] == [quiet, quiet, timed, "%s 120 once" % TABLET, timed, plug] and
+          sorted(sent[6:]) == ["%s 120 once" % TABLET, plug],
+          "btAutoReconnect 0 (tapped, held, with its own time), a power toggle, a raw key before and after the "
+          "Switched point; the Tablet there as well", text)
+    check("could not be sent" not in text, "the keys went out, with the release of the held one", text)
+    check(triggered(text) == [], "none of them is a reconnect of the device", text)
+
+    for dev, name in (("11", "Home"), ("9", "PowerToggle")):
+        hub.http_post("/api/ir-send", {"deviceId": dev, "command": name})
+    sent = hosts_sent(log.new_lines())
+    check(sent == [], "the same keys from a person send no limit", str(sent))
+
+    st, r = hub.http_post("/api/activity/help", {})
+    check(st == 200, "Help", "%s %s" % (st, r))
+    wait_for(hub, "25")
+    time.sleep(1)
+    sent = hosts_sent(log.new_lines())
+    check(quiet in sent and plug in sent and not [x for x in sent if x.endswith(" 0")], "Help sends it again", str(sent))
+
+    switch(hub, "21")
+    time.sleep(0.5)
+    sent = hosts_sent(log.new_lines())
+    check(sent[:2] == [quiet, plug], "the stop steps of a switch to another activity have it", str(sent))
+
+    switch(hub, "25")
+    time.sleep(1)
+    log.new_lines()
+    switch(hub, "-1")
+    time.sleep(0.5)
+    text = log.new_lines()
+    check("BT Send simulated" in text and hosts_sent(text) == [], "a power off sends its keys, and no connect_host", text)
 
 
 def main():
@@ -294,6 +359,7 @@ def main():
 
             activity_starts(hub, log)
             steps_have_the_limit(hub, log)
+            key_steps_have_the_limit(hub, log)
 
             st, r = hub.http_post("/api/activity", {"activity": "10"})
             check(st == 200, "activity 10 starts", "%s %s" % (st, r))

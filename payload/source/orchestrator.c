@@ -1509,10 +1509,12 @@ static int execute_step(const orch_step_t *step, const step_from_t *from, step_s
                 /* To the host of the step's device. Without it the key went to whichever host
                  * the last key had addressed. */
                 char addr[32] = "";
+                bt_inst_id_t inst;
                 if (!step->device_id[0] || strncmp(step->device_id, "bt_", 3) == 0 ||
-                    !hw_device_bt_host(step->device_id, addr, sizeof(addr))) {
+                    !hw_device_bt_host_inst(step->device_id, addr, sizeof(addr), inst)) {
                     addr[0] = '\0';
                 }
+                if (addr[0]) hw_bt_step_key(step->device_id, addr, inst);
                 char bt_reply[256];
                 rc = run_bt_saved_script("btkeyboard", addr, step->command_name, 50, bt_reply, sizeof(bt_reply));
             }
