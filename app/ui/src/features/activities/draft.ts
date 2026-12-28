@@ -2,6 +2,7 @@ import { readInputs } from '../devices/settings/device-inputs';
 import { POWER_OFF_ID, type ActivitySaveRequest } from '../../lib/services/activities';
 import { commandIndex, commandOf, POWER_NAMES, type PowerAction } from '../../lib/services/devices';
 import type { Activity, ActivityStep, Device } from '../../lib/services/types';
+import { byteLength } from '../../lib/util/text';
 import { takesValue } from '../devices/devices';
 import {
   activityDeviceIds,
@@ -36,6 +37,8 @@ export interface ActivityDraft {
   icon: string;
   /** Display Order, 0 to 99 (docs/API.md 4.1). */
   order: number;
+  /** Its page of the activity list on a touchscreen remote, '' for none (docs/API.md 4.6). */
+  page: string;
   /** The participating devices in power-on order: the Hub powers them on in this order. */
   deviceIds: string[];
   startSequence: ActivityStep[];
@@ -54,6 +57,7 @@ export function draftFromActivity(activity: Activity): ActivityDraft {
     name,
     icon: icon ?? DEFAULT_ICON,
     order,
+    page: typeof rest.page === 'string' ? rest.page : '',
     // A device listed twice (a hand-edited file) is powered on once, at its first place.
     deviceIds: [...new Set(deviceIds ?? [])],
     startSequence: readSequence(startSequence),
@@ -73,6 +77,7 @@ export function newDraft(activities: readonly Activity[]): ActivityDraft {
     name: '',
     icon: DEFAULT_ICON,
     order: nextOrder(activities),
+    page: '',
     deviceIds: [],
     startSequence: [],
     stopSequence: [],
@@ -89,9 +94,33 @@ export function duplicateDraft(
   return { ...draftFromActivity(activity), id: undefined, name, order: nextOrder(activities) };
 }
 
+/** The most pages a remote shows (`RF_ACT_PAGES_MAX`), and the most bytes of a page's name. */
+export const MAX_PAGES = 4;
+export const MAX_PAGE_BYTES = 19;
+
+export const pageTooLong = (draft: ActivityDraft): boolean =>
+  byteLength(draft.page.trim()) > MAX_PAGE_BYTES;
+
+/** The pages in use: of every activity, and of all but the one being edited. */
+export interface PagesInUse {
+  readonly all: readonly string[];
+  readonly others: readonly string[];
+}
+
+/** The pages the activities name, in the order the remote shows them. */
+export function pageNames(activities: readonly Activity[]): string[] {
+  const names = [...activities]
+    .sort((a, b) => a.order - b.order)
+    .map(({ page }) => (typeof page === 'string' ? page : ''));
+  return [...new Set(names.filter((name) => name !== ''))];
+}
+
 export function saveRequest(draft: ActivityDraft): ActivitySaveRequest {
+  const page = draft.page.trim();
   return {
     ...draft.rest,
+    // Not sent when it never had one: '' takes an activity off its page.
+    ...(page === '' && draft.rest.page === undefined ? {} : { page }),
     ...(draft.id === undefined ? {} : { id: draft.id }),
     name: draft.name.trim(),
     icon: draft.icon,
@@ -363,6 +392,7 @@ export function withoutProposed(
 
 export type ProblemCode =
   | 'name_missing'
+  | 'page_too_long'
   | 'device_missing'
   | 'step_device_missing'
   | 'step_command_missing'
@@ -541,6 +571,7 @@ export function checkDraft(
 ): DraftProblem[] {
   const problems: DraftProblem[] = [];
   if (draft.name.trim() === '') problems.push({ level: 'error', code: 'name_missing' });
+  if (pageTooLong(draft)) problems.push({ level: 'error', code: 'page_too_long' });
   for (const id of draft.deviceIds) {
     if (devices !== null && !devices.some((device) => device.id === id)) {
       problems.push({ level: 'warning', code: 'device_missing', device: id });

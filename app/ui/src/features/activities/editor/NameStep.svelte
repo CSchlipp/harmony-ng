@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '../../../lib/components/Button.svelte';
+  import Chip from '../../../lib/components/Chip.svelte';
   import type { IconPickerHttp } from '../../../lib/components/IconPicker.svelte';
   import SectionLabel from '../../../lib/components/SectionLabel.svelte';
   import Sheet from '../../../lib/components/Sheet.svelte';
@@ -8,23 +9,35 @@
   import { t } from '../../../lib/i18n/index.svelte';
   import ActivityIconGrid from '../ActivityIconGrid.svelte';
   import ActivityIconPicker from '../ActivityIconPicker.svelte';
-  import { MAX_ORDER, type ActivityDraft } from '../draft';
+  import { MAX_ORDER, MAX_PAGES, pageTooLong, type ActivityDraft, type PagesInUse } from '../draft';
 
   /**
-   * Name, icon and Display Order (docs/UI_INVENTORY.md 6.08): the 28 icons of the legacy editor,
-   * and every other one in the full picker.
+   * Name, Display Order, page and icon (docs/UI_INVENTORY.md 6.08): the 28 icons of the legacy
+   * editor, and every other one in the full picker.
    */
   interface Props {
     draft: ActivityDraft;
     /** Shows the missing name as an error, once the user tried to go on. */
     showErrors: boolean;
+    /** Absent on a Hub without pages. */
+    pages?: PagesInUse;
     http?: IconPickerHttp;
   }
 
-  let { draft = $bindable(), showErrors, http }: Props = $props();
+  let { draft = $bindable(), showErrors, pages, http }: Props = $props();
 
   let choosingIcon = $state(false);
   const activity = $derived({ name: draft.name, type: draft.rest.type as string | undefined });
+  const page = $derived(draft.page.trim());
+  const pageHint = $derived.by(() => {
+    const others = pages?.others ?? [];
+    if (others.length === 0) return t('activity_editor.page_hint_first');
+    if (page === '') return t('activity_editor.page_hint_none', { page: others[0] });
+    if (others.length >= MAX_PAGES && !others.includes(page)) {
+      return t('activity_editor.page_hint_full', { max: MAX_PAGES, page: others[0] });
+    }
+    return t('activity_editor.page_hint', { max: MAX_PAGES });
+  });
 </script>
 
 <div class="name-step">
@@ -41,6 +54,28 @@
     min={0}
     max={MAX_ORDER}
   />
+  {#if pages}
+    <div class="page">
+      <TextField
+        label={t('activity_editor.page')}
+        bind:value={draft.page}
+        autocomplete="off"
+        hint={pageHint}
+        error={pageTooLong(draft) ? t('activity_editor.page_too_long') : undefined}
+      />
+      {#if pages.all.length > 0}
+        <div class="names" role="group" aria-label={t('activity_editor.pages_used')}>
+          {#each pages.all as name (name)}
+            <Chip
+              variant="filter"
+              label={name}
+              bind:selected={() => name === page, () => (draft.page = name)}
+            />
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
   <SectionLabel id="icon-label" label={t('activity_editor.icon')} level={3} />
   <ActivityIconGrid
     label={t('activity_editor.icon')}
@@ -78,6 +113,18 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+  }
+
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-2);
   }
 
   .more {

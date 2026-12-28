@@ -2546,6 +2546,15 @@ const nl: Catalog = {
     name_required: 'Geef de activiteit een naam.',
     order: 'Weergavevolgorde',
     order_hint: 'Lagere nummers komen eerst, ook op de afstandsbedieningen.',
+    page: 'Pagina op de afstandsbediening',
+    page_hint_first:
+      'Bijvoorbeeld Films: geeft de activiteitenlijst van een afstandsbediening met aanraakscherm eigen pagina’s. Zet op de afstandsbediening ‘Aparte pagina’s’ aan.',
+    page_hint_none: 'Zonder pagina staat deze op de eerste, {page}.',
+    page_hint:
+      'Tot {max} pagina’s, op afstandsbedieningen met aanraakscherm waarop ‘Aparte pagina’s’ aanstaat.',
+    page_hint_full: 'Er zijn al {max} pagina’s, dus deze zou op de eerste staan, {page}.',
+    page_too_long: 'Deze naam is te lang voor de afstandsbediening.',
+    pages_used: 'Gebruikte pagina’s',
     more_icons: 'Meer pictogrammen',
     icon: 'Pictogram',
     power_order: 'Inschakelvolgorde',
@@ -2757,6 +2766,7 @@ const nl: Catalog = {
     },
     inputs: 'Ingangen',
     problem_name_missing: 'De activiteit heeft geen naam.',
+    problem_page_too_long: 'De naam van de pagina is te lang.',
     problem_device_missing:
       'Apparaat {device} staat niet meer op de Hub: verwijder het uit de apparaten.',
     problem_step_device_missing:

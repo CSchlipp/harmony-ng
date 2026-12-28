@@ -2563,6 +2563,15 @@ const de: Catalog = {
     name_required: 'Gib der Aktion einen Namen.',
     order: 'Anzeigereihenfolge',
     order_hint: 'Kleinere Zahlen kommen zuerst, auch auf den Fernbedienungen.',
+    page: 'Seite auf der Fernbedienung',
+    page_hint_first:
+      'Zum Beispiel Filme: So bekommt die Aktionsliste einer Fernbedienung mit Touchscreen eigene Seiten. Schalten Sie auf der Fernbedienung „Getrennte Seiten“ ein.',
+    page_hint_none: 'Ohne Seite steht sie auf der ersten, {page}.',
+    page_hint:
+      'Bis zu {max} Seiten, auf Fernbedienungen mit Touchscreen, auf denen „Getrennte Seiten“ eingeschaltet ist.',
+    page_hint_full: 'Es gibt schon {max} Seiten, daher stünde sie auf der ersten, {page}.',
+    page_too_long: 'Dieser Name ist zu lang für die Fernbedienung.',
+    pages_used: 'Verwendete Seiten',
     more_icons: 'Weitere Symbole',
     icon: 'Symbol',
     power_order: 'Einschaltreihenfolge',
@@ -2774,6 +2783,7 @@ const de: Catalog = {
     },
     inputs: 'Eingänge',
     problem_name_missing: 'Die Aktion hat keinen Namen.',
+    problem_page_too_long: 'Der Name der Seite ist zu lang.',
     problem_device_missing:
       'Gerät {device} gibt es auf dem Hub nicht mehr: entferne es aus den Geräten.',
     problem_step_device_missing:

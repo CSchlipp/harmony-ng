@@ -12,6 +12,7 @@ import {
   isInputCommand,
   newDraft,
   nextOrder,
+  pageNames,
   powerRole,
   proposedInput,
   proposeInputs,
@@ -421,6 +422,54 @@ describe('replacedPower', () => {
   it('finds none for Power Off, which has no devices of its own', () => {
     expect(replaced('start', [commandStep('3', 'PowerOff')], { id: '-1' })).toEqual([]);
     expect(replaced('stop', [commandStep('3', 'PowerOn')], { id: '-1' })).toEqual([]);
+  });
+});
+
+describe('the page of an activity', () => {
+  const on = (id: string, order: number, page?: unknown): Activity => ({
+    id,
+    name: id,
+    order,
+    deviceIds: [],
+    startSequence: [],
+    stopSequence: [],
+    ...(page !== undefined && { page }),
+  });
+
+  it('lists the pages once, in the order of the activities', () => {
+    const activities = [on('1', 5, 'Music'), on('2', 1, 'TV'), on('3', 2), on('4', 3, 'TV')];
+
+    expect(pageNames([...activities, on('5', 4, ''), on('6', 0, 7)])).toEqual(['TV', 'Music']);
+  });
+
+  it('sends it trimmed, and none for an activity that never had one', () => {
+    const plain = draftFromActivity(on('1', 1));
+
+    expect(saveRequest(plain)).not.toHaveProperty('page');
+    expect(saveRequest({ ...plain, page: ' ' })).not.toHaveProperty('page');
+    expect(saveRequest({ ...plain, page: ' Kids ' }).page).toBe('Kids');
+  });
+
+  it('keeps a stored one, and sends an empty one to take the activity off it', () => {
+    const paged = draftFromActivity(on('1', 1, 'TV'));
+
+    expect(saveRequest(paged).page).toBe('TV');
+    expect(saveRequest({ ...paged, page: '' }).page).toBe('');
+    expect(draftChanged({ ...paged, page: '' }, paged)).toBe(true);
+  });
+
+  it('is the one of the activity it was copied from', () => {
+    const source = on('1', 1, 'TV');
+
+    expect(saveRequest(duplicateDraft(source, [source], 'Copy')).page).toBe('TV');
+  });
+
+  it('is refused from 20 bytes on, which can be fewer letters', () => {
+    const named = (page: string) => checkDraft({ ...newDraft([]), name: 'TV', page }, devices);
+
+    expect(named('x'.repeat(19))).toEqual([]);
+    expect(named('x'.repeat(20))).toEqual([{ level: 'error', code: 'page_too_long' }]);
+    expect(named('é'.repeat(10))).toEqual([{ level: 'error', code: 'page_too_long' }]);
   });
 });
 
