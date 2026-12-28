@@ -678,9 +678,10 @@ static size_t req_cap(const char *buf) {
     return (route_is(buf, "POST /api/rf/plugin-send") ? REQ_SEND_MAX : REQ_MAX) - 1;
 }
 
-/* POST /api/rf/picture: the JPEG in RF_PICTURE_FILE to a remote's screen. On a thread of its own, which
+/* POST /api/rf/picture: the MPEG-1 video frame in RF_PICTURE_FILE to a remote's screen. On a thread of its own, which
  * answers once the remote has it and decoded the one before, so a video source sends its next frame at the pace of the radio. */
 #define RF_PICTURE_FILE "/tmp/rf_picture.jpg"
+static volatile int s_picture_in_progress = 0;
 typedef struct {
     int fd;
     uint8_t slot;
@@ -702,9 +703,11 @@ static void *picture_worker(void *arg) {
                                   &status, NULL, err, sizeof(err));
             fclose(f);
         } else {
+            // cppcheck-suppress doubleFree ; fdopen() failed, so fd is still ours to close, once
             close(fd);
         }
     }
+    __sync_lock_release(&s_picture_in_progress);
     bool ok = rc == RF_BLOB_SENT;
     int n = snprintf(res, sizeof(res),
         "HTTP/1.1 %s\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
@@ -715,19 +718,24 @@ static void *picture_worker(void *arg) {
     return NULL;
 }
 
-/* true: the thread has the connection and closes it */
-static bool picture_start(int fd, int slot) {
+/* 1: the thread has the connection and closes it, 0: busy, -1: out of memory / pthread failed */
+static int picture_start(int fd, int slot) {
+    if (!__sync_bool_compare_and_swap(&s_picture_in_progress, 0, 1)) return 0;
     picture_req_t *r = malloc(sizeof(*r));
-    if (!r) return false;
+    if (!r) {
+        __sync_lock_release(&s_picture_in_progress);
+        return -1;
+    }
     r->fd = fd;
     r->slot = (uint8_t)slot;
     pthread_t t;
     if (pthread_create(&t, NULL, picture_worker, r) != 0) {
         free(r);
-        return false;
+        __sync_lock_release(&s_picture_in_progress);
+        return -1;
     }
     pthread_detach(t);
-    return true;
+    return 1;
 }
 
 void *api_server_worker(void *arg) {
@@ -1451,8 +1459,11 @@ void *api_server_worker(void *arg) {
             } else if (route_is(buf, "POST /api/rf/picture")) {
                 char keys[RF_PICTURE_KEYS_MAX];
                 rf_picture_keys_set((uint8_t)(qslot > 0 ? qslot : 1), query_param(buf, "keys", keys, sizeof(keys)) ? keys : NULL);
-                if (picture_start(cli, qslot > 0 ? qslot : 1)) continue;
-                const char *res = "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"no memory\"}";
+                int prc = picture_start(cli, qslot > 0 ? qslot : 1);
+                if (prc == 1) continue;
+                const char *res = (prc == 0)
+                    ? "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"busy\"}"
+                    : "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"no memory\"}";
                 write(cli, res, strlen(res));
             } else if (route_is(buf, "POST /api/rf/ota-start") || route_is(buf, "POST /api/rf/system-ota-start")) {
                 /* system-ota-start: the remote's kernel and root file system instead of remote_ui */
