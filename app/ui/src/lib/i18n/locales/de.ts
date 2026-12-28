@@ -4077,6 +4077,7 @@ const de: Catalog = {
     permissions_title: '{name} darf Folgendes verwenden:',
     permissions_sensitive:
       'Einige davon reichen über die Fernbedienung hinaus: nur für Apps erlauben, denen du vertraust.',
+    permissions_plugins: 'Fragt diese Hub-Plugins: {plugins}',
     accept: 'Erlauben und installieren',
     apps_need_auth: 'Schalte die Anmeldung am Hub ein, bevor du Apps installierst.',
     version: 'Version {version}',

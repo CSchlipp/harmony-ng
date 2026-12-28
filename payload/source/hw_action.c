@@ -3065,14 +3065,16 @@ int hw_bt_release_all(void) {
 }
 
 /* The plugin's reply to a step that waits for it is the result of the step's command */
-static void plugin_event_done(void *arg, int ok, const char *reason) {
+static void plugin_event_done(void *arg, int ok, const char *reason, const cJSON *data) {
+    (void)data;
     dcmd_done((dcmd_t *)arg, ok > 0 ? DCMD_ACKED : ok == 0 ? DCMD_FAILED : DCMD_SENT,
               ok > 0 ? NULL : ok < 0 ? "no reply from the plugin" : reason && reason[0] ? reason : "the plugin refused it");
 }
 
 /* The plugin's reply to a step that does not wait for it: the activity machine is told, the step's
  * event said "sent" long ago */
-static void plugin_step_done(void *arg, int ok, const char *reason) {
+static void plugin_step_done(void *arg, int ok, const char *reason, const cJSON *data) {
+    (void)data;
     dcmd_step_done((unsigned)(uintptr_t)arg, ok > 0 ? DCMD_ACKED : ok == 0 ? DCMD_FAILED : DCMD_SENT,
                    ok != 0 ? NULL : reason && reason[0] ? reason : "the plugin refused it");
 }

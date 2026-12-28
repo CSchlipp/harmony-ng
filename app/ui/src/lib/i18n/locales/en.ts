@@ -3942,6 +3942,7 @@ const en = {
     permissions_title: 'Allow {name} to use:',
     permissions_sensitive:
       'Some of these reach beyond the remote: only allow them for an app you trust.',
+    permissions_plugins: 'It asks these Hub plugins: {plugins}',
     accept: 'Allow and install',
     apps_need_auth: 'Turn on sign-in on the Hub before installing apps.',
     version: 'Version {version}',

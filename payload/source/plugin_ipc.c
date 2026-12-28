@@ -26,13 +26,11 @@ typedef struct {
     int used;
     int done;
     int ok;
-    int want_data;
     char id[PLUGIN_IPC_REQ_ID_MAX];
     char plugin_id[64];
     char device_id[64];
     char command[64];
     char reason[PLUGIN_IPC_REASON_MAX];
-    char *data_json; /* the reply's "data", for a request that wants it */
     long long created_ms;
     plugin_ipc_reply_fn fn; /* who is told (plugin_ipc_on_reply), NULL: somebody asks */
     void *arg;
@@ -47,15 +45,9 @@ static plugin_ipc_req_t s_reqs[PLUGIN_IPC_MAX_PENDING];
 static uint64_t s_next_id = 1;
 static unsigned s_run_tag = 0;
 static __thread int t_track_wait = 0; /* 1 tracked, 2 only with a free slot */
-static __thread int t_track_data = 0;
 
 void plugin_ipc_track_begin(void) {
     t_track_wait = 1;
-}
-
-void plugin_ipc_track_begin_data(void) {
-    t_track_wait = 1;
-    t_track_data = 1;
 }
 
 void plugin_ipc_track_spare(void) {
@@ -64,14 +56,6 @@ void plugin_ipc_track_spare(void) {
 
 void plugin_ipc_track_end(void) {
     t_track_wait = 0;
-    t_track_data = 0;
-}
-
-/* Under s_lock: the slot is free again */
-static void slot_free(plugin_ipc_req_t *r) {
-    free(r->data_json);
-    r->data_json = NULL;
-    r->used = 0;
 }
 
 static long long mono_ms(void) {
@@ -106,7 +90,6 @@ static void sanitize_reason(const char *in, char *out, size_t out_sz) {
 int plugin_ipc_init(void) {
     pthread_mutex_lock(&s_lock);
     ensure_cond_init_locked();
-    for (int i = 0; i < PLUGIN_IPC_MAX_PENDING; i++) slot_free(&s_reqs[i]);
     memset(s_reqs, 0, sizeof(s_reqs));
     pthread_mutex_unlock(&s_lock);
 
@@ -162,7 +145,7 @@ static int tell_overdue(long long max_ms) {
         r->used = 0;
     }
     pthread_mutex_unlock(&s_lock);
-    if (fn) fn(arg, -1, "");
+    if (fn) fn(arg, -1, "", NULL);
     return fn != NULL;
 }
 
@@ -239,9 +222,7 @@ int plugin_ipc_alloc_req(const char *plugin_id, const char *device_id, const cha
     plugin_ipc_req_t *r = &s_reqs[slot];
     plugin_ipc_reply_fn old_fn = r->used ? r->fn : NULL;
     void *old_arg = r->arg;
-    slot_free(r);
     memset(r, 0, sizeof(*r));
-    r->want_data = t_track_data;
     r->used = 1;
     r->done = 0;
     r->created_ms = now;
@@ -251,7 +232,7 @@ int plugin_ipc_alloc_req(const char *plugin_id, const char *device_id, const cha
     snprintf(r->command, sizeof(r->command), "%s", command ? command : "");
 
     pthread_mutex_unlock(&s_lock);
-    if (old_fn) old_fn(old_arg, -1, "");
+    if (old_fn) old_fn(old_arg, -1, "", NULL);
     return 0;
 }
 
@@ -269,12 +250,11 @@ int plugin_ipc_on_reply(const char *req_id, plugin_ipc_reply_fn fn, void *arg) {
     return rc;
 }
 
-static int wait_reply(const char *req_id, int timeout_ms, int max_ms, int *out_ok,
-                      char *out_reason, size_t reason_sz, char **out_data_json) {
-    if (out_data_json) *out_data_json = NULL;
+int plugin_ipc_wait_reply(const char *req_id, int timeout_ms, int *out_ok,
+                          char *out_reason, size_t reason_sz) {
     if (!req_id || !req_id[0]) return -1;
     if (timeout_ms <= 0) timeout_ms = 2000;
-    if (timeout_ms > max_ms) timeout_ms = max_ms;
+    if (timeout_ms > 2000) timeout_ms = 2000;
 
     struct timespec deadline;
     clock_gettime(CLOCK_MONOTONIC, &deadline);
@@ -302,11 +282,7 @@ static int wait_reply(const char *req_id, int timeout_ms, int max_ms, int *out_o
             if (out_reason && reason_sz > 0) {
                 snprintf(out_reason, reason_sz, "%s", s_reqs[found].reason);
             }
-            if (out_data_json) {
-                *out_data_json = s_reqs[found].data_json;
-                s_reqs[found].data_json = NULL;
-            }
-            slot_free(&s_reqs[found]);
+            s_reqs[found].used = 0;
             rc = 0;
             break;
         }
@@ -315,7 +291,7 @@ static int wait_reply(const char *req_id, int timeout_ms, int max_ms, int *out_o
             /* Clean up slot on timeout if still present */
             for (int i = 0; i < PLUGIN_IPC_MAX_PENDING; i++) {
                 if (s_reqs[i].used && strcmp(s_reqs[i].id, req_id) == 0) {
-                    slot_free(&s_reqs[i]);
+                    s_reqs[i].used = 0;
                     break;
                 }
             }
@@ -329,16 +305,6 @@ static int wait_reply(const char *req_id, int timeout_ms, int max_ms, int *out_o
     return rc;
 }
 
-int plugin_ipc_wait_reply(const char *req_id, int timeout_ms, int *out_ok,
-                          char *out_reason, size_t reason_sz) {
-    return wait_reply(req_id, timeout_ms, 2000, out_ok, out_reason, reason_sz, NULL);
-}
-
-int plugin_ipc_wait_reply_data(const char *req_id, int timeout_ms, int *out_ok,
-                               char *out_reason, size_t reason_sz, char **out_data_json) {
-    return wait_reply(req_id, timeout_ms, PLUGIN_IPC_REQ_TTL_MS, out_ok, out_reason, reason_sz, out_data_json);
-}
-
 int plugin_ipc_check_reply(const char *req_id, int *out_ok, char *out_reason, size_t reason_sz) {
     if (!req_id || !req_id[0]) return -1;
     int rc = -1;
@@ -349,7 +315,7 @@ int plugin_ipc_check_reply(const char *req_id, int *out_ok, char *out_reason, si
         if (s_reqs[i].done) {
             if (out_ok) *out_ok = s_reqs[i].ok;
             if (out_reason && reason_sz > 0) snprintf(out_reason, reason_sz, "%s", s_reqs[i].reason);
-            slot_free(&s_reqs[i]);
+            s_reqs[i].used = 0;
             rc = 0;
         }
         break;
@@ -364,7 +330,7 @@ int plugin_ipc_take_back(const char *req_id) {
     pthread_mutex_lock(&s_lock);
     for (int i = 0; i < PLUGIN_IPC_MAX_PENDING; i++) {
         if (s_reqs[i].used && strcmp(s_reqs[i].id, req_id) == 0) {
-            slot_free(&s_reqs[i]);
+            s_reqs[i].used = 0;
             heard = s_reqs[i].fn != NULL;
             break;
         }
@@ -387,16 +353,15 @@ static void request_end(const char *req_id, int ok, const char *reason, const cJ
             s_reqs[i].done = 1;
             s_reqs[i].ok = ok;
             snprintf(s_reqs[i].reason, sizeof(s_reqs[i].reason), "%s", reason);
-            if (s_reqs[i].want_data && data) s_reqs[i].data_json = cJSON_PrintUnformatted(data);
             fn = s_reqs[i].fn;
             arg = s_reqs[i].arg;
-            if (fn) slot_free(&s_reqs[i]);
+            if (fn) s_reqs[i].used = 0;
             if (s_cond_init) pthread_cond_broadcast(&s_cond);
             break;
         }
     }
     pthread_mutex_unlock(&s_lock);
-    if (fn) fn(arg, ok, reason);
+    if (fn) fn(arg, ok, reason, data);
 }
 
 void plugin_ipc_fail(const char *req_id, const char *reason) {
@@ -492,7 +457,7 @@ void plugin_ipc_tick(void) {
     pthread_mutex_lock(&s_lock);
     for (int i = 0; i < PLUGIN_IPC_MAX_PENDING; i++) {
         if (s_reqs[i].used && !s_reqs[i].done && now - s_reqs[i].created_ms > PLUGIN_IPC_REQ_TTL_MS) {
-            slot_free(&s_reqs[i]);
+            s_reqs[i].used = 0;
         }
     }
     pthread_mutex_unlock(&s_lock);

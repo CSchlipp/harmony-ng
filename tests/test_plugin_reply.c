@@ -1,8 +1,7 @@
 /* plugin_ipc_on_reply(): whoever waits for a plugin's reply is told exactly once: with the reply,
  * without one after PLUGIN_IPC_REPLY_MAX_MS, when 64 later requests need its slot, or when the hub
  * stops; and not at all once the request was taken back. A reply that is only good to know
- * (plugin_ipc_track_spare()) never takes a slot from another. The reply's "data" goes to whoever asked
- * for it (plugin_ipc_track_begin_data()), once. */
+ * (plugin_ipc_track_spare()) never takes a slot from another. The reply's "data" comes with it. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,12 +23,13 @@ int device_state_report(const cJSON *body, int sender, cJSON **answer) {
 static int g_fail;
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); g_fail = 1; } } while (0)
 
-static struct { int n, ok; char reason[PLUGIN_IPC_REASON_MAX]; } g_told[80];
-static void told(void *arg, int ok, const char *reason) {
+static struct { int n, ok; char reason[PLUGIN_IPC_REASON_MAX], data[32]; } g_told[80];
+static void told(void *arg, int ok, const char *reason, const cJSON *data) {
     int i = (int)(size_t)arg;
     g_told[i].n++;
     g_told[i].ok = ok;
     snprintf(g_told[i].reason, sizeof(g_told[i].reason), "%s", reason);
+    if (data) CHECK(cJSON_PrintPreallocated((cJSON *)data, g_told[i].data, sizeof(g_told[i].data), 0));
     CHECK(plugin_ipc_check_reply("none", NULL, NULL, 0) == -1); /* no lock of the file is held */
 }
 
@@ -62,10 +62,14 @@ int main(void) {
     CHECK(g_told[2].n == 1 && g_told[2].ok == 0 && strcmp(g_told[2].reason, "tv unreachable") == 0);
     CHECK(g_told[1].n == 0);
     reply(id, "\"ok\":true");
-    CHECK(g_told[1].n == 1 && g_told[1].ok == 1 && !g_told[1].reason[0]);
+    CHECK(g_told[1].n == 1 && g_told[1].ok == 1 && !g_told[1].reason[0] && !g_told[1].data[0]);
     reply(id, "\"ok\":false"); /* a second reply */
     CHECK(g_told[1].n == 1);
     CHECK(plugin_ipc_take_back(id) == 0);
+
+    request(1, id);
+    reply(id, "\"ok\":true,\"data\":{\"a\":[1,2]}");
+    CHECK(g_told[1].n == 1 && g_told[1].ok == 1 && strcmp(g_told[1].data, "{\"a\":[1,2]}") == 0);
 
     /* no reply */
     request(1, id);
@@ -113,32 +117,9 @@ int main(void) {
     for (int i = 1; i < 64; i++) n += g_told[i].n;
     CHECK(n == 0);
 
-    /* the reply's data: only for a request that wants it */
-    int ok = -1;
-    char why[PLUGIN_IPC_REASON_MAX] = "", *data = NULL;
-    plugin_ipc_track_begin_data();
-    CHECK(plugin_ipc_alloc_req("p", "", "app", id2, sizeof(id2)) == 0);
-    plugin_ipc_track_end();
-    reply(id2, "\"ok\":true,\"data\":{\"a\":[1,2]}");
-    CHECK(plugin_ipc_wait_reply_data(id2, 50, &ok, why, sizeof(why), &data) == 0 && ok == 1);
-    CHECK(data && strcmp(data, "{\"a\":[1,2]}") == 0);
-    free(data);
-    CHECK(plugin_ipc_wait_reply_data(id2, 50, &ok, why, sizeof(why), &data) == -1 && !data); /* it is gone */
-    plugin_ipc_track_begin();
-    CHECK(plugin_ipc_alloc_req("p", "", "app", id2, sizeof(id2)) == 0);
-    plugin_ipc_track_end();
-    reply(id2, "\"ok\":false,\"reason\":\"no\",\"data\":1");
-    CHECK(plugin_ipc_wait_reply_data(id2, 50, &ok, why, sizeof(why), &data) == 0 && ok == 0 && !data && strcmp(why, "no") == 0);
-    plugin_ipc_track_begin_data(); /* answered and never fetched: the stop frees it */
-    CHECK(plugin_ipc_alloc_req("p", "", "app", id2, sizeof(id2)) == 0);
-    plugin_ipc_track_end();
-    reply(id2, "\"ok\":true,\"data\":[3]");
-
     /* and the hub's stop ends the rest */
     plugin_ipc_shutdown();
     for (int i = 0; i < 64; i++) CHECK(g_told[i].n == 1 && g_told[i].ok == -1);
-    CHECK(plugin_ipc_init() == 0); /* a new start forgets what was left */
-    plugin_ipc_shutdown();
     printf("[%s] plugin replies\n", g_fail ? "FAIL" : "PASS");
     return g_fail;
 }

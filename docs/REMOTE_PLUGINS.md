@@ -70,6 +70,7 @@ header (at most 240x320), `.faa` fonts by their tables, JSON files must parse (6
 | `keys` | App only: the keys it takes: `dpad`, `ok`, `back`, `digits`, `media`, `colours`, `channel`, `touch`. Every other key still goes to the Hub; Activities and Off always belong to `remote_ui` |
 | `memory_kb` | App only: its address space limit (256 to 16384, default 4096) |
 | `permissions` | App only: the gateway services it may call (section 8) |
+| `plugins` | App only: the ids of the Hub plugins it asks, 1 to 8 (`["roon"]`). Required with the permission `plugin.call`, refused without it. Shown at install |
 
 ## 2. Themes
 
@@ -345,11 +346,15 @@ updates.
 
 - Only the listed args reach the Hub's command code; anything else is left out.
 - Sensitive permissions, marked at install: `bt.pair`, `ir.raw`, `mqtt.any`, `plugin.call`, `rf.sleep`.
-- **Hub plugins.** `plugin.call` asks a running Hub plugin. The plugin gets
-  `{"id":"...","request_id":"...","plugin_id":"roon","command":"app","action":"zones","app":"roon","slot":2,"params":{...}}`
-  on its socket and replies `{"id":"...","ok":true,"data":{...}}` (or `"ok":false` with a `reason`:
-  code 400) within 5 s, else code 504. Not running: 503. The answer has to fit the app's 4 KB, so a
-  plugin gives long lists in parts.
+- **Hub plugins.** `plugin.call` asks a running Hub plugin that takes questions from apps
+  (`"apps": true` in its manifest) and that the app's own manifest names in `plugins`; else 403, and
+  the plugin gets nothing. Not running: 503. The plugin gets the `action` as `ask` with the `params`
+  (docs/PLUGINS.md, Optional Questions of Remote Apps); its reply's `data` is the result, and a refusal
+  is code 400 with the plugin's reason. Without a reply in 5 s the code is 504. An app has one question
+  open at a time: a second one gets 429. Other calls, of this and other apps, are answered meanwhile.
+- **Size.** The radio brings an app 200 to 450 bytes a second, so an answer of 3 KB takes 7 to 15 s,
+  and hub_rf answers nothing else meanwhile. Aim for 450 bytes or less in one answer, and ask for long
+  lists in parts.
 - **MQTT.** An app may always publish under `<base>/remote_plugins/<id>/`. With `mqtt.any` it may
   also publish on any topic outside the Hub's own `<base>/` tree that the Hub does not subscribe
   to itself: `harmony/ir/pronto`, `<discovery>/status` and every other topic of
