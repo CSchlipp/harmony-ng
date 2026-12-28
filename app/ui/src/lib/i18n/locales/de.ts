@@ -2632,6 +2632,12 @@ const de: Catalog = {
     no_remotes:
       'Keine Harmony-Fernbedienung ist gekoppelt. Sobald eine gekoppelt ist, lassen sich ihre Tasten hier oder unter Einstellungen, Fernbedienungen festlegen.',
     control_no_remotes: 'Keine Harmony-Fernbedienung gekoppelt',
+    media_device: 'Mediengerät',
+    media_auto: 'Automatisch',
+    media_off: 'Aus',
+    media_bound_hint: 'Fallback-Belegungen bleiben: {keys}',
+    media_bound_offer: 'Belegte Tasten übersteuern Mediensteuerung: {keys}',
+    media_clear_keys: 'Tasten leeren',
     saved_without_buttons: '{name} gespeichert, aber nicht alle Tasten: {reasons}',
     slot_reason: '{slot}: {reason}',
     remotes_unreadable: 'Die gekoppelten Fernbedienungen konnten nicht gelesen werden: {reason}',

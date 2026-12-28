@@ -3195,7 +3195,13 @@
     "bt_adapters.waiting_help",
     "bt_adapters.hid_host_moved",
     "bt_adapters.saved_restart",
-    "remotes.action_event_only"
+    "remotes.action_event_only",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "es": [
     "b25.typing",
@@ -6394,7 +6400,13 @@
     "bt_adapters.waiting_help",
     "bt_adapters.hid_host_moved",
     "bt_adapters.saved_restart",
-    "remotes.action_event_only"
+    "remotes.action_event_only",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "fr": [
     "b25.typing",
@@ -9594,7 +9606,13 @@
     "bt_adapters.waiting_help",
     "bt_adapters.hid_host_moved",
     "bt_adapters.saved_restart",
-    "remotes.action_event_only"
+    "remotes.action_event_only",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "it": [
     "b25.typing",
@@ -12793,7 +12811,13 @@
     "bt_adapters.waiting_help",
     "bt_adapters.hid_host_moved",
     "bt_adapters.saved_restart",
-    "remotes.action_event_only"
+    "remotes.action_event_only",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "nl": [
     "b25.typing",
@@ -15993,7 +16017,13 @@
     "bt_adapters.waiting_help",
     "bt_adapters.hid_host_moved",
     "bt_adapters.saved_restart",
-    "remotes.action_event_only"
+    "remotes.action_event_only",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "nb": [
     "b25.typing",
@@ -19288,7 +19318,13 @@
     "bt_adapters.waiting_help",
     "bt_adapters.hid_host_moved",
     "bt_adapters.saved_restart",
-    "remotes.action_event_only"
+    "remotes.action_event_only",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "nn": [
     "b25.typing",
@@ -22583,6 +22619,12 @@
     "bt_adapters.waiting_help",
     "bt_adapters.hid_host_moved",
     "bt_adapters.saved_restart",
-    "remotes.action_event_only"
+    "remotes.action_event_only",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ]
 }

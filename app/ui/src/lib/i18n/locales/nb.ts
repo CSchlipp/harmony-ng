@@ -2581,6 +2581,12 @@ const nb: Catalog = {
     no_remotes:
       'Ingen Harmony-fjernkontroll er paret. Når en er det, kan tastene angis her eller i Innstillinger, Fjernkontroller.',
     control_no_remotes: 'Ingen Harmony-fjernkontroll er paret',
+    media_device: 'Medieenhet',
+    media_auto: 'Automatisk',
+    media_off: 'Av',
+    media_bound_hint: 'Reservebindinger beholdes: {keys}',
+    media_bound_offer: 'Bundne taster overstyrer mediekontroll: {keys}',
+    media_clear_keys: 'Fjern taster',
     saved_without_buttons: '{name} er lagret, men ikke alle tastene: {reasons}',
     slot_reason: '{slot}: {reason}',
     remotes_unreadable: 'De parede fjernkontrollene kunne ikke leses: {reason}',

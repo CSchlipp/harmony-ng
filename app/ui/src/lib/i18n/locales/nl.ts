@@ -2614,6 +2614,12 @@ const nl: Catalog = {
     no_remotes:
       'Er is geen Harmony-afstandsbediening gekoppeld. Zodra er een is, stel je de toetsen hier in of bij Instellingen, Afstandsbedieningen.',
     control_no_remotes: 'Geen Harmony-afstandsbediening gekoppeld',
+    media_device: 'Media-apparaat',
+    media_auto: 'Automatisch',
+    media_off: 'Uit',
+    media_bound_hint: 'Terugvalkoppelingen blijven: {keys}',
+    media_bound_offer: 'Toegewezen toetsen overschrijven mediabediening: {keys}',
+    media_clear_keys: 'Toetsen wissen',
     saved_without_buttons: '{name} opgeslagen, maar niet al zijn toetsen: {reasons}',
     slot_reason: '{slot}: {reason}',
     remotes_unreadable: 'De gekoppelde afstandsbedieningen konden niet worden gelezen: {reason}',

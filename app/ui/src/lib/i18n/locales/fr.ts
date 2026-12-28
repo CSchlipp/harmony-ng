@@ -2619,6 +2619,12 @@ const fr: Catalog = {
     no_remotes:
       'Aucune télécommande Harmony n’est appairée. Une fois qu’une le sera, ses touches se règlent ici ou dans Réglages, Télécommandes.',
     control_no_remotes: 'Aucune télécommande Harmony appairée',
+    media_device: 'Appareil multimédia',
+    media_auto: 'Automatique',
+    media_off: 'Désactivé',
+    media_bound_hint: 'Les raccourcis de secours restent : {keys}',
+    media_bound_offer: 'Des touches assignées remplacent le contrôle média : {keys}',
+    media_clear_keys: 'Effacer',
     saved_without_buttons: '{name} enregistrée, mais pas toutes ses touches : {reasons}',
     slot_reason: '{slot} : {reason}',
     remotes_unreadable: 'Les télécommandes appairées n’ont pas pu être lues : {reason}',

@@ -2550,6 +2550,12 @@ const en = {
     no_remotes:
       'No Harmony remote is paired. Once one is, its keys can be set here or in Settings, Remotes.',
     control_no_remotes: 'No Harmony remote is paired',
+    media_device: 'Media device',
+    media_auto: 'Automatic',
+    media_off: 'Off',
+    media_bound_hint: 'Fallback bindings stay: {keys}',
+    media_bound_offer: 'Bound keys override media control: {keys}',
+    media_clear_keys: 'Clear keys',
     saved_without_buttons: '{name} saved, but not all its keys: {reasons}',
     slot_reason: '{slot}: {reason}',
     remotes_unreadable: 'The paired remotes could not be read: {reason}',
