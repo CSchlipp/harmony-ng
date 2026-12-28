@@ -1,0 +1,73 @@
+#ifndef HARMONY_HTTP_API_MEDIA_H
+#define HARMONY_HTTP_API_MEDIA_H
+
+/*
+ * Now Playing v2 REST, WebSocket, MQTT, and daemon glue (docs/NOW_PLAYING_DESIGN.md sections 3-5):
+ *   - GET /api/media/now-playing
+ *   - POST /api/media/control
+ *   - POST /api/rf/media-watch (loopback only)
+ *   - WebSocket actions: media_control, media_watch
+ *   - MQTT action: media_control
+ *
+ * Compiled as zero-overhead no-ops when HARMONY_NOW_PLAYING_V2 == 0 (Section 10).
+ */
+#include "media_control.h"
+#include "cJSON.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if HARMONY_NOW_PLAYING_V2
+
+int http_api_media_handle(int client_fd, const char *method, const char *clean_path,
+                          const char *query, const char *body, const char *req);
+int http_api_media_control_exec(const cJSON *params, cJSON **out_resp);
+void http_api_media_ws_watch(int fd, int active, const char *device);
+void http_api_media_ws_close(int fd);
+void http_api_media_on_key_press(void);
+void http_api_media_on_activity_change(int running, int disabled);
+void http_api_media_tick(void);
+
+/* Attempt to route an unbound remote activity key (e.g. Play, Pause, Stop, SkipForward,
+ * SkipBackward, FastForward, Rewind, VolumeUp, VolumeDown, Mute) to the running activity's
+ * selected media device. Returns 1 if dispatched immediately (sets *out_device and *out_control),
+ * 0 if not applicable or queued while awaiting a held device's fresh report. */
+int http_api_media_try_unbound_key(const char *button, const char *action_str,
+                                   char *out_device, size_t dev_sz,
+                                   const char **out_control);
+
+#else /* HARMONY_NOW_PLAYING_V2 == 0 */
+
+static inline int http_api_media_handle(int client_fd, const char *method, const char *clean_path,
+                                        const char *query, const char *body, const char *req) {
+    (void)client_fd; (void)method; (void)clean_path; (void)query; (void)body; (void)req;
+    return 0;
+}
+static inline int http_api_media_control_exec(const cJSON *params, cJSON **out_resp) {
+    (void)params; (void)out_resp;
+    return 404;
+}
+static inline void http_api_media_ws_watch(int fd, int active, const char *device) {
+    (void)fd; (void)active; (void)device;
+}
+static inline void http_api_media_ws_close(int fd) { (void)fd; }
+static inline void http_api_media_on_key_press(void) {}
+static inline void http_api_media_on_activity_change(int running, int disabled) {
+    (void)running; (void)disabled;
+}
+static inline void http_api_media_tick(void) {}
+static inline int http_api_media_try_unbound_key(const char *button, const char *action_str,
+                                                 char *out_device, size_t dev_sz,
+                                                 const char **out_control) {
+    (void)button; (void)action_str; (void)out_device; (void)dev_sz; (void)out_control;
+    return 0;
+}
+
+#endif /* HARMONY_NOW_PLAYING_V2 */
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* HARMONY_HTTP_API_MEDIA_H */

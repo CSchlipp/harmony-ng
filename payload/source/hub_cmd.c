@@ -23,6 +23,7 @@
 #include "bt_route.h"
 #include "remote_slots.h"
 #include "device_state.h"
+#include "http_api_media.h"
 #include "ha_bridge.h"
 #include "ha_command.h"
 #include "http_api_remotes.h"
@@ -657,6 +658,28 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
     }
 
     const char *kind = json_str(res, "kind", NULL, NULL);
+#if HARMONY_NOW_PLAYING_V2
+    http_api_media_on_key_press();
+    if (!is_fav && (!kind || strcmp(kind, "none") == 0 || strcmp(kind, "unbound") == 0)) {
+        char mdev[64] = {0};
+        const char *mctl = NULL;
+        if (http_api_media_try_unbound_key(name, ka, mdev, sizeof(mdev), &mctl)) {
+            cJSON *kr = ack(req, action, 1, 200, NULL);
+            if (kr) {
+                cJSON_AddNumberToObject(kr, "slot", slot);
+                cJSON_AddStringToObject(kr, "button", name);
+                cJSON_AddStringToObject(kr, "kind", "media_control");
+                cJSON_AddStringToObject(kr, "deviceId", mdev);
+                if (mctl) cJSON_AddStringToObject(kr, "command", mctl);
+            }
+            if (strcmp(ka, "hold") != 0) {
+                http_api_remotes_button_event(slot, name, ka, "activity_key", mdev, mctl);
+            }
+            cJSON_Delete(res);
+            return kr;
+        }
+    }
+#endif
     cJSON *keyrep = cJSON_CreateObject();
     if (keyrep) {
         cJSON_AddNumberToObject(keyrep, "slot", slot);
@@ -877,6 +900,9 @@ static cJSON *execute(const cJSON *req, int role, int origin) {
         else if (strcmp(action, "sleep_timer") == 0) rest_path = "/api/sleep-timer";
         else if (strcmp(action, "activity_help_fix") == 0) rest_path = "/api/activity/help/fix";
         else if (strcmp(action, "activity_step_answer") == 0) rest_path = "/api/activity/step-answer";
+#if HARMONY_NOW_PLAYING_V2
+        else if (strcmp(action, "media_control") == 0) rest_path = "/api/media/control";
+#endif
         if (rest_path && !http_auth_is_user_role_permitted("POST", rest_path)) {
             return ack(req, action, 0, 403, "Forbidden: Admin access required");
         }
@@ -1230,6 +1256,23 @@ static cJSON *execute(const cJSON *req, int role, int origin) {
     }
     if (strcmp(action, "activity_key") == 0 || strcmp(action, "favorite") == 0)
         return activity_key_run(req, action, role, origin);
+#if HARMONY_NOW_PLAYING_V2
+    if (strcmp(action, "media_control") == 0) {
+        cJSON *body = NULL;
+        int code = http_api_media_control_exec(req, &body);
+        cJSON *r = ack_with(req, action, code, body);
+        cJSON_Delete(body);
+        return r;
+    }
+    if (strcmp(action, "media_watch") == 0) {
+        if (origin < 0) return ack(req, action, 0, 400, "media_watch is WebSocket only");
+        const cJSON *ja = cJSON_GetObjectItemCaseSensitive(req, "active");
+        if (!cJSON_IsBool(ja)) return ack(req, action, 0, 400, "active must be a boolean");
+        const char *dev = json_str(req, "device", NULL, NULL);
+        http_api_media_ws_watch(origin, cJSON_IsTrue(ja), dev);
+        return ack(req, action, 1, 200, NULL);
+    }
+#endif
     if (strcmp(action, "rf_wake") == 0 || strcmp(action, "rf_sleep") == 0) {
         const cJSON *js = cJSON_GetObjectItemCaseSensitive(req, "slot");
         int slot = (js && cJSON_IsNumber(js)) ? js->valueint : 1;

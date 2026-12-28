@@ -854,6 +854,19 @@ int plugin_mgr_is_media_source(const char *plugin_id) {
     plugin_meta_t m;
     return meta_get(plugin_id, &m) && m.media_source;
 }
+
+int plugin_mgr_get_media_sources(char ids[][64], int max_ids) {
+    if (!ids || max_ids <= 0) return 0;
+    int n = 0;
+    pthread_mutex_lock(&s_meta_lock);
+    for (int i = 0; i < MAX_PLUGIN_META && n < max_ids; i++) {
+        if (s_meta[i].id[0] && s_meta[i].enabled && s_meta[i].media_source) {
+            snprintf(ids[n++], 64, "%s", s_meta[i].id);
+        }
+    }
+    pthread_mutex_unlock(&s_meta_lock);
+    return n;
+}
 #endif
 
 static int meta_is_enabled(const char *plugin_id) {

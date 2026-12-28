@@ -15,6 +15,7 @@
 #include "ws_server.h"
 #include "state_watch.h"
 #include "device_state.h"
+#include "http_api_media.h"
 #include "hub_events.h"
 #include "remote_plugin_gateway.h"
 #include "hub_info.h"
@@ -528,6 +529,8 @@ int main(int argc, char **argv) {
         hub_led_tick();
         /* Device state: a rebuild after a config change, Bluetooth holds, its events */
         device_state_tick();
+        /* Now Playing v2: media_watch notices, held-session resume window, waiting key */
+        http_api_media_tick();
         /* hub_rf's copy of the Home Assistant states: all of them after the start */
         ha_bridge_daemon_tick();
         /* WebSocket clients whose credential ended are closed before this pass's events go out */

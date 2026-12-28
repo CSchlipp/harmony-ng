@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "cJSON.h"
+#include "media_control.h"
 #include "key_trace.h"
 #include "state_rule.h"
 #include <unistd.h>
@@ -471,6 +472,11 @@ int hw_device_bt_disconnect(const char *device_id);
  */
 int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name,
                           const char *command, int action, int value, const cJSON *config);
+#if HARMONY_NOW_PLAYING_V2
+/* Sends a marked standard media control datagram (adds "control": control alongside "command"). */
+int hw_plugin_media_control_send(const char *plugin_id, const char *dev_id, const char *dev_name,
+                                 const char *control, int action, int value, const cJSON *config);
+#endif
 /* Copies the request id ("id") of the last plugin command sent by the calling thread into out
  * (empty string if none was sent in the last hw_device_command_send* call). */
 void hw_plugin_last_req_id(char *out, size_t out_sz);

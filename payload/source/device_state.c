@@ -2461,4 +2461,44 @@ int device_state_set_cover_hash(const char *device, const char *cover_url, const
     pthread_mutex_unlock(&g_lock);
     return 0;
 }
+
+int device_state_get_media_view(const char *device, ds_media_view_t *out) {
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!device || !device[0]) return 0;
+    follow_config();
+    pthread_mutex_lock(&g_lock);
+    ds_entry_t *e = find_entry(device);
+    if (!e) {
+        pthread_mutex_unlock(&g_lock);
+        return 0;
+    }
+    out->found = 1;
+    out->source = e->source;
+    snprintf(out->plugin, sizeof(out->plugin), "%s", e->plugin);
+    out->available = e->available;
+    if (e->rep.set & DS_F_PLAYING) out->playing = e->rep.playing;
+    if (e->rep.set & DS_F_APP) snprintf(out->app, sizeof(out->app), "%s", e->rep.app);
+    if (e->media) {
+        if (e->rep.set & DS_F_TITLE) snprintf(out->title, sizeof(out->title), "%s", e->media->title);
+        if (e->rep.set & DS_F_ARTIST) snprintf(out->artist, sizeof(out->artist), "%s", e->media->artist);
+        if (e->rep.set & DS_F_ALBUM) snprintf(out->album, sizeof(out->album), "%s", e->media->album);
+        if (e->rep.set & DS_F_SHUFFLE) { out->has_shuffle = 1; out->shuffle = e->media->shuffle; }
+        if (e->rep.set & DS_F_REPEAT) { out->has_repeat = 1; out->repeat = e->media->repeat; }
+        if (e->media->cover_hash[0]) snprintf(out->cover_hash, sizeof(out->cover_hash), "%s", e->media->cover_hash);
+        if (e->rep.set & DS_F_CONTROLS) { out->controls_known = 1; out->controls_mask = e->media->controls; }
+    }
+    if (e->rep.set & DS_F_ELAPSED) {
+        out->has_elapsed = 1;
+        out->elapsed = e->rep.elapsed;
+        out->elapsed_mono_ms = e->elapsed_ms;
+        out->elapsed_wall_ms = e->elapsed_wall_ms;
+    }
+    if (e->rep.set & DS_F_DURATION) {
+        out->has_duration = 1;
+        out->duration = e->rep.duration;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return 1;
+}
 #endif

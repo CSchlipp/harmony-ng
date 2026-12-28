@@ -1,4 +1,5 @@
 #include "http_api_backup.h"
+#include "media_control.h"
 #include "backup_secrets.h"
 #include "http_util.h"
 #include "http_auth.h"
@@ -339,6 +340,63 @@ static int import_lock(struct import_file *files, int n, const char **refused, i
         }
         break;
     }
+#if HARMONY_NOW_PLAYING_V2
+    /* After the final devices list is settled, drop any activity mediaDevice that does not exist
+     * (neither "none" nor an id in the final devices list), per docs/NOW_PLAYING_DESIGN.md 4. */
+    if (!*refused && !*write_failed) {
+        cJSON *final_devs = NULL;
+        cfg_snap_t *dsnap = NULL;
+        const cJSON *dev_src = NULL;
+        for (int i = 0; i < n; i++) {
+            if (files[i].path && strcmp(files[i].path, config_store_path("config/devices.json")) == 0 && files[i].text) {
+                final_devs = cJSON_Parse(files[i].text);
+                dev_src = final_devs;
+                break;
+            }
+        }
+        if (!dev_src) dev_src = config_store_devices_acquire(&dsnap);
+        const cJSON *dlist = dev_src ? cJSON_GetObjectItemCaseSensitive(dev_src, "devices") : NULL;
+        for (int i = 0; i < n; i++) {
+            if (!files[i].path || strcmp(files[i].path, config_store_path("config/activities.json")) != 0 || !files[i].text)
+                continue;
+            cJSON *atree = cJSON_Parse(files[i].text);
+            cJSON *acts = atree ? cJSON_GetObjectItemCaseSensitive(atree, "activities") : NULL;
+            int changed = 0;
+            cJSON *a = NULL;
+            cJSON_ArrayForEach(a, acts) {
+                cJSON *md = cJSON_GetObjectItemCaseSensitive(a, "mediaDevice");
+                const char *mv = cJSON_IsString(md) ? md->valuestring : NULL;
+                if (!mv || !mv[0] || strcmp(mv, "none") == 0) continue;
+                int found = 0;
+                const cJSON *di = NULL;
+                cJSON_ArrayForEach(di, dlist) {
+                    const cJSON *jid = cJSON_GetObjectItemCaseSensitive(di, "id");
+                    char did[64] = {0};
+                    if (cJSON_IsString(jid) && jid->valuestring) snprintf(did, sizeof(did), "%s", jid->valuestring);
+                    else if (cJSON_IsNumber(jid)) snprintf(did, sizeof(did), "%ld", (long)jid->valuedouble);
+                    if (strcmp(did, mv) == 0) { found = 1; break; }
+                }
+                if (!found) {
+                    const char *an = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(a, "name"));
+                    printf("[!] Import: activity '%s' mediaDevice '%s' not found; cleared\n", an ? an : "", mv);
+                    cJSON_DeleteItemFromObjectCaseSensitive(a, "mediaDevice");
+                    changed = 1;
+                }
+            }
+            if (changed) {
+                char *nt = cJSON_Print(atree);
+                if (nt) {
+                    free(files[i].text);
+                    files[i].text = nt;
+                    files[i].len = strlen(nt);
+                }
+            }
+            cJSON_Delete(atree);
+        }
+        if (dsnap) config_store_release(&dsnap);
+        cJSON_Delete(final_devs);
+    }
+#endif
     return 1;
 }
 

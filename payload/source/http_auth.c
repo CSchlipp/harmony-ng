@@ -2,6 +2,7 @@
 #include "http_auth.h"
 #include "http_util.h"
 #include "sha256.h"
+#include "media_control.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1080,6 +1081,10 @@ int http_auth_is_user_role_permitted(const char *method, const char *clean_path)
             strcmp(clean_path, "/api/ha-bridge") == 0 || /* the Home Assistant bridge's status (API.md 12.6) */
             strcmp(clean_path, "/api/ha-bridge/icons") == 0 || /* its icons on the remotes (API.md 12.6) */
             strcmp(clean_path, "/api/device-state") == 0 || /* device state (docs/API.md 13.5) */
+#if HARMONY_NOW_PLAYING_V2
+            strcmp(clean_path, "/api/media/now-playing") == 0 ||
+            strncmp(clean_path, "/api/media/cover/", 17) == 0 ||
+#endif
             strcmp(clean_path, "/api/activity/help") == 0 || /* Help's list of single fixes (4.11) */
             /* a remote's key layers: hub_rf routes GET only, so no HEAD */
             (strcmp(clean_path, "/api/rf/layer") == 0 && strcmp(method, "GET") == 0) ||
@@ -1131,7 +1136,11 @@ int http_auth_is_user_role_permitted(const char *method, const char *clean_path)
             strcmp(clean_path, "/api/bt-text") == 0 ||
             strcmp(clean_path, "/api/bt-mouse") == 0 ||
             strcmp(clean_path, "/api/v1/bt/mouse") == 0 ||
-            strcmp(clean_path, "/api/rf/layer") == 0) { /* a remote's key layer, as a key press */
+            strcmp(clean_path, "/api/rf/layer") == 0
+#if HARMONY_NOW_PLAYING_V2
+            || strcmp(clean_path, "/api/media/control") == 0
+#endif
+            ) { /* a remote's key layer, as a key press */
             return 1;
         }
         return 0;

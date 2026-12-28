@@ -153,6 +153,34 @@ int device_state_select_now_playing(const char *media_device,
 /* Update a device's coverHash (PR 2 hook). If cover_url matches the device's current cover URL,
  * stores cover_hash (16 lowercase hex chars, or NULL/"" to clear) and marks the entry dirty. */
 int device_state_set_cover_hash(const char *device, const char *cover_url, const char *cover_hash);
+
+/* Read-only snapshot of a device's media fields for /api/media endpoints (never exposes cover URL). */
+typedef struct {
+    int found;
+    int source;                  /* STATE_SRC_* */
+    char plugin[64];
+    int available;
+    int playing;                 /* 0 null, 1 playing, 2 paused, 3 idle */
+    char title[128];
+    char artist[128];
+    char album[128];
+    char app[33];
+    int has_elapsed;
+    int elapsed;
+    long long elapsed_wall_ms;
+    long long elapsed_mono_ms;
+    int has_duration;
+    int duration;
+    int has_shuffle;
+    int shuffle;
+    int has_repeat;
+    int repeat;                  /* 0 unset, 1 off, 2 one, 3 all */
+    char cover_hash[17];
+    int controls_known;
+    uint32_t controls_mask;
+} ds_media_view_t;
+
+int device_state_get_media_view(const char *device, ds_media_view_t *out);
 #endif
 
 #ifdef __cplusplus

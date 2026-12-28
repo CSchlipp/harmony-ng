@@ -3084,8 +3084,9 @@ static void plugin_dropped(const char *req_id, unsigned seq, const char *reason)
     plugin_ipc_fail(req_id, reason);
 }
 
-int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name,
-                          const char *command, int action, int value, const cJSON *config) {
+static int hw_plugin_send_ex(const char *plugin_id, const char *dev_id, const char *dev_name,
+                             const char *command, const char *control, int action, int value,
+                             const cJSON *config) {
     /* the id goes into the socket path */
     if (!plugin_mgr_is_safe_id(plugin_id) || !command || !command[0]) return -1;
 
@@ -3142,6 +3143,11 @@ int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char
         cJSON_AddStringToObject(msg, "device_id", dev_id ? dev_id : "");
         cJSON_AddStringToObject(msg, "device_name", dev_name ? dev_name : "");
         cJSON_AddStringToObject(msg, "command", command);
+#if HARMONY_NOW_PLAYING_V2
+        if (control && control[0]) cJSON_AddStringToObject(msg, "control", control);
+#else
+        (void)control;
+#endif
         cJSON_AddStringToObject(msg, "action", action_str);
         cJSON_AddNumberToObject(msg, "value", value);
         /* When it was queued (CLOCK_MONOTONIC ms): a plugin drops a repeat that waited too long */
@@ -3201,3 +3207,15 @@ int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char
     if (msg) cJSON_Delete(msg);
     return (sent > 0) ? 0 : -1;
 }
+
+int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name,
+                          const char *command, int action, int value, const cJSON *config) {
+    return hw_plugin_send_ex(plugin_id, dev_id, dev_name, command, NULL, action, value, config);
+}
+
+#if HARMONY_NOW_PLAYING_V2
+int hw_plugin_media_control_send(const char *plugin_id, const char *dev_id, const char *dev_name,
+                                 const char *control, int action, int value, const cJSON *config) {
+    return hw_plugin_send_ex(plugin_id, dev_id, dev_name, control, control, action, value, config);
+}
+#endif
