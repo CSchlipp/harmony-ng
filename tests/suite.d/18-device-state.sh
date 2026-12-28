@@ -13,6 +13,15 @@ build_test -Wall -Wextra -O1 -g -DTEST_HARNESS=1 -DHARMONY_NOW_PLAYING_V2=1 -I"$
 build_test -Wall -Wextra -O1 -g -DHARMONY_NOW_PLAYING_V2=1 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_media_now_playing" \
     "$SCRIPT_DIR/test_media_now_playing.c" "$REPO_ROOT/payload/source/media_now_playing.c" \
     && "$BUILD_DIR/test_media_now_playing"
+# Now Playing v2 cover encoder, helper, and cache (docs/NOW_PLAYING_DESIGN.md section 6)
+build_test -Wall -Wextra -O1 -g -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_cover_png" \
+    "$SCRIPT_DIR/test_cover_png.c" "$REPO_ROOT/payload/source/cover_png.c" "$REPO_ROOT/payload/source/sha256.c" \
+    && "$BUILD_DIR/test_cover_png"
+build_test -Wall -Wextra -O1 -g -DHARMONY_NOW_PLAYING_V2=1 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_media_cover" \
+    "$SCRIPT_DIR/test_media_cover.c" "$REPO_ROOT/payload/source/media_cover.c" -lpthread \
+    && "$BUILD_DIR/test_media_cover"
+build_test -Wall -Wextra -O1 -DNDEBUG -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/hub_cover_test" \
+    "$REPO_ROOT/payload/source/hub_cover.c" "$REPO_ROOT/payload/source/cover_png.c" "$REPO_ROOT/payload/source/sha256.c"
 python3 "$SCRIPT_DIR/test_device_state_hub.py"
 # Reports (13.4): the three ways in, their answers, admin only, size limits
 python3 "$SCRIPT_DIR/test_device_state_reports.py"
