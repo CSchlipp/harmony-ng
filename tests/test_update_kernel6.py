@@ -1329,6 +1329,23 @@ class DoApplyKernel6(unittest.TestCase):
             "pending root": lambda: self.u.write(self.root / "cache/kernel6/rootfs.sqfs", "another root"),
             "staged programs": lambda: (self.root / "cache/kernel6/stage").mkdir(parents=True),
             "incomplete kernel": lambda: self.mark.write_text(""),
+            "manifest missing size": lambda: self.u.write(
+                self.root / "serve/manifest.json",
+                json.dumps({
+                    **(m := json.loads((self.root / "serve/manifest.json").read_text())),
+                    "files": {
+                        **m["files"],
+                        "kernel6/harmony-hub-rootfs.sqfs": {
+                            "sha256": m["files"]["kernel6/harmony-hub-rootfs.sqfs"]["sha256"],
+                        },
+                    },
+                }),
+            ),
+            "missing mtd partition": lambda: self.u.write(
+                self.root / "proc/mtd",
+                'dev:    size   erasesize  name\nmtd1: 000f0000 00010000 "kernel"\n'
+                'mtd2: 00300000 00010000 "kernel2"\n',
+            ),
         }
         for name, change in cases.items():
             with self.subTest(name):
@@ -1338,8 +1355,28 @@ class DoApplyKernel6(unittest.TestCase):
                 change()
                 a = self.apply()
                 self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+                self.assertNotIn("system image already", a.stdout)
                 self.assertIn("Linux 6.18 kernel written", a.stdout)
                 self.assertEqual((self.root / "cache/kernel6/rootfs.sqfs").read_text(), "R" * 4096)
+
+    def test_stick_system_does_not_skip_when_flash_holds_the_image(self):
+        """On a Hub booted from a USB stick, matching flash partitions must not skip writing the
+        new kernel and root file system to the stick"""
+        r = self.root
+        self.flash()
+        self.u.write(r / "proc/cmdline", "console=ttyS0,115200 harmony.usb=main rootwait\n")
+        man = json.loads((r / "serve/manifest.json").read_text())
+        man["files"]["kernel6/harmony-hub-usb.uImage"] = {}
+        self.u.write(r / "serve/manifest.json", json.dumps(man, indent=2))
+        self.u.write(r / "serve/kernel6/harmony-hub-usb.uImage", b"U" * 24 + b"\x12\xab\x00\x7f" + b"U" * 972)
+        s = r / "usb/harmony/main"
+        self.u.write(s / "uImage", b"O" * 100)
+        self.u.write(s / "rootfs.sqfs", b"o" * 100)
+        a = self.u.run_apply(extra_env={"K6_USB_MNT": str(r / "usb")})
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertNotIn("system image already", a.stdout)
+        self.assertEqual((s / "uImage").read_bytes()[24:28], b"\x12\xab\x00\x7f")
+        self.assertEqual((s / "rootfs.sqfs.new").read_bytes(), b"R" * 4096)
 
     def test_build_util_uses_util_date_matching_build_rootfs6(self):
         """build_util uses UTIL_DATE whose commit-path list matches build_rootfs6.sh SOURCE_DATE_EPOCH"""
@@ -1850,7 +1887,7 @@ drop_icons 10 100
                 '{"kernel6/harmony-hub-flash.uImage": {}, "kernel6/harmony-hub-rootfs.sqfs": {}}'
             )
             (root / "tmp/harmony-hub-rootfs.sqfs").write_bytes(b"r" * (200 * 1024))
-            funcs = "".join(function_text(n) for n in ("ram_total_kb", "low_ram", "flash_bytes", "icons_dest", "k6_stick_dir", "k6_tmp_drop", "kernel6_fetch"))
+            funcs = "".join(function_text(n) for n in ("ram_total_kb", "low_ram", "flash_bytes", "icons_dest", "k6_stick_dir", "k6_tmp_drop", "flash_holds", "kernel6_same", "kernel6_fetch"))
             funcs = re.sub(r"(?<![\w/.-])/(cache|data|etc|proc)/", lambda m: tmp + m[0], funcs)
             script = f"""
 TMPDIR="{tmp}/tmp"
