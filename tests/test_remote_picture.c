@@ -13,6 +13,7 @@
 uint16_t g_backbuffer[FB_WIDTH * FB_HEIGHT];
 volatile bool g_screen_dirty;
 volatile sig_atomic_t g_wake_requested;
+time_t g_last_activity_time;
 static uint64_t s_now = 100000;
 static bool s_good = true;
 static const remote_blob_kind_t *s_kind;
