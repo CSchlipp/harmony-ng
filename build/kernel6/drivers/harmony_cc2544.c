@@ -217,7 +217,9 @@ static int remote_xfer(struct cc2544 *c, int n, bool tx)
 	t->len = us;
 	t->cs_change = 0;
 	spi_message_init_with_transfers(&m, t, 1);
-	ret = spi_sync_locked(c->spi, &m) ?: ret;
+	us = spi_sync_locked(c->spi, &m);
+	if (!ret)
+		ret = us;
 unlock:
 	spi_bus_unlock(ctlr);
 	return ret;

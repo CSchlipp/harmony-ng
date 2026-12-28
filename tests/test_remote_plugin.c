@@ -322,7 +322,7 @@ static void pw_chunks(const uint8_t *d, uint32_t from, uint32_t to) {
         pkt[4] = (uint8_t)(0x60 | (i & 0x0F));
         pkt[5] = (uint8_t)((i >> 4) & 0xFF);
         memcpy(&pkt[6], &d[(size_t)i * RF_OTA_DATA_BYTES], RF_OTA_DATA_BYTES);
-        remote_blob_data(pkt);
+        remote_blob_data(pkt, RF_OTA_DATA_BYTES);
     }
 }
 static uint8_t pw_end(const uint8_t *d, size_t n) {
