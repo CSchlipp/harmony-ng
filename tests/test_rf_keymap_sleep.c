@@ -32,12 +32,16 @@ static char s_dir[64];
 static char s_map_path[128];
 static char s_act_path[128];
 static char s_sock_path[128];
+static char s_devs_path[128];
+static char s_acts_path[128];
 
 FILE *__real_fopen(const char *path, const char *mode);
 FILE *__wrap_fopen(const char *path, const char *mode) {
     if (path && strcmp(path, "/data/harmony/remote_slot1_map.json") == 0) return __real_fopen(s_map_path, mode);
     if (path && (strcmp(path, "/tmp/current_activity") == 0 ||
                  strcmp(path, "/data/harmony/current_activity") == 0)) return __real_fopen(s_act_path, mode);
+    if (path && strcmp(path, "/data/harmony/config/devices.json") == 0) return __real_fopen(s_devs_path, mode);
+    if (path && strcmp(path, "/data/harmony/config/activities.json") == 0) return __real_fopen(s_acts_path, mode);
     if (path && strncmp(path, "/data/", 6) == 0) return NULL;
     return __real_fopen(path, mode);
 }
@@ -96,6 +100,8 @@ int main(void) {
     snprintf(s_map_path, sizeof(s_map_path), "%s/map.json", s_dir);
     snprintf(s_act_path, sizeof(s_act_path), "%s/current_activity", s_dir);
     snprintf(s_sock_path, sizeof(s_sock_path), "%s/no_key_channel.sock", s_dir);
+    snprintf(s_devs_path, sizeof(s_devs_path), "%s/devices.json", s_dir);
+    snprintf(s_acts_path, sizeof(s_acts_path), "%s/activities.json", s_dir);
     g_rf_key_sock_path = s_sock_path;
 
     use_map("{\"activities\":{\"10\":{"
@@ -191,6 +197,23 @@ int main(void) {
     expect(rf_keymap_layer_set(1, 0, NULL) == RF_API_OK && rf_keymap_volume_device(1, "10", vol, sizeof(vol)) && strcmp(vol, "4") == 0,
            "and with the layer off the activity's own binding is back");
 
+    /* and what decides when another device of the activity takes its place */
+    expect(!rf_device_reports_state("4") && !rf_activity_has_device("10", "4"), "no configuration: no reported state, no devices");
+    write_file(s_devs_path, "{\"devices\":[{\"id\":\"4\"},{\"id\":\"1\",\"stateSource\":\"plugin\"},{\"id\":\"30\",\"stateSource\":\"ha\"},"
+                            "{\"id\":\"7\",\"stateSource\":\"bt_link\"},{\"id\":\"8\",\"stateSource\":\"probe\"},{\"id\":\"9\",\"stateSource\":5}]}");
+    write_file(s_acts_path, "{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"4\",1]},{\"id\":11,\"deviceIds\":[\"30\"]},{\"id\":\"12\"}]}");
+    rf_keymap_invalidate_devices_cache();
+    rf_keymap_invalidate_activities_cache();
+    expect(rf_device_reports_state("1") && rf_device_reports_state("30"), "stateSource plugin and ha: reported");
+    expect(!rf_device_reports_state("4") && !rf_device_reports_state("7") && !rf_device_reports_state("8") &&
+           !rf_device_reports_state("9") && !rf_device_reports_state("3"), "none, bt_link, probe, not a text, an unknown device: not reported");
+    expect(rf_activity_has_device("10", "4") && rf_activity_has_device("10", "1") && rf_activity_has_device("11", "30"),
+           "the activity's devices, ids as text or number");
+    expect(!rf_activity_has_device("10", "30") && !rf_activity_has_device("12", "4") && !rf_activity_has_device("13", "4"),
+           "another activity's device, an activity without devices, an unknown one: no");
+
+    unlink(s_devs_path);
+    unlink(s_acts_path);
     unlink(s_map_path);
     unlink(s_act_path);
     rmdir(s_dir);

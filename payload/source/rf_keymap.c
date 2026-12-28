@@ -962,6 +962,48 @@ static bool device_known(const char *dev_id) {
     return found;
 }
 
+bool rf_device_reports_state(const char *dev_id) {
+    bool reports = false;
+    pthread_mutex_lock(&g_rf_devices_lock);
+    const cJSON *root = rf_get_devices_cache();
+    const cJSON *devs = cJSON_IsArray(root) ? root : cJSON_GetObjectItemCaseSensitive(root, "devices");
+    const cJSON *d = NULL;
+    cJSON_ArrayForEach(d, devs) {
+        const char *id = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "id"));
+        if (!id || strcmp(id, dev_id) != 0) continue;
+        const char *src = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "stateSource"));
+        reports = src && (strcmp(src, "ha") == 0 || strcmp(src, "plugin") == 0);
+        break;
+    }
+    pthread_mutex_unlock(&g_rf_devices_lock);
+    return reports;
+}
+
+/* An id of activities.json, a text or a number */
+static bool json_id_is(const cJSON *j, const char *id) {
+    char num[16];
+    if (cJSON_IsString(j)) return strcmp(j->valuestring, id) == 0;
+    if (!cJSON_IsNumber(j)) return false;
+    snprintf(num, sizeof(num), "%d", j->valueint);
+    return strcmp(num, id) == 0;
+}
+
+bool rf_activity_has_device(const char *act_id, const char *dev_id) {
+    bool found = false;
+    pthread_mutex_lock(&g_rf_activities_lock);
+    const cJSON *acts = cJSON_GetObjectItemCaseSensitive(rf_get_activities_cache(), "activities");
+    const cJSON *a = NULL, *d = NULL;
+    cJSON_ArrayForEach(a, acts) {
+        if (!json_id_is(cJSON_GetObjectItemCaseSensitive(a, "id"), act_id)) continue;
+        cJSON_ArrayForEach(d, cJSON_GetObjectItemCaseSensitive(a, "deviceIds")) {
+            if ((found = json_id_is(d, dev_id))) break;
+        }
+        break;
+    }
+    pthread_mutex_unlock(&g_rf_activities_lock);
+    return found;
+}
+
 static const char *rf_alias_command(cJSON *cmds, const char *button_name) {
     for (size_t a = 0; a < sizeof(k_button_aliases) / sizeof(k_button_aliases[0]); a++) {
         if (strcasecmp(k_button_aliases[a][0], button_name) != 0) continue;

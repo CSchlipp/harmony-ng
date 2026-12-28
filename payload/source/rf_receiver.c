@@ -96,17 +96,37 @@ static void copy_text(char *out, size_t max, const cJSON *entry, const char *key
     out[n] = '\0';
 }
 
+static const char *entry_id(const cJSON *e) {
+    return cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(e, "device"));
+}
+
+/* The entry of the device whose volume the slot shows: the one its VolumeUp key reaches (vol_dev).
+ * When nothing reports that device's state, such as an infrared TV that passes the volume on to a
+ * soundbar, the only device of the activity that reports a volume; with several of them none.
+ * A device whose state is reported keeps its place while it is off or its reporter restarts. */
+static const cJSON *shown_entry(const char *act_id, const char *vol_dev) {
+    const cJSON *e = NULL, *only = NULL;
+    cJSON_ArrayForEach(e, s_state) {
+        const char *id = entry_id(e);
+        if (id && strcmp(id, vol_dev) == 0) return e;
+    }
+    cJSON_ArrayForEach(e, s_state) {
+        if (!entry_id(e) || (!cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(e, "volume")) &&
+                             !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(e, "volumeText")))) continue;
+        if (!rf_activity_has_device(act_id, entry_id(e))) continue;
+        if (only) return NULL;
+        only = e;
+    }
+    return only && !rf_device_reports_state(vol_dev) ? only : NULL;
+}
+
 /* What the slot should show; all zero: nothing. Every byte of *out is set (compared with memcmp). */
 static void wanted_locked(uint8_t slot, const char *act_id, rf_receiver_info_t *out) {
     memset(out, 0, sizeof(*out));
     char dev[64];
     if (!s_state || !act_id[0] || strcmp(act_id, "-1") == 0) return;
     if (!rf_keymap_volume_device(slot, act_id, dev, sizeof(dev))) return;
-    const cJSON *e = NULL;
-    cJSON_ArrayForEach(e, s_state) {
-        const char *id = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(e, "device"));
-        if (id && strcmp(id, dev) == 0) break;
-    }
+    const cJSON *e = shown_entry(act_id, dev);
     if (!e) return;
     out->flags = RF_RCV_SHOWN;
     if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(e, "muted"))) out->flags |= RF_RCV_MUTED;
@@ -114,7 +134,7 @@ static void wanted_locked(uint8_t slot, const char *act_id, rf_receiver_info_t *
     out->percent = RF_RCV_NO_VOLUME;
     if (cJSON_IsNumber(vol) && vol->valuedouble >= 0.0 && vol->valuedouble <= 1.0)
         out->percent = (uint8_t)(vol->valuedouble * 100.0 + 0.5);
-    snprintf(out->id, sizeof(out->id), "%.*s", RF_RCV_ID_LEN, dev);
+    snprintf(out->id, sizeof(out->id), "%.*s", RF_RCV_ID_LEN, entry_id(e));
     copy_text(out->level, RF_RCV_LEVEL_LEN, e, "volumeText");
     copy_text(out->mode, RF_RCV_TEXT_LEN, e, "soundMode");
     copy_text(out->signal, RF_RCV_TEXT_LEN, e, "signal");
