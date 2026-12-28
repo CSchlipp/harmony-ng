@@ -220,31 +220,16 @@ usb-wifi6 df9b9e5d16ee5ddd8eae28f3773be35732cdf0f42103f6a0b162ea35f20fa567 media
 usb-wifi6 fbe27d2fe3081f003c5ae14dfe7ea491fab0348d31770478a326c73f5c96a66b mediatek/mt7925/WIFI_MT7925_PATCH_MCU_1_1_hdr.bin mediatek/mt7925/WIFI_MT7925_PATCH_MCU_1_1_hdr.bin
 usb-wifi6 f0980b436211f08682666777161db844f020c7c01f4d5864792f9ad8ee2ffd0a rtw89/rtw8851b_fw.bin rtw89/rtw8851b_fw.bin
 usb-wifi6 81c146406dce47cfdf719f88d0fdb13b75cfb651226650722280ab81f7e331f2 rtw89/rtw8852b_fw-1.bin rtw89/rtw8852b_fw-1.bin
-EOF
-
-# USB Bluetooth adapters' firmware (btusb with btrtl and btmtk), in the usb-bluetooth package:
-# Realtek RTL8761B, RTL8761BU, RTL8821C, RTL8851BU, RTL8852BU (rtl_bt/, with the config files
-# linux-firmware has) and MediaTek MT7921 and MT7925 (the Bluetooth half of those combo chips).
-# Same linux-firmware tag, each file checked. Built, not tried on a Hub.
-BT_DST=$(pkgdir usb-bluetooth firmware usr/lib/kernel6/firmware)
-while read -r sum src; do
-    f="$FW_DIR/$(basename "$src")"
-    [ -f "$f" ] || curl -fsSL -o "$f" \
-        "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/$src?h=$LINUX_FW_TAG"
-    echo "$sum  $f" | sha256sum -c --quiet - || { echo "Error: $f is not the expected file" >&2; exit 1; }
-    mkdir -p "$BT_DST/$(dirname "$src")"
-    cp "$f" "$BT_DST/$src"
-done <<'EOF'
-4c50dac2714bad1a75944d1b770304fa3fbf84cd898942489c7eb2ef497ad53b rtl_bt/rtl8761b_fw.bin
-6ddeb15f23588053e00cb08d25588bd7cf98d60fa93d9478efcef4ae8064a7ac rtl_bt/rtl8761b_config.bin
-1d7a9597349ad89344fa16c1913d3e39e9a12e966e417ca16871bc79bbe59edb rtl_bt/rtl8761bu_fw.bin
-6c28a3f07c6a30ed208c4b64862a23f02b7d93543ea980edd24df16bab45095f rtl_bt/rtl8761bu_config.bin
-dfe7ef772d078ec09490c02190a32fcd40b3eaf3b040049d8930eb80e6d5743c rtl_bt/rtl8821c_fw.bin
-292717b0610ce920f66b734c299d349ea59a4c4400044078d8fc65625f17e382 rtl_bt/rtl8821c_config.bin
-7fcf88c00b2548a5ff157102a35722db5e4be655dab1ce8d9bddb6df85f88f24 rtl_bt/rtl8851bu_fw.bin
-3534fad64835731379bed045698f810eef648d59a0d60294de23cdc0cc6a82dd rtl_bt/rtl8852bu_fw.bin
-47d0deb3f5fc8d5cebb29872bc9f150dccb97e8e56b44952416343080758f6e5 mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin
-255473f7dc97ca135bfa30efd0245023b414c8adc3cdbf190720798b147abed6 mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin
+usb-bluetooth 4c50dac2714bad1a75944d1b770304fa3fbf84cd898942489c7eb2ef497ad53b rtl_bt/rtl8761b_fw.bin rtl_bt/rtl8761b_fw.bin
+usb-bluetooth 6ddeb15f23588053e00cb08d25588bd7cf98d60fa93d9478efcef4ae8064a7ac rtl_bt/rtl8761b_config.bin rtl_bt/rtl8761b_config.bin
+usb-bluetooth 1d7a9597349ad89344fa16c1913d3e39e9a12e966e417ca16871bc79bbe59edb rtl_bt/rtl8761bu_fw.bin rtl_bt/rtl8761bu_fw.bin
+usb-bluetooth 6c28a3f07c6a30ed208c4b64862a23f02b7d93543ea980edd24df16bab45095f rtl_bt/rtl8761bu_config.bin rtl_bt/rtl8761bu_config.bin
+usb-bluetooth dfe7ef772d078ec09490c02190a32fcd40b3eaf3b040049d8930eb80e6d5743c rtl_bt/rtl8821c_fw.bin rtl_bt/rtl8821c_fw.bin
+usb-bluetooth 292717b0610ce920f66b734c299d349ea59a4c4400044078d8fc65625f17e382 rtl_bt/rtl8821c_config.bin rtl_bt/rtl8821c_config.bin
+usb-bluetooth 7fcf88c00b2548a5ff157102a35722db5e4be655dab1ce8d9bddb6df85f88f24 rtl_bt/rtl8851bu_fw.bin rtl_bt/rtl8851bu_fw.bin
+usb-bluetooth 3534fad64835731379bed045698f810eef648d59a0d60294de23cdc0cc6a82dd rtl_bt/rtl8852bu_fw.bin rtl_bt/rtl8852bu_fw.bin
+usb-bluetooth 47d0deb3f5fc8d5cebb29872bc9f150dccb97e8e56b44952416343080758f6e5 mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin
+usb-bluetooth 255473f7dc97ca135bfa30efd0245023b414c8adc3cdbf190720798b147abed6 mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin
 EOF
 
 # base /etc (the data partition's /etc, the stock one, has the Hub's own files on top)
