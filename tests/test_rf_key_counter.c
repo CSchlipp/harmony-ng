@@ -373,9 +373,11 @@ int main(void) {
         CHECK(rf_picture_key(2, "Select", "press") == 1 && !strcmp(GOT(), "2 Select press"), "press: %s", got);
         CHECK(rf_picture_key(2, "Select", "hold") == 1 && !strcmp(GOT(), ""), "hold is taken, not sent: %s", got);
         /* the source's socket is full at the release: it comes with the next picture */
-        int fill = socket(AF_UNIX, SOCK_DGRAM, 0);
-        while (sendto(fill, "x", 1, MSG_DONTWAIT, (struct sockaddr *)&sun, sizeof(sun)) == 1) {}
-        close(fill);
+        for (int sent = 1; sent;) { /* a sender reaches its own limit first where the queue is long: until a new one cannot send */
+            int fill = socket(AF_UNIX, SOCK_DGRAM, 0);
+            for (sent = 0; sendto(fill, "x", 1, MSG_DONTWAIT, (struct sockaddr *)&sun, sizeof(sun)) == 1; sent++) {}
+            close(fill);
+        }
         CHECK(rf_picture_key(2, "Select", "release") == 1, "the release with a full socket: taken");
         while (*GOT()) CHECK(!strcmp(got, "x"), "a full socket got %s", got);
         rf_picture_keys_set(2, "Select,DirectionUp");
