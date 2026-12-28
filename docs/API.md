@@ -2887,7 +2887,7 @@ Saves activity configuration with start and stop sequence steps.
     `type` left out to `"Custom"`.
   - `page` (capability `activity_pages`): the page of the activity list it is on, a name of at most 19
     bytes, on touchscreen remotes with **Activity Pages** on (docs/REMOTE.md). `""` takes it off its page; another value is refused
-    with `400`. The pages are in the order of the activities that name them, at most four; an activity
+    with `400`. `<`, `>`, control characters and the spaces around it are dropped. The pages are in the order of the activities that name them, at most four; an activity
     without one, or with a fifth, is on the first page. While no activity has one, the pages are Watch and Music.
   - `deviceIds` (also `devices`): the devices of the activity, as a list or as text separated by
     commas. When left out, the list is built from the devices the steps of the two sequences send
