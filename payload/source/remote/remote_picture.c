@@ -109,6 +109,13 @@ static void show_next(void) {
     link_tx_wake();
 }
 
+static plm_video_t *s_video; /* the decoder's while s_decoding, else under s_lock */
+
+static void video_drop(void) {
+    if (s_video) plm_video_destroy(s_video);
+    s_video = NULL;
+}
+
 static bool next_ready(void) {
     return s_next || (s_next = malloc(sizeof(uint16_t) * FB_WIDTH * FB_HEIGHT));
 }
@@ -116,14 +123,15 @@ static bool next_ready(void) {
 /* One or more whole pictures of an MPEG-1 video without B pictures. A stream starts with a sequence
  * header; what comes without one builds on the picture before. */
 static bool decode_mpeg(uint8_t *data, size_t len) {
-    static plm_video_t *s_video;
+    static uint8_t s_head[12 + 2 * 64]; /* the sequence header: size, rate, quantiser tables */
     if (data[3] == PLM_START_SEQUENCE) {
         int w = data[4] << 4 | data[5] >> 4, h = (data[5] & 15) << 8 | data[6];
         if (!w || !h || w > FB_WIDTH || h > FB_HEIGHT || (w | h) & 1) return false;
-        if (s_video && (w != plm_video_get_width(s_video) || h != plm_video_get_height(s_video))) {
-            plm_video_destroy(s_video);
-            s_video = NULL;
-        }
+        /* pl_mpeg reads the first one only: another size, or another source's tables, start over */
+        size_t n = 12 + (data[11] & 2 ? 64 : 0);
+        if (data[n - 1] & 1) n += 64;
+        if (memcmp(s_head, data, n) != 0) video_drop();
+        memcpy(s_head, data, n);
     } else if (!s_video) {
         return false;
     }
@@ -145,10 +153,7 @@ static bool decode_mpeg(uint8_t *data, size_t len) {
         show_next();
     }
     plm_buffer_destroy(b);
-    if (!ok) {
-        plm_video_destroy(s_video);
-        s_video = NULL;
-    }
+    if (!ok) video_drop();
     return ok;
 }
 
@@ -185,6 +190,7 @@ static void *decoder(void *arg) {
         if (!s_pixels) { /* closed */
             free(s_next);
             s_next = NULL;
+            video_drop();
         }
         s_decoding = false;
         pthread_cond_signal(&s_changed);
@@ -238,6 +244,11 @@ static bool end_view(bool by_user) {
     if (on) {
         free(s_pixels);
         s_pixels = NULL;
+        if (!s_decoding) { /* else the decoder does it */
+            free(s_next);
+            s_next = NULL;
+            video_drop();
+        }
         if (by_user) s_closed_ms = now;
     }
     pthread_mutex_unlock(&s_lock);

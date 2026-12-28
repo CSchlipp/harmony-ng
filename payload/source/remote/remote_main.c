@@ -43,7 +43,6 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
-#include <sys/sysmacros.h>
 #include <dirent.h>
 #include <linux/fb.h>
 #include <linux/input.h>

@@ -685,12 +685,14 @@ static volatile int s_picture_in_progress = 0;
 typedef struct {
     int fd;
     uint8_t slot;
+    char keys[RF_PICTURE_KEYS_MAX]; /* "": none */
 } picture_req_t;
 
 static void *picture_worker(void *arg) {
     picture_req_t r = *(picture_req_t *)arg;
     free(arg);
     char err[96] = "no picture", res[320];
+    rf_picture_keys_set(r.slot, r.keys);
     uint8_t status = 0;
     rf_blob_result_t rc = RF_BLOB_LOCAL;
     int fd = open(RF_PICTURE_FILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
@@ -720,7 +722,7 @@ static void *picture_worker(void *arg) {
 }
 
 /* 1: the thread has the connection and closes it, 0: busy, -1: out of memory / pthread failed */
-static int picture_start(int fd, int slot) {
+static int picture_start(int fd, int slot, const char *keys) {
     if (!__sync_bool_compare_and_swap(&s_picture_in_progress, 0, 1)) return 0;
     picture_req_t *r = malloc(sizeof(*r));
     if (!r) {
@@ -729,6 +731,7 @@ static int picture_start(int fd, int slot) {
     }
     r->fd = fd;
     r->slot = (uint8_t)slot;
+    snprintf(r->keys, sizeof(r->keys), "%s", keys);
     pthread_t t;
     if (rf_create_thread(&t, 64 * 1024, picture_worker, r) != 0) {
         free(r);
@@ -1471,11 +1474,8 @@ void *api_server_worker(void *arg) {
                     const char *res = "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"config push running\"}";
                     write(cli, res, strlen(res));
                 } else {
-                    int prc = picture_start(cli, slot);
-                    if (prc == 1) {
-                        rf_picture_keys_set((uint8_t)slot, has_keys ? keys : NULL);
-                        continue;
-                    }
+                    int prc = picture_start(cli, slot, has_keys ? keys : "");
+                    if (prc == 1) continue;
                     const char *res = (prc == 0)
                         ? "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"busy\"}"
                         : "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"no memory\"}";

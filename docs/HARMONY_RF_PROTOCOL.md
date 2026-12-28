@@ -1392,6 +1392,8 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   - Data ACKs carry `payload[13]` = `0xDA` so a late data ACK is never taken for the answer to START
     or END, and `payload[14]` = the data bytes of the chunks it counts (0 from older remotes): the Hub
     ignores a late one of the large try in the small transfer.
+  - Hub's SPI: `2D <session << 4 | address entry, 0 to 5> 00 00 <61 bytes>`. The third byte back is `0xA0` + free
+    slots of 11, 7 for more; with none free the exchange ends after 4 bytes.
   - On the remote, `RF_LARGE_MIXED` frames are XOR-unmixed before handling.
 - Data: the OTA data frames (header `0x60`, 26 bytes, windowed, see the RF OTA transfer above),
   which a remote takes while a blob is open and no OTA runs; or `RF_MSG_BLOB_CHUNK` (`0x41`, ACK'd,

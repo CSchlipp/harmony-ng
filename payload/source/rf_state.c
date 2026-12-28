@@ -1117,11 +1117,21 @@ static struct {
     char names[RF_PICTURE_KEYS_MAX + 2]; /* ",Name,Name," */
     uint64_t until;
     char down[18]; /* the key whose press the source has: its release goes there too */
+    char up[18];   /* a release that found the socket full: again with the next picture or key */
 } s_pic_keys[MAX_PAIRED_REMOTES];
+
+static int picture_key_send(uint8_t slot, const char *name, const char *action);
+
+/* under s_pic_keys_lock */
+static void picture_release_send(uint8_t slot) {
+    char *up = s_pic_keys[slot - 1].up;
+    if (up[0] && (picture_key_send(slot, up, "release") || (errno != EAGAIN && errno != ENOBUFS))) up[0] = 0;
+}
 
 void rf_picture_keys_set(uint8_t slot, const char *names) {
     if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
     pthread_mutex_lock(&s_pic_keys_lock);
+    picture_release_send(slot);
     snprintf(s_pic_keys[slot - 1].names, sizeof(s_pic_keys[0].names), names && names[0] ? ",%s," : "", names);
     s_pic_keys[slot - 1].until = (uint64_t)get_monotonic_ms() + RF_PICTURE_KEYS_MS;
     pthread_mutex_unlock(&s_pic_keys_lock);
@@ -1135,7 +1145,9 @@ static int picture_key_send(uint8_t slot, const char *name, const char *action) 
     if (s < 0) return 0;
     snprintf(sun.sun_path, sizeof(sun.sun_path), "%s", g_rf_picture_keys_sock);
     int ok = sendto(s, msg, (size_t)len, MSG_DONTWAIT, (struct sockaddr *)&sun, sizeof(sun)) == len;
+    int e = errno;
     close(s);
+    errno = e;
     return ok;
 }
 
@@ -1146,6 +1158,7 @@ int rf_picture_key(uint8_t slot, const char *name, const char *action) {
     snprintf(item, sizeof(item), ",%s,", name);
     pthread_mutex_lock(&s_pic_keys_lock);
     char *down = s_pic_keys[slot - 1].down;
+    picture_release_send(slot);
     if (strcmp(action, "press") == 0) {
         down[0] = 0;
         if ((uint64_t)get_monotonic_ms() < s_pic_keys[slot - 1].until && strstr(s_pic_keys[slot - 1].names, item) &&
@@ -1156,7 +1169,8 @@ int rf_picture_key(uint8_t slot, const char *name, const char *action) {
     } else if (strcmp(down, name) == 0) {
         taken = 1; /* a hold says nothing new */
         if (strcmp(action, "release") == 0) {
-            picture_key_send(slot, name, action);
+            snprintf(s_pic_keys[slot - 1].up, sizeof(s_pic_keys[0].up), "%s", name);
+            picture_release_send(slot);
             down[0] = 0;
         }
     }

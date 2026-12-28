@@ -11,11 +11,11 @@ build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -I"$
 
 # A remote system update (kernel + root file system) cut at any step, unconfirmed, refused
 python3 "$SCRIPT_DIR/test_remote_system_update.py"
+# Pictures from the Hub on a remote's screen (remote_picture.c)
+build_test -Wall -O2 -fsanitize=address -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_picture" "$SCRIPT_DIR/test_remote_picture.c" "$REPO_ROOT/payload/source/remote/remote_picture.c" -lpthread && "$BUILD_DIR/test_remote_picture"
 # When the remote takes one: the RAM, /tmp and flash it needs, power, the last update confirmed
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_system_accept" "$SCRIPT_DIR/test_remote_system_accept.c" \
     && "$BUILD_DIR/test_remote_system_accept"
-# Pictures from the Hub on a remote's screen (remote_picture.c)
-build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_picture" "$SCRIPT_DIR/test_remote_picture.c" "$REPO_ROOT/payload/source/remote/remote_picture.c" -lpthread && "$BUILD_DIR/test_remote_picture"
 # The windowed sender: paced by the radio's delivery reports, a lost frame, more than 65535 chunks
 build_test -Wall -O2 -include sys/stat.h -include time.h -Dmain=hub_rf_main -Wl,--wrap=rf_radio_large -Wl,--wrap=rf_send_ota_large -Wl,--wrap=get_monotonic_ms -Wl,--wrap=ioctl -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_window" "$SCRIPT_DIR/test_rf_window.c" \
     $RF50_SRCS "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_window"

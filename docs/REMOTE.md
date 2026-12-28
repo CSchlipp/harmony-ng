@@ -570,14 +570,28 @@ learning at all. Until that is found, a remote offers learning (and reports
 and polarity without a new build. A capture with no samples for 1 s ends with "The infrared
 receiver gives no signal".
 
-## Faster Radio Transfers (CC2544)
-The stock firmware of the remote's radio needs about 2.4 ms for each frame from the Hub, which limits
-updates and plugins to about 10 KB/s. `tools/remote_cc2544.py fast BACKUP`, over the remote's USB cable,
-saves the radio's flash as `BACKUP` and adds a faster receive loop to its firmware
-(`tools/cc2544/fast_v72.asm`). Measured on a Harmony Elite with an nRF52840 dongle as the Hub's radio:
-36 KB/s with dongle firmware that takes two frames per USB report, 23 to 25 KB/s without. `restore BACKUP` puts the stock firmware back.
-Pairings are kept. Linux 6.18 remotes with radio firmware 72 only; the tool refuses any other. The
-loop only runs during a transfer (power mode `0x30`); everything else stays with the stock code.
+## Pictures and Video from the Hub
+A program on the Hub's system, such as the video source of harmony-ng-linux, can show pictures full
+screen on a remote with a screen (Linux 6.18):
+- It writes one or more whole pictures of an MPEG-1 video without B pictures, or one JPEG, to
+  `/tmp/rf_picture.jpg` (at most 64 KB, one file for all remotes; at most 240x320 pixels, and an even
+  width and height for video), then calls `POST http://127.0.0.1:8092/api/rf/picture?slot=N&keys=Name,Name`.
+- The answer comes when the remote has the picture and has decoded the one before it, so a source
+  that waits for it runs at the pace of the radio: `{"ok":true,"closed":false,"error":""}`. `409`: not
+  shown, with `"closed":true` when the user closed the view (stop, or wait 5 s without a request), or
+  with the reason in `error` (another picture or a config push runs, the remote does not answer, the
+  picture before was damaged). `400`: no such remote, one without a screen, or a `keys` list of 399
+  characters or more.
+- `keys` (optional) names the remote's keys that the source takes, such as `Select,DirectionUp`. They
+  come as datagrams `<slot> <name> press` and `<slot> <name> release` on the Unix socket
+  `/tmp/rf_picture_keys.sock`, which the source makes. This ends 5 s after the last picture. The other
+  keys work the activity as always, and so do these when nobody reads the socket.
+
+The port is only open on the system itself, and the web server's port (8089) does not pass the route on.
+
+Back or a touch closes the view, and it closes by itself 15 s after the last picture. While pictures
+come, the screen stays on and the remote does not sleep, also on battery. A menu or a page behind
+the picture gets no keys and no touches.
 
 ## Hub-to-Remote Settings Configuration & Sync
 
