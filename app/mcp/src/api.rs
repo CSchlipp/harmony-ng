@@ -1028,7 +1028,10 @@ fn sanitize_binding_map(v: &Value) -> Value {
                 out.insert(ck, json!(b));
             }
             Value::String(_)
-                if matches!(ck.as_str(), "numpadDevice" | "startPage" | "startApp" | "icon") =>
+                if matches!(
+                    ck.as_str(),
+                    "numpadDevice" | "startPage" | "startApp" | "icon"
+                ) =>
             {
                 out.insert(ck, json!(text(val)));
             }
