@@ -2225,6 +2225,14 @@ const en = {
     command_missing: 'The device has no command of that name.',
     invalid: 'Correct the inputs first.',
   },
+  device_links: {
+    title: 'Linked devices',
+    help: 'Link devices that work together, such as a TV and its soundbar. Their plugins can then use the state of each other. A link never turns a device on or off.',
+    add: 'Link a device',
+    remove: 'Remove',
+    pick_title: 'Link to {name}',
+    none: 'There is no other device.',
+  },
   device_settings: {
     details: 'Details',
     name: 'Name',
@@ -2346,7 +2354,8 @@ const en = {
       'Start pairing, then on the TV or box search for Bluetooth devices and pick the name above. Once paired, the host is linked to this device.',
     bt_reconnect: 'Reconnect',
     bt_auto_reconnect: 'Reconnect by itself',
-    bt_auto_reconnect_detail: 'The Hub connects to the host again when a command wakes it.',
+    bt_auto_reconnect_detail:
+      'The Hub connects to the host when an activity with this device starts and when a key is sent to the device.',
     bt_identity: 'Advertised identity',
     bt_identity_help:
       'What the Hub shows the host when it connects as a keyboard: its Bluetooth name and the vendor and product ids of its SDP Device ID record. Leave a field empty for the Hub default. Set them before pairing or connecting the host to the device.',
@@ -2359,13 +2368,15 @@ const en = {
     bt_id_invalid: 'A vendor or product ID is 1 to 4 hex digits, such as 0x000D.',
     bt_trigger: 'Reconnect after',
     bt_trigger_hint:
-      'The command that wakes the host, such as the PowerOn of the smart plug it is on.',
-    bt_trigger_any: 'Any key sent to this device',
+      'The command that wakes the host, such as the PowerOn of the smart plug it is on. The Hub then waits for it, not for the activity start.',
+    bt_trigger_any: 'The activity start or any key sent to this device',
     bt_trigger_any_device: '{command} on any device',
     bt_delay: 'Wait before reconnecting (s)',
-    bt_delay_hint: 'After the command above. A key sent to the device reconnects at once.',
+    bt_delay_hint:
+      'After the command above. The activity start and a key sent to the device connect at once.',
     bt_duration: 'Keep trying for (s)',
-    bt_duration_hint: '0: as long as the activity runs.',
+    bt_duration_hint:
+      '0: as long as the activity runs, but at most 120 s for the connect at the activity start.',
     calibrate: 'Measure the delay',
     calibrate_intro:
       'Turn the device off, then start: the Hub sends the command below and times how long the host takes to connect.',
@@ -2646,6 +2657,9 @@ const en = {
     state_never: 'The device’s state never shows this after this command: choose another one.',
     state_seconds: 'For at most (seconds)',
     state_seconds_hint: 'A network check or Home Assistant can notice a change some seconds late.',
+    suggest_wait:
+      'After this command the Hub only waits {wait} s. It can also wait until the device’s state shows “{state}”, for {limit} s at most. The fixed wait stays.',
+    suggest_wait_take: 'Also wait for the state',
     if_it_fails: 'If it fails',
     fail_go_on: 'Go on with the next step',
     fail_retry: 'Send it once more',

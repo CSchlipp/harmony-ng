@@ -282,6 +282,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x45` | `RF_MSG_PLUGIN_DATA` | Both | Remote plugins: fragments of one gateway message between an app on the remote and the Hub (ACK'd) |
 | `0x46` | `RF_MSG_DEVICE_CMD_ICONS` | Hub -> Remote | Icons and `icon_only`/`confirm` flags for up to 7 consecutive device-page entries (ACK'd, not a config chunk); only to remotes that report `RF_CAP9_DEVICE_ICONS` in `VERSION_REPORT` `payload[9]` |
 | `0x47` | `RF_MSG_KEY_FEEDBACK` | Hub -> Remote | A key's long press fired: the remote gives a pulse of its vibration motor (issue #748). Sent once, no ACK; only to remotes that report `RF_CAP_KEY_FEEDBACK` |
+| `0x49` | `RF_MSG_RECEIVER_INFO` | Hub -> Remote | Volume, mute, sound mode, input and incoming signal of the device on the remote's volume keys (ACK'd); only to remotes that report `RF_CAP9_RECEIVER` in `VERSION_REPORT` `payload[9]` |
 | `0x4A` | `RF_MSG_STEP_STATE` | Hub -> Remote | The step a running activity switch is at, and its result (no ACK); only to remotes that report `RF_CAP9_STEP_STATE` in `VERSION_REPORT` `payload[9]` |
 | `0x4B` | `RF_MSG_FIX_REQUEST` | Remote -> Hub | Help: the list of single fixes of the running activity, or one fix of it |
 | `0x4C` | `RF_MSG_FIX_STATUS` | Hub -> Remote | Help: the list's entries, or what came of a fix (ACK'd except `heard`); sent only in reply to `RF_MSG_FIX_REQUEST` |
@@ -371,6 +372,7 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
   - `0x02` (`RF_CAP9_STEP_STATE`): shows `RF_MSG_STEP_STATE` (`0x4A`) on its switch screen, and
     opens Help with the list of single fixes (`0x4B`, `0x4C`). No pushed data
     depends on it, so it raises no config version.
+  - `0x04` (`RF_CAP9_RECEIVER`): shows and ACKs `RF_MSG_RECEIVER_INFO` (`0x49`).
   - `0x08` (`RF_CAP9_HA_LIGHT_COLOR`): knows the state fields `color_temp` and `hue` of
     `RF_MSG_HA_DEVICE`. The Hub sends them to every remote with `RF_CAP_HA_DEVICES`; an older one
     keeps them as `0`, so the bit makes the Hub push again after its update (below).
@@ -384,13 +386,13 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
 - `payload[10]`: the remote plugin (app) API the remote runs (`RF_REMOTE_PLUGIN_API`), `0` = none.
 - `payload[11]`: the theme package API (`RF_REMOTE_THEME_API`), `0` = none. Both are `0` on the
   stock kernel (read from `uname` at each report, like `RF_CAP_TIME64_KERNEL`): the Hub offers
-  such a remote neither themes nor apps. The Hub keeps them in memory only and shows them as
+  such a remote neither themes nor apps. The Hub keeps them in the slot's version file and shows them as
   `plugin_api` and `theme_api` in `GET /api/rf/status`. Versions, not capability bits: a newer
   API (more gateway calls, more theme fields) raises the number, and the Hub sends a package only
   to a remote whose number is at least the manifest's `api` (`theme_api` for a theme). Such a
   remote sends 12 bytes.
 
-The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9` when it is not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
+The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `plugin_api` and `theme_api` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
 
 #### `RF_MSG_DEVICE_CMD_ICONS` (`0x46`, Hub -> Remote, ACK'd)
 Sent only to remotes reporting `RF_CAP9_DEVICE_ICONS` (`0x01` in `VERSION_REPORT` `payload[9]`), and only for runs of consecutive entries that have an icon or a flag. Each frame follows the `RF_MSG_DEVICE_CMD_CHUNK` (`0x12`) frames of the entries it covers: the Hub sends a run when a later entry with an icon or a flag does not follow it directly, after its seventh entry, or at the end of the page, so the frame can come between the `0x12` frames of one device (for entries 0 to 6, after entry 7's `0x12`):
@@ -400,6 +402,15 @@ Sent only to remotes reporting `RF_CAP9_DEVICE_ICONS` (`0x01` in `VERSION_REPORT
 - `payload[3 + 3k .. 5 + 3k]`: entry `k`: `icon_id` little endian (stock id, or custom id with `0x8000` as in `0x32`), `flags` (`RF_BTN_FLAG_ICON_ONLY` `0x04`, `RF_BTN_FLAG_CONFIRM` `0x08`).
 
 An entry's icon is its own `icon`, else the `icon` of the command it sends (the device and command it names, else the page's device; `commandId` before `command`). Not counted as a config chunk (`CONFIG_END` total unchanged). A `0x12` for an entry clears its stored `icon_id` and `flags`. The remote keeps them in its config file as `devices[].command_icons`, a list of `[cmd_idx, icon_id, flags]`.
+
+#### `RF_MSG_RECEIVER_INFO` (`0x49`, Hub -> Remote, ACK'd)
+What the device on the remote's volume keys reports (`docs/API.md` 13.4). The Hub finds the device for each slot from what its `VolumeUp` key sends in the running activity: the key layer, the activity's keys, then the fallback's. It sends an update when something changed, and the whole state again after every `RF_MSG_VERSION_REPORT`. A remote that did not acknowledge an update gets nothing more until it is heard, then the latest state. No frame goes out during a config push, an RF OTA or a blob transfer (remote plugins, the IR configuration).
+- `payload[0]`: part, `payload[1]`: sequence number of the update
+- part `0`: `payload[2]` flags, `payload[3]` volume (`0` to `100`, `0xFF` none), `payload[4..7]` device id (its first 4 bytes, as in `0x0C`), `payload[8..18]` the volume on the device's own scale
+- part `1`: `payload[2..24]` sound mode; part `2`: `payload[2..24]` incoming signal; part `3`: `payload[2..24]` the name of the selected input (`input` of `docs/API.md` 13.4, cut to 23 bytes)
+- flags: `0x01` something to show, `0x02` muted, `0x04` part 1 follows, `0x08` part 2 follows, `0x10` keep the texts of the last update (a change of the volume alone is one frame), `0x20` part 3 follows
+
+The remote shows an update once all its announced parts are there. Texts are UTF-8, NUL-padded.
 
 #### `RF_MSG_KEY_FEEDBACK` (`0x47`)
 - `payload[0]`: What happened: `0x01` (`RF_KEY_FEEDBACK_LONG`) the key's long press fired. A remote

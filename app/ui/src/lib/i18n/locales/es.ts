@@ -2258,6 +2258,14 @@ const es: Catalog = {
     command_missing: 'El dispositivo no tiene ningún comando con ese nombre.',
     invalid: 'Corrija primero las entradas.',
   },
+  device_links: {
+    title: 'Dispositivos vinculados',
+    help: 'Vincula dispositivos que trabajan juntos, como un televisor y su barra de sonido. Sus plugins pueden usar entonces el estado del otro. Un vínculo nunca enciende ni apaga un dispositivo.',
+    add: 'Vincular un dispositivo',
+    remove: 'Quitar',
+    pick_title: 'Vincular con {name}',
+    none: 'No hay ningún otro dispositivo.',
+  },
   device_settings: {
     details: 'Detalles',
     name: 'Nombre',
@@ -2382,7 +2390,8 @@ const es: Catalog = {
       'Inicie el emparejamiento y, en la TV o el reproductor, busque dispositivos Bluetooth y elija el nombre de arriba. Una vez emparejado, el host queda enlazado con este dispositivo.',
     bt_reconnect: 'Reconexión',
     bt_auto_reconnect: 'Reconectar solo',
-    bt_auto_reconnect_detail: 'El Hub vuelve a conectarse al host cuando un comando lo despierta.',
+    bt_auto_reconnect_detail:
+      'El Hub se conecta al host cuando se inicia una actividad con este dispositivo y cuando se le envía una tecla.',
     bt_identity: 'Identidad anunciada',
     bt_identity_help:
       'Lo que el Hub presenta al host cuando se conecta como teclado: su nombre Bluetooth y los identificadores de fabricante y producto de su registro SDP Device ID. Deje un campo vacío para el valor predeterminado del Hub. Cámbielos antes de emparejar o conectar un host al dispositivo.',
@@ -2397,14 +2406,15 @@ const es: Catalog = {
       'Un ID de fabricante o producto tiene de 1 a 4 dígitos hexadecimales, por ejemplo 0x000D.',
     bt_trigger: 'Reconectar tras',
     bt_trigger_hint:
-      'El comando que despierta al host, como el PowerOn del enchufe inteligente al que está conectado.',
-    bt_trigger_any: 'Cualquier tecla enviada a este dispositivo',
+      'El comando que despierta al host, como el PowerOn del enchufe inteligente al que está conectado. El Hub lo espera entonces en lugar del inicio de la actividad.',
+    bt_trigger_any: 'El inicio de la actividad o cualquier tecla enviada a este dispositivo',
     bt_trigger_any_device: '{command} en cualquier dispositivo',
     bt_delay: 'Espera antes de reconectar (s)',
     bt_delay_hint:
-      'Tras el comando de arriba. Una tecla enviada al dispositivo reconecta enseguida.',
+      'Tras el comando de arriba. El inicio de la actividad y una tecla enviada al dispositivo conectan enseguida.',
     bt_duration: 'Seguir intentando durante (s)',
-    bt_duration_hint: '0: mientras la actividad esté en marcha.',
+    bt_duration_hint:
+      '0: mientras la actividad esté en marcha, pero como máximo 120 s para la conexión al inicio de la actividad.',
     calibrate: 'Medir el retardo',
     calibrate_intro:
       'Apague el dispositivo e inicie: el Hub envía el comando de abajo y mide cuánto tarda el host en conectarse.',
@@ -2692,6 +2702,9 @@ const es: Catalog = {
     state_seconds: 'Durante como máximo (segundos)',
     state_seconds_hint:
       'Una comprobación de red o Home Assistant puede notar un cambio con unos segundos de retraso.',
+    suggest_wait:
+      'Tras este comando, el Hub solo espera {wait} s. También puede esperar a que el estado del dispositivo muestre «{state}», durante {limit} s como máximo. La espera fija se mantiene.',
+    suggest_wait_take: 'Esperar también el estado',
     if_it_fails: 'Si falla',
     fail_go_on: 'Continuar con el paso siguiente',
     fail_retry: 'Enviarlo una vez más',

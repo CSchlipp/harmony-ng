@@ -2251,6 +2251,14 @@ const nb: Catalog = {
     command_missing: 'Enheten har ingen kommando med det navnet.',
     invalid: 'Rett opp inngangene først.',
   },
+  device_links: {
+    title: 'Koblede enheter',
+    help: 'Koble sammen enheter som virker sammen, for eksempel en TV og lydplanken dens. Utvidelsene deres kan da bruke hverandres tilstand. En kobling slår aldri en enhet på eller av.',
+    add: 'Koble til en enhet',
+    remove: 'Fjern',
+    pick_title: 'Koble til {name}',
+    none: 'Det finnes ingen annen enhet.',
+  },
   device_settings: {
     details: 'Detaljer',
     name: 'Navn',
@@ -2374,7 +2382,8 @@ const nb: Catalog = {
       'Start paringen, søk deretter etter Bluetooth-enheter på TV-en eller boksen og velg navnet ovenfor. Når den er paret, kobles verten til denne enheten.',
     bt_reconnect: 'Koble til igjen',
     bt_auto_reconnect: 'Koble til igjen automatisk',
-    bt_auto_reconnect_detail: 'Huben kobler seg til verten igjen når en kommando vekker den.',
+    bt_auto_reconnect_detail:
+      'Huben kobler seg til verten når en aktivitet med denne enheten starter, og når en tast sendes til enheten.',
     bt_identity: 'Annonsert identitet',
     bt_identity_help:
       'Det Huben viser verten når den kobler til som tastatur: Bluetooth-navnet og leverandør- og produkt-ID-en i SDP Device ID-oppføringen. La et felt stå tomt for Hubens standardverdi. Endre dem før du parer eller kobler en vert til enheten.',
@@ -2388,14 +2397,15 @@ const nb: Catalog = {
       'En leverandør- eller produkt-ID har 1 til 4 heksadesimale sifre, for eksempel 0x000D.',
     bt_trigger: 'Koble til igjen etter',
     bt_trigger_hint:
-      'Kommandoen som vekker verten, for eksempel PowerOn for smartpluggen den står i.',
-    bt_trigger_any: 'Hvilken som helst tast sendt til denne enheten',
+      'Kommandoen som vekker verten, for eksempel PowerOn for smartpluggen den står i. Huben venter da på den i stedet for på at aktiviteten starter.',
+    bt_trigger_any: 'Start av aktiviteten eller hvilken som helst tast sendt til denne enheten',
     bt_trigger_any_device: '{command} på hvilken som helst enhet',
     bt_delay: 'Vent før ny tilkobling (s)',
     bt_delay_hint:
-      'Etter kommandoen ovenfor. En tast sendt til enheten kobler til igjen med en gang.',
+      'Etter kommandoen ovenfor. Start av aktiviteten og en tast sendt til enheten kobler til med en gang.',
     bt_duration: 'Fortsett å prøve i (s)',
-    bt_duration_hint: '0: så lenge aktiviteten kjører.',
+    bt_duration_hint:
+      '0: så lenge aktiviteten kjører, men høyst 120 s for tilkoblingen når aktiviteten starter.',
     calibrate: 'Mål forsinkelsen',
     calibrate_intro:
       'Slå av enheten, og start så: huben sender kommandoen nedenfor og måler hvor lang tid verten bruker på å koble til.',
@@ -2680,6 +2690,9 @@ const nb: Catalog = {
     state_seconds: 'I høyst (sekunder)',
     state_seconds_hint:
       'En nettverkssjekk eller Home Assistant kan merke en endring noen sekunder for sent.',
+    suggest_wait:
+      'Etter denne kommandoen venter Huben bare i {wait} s. Den kan også vente til enhetens tilstand viser «{state}», i høyst {limit} s. Den faste ventetiden blir værende.',
+    suggest_wait_take: 'Vent også på tilstanden',
     if_it_fails: 'Hvis det mislykkes',
     fail_go_on: 'Fortsett med neste trinn',
     fail_retry: 'Send den én gang til',

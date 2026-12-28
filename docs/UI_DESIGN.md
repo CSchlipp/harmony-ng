@@ -404,6 +404,19 @@ sent with that device's "It's off".
   that nothing ends, or for a state the device cannot show, shows as an error, in the folded
   line too, and as a warning of the review step. A device's own turn-on and turn-off steps have
   the same line, and the transition preview shows the rules under each step.
+- **Suggested wait** (same Hubs): a command step without a rule of its own, followed by a fixed wait of at
+  least a second (its own and the Delay steps right after it), has a line above its rules when the
+  device's state can show what the command did: how long the Hub only waits now, what it can also wait
+  for, and "Also wait for the state". A click sets that condition, for at most 45 seconds, and unfolds the
+  rules; nothing changes before the click, and nothing is stored before Save. The fixed wait stays: a
+  device can need it after it says that it is on. The step's own runs from the command, beside the wait for
+  the state; a Delay step runs once the state shows, but after the Switched point from the command too.
+  Suggested for a power command and for an input of the device's list, and only while the device's source,
+  as saved, shows its power, or its input; Off only while it shows Off, since a device that leaves the
+  network when it goes off never does. Not suggested: a power command that another one to the same device
+  follows in the list (a projector that goes off at the second press); a power toggle outside the device's
+  own turn-on and turn-off steps, where the way it leads is not sure; the power of a device known by its
+  Bluetooth link, and Off by a network check, which show the change too late.
 - **Condition step** (Hubs with the capability `step_conditions`, activity sequences only): "Add a
   condition" below the list adds one, first with "was this device on when the switch began?" for a
   device whose state the Hub knows. Its card has, from top to bottom: the state (device, "Is" or "Is
@@ -460,7 +473,10 @@ sent with that device's "It's off".
   creators: `learn`, `paste`, `archive`, `community`): it stays open from one command to the next,
   and a "Done" bar at the bottom leaves it.
 - **Device settings:** power (discrete, toggle, none; always on), warm-up times, inputs, state
-  source, key repeat. A list page with a Save bar (section 10.2).
+  source, linked devices, key repeat. A list page with a Save bar (section 10.2). Linked devices
+  (`docs/API.md` 3.12) lists the devices this one works together with, each with Remove; "Link a
+  device" opens a sheet to tick them. A line says that a link only shares the state and never
+  switches anything.
 - **Tools:** IR lab (send and compare codes), Send all (walk a command list with a gap, stop
   any time), capture monitor.
 
