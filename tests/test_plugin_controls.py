@@ -391,6 +391,8 @@ def main():
         hub.restart(while_down=lambda: install(hub, MODES))
         plugin = PluginSide()
         try:
+            st, res = hub.http_get("/api/status")
+            check(st == 200 and "plugin_controls" in res.get("capabilities", []), "capability plugin_controls", res)
             st, res = hub.http_post("/ir/new-device", {
                 "name": "Aircon", "type": "plugin:" + PID, "plugin": PID, "config": json.dumps({"host": "192.0.2.90"}),
                 "commands": json.dumps([

@@ -227,6 +227,8 @@ describe('device state', () => {
     expect(shown(at(null))).toEqual(['State unknown']);
     expect(shown(at(null, { level: undefined }))).toEqual(['State unknown']);
     expect(shown(at(0.37, { available: false }))).toEqual(['State unknown']);
+    // A plugin's cover that never confirmed where it is.
+    expect(shown(at(0.37, { assumed: true }))).toEqual(['State unknown']);
     // A source that does say on or off is believed.
     expect(powerState(at(0.37, { power: 'on' }), cover)?.label).toBe('On');
     // Only a cover's level is a position: a light's is its brightness.

@@ -548,6 +548,11 @@ export interface DeviceStateEntry {
   available: boolean;
   power: 'on' | 'off' | 'unknown';
   input: string | null;
+  /**
+   * The values are what a plugin last sent and the device never confirmed (docs/API.md 13.4, capability
+   * `plugin_controls`); left out otherwise. `power` is then `unknown` and `input` null.
+   */
+  assumed?: true;
   /** 0 to 1. */
   volume?: number | null;
   muted?: boolean | null;

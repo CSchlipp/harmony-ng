@@ -610,7 +610,8 @@ export function shownState(
 
 /**
  * How far open a cover is, 0 to 1, or null. A cover has no power state: its source reports
- * `power` unknown and its position in `level` (docs/API.md 13.4).
+ * `power` unknown and its position in `level` (docs/API.md 13.4). An assumed position, which the cover
+ * never confirmed, is not shown as if it were known.
  */
 function coverPosition(
   state: DeviceStateEntry | undefined,
@@ -618,6 +619,7 @@ function coverPosition(
 ): number | null {
   if (device?.group !== 'cover' || state?.available !== true || state.power !== 'unknown')
     return null;
+  if (state.assumed) return null;
   const { level } = state;
   return typeof level === 'number' && level >= 0 && level <= 1 ? level : null;
 }
