@@ -709,13 +709,31 @@ void http_api_media_tick(void) {
     pthread_mutex_unlock(&g_media_lock);
 
     if (send_watch) {
-        const char *watch_devs[32];
+        char ws_devs[NP_MAX_WS_WATCHERS][64];
+        int nws = 0;
+        pthread_mutex_lock(&g_media_lock);
+        for (int i = 0; i < NP_MAX_WS_WATCHERS && nws < NP_MAX_WS_WATCHERS; i++) {
+            if (g_watch.ws[i].fd >= 0 && g_watch.ws[i].device[0]) {
+                snprintf(ws_devs[nws++], 64, "%s", g_watch.ws[i].device);
+            }
+        }
+        pthread_mutex_unlock(&g_media_lock);
+
+        const char *watch_devs[32 + NP_MAX_WS_WATCHERS];
         int nw = 0;
         if (running && !disabled) {
-            if (mdev[0]) watch_devs[nw++] = mdev;
-            else {
+            if (mdev[0]) {
+                watch_devs[nw++] = mdev;
+            } else {
                 for (int i = 0; i < nd && nw < 32; i++) watch_devs[nw++] = dptrs[i];
             }
+        }
+        for (int i = 0; i < nws && nw < 32 + NP_MAX_WS_WATCHERS; i++) {
+            int dup = 0;
+            for (int j = 0; j < nw; j++) {
+                if (strcmp(watch_devs[j], ws_devs[i]) == 0) { dup = 1; break; }
+            }
+            if (!dup) watch_devs[nw++] = ws_devs[i];
         }
         send_watch_datagrams(watch_active, watch_devs, nw);
     }

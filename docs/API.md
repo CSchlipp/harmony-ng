@@ -1678,7 +1678,8 @@ map page) named is removed with it (12.3). References are not removed: while an 
 `btTriggerDeviceId`, or a key binding of a remote map (`remote_slot1_map.json` to
 `remote_slot6_map.json`, `bt_remote_map.json`) names the device, the delete is refused and nothing
 changes. An activity's `numpadDevice` (7.6), the device its number keys go to, counts as such a
-binding. Not counted, so a device never becomes impossible to delete: the map's own page for the
+binding. When built with `HARMONY_NOW_PLAYING_V2=1` (capability `now_playing`), an activity's
+`mediaDevice` (4.6) counts as a reference as well. Not counted, so a device never becomes impossible to delete: the map's own page for the
 device (`devices/<id>`, removed from the maps together with the device, so a new device given the
 same id starts without it), the maps' `deviceOrder` lists (7.6), map sections of activities and pages of devices that no longer exist, key layers (`layers/<name>`:
 no editor shows them yet, so a device a layer binds can still be deleted; the binding then sends nothing),
@@ -2870,6 +2871,9 @@ Saves activity configuration with start and stop sequence steps.
   - `id` (also `activityId`): the activity to change. Without it a new activity is created with
     the lowest free number from 1 to 99 as id. The answer does not carry the new id: read
     `GET /api/activities` again.
+  - `mediaDevice` (optional; capability `now_playing`, `HARMONY_NOW_PLAYING_V2=1`): a device id,
+    `"none"` to disable Now Playing for this activity, or `""` / `null` to clear (automatic). Omitted,
+    the stored value is kept. An unknown device id answers `400`; imports clear dangling values.
   - Defaults of a new activity: `name` `"Custom Activity"`, `type` `"Custom"`, `icon` `"Default"`,
     `order` after the highest one (99 at most), so it is listed last.
   - A field left out keeps the stored value of an existing activity, and so does an empty `name`,
@@ -5384,7 +5388,8 @@ devices are kept (below).
 `update_apply`, and the connection is plain TCP (user name and password in clear text). Anyone who
 can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
 account and ACLs that only the Hub and trusted clients have, on a trusted network. The global topic
-`harmony/ir/pronto` sends any Pronto code it receives.
+`harmony/ir/pronto` sends any Pronto code it receives. When built with `HARMONY_NOW_PLAYING_V2=1`
+(capability `now_playing`), `<base>/cmd` also accepts action `media_control` (`docs/NOW_PLAYING_DESIGN.md` 3).
 
 #### `POST /api/mqtt-save` or `POST /mqtt`
 - **Request Body** (every field optional; a field left out keeps its stored value):
@@ -6009,6 +6014,8 @@ A client frame may arrive in several pieces; the Hub acts on it once it is compl
 {"type": "ack", "action": "bt_key", "msgId": 7, "ok": false, "code": 503, "error": "Bluetooth stack not running"}
 ```
 An action the Hub does not know is answered `{"type": "ack", "action": "<action>", "ok": false, "code": 400, "error": "unknown action"}`.
+When built with `HARMONY_NOW_PLAYING_V2=1` (capability `now_playing`), actions `media_control` and
+`media_watch` (WebSocket only) are accepted (`docs/NOW_PLAYING_DESIGN.md` 3, 5).
 
 ### Client-to-Server Messages
 
@@ -7025,7 +7032,10 @@ With authentication on, each request is checked before its route runs:
 - **`user` role**: only the routes below; any other route, method or alias answers `403`
   `{"ok":false,"error":"Forbidden: Admin access required"}`. The check compares the exact path, so
   an alias that is not listed (for example `/api/interlock-reset`, `/api/activity-reset`,
-  `/ir/commands-batch`) needs the admin role even when its twin is listed.
+  `/ir/commands-batch`) needs the admin role even when its twin is listed. (When built with
+  `HARMONY_NOW_PLAYING_V2=1`, capability `now_playing`, `GET /api/media/now-playing`,
+  `GET /api/media/cover/<hash>`, `POST /api/media/control`, and WebSocket actions `media_control`
+  and `media_watch` are also permitted for `user`.)
 
   | Method | Paths |
   | --- | --- |
@@ -7343,7 +7353,10 @@ exist, every path that sends device commands could reach Home Assistant. So:
 ### 12.2 Catalog: `ha_catalog` (integration to Hub)
 
 Sent at every connect and after every change of the export or of a name, label or area. It is
-always the whole catalog: what it does not list is no longer exported.
+always the whole catalog: what it does not list is no longer exported. When built with
+`HARMONY_NOW_PLAYING_V2=1` (capability `now_playing`), catalog commands may include an optional
+string field `control` (one of the 13 standard media control names; unknown names are ignored,
+included in the `changed` comparison; `docs/NOW_PLAYING_DESIGN.md` 3).
 
 ```json
 {
@@ -8184,6 +8197,7 @@ A reporter sends the state of every device it reports in one object:
 | `volume`, `muted`, `playing`, `app` | 0 to 1, bool, `playing` / `paused` / `idle`, string up to 32 bytes; each may be null or left out |
 | `title`, `artist`, `album` | string up to 127 bytes each (capability `device_state_media`), UTF-8 text without control characters; each may be null or left out |
 | `elapsed`, `duration` | integer seconds from 0 to 2147483647 (capability `device_state_media`); each may be null or left out. `elapsed` is stored with the Hub's wall-clock timestamp `elapsedAt` (ms, output only, null when `elapsed` is null or the Hub clock is unset) so clients extrapolate `elapsed + (now - elapsedAt) / 1000` while `playing` is `playing`. A report whose only change is smooth `elapsed` progression updates the stored value without sending a `device_state` event or republishing retained MQTT; a jump of more than 2 s from the extrapolated position (or a `playing` / track / presence change) sends an event. `duration` may be null for live streams or radio, and `elapsed` is not restricted against `duration` |
+| `shuffle`, `repeat`, `cover`, `coverHash`, `controls` | Now Playing v2 fields (capability `now_playing`, gated behind `HARMONY_NOW_PLAYING_V2=0` until PR 3 per `docs/NOW_PLAYING_DESIGN.md` section 2): `shuffle` (bool or null), `repeat` (`"off"`, `"one"`, `"all"` or null), `cover` (input only, `http://` or `https://` URL up to 512 bytes without control characters; never emitted or logged — invalid values drop only `cover` and report the device in `covers_dropped`), `coverHash` (output only, 16 lowercase hex chars or null, cleared whenever `cover` changes), and `controls` (array of up to 13 standard control names; unknown or duplicate names are ignored) |
 | `level` | 0 to 1 (brightness, position or speed; a cover's position: 0 closed, 1 fully open; a thermostat's target within the `range` of its `slider`, 12.2, also while it is off); may be null or left out |
 | `color_temp`, `hue` | 0 to 1 each (capability `ha_light_color`), a light's white (0 the warmest, 1 the coldest) and colour (0 to 1 for 0 to 360 degrees); each may be null or left out. A light shows one of them: the reporter fills in the one its `color_mode` names and sends null for the other, since Home Assistant can give an `hs_color` for a light in white too. A light with only colours names no white: there a colour close to a white Home Assistant mixes is sent as that `color_temp`. A colour without saturation has no `hue`: null |
 | `mode`, `fan_mode` | string of 1 to 31 bytes each (capability `ha_climate`), a thermostat's mode and fan speed: one of the `options` of its `select` with that `stateField` (12.2); each may be null or left out. A thermostat whose mode is off reports `power` `off`; one with any other mode reports `on` |
