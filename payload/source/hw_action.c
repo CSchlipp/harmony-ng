@@ -122,6 +122,12 @@ static void key_trace_started(key_trace_t *t, int transport, uint64_t start_ms) 
  * bit (toggle_take()), so the next press goes on from the last step. A timed hold streams as
  * before.
  *
+ * The same key pressed again starts at least two fifths of a frame's length after the last frame
+ * of the press before it; the time since that frame counts, so a press at a normal pace does not
+ * wait. Back to back, a receiver cannot tell the new press from a key kept down: an Onkyo receiver
+ * (108 ms frames) lost most of the presses sent 130 ms apart, and nearly none from 150 ms on. Only
+ * the same signal waits: another key, and the other toggle bit, start at once.
+ *
  * A tap of a code with repeat parts is played by the same thread with the key already
  * released: the caller waits for it, and every other sender waits for it like for a held key,
  * so nothing gets between the frames of one press.
@@ -137,6 +143,7 @@ typedef struct {
     size_t alt_len;
     int press_bit;          /* the toggle bit the press (the blob) was encoded with */
     char toggle_key[128];   /* the device's toggle bit in s_toggles that every step takes */
+    int last_alt;           /* set by the player: the last step sent alt */
 } ir_step_t;
 
 static int toggle_take_key(const char *key);
@@ -200,13 +207,47 @@ static void ir_hold_wait_idle(void) {
     while (s_ir_hold.active) pthread_cond_wait(&s_ir_hold.changed, &s_ir_hold.lock);
 }
 
+/* The most a press waits after the same signal: a long code (an air conditioner's) needs no more */
+#define IR_SAME_SIGNAL_QUIET_MAX_MS 60
+
+/* Waits until the line has been quiet since end_ms for two fifths of the length of the part p */
+static void ir_wait_same_signal_quiet(const ir_i2s_part_t *p, uint64_t end_ms) {
+    uint64_t quiet_ms = (ir_i2s_part_air_us(p) * 2ULL / 5 + 999ULL) / 1000ULL;
+    if (quiet_ms > IR_SAME_SIGNAL_QUIET_MAX_MS) quiet_ms = IR_SAME_SIGNAL_QUIET_MAX_MS;
+    uint64_t now = ir_hold_now_ms();
+    if (now < end_ms + quiet_ms) usleep((useconds_t)((end_ms + quiet_ms - now) * 1000ULL));
+}
+
+/* The signal that went out last, by the player or without it, and when it ended. Under
+ * s_ir_hold.lock: the player's own is recorded before the key ends, so the next sender sees it. */
+static struct {
+    uint8_t *blob;
+    size_t len;
+    uint64_t end_ms;
+} s_ir_last;
+
+/* When the last signal ended if it was this very one, else 0; s_ir_hold.lock held */
+static uint64_t ir_last_end_if_same(const uint8_t *blob, size_t len) {
+    return s_ir_last.blob && s_ir_last.len == len && memcmp(s_ir_last.blob, blob, len) == 0 ? s_ir_last.end_ms : 0;
+}
+
+/* blob has just gone out: kept until the next one; s_ir_hold.lock held */
+static void ir_last_take(uint8_t *blob, size_t len) {
+    ir_free_encoded(s_ir_last.blob);
+    s_ir_last.blob = blob;
+    s_ir_last.len = len;
+    s_ir_last.end_ms = ir_hold_now_ms();
+}
+
 /* Plays start, repeats (fixed_parts >= 0: exact repeat count; < 0: held via s_ir_hold), and
  * optional finish within one TX session, draining each frame via I2S_DRAIN. step with parts >= 0
  * (held only; NULL: none): after the press, one step (start, then step->parts repeat parts) per
- * hold that comes after a step's length of silence. */
+ * hold that comes after a step's length of silence. same_end_ms: when the last send ended, if it
+ * was this very signal; 0: it was another. */
 static int ir_play_blob_session(const uint8_t *blob, size_t blob_len, uint8_t ports, int fixed_parts,
-                                int min_parts, int wait_hold, int per_hold, const ir_step_t *step,
-                                uint64_t extra_ms, int *frames_out, int *timed_out_out, key_trace_t *trace) {
+                                int min_parts, int wait_hold, int per_hold, ir_step_t *step,
+                                uint64_t extra_ms, uint64_t same_end_ms, int *frames_out, int *timed_out_out,
+                                key_trace_t *trace) {
     ir_i2s_tx_hold(1);
     ir_i2s_part_t *start_p = NULL, *repeat_p = NULL, *finish_p = NULL;
     ir_i2s_part_t *alt_start_p = NULL, *alt_repeat_p = NULL; /* a step with the other toggle bit */
@@ -216,6 +257,7 @@ static int ir_play_blob_session(const uint8_t *blob, size_t blob_len, uint8_t po
     int step_parts = (step && fixed_parts < 0) ? step->parts : -1;
     uint64_t step_gap_ms = 0; /* repeatPerHold: the silence a hold needs before it steps */
     int rc = ir_i2s_part_encode(blob, blob_len, IR_BLOB_START, &start_p);
+    if (rc == 0 && same_end_ms) ir_wait_same_signal_quiet(start_p, same_end_ms);
     if (rc == 0) rc = ir_i2s_tx_begin(&tx, ports);
     if (rc == 0) {
         rc = ir_i2s_tx_queue(tx, start_p);
@@ -303,6 +345,7 @@ static int ir_play_blob_session(const uint8_t *blob, size_t blob_len, uint8_t po
                     sp = alt_start_p; /* a new press to the receiver: the device's next toggle bit */
                     rp = alt_repeat_p;
                 }
+                step->last_alt = sp == alt_start_p;
                 rc = ir_i2s_tx_queue(tx, sp);
                 if (rc == 0) {
                     frames++;
@@ -382,11 +425,18 @@ static void *ir_hold_thread(void *arg) {
         unsigned job = s_ir_hold.job;
         key_trace_t trace = s_ir_hold.trace;
         s_ir_hold.trace.rx_ms = 0;
+        uint64_t same_end_ms = ir_last_end_if_same(blob, blob_len);
         pthread_mutex_unlock(&s_ir_hold.lock);
 
         int frames = 0, timed_out = 0;
         int rc = ir_play_blob_session(blob, blob_len, ports, -1, min_parts, wait_hold, per_hold,
-                                      &step, extra_ms, &frames, &timed_out, &trace);
+                                      &step, extra_ms, same_end_ms, &frames, &timed_out, &trace);
+        if (step.last_alt) { /* the signal that went out last, for the next press */
+            uint8_t *press = blob;
+            blob = step.alt;
+            blob_len = step.alt_len;
+            step.alt = press;
+        }
         ir_free_encoded(step.alt);
 
         pthread_mutex_lock(&s_ir_hold.lock);
@@ -396,7 +446,7 @@ static void *ir_hold_thread(void *arg) {
             printf("[*] IR held key %s: no hold or release for %d ms, stopped after %d frame(s)\n",
                    s_ir_hold.key, HW_IR_HOLD_DEADLINE_MS + (int)extra_ms, frames);
         }
-        ir_free_encoded(blob);
+        ir_last_take(blob, blob_len);
         s_ir_hold.blob = NULL;
         s_ir_hold.job_rc = rc;
         s_ir_hold.job_done = job;
@@ -629,7 +679,28 @@ cJSON *hw_test_last_raw_json(void) {
 
 /* The parts of one press without the player thread: the start, parts repeat parts, the finish */
 static int ir_play_press(const uint8_t *blob, size_t blob_len, uint8_t ports, int parts) {
-    return ir_play_blob_session(blob, blob_len, ports, parts, 0, 0, 0, NULL, 0, NULL, NULL, &g_key_trace);
+    return ir_play_blob_session(blob, blob_len, ports, parts, 0, 0, 0, NULL, 0, 0, NULL, NULL, &g_key_trace);
+}
+
+/* For the sends without the player, once it is idle: waits when blob is the signal that went out
+ * last. A key that a remote pressed meanwhile ends for this send as one before it. */
+static void ir_wait_if_same_signal(const uint8_t *blob, size_t blob_len) {
+    pthread_mutex_lock(&s_ir_hold.lock);
+    uint64_t end_ms = ir_last_end_if_same(blob, blob_len);
+    pthread_mutex_unlock(&s_ir_hold.lock);
+    ir_i2s_part_t *start_p = NULL;
+    if (!end_ms || ir_hold_now_ms() >= end_ms + IR_SAME_SIGNAL_QUIET_MAX_MS) return;
+    if (ir_i2s_part_encode(blob, blob_len, IR_BLOB_START, &start_p) == 0)
+        ir_wait_same_signal_quiet(start_p, end_ms);
+    ir_i2s_part_free(start_p);
+    ir_hold_stop_wait();
+}
+
+/* and records it when it is out; blob is not the caller's any more */
+static void ir_sent_without_player(uint8_t *blob, size_t blob_len) {
+    pthread_mutex_lock(&s_ir_hold.lock);
+    ir_last_take(blob, blob_len);
+    pthread_mutex_unlock(&s_ir_hold.lock);
 }
 
 int hw_ir_send_raw(uint32_t freq_hz, const uint32_t *timings_us, size_t count, uint8_t ports, uint8_t repeats) {
@@ -665,7 +736,7 @@ int hw_ir_send_raw(uint32_t freq_hz, const uint32_t *timings_us, size_t count, u
     int extra_repeats = (repeats > 1) ? (int)(repeats - 1) : 0;
     int ret = ir_play_press(bin, bin_len, port_mask, extra_repeats);
 
-    ir_free_encoded(bin);
+    ir_sent_without_player(bin, bin_len);
     return ret;
 }
 
@@ -757,15 +828,17 @@ static int ir_send_press(const char *name, uint8_t *bin, size_t bin_len, uint8_t
             return ir_hold_wait_job(job);
         }
         ir_hold_stop_wait(); /* a held key ends for this send */
+        ir_wait_if_same_signal(bin, bin_len);
         int ret = ir_play_press(bin, bin_len, ports, parts);
-        ir_free_encoded(bin);
+        ir_sent_without_player(bin, bin_len);
         return ret;
     }
     ir_hold_stop_wait(); /* a held key ends for this send */
+    ir_wait_if_same_signal(bin, bin_len);
     int ret = ir_i2s_blast_blob(bin, bin_len, ports);
     if (ret == 0) key_trace_started(&g_key_trace, KEY_TRANSPORT_IR, ir_i2s_last_start_ms ? ir_i2s_last_start_ms() : 0);
 
-    ir_free_encoded(bin);
+    ir_sent_without_player(bin, bin_len);
     return ret;
 }
 
