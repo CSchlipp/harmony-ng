@@ -3619,9 +3619,10 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   command whose manifest entry has a `kind` takes `"value"` as a Home Assistant one does (12.4), a
   number for a `slider` and one of the `options` as text for a `select`. Two things differ: the number
   is in the slider's own unit (`21.5`, not 0 to 1), and the plugin gets the text of a select as the
-  datagram's `option`. The Hub moves the number to the nearest step. Outside the `range`, or not one of
-  the `options`: `400` "value out of range"; without `value`: `400` "value required". Such a command can be
-  used by keys, screen buttons and activity steps.
+  datagram's `option`. The Hub moves the number to the nearest step, for a percentage to a whole number.
+  Outside the `range`, or not one of the `options`: `400` "value out of range"; without `value`: `400`
+  "value required". Such a command can be used by keys, screen buttons and activity steps. Its `range`
+  comes from the manifest alone: it is not copied to the device, and one stored there is ignored.
   *Note on `wait` (plugin commands, capability `plugin_reply` 1.2):* `"wait": true` (or a positive
   millisecond count, capped at `2000`) makes `POST /api/ir-send` wait up to 2 s for the plugin's
   reply datagram on `HARMONY_HUB_SOCKET`, returning a `"reply"` object:
@@ -5495,7 +5496,7 @@ These are aliases of the command channel for existing automations and for the di
 | --- | --- | --- |
 | `<base>/activity/set` | an activity name, an activity id, `PowerOff` or `-1` | `start_activity` / `stop_activity` |
 | `<base>/send_command` | `{"device": "<name>"` or `"deviceId": "<id>", "command": "<cmd>"` or `"commands": [...]`, optional `repeats`, `delay` (s) or `delay_ms`, `hold` (s) or `hold_ms`, `action`}` (no `value`: use `<base>/cmd` with the `send_command` action, 10.3, for a plugin command that takes one) | the commands in order, `repeats` times, `delay` apart (0.25 s default for more than one) |
-| `<base>/command/<device>/<command>` | any | one command to the device (id or name); a payload that is a plain integer is the command's `value` (plugin commands); for a Home Assistant `slider` the payload is its number and for a `select` the option's text (quoted or not, a number-looking option such as `1080` too), checked as in 12.4; any other command takes no value from the payload |
+| `<base>/command/<device>/<command>` | any | one command to the device (id or name); a payload that is a plain integer is the command's `value` (plugin commands); for a Home Assistant `slider` the payload is its number and for a `select` the option's text (quoted or not, a number-looking option such as `1080` too), checked as in 12.4; any other command takes no value from the payload. Planned (capability `plugin_controls`, #1246): for a `slider` or `select` of a plugin device the payload is the number in the slider's own unit (`21.5`) or the option's text (`Cool`), checked as in 5.1 |
 | `<base>/sync` | any | republishes every retained topic and the discovery entities |
 | `<base>/remote/<n>/sleep`, `<base>/remote/sleep` (slot 1) | any | `rf_sleep` |
 | `<base>/sleep_timer/set` | minutes, `1`..`240`, or `0` | starts the sleep timer for the running activity (4.4a), `0` cancels it |
@@ -7802,10 +7803,17 @@ on the main loop blocks at all:
   value. The integration may still export each input as its own `button` with class `input`
   instead.
   Planned (capability `plugin_controls`, #1246): a `slider` or `select` of a plugin device (5.1) takes a
-  fixed `value` in all these places too, the number in the slider's own unit: `{"action": "device_cmd",
-  "deviceId": "4", "command": "Temperature", "value": 21.5}`. A value the plugin's manifest does not
-  allow is refused at the save. One that a later version of the plugin no longer allows is kept, and at a
-  press it sends nothing and is logged. `by` ("Steps", next point) is not offered for these commands yet.
+  fixed `value` in all these places too: for a `slider` the number in its own unit, `{"action":
+  "device_cmd", "deviceId": "4", "command": "Temperature", "value": 21.5}`, for a `select` one of its
+  `options` as text, `{"action": "device_cmd", "deviceId": "4", "command": "Mode", "value": "Cool"}`.
+  An update of the plugin can drop an option or narrow a range, so a save does not check the value
+  against the manifest, as with "Select options a later catalog drops" below. It refuses only a value of
+  the wrong kind ("value out of range"): no number for a `slider`, or for a `select` no text of 1 to
+  31 bytes without `<`, `>` or control characters. While the plugin is not installed, the Hub does not
+  know the kind: it takes either and keeps the value. At a press the value is checked against the manifest;
+  one it does not allow sends nothing and is logged "value out of range". Test Live (4.8) checks against
+  the manifest too and answers `400`. The editors offer only what the manifest allows.
+  `by` ("Steps", next point) is not offered for these commands yet.
 - **Steps** (capability `ha_value_by`). A binding of a `slider` may carry `by` instead of `value`:
   how much each press changes it, `{"action": "device_cmd", "deviceId": "23", "command":
   "Brightness", "by": -5}`. It is in the slider's own unit: percent, or, for a slider with a `range`,

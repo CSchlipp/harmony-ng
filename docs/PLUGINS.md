@@ -390,8 +390,8 @@ When a user triggers an action (via WebUI, touchscreen remote, Companion remote,
 | `hub_name` | `string` | The Hub's name from its settings (`hub_name`, "Hub Name" in the web UI), or `Harmony-NG Hub` when none was set (also for the old stored default `Harmony Hub`, the stock Logitech name). A plugin that registers the Hub on its device under a name (a Samsung TV's list of allowed devices) uses this one, so the user sees the Hub as they named it. A rename reaches the next datagram, without a restart. Older firmware sends no `hub_name`: fall back to `Harmony-NG Hub`. |
 | `command` | `string` | Command name to execute (e.g. `Home`, `PowerOff`, `VolumeUp`). |
 | `action` | `string` | Action lifecycle verb: `"tap"`, `"press"`, `"repeat"`, or `"release"`. |
-| `value` | `number` | Numeric argument of the command, 0 when none was given. Set by `POST /api/ir-send` (`"value"`) and by an MQTT `command/<device>/<command>` payload that is a plain integer. A command with `"range": [min, max]` only receives values in that range: the Hub refuses others. Planned: for a [slider](#sliders-and-selects-kind) a number in its own unit, which can have a fraction. |
-| `option` | `string` | Planned: the chosen text of a [select](#sliders-and-selects-kind). Left out for every other command. |
+| `value` | `number` | Numeric argument of the command, 0 when none was given. Set by `POST /api/ir-send` (`"value"`) and by an MQTT `command/<device>/<command>` payload that is a plain integer. A command with `"range": [min, max]` only receives values in that range: the Hub refuses others. Planned: for a [slider](#sliders-and-selects-kind) a number in its own unit, which can have a fraction, also from an MQTT payload such as `21.5`. |
+| `option` | `string` | Planned: the chosen text of a [select](#sliders-and-selects-kind), also from an MQTT payload such as `Cool`. Left out for every other command. |
 | `ts` | `number` | When `hub_daemon` queued the datagram: `CLOCK_MONOTONIC` in milliseconds (same clock in the plugin). A plugin may drop a `repeat` that waited too long. |
 | `config` | `object` | Configuration dictionary defined by the user in Device Studio. A device without a `config` object sends its own fields here, except `commands` and `inputs`. |
 
@@ -619,12 +619,15 @@ A command of `default_commands` or `optional_commands` may describe a control in
 | :--- | :--- | :--- |
 | `kind` | both | `slider` or `select`. A command without `kind` is a plain button and works as before. |
 | `stateField` | both | The field of the [state datagram](#optional-device-state-datagram-to-harmony_hub_socket) the control shows. `slider`: `level` (default) or `volume`. `select`: `mode` or `fan_mode`; without it the control is drawn without a state, like `Vane` above. |
-| `range`, `step`, `unit` | `slider` with `level` | All three or none. `range` is two numbers from -999 to 9999, the lower one first; `step` is what one press of "+" adds, from a thousandth of the range to all of it; `unit` is 1 to 15 bytes of text. Fractions are allowed in `range` and `step`. A slider without them is a percentage, 0 to 100. |
+| `range`, `step`, `unit` | `slider` | All three or none. `range` is two numbers from -999 to 9999, the lower one first; `step` is what one press of "+" adds, from a thousandth of the range to all of it; `unit` is 1 to 15 bytes of text. Fractions are allowed in `range` and `step`. A slider without them is a percentage: whole numbers from 0 to 100. A percentage, with `level` or `volume`, may have exactly `"range": [0, 100]` without `step` and `unit`. It means the same, and an older Hub then still checks the value. Any other `range`, and every `step` or `unit`, is refused on a slider with `volume`. |
 | `options` | `select` | **Required.** 1 to 16 distinct texts of 1 to 31 bytes. |
 
-Texts have no `<`, `>` or control characters. The Hub refuses the install of a manifest that breaks one of these rules, and a `kind` on a sequence (`macroSteps`).
+Texts have no `<`, `>` or control characters. The Hub refuses the install of a manifest that breaks one of these rules. It also refuses a `kind` on a sequence (`macroSteps`) and together with `irKeyCode`, since an infrared code cannot carry the value.
 
 The manifest is the only source of these fields: the Hub looks them up by the command's `keyCode` and does not store them with the device. So a command the user renamed keeps its control, and an update of the plugin can change the options.
+
+- The `keyCode` of an entry with a `kind` may appear only once in `default_commands` and `optional_commands` together, else the install is refused. An entry without a `keyCode` counts as `PLUGIN:<id>:<name>`, the code the web app gives its command. Plain buttons may still share a `keyCode`.
+- The `range` of an entry with a `kind` is not copied to the device, unlike that of a plain command. One that an older version stored there is ignored.
 
 ##### What the plugin receives
 A slider sends `value`, a select sends `option`:
@@ -634,7 +637,7 @@ A slider sends `value`, a select sends `option`:
 { "command": "Mode", "action": "tap", "value": 0, "option": "Cool", "...": "..." }
 ```
 
-- `value` is in the slider's **own unit**, 21.5 for 21.5 °C, not 0 to 1. The Hub has moved it to the nearest step, counted from the start of the range. It can have a fraction, so read it as a decimal number.
+- `value` is in the slider's **own unit**, 21.5 for 21.5 °C, not 0 to 1. The Hub has moved it to the nearest step, counted from the start of the range. It can have a fraction, so read it as a decimal number. A percentage is always a whole number: 35.4 arrives as 35.
 - `option` is the text exactly as in `options`.
 - The Hub refuses a value outside the range, an option that is not in the list, and a send without a value. The plugin gets no datagram then.
 
@@ -644,7 +647,8 @@ In both cases the Hub refuses a value outside the `range`. What differs:
 | Command | `range` | `value` |
 | :--- | :--- | :--- |
 | without `kind` | two integers | an integer |
-| `slider` | two numbers, with `step` and `unit` | a number in the slider's unit, on its steps |
+| `slider` with a unit | two numbers, with `step` and `unit` | a number in the slider's unit, on its steps |
+| `slider`, a percentage | none, or `[0, 100]` | a whole number from 0 to 100 |
 
 For a Home Assistant slider, `range` only says what 0 and 1 stand for, and 0 to 1 is sent (`docs/API.md` 12.2). A plugin gets the number itself.
 
@@ -669,7 +673,7 @@ An infrared device tells nobody what it did. Its plugin may still report what it
 
 ##### Where the controls appear
 - **Touchscreen remote:** the device page draws them like those of a Home Assistant device. The device stays in the list of the plugin devices and does not depend on the Home Assistant bridge.
-- **Keys, screen buttons and activity steps** send a fixed value, chosen in the web app (`docs/API.md` 12.4, "Fixed values in bindings"). A held key sends it once.
+- **Keys, screen buttons and activity steps** send a fixed value, chosen in the web app (`docs/API.md` 12.4, "Fixed values in bindings"). A held key sends it once. When an update of the plugin no longer allows a saved value, the binding keeps it, but a press sends nothing.
 - **Web app:** its fields for that value and its web remote take the number in the slider's unit or one of the options.
 - **A remote with older firmware** shows plain buttons. It has no value to send, so a slider or a select does nothing there. Keep plain commands for what matters most, such as `TempUp` and `TempDown` above.
 - **An older Hub** refuses a manifest whose `range` has fractions, and treats other controls as plain commands. Set `min_harmony_version` when the plugin needs its controls.
