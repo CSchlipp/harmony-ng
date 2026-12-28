@@ -685,6 +685,27 @@ describe('Home Assistant commands', () => {
     expect(unsentReason(combined, powerOn, devices)).toBeNull();
   });
 
+  it('treats a plugin’s slider and select the same, and its other commands as before', () => {
+    const slider: DeviceCommand = { name: 'Temperature', kind: 'slider' };
+    const select: DeviceCommand = { name: 'Mode', kind: 'select', options: ['Auto'] };
+    const plain: DeviceCommand = { name: 'Level', range: [0, 10] };
+    const aircon: Device = {
+      id: '40',
+      name: 'Aircon',
+      type: 'plugin:aircon',
+      plugin: 'aircon',
+      commands: [slider, select, plain],
+    };
+    expect(unsentReason(aircon, slider, [])).toBe('devices.ha_needs_value');
+    expect(haDetails(aircon, slider, [])).toEqual([
+      'Slider',
+      'Takes a value: sent from a remote key or an activity step that sets one.',
+    ]);
+    expect(haDetails(aircon, select, [])[0]).toBe('Choice of options');
+    expect(unsentReason(aircon, plain, [])).toBeNull();
+    expect(haDetails(aircon, plain, [])).toEqual([]);
+  });
+
   it('finds a command by the label it is shown with, as well as by its name', () => {
     const found = (query: string) =>
       searchDevices([lights, combined], query).commands.map(({ device, command }) =>

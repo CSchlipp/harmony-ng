@@ -922,13 +922,17 @@ export interface DeviceCommand {
   class?: string;
   /** A Home Assistant command's text for the UIs (docs/API.md 12.2). */
   label?: string;
-  /** A Home Assistant command's control: `button`, `switch`, `slider` or `select` (12.2). */
+  /**
+   * A Home Assistant command's control: `button`, `switch`, `slider` or `select` (12.2). A plugin's
+   * command has it for a `slider` or `select`, with the fields below, from its manifest (3.1).
+   */
   kind?: string;
   /** A `select` command's choices (12.2). */
   options?: string[];
   /**
    * What 0 and 1 of a `slider` stand for (12.2): a thermostat's target, in steps of `step`, or a
-   * light's white in kelvin, without `step` and `unit`.
+   * light's white in kelvin, without `step` and `unit`. A plugin's `slider`: its lowest and highest
+   * value, which is sent as it is.
    */
   range?: number[];
   step?: number;
