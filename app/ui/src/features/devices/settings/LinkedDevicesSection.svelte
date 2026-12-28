@@ -142,6 +142,12 @@
     cursor: pointer;
   }
 
+  /* The limit of links is reached. */
+  label:has(input:disabled) {
+    opacity: 0.38;
+    cursor: not-allowed;
+  }
+
   input {
     flex: none;
     width: 20px;
