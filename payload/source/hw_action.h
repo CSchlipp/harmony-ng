@@ -357,9 +357,10 @@ int hw_bindings_value_check(const cJSON *j, char *why, size_t why_len);
  * Home Assistant slider or select, a delay): a save stores a value only where it is used. A step
  * whose command is not found keeps it (a command the same device save adds). */
 void hw_steps_drop_unused_values(cJSON *steps, const char *own_device);
-/* The kind (12.2: button, switch, slider, select) of the Home Assistant command a send of command
- * on target lands on: 1 and out filled, or 0 when it is no Home Assistant command */
-int hw_device_command_ha_kind(const char *target, int match_mode, const char *command, char *out, size_t len);
+/* The kind of the command a send of command on target lands on: 1 and out filled for a Home
+ * Assistant command (12.2: button, switch, slider, select) and for a plugin's slider or select,
+ * 0 for every other command */
+int hw_device_command_kind(const char *target, int match_mode, const char *command, char *out, size_t len);
 /* 1 when a command of this device must never go out as an infrared code: the device is a
  * HomeAssistant device (whatever the command), or the command is a Combined device's "ha" one
  * (12.4). The activity steps' fallback for a command name that is itself a code asks this. */

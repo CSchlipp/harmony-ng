@@ -2719,7 +2719,7 @@ void hw_steps_drop_unused_values(cJSON *steps, const char *own_device) {
     if (root) release_device_list(&snap);
 }
 
-int hw_device_command_ha_kind(const char *target, int match_mode, const char *command, char *out, size_t len) {
+int hw_device_command_kind(const char *target, int match_mode, const char *command, char *out, size_t len) {
     if (out && len) out[0] = '\0';
     if (!target || !target[0] || !command || !command[0]) return 0;
     struct cfg_snap *snap = NULL;
@@ -2737,6 +2737,11 @@ int hw_device_command_ha_kind(const char *target, int match_mode, const char *co
             if (out && len) snprintf(out, len, "%s", hc.kind);
             found = 1;
         }
+    } else if (c) {
+        cmd_control_value_t control;
+        plugin_control_value(dev, c, NULL, 0, &control);
+        found = control.kind != CMD_CONTROL_NONE;
+        if (found && out && len) snprintf(out, len, "%s", control.kind == CMD_CONTROL_SLIDER ? "slider" : "select");
     }
     release_device_list(&snap);
     return found;

@@ -7,6 +7,7 @@ daemon with the plugin's side of the socket played here:
  - the manifest counts, not a "range" an older version stored on the device
  - plain commands of the same plugin work as before
  - a command made from the manifest gets none of a control's fields, a plain one its range
+ - an MQTT payload is the value of a slider or select, also a fraction or a text
  - GET /api/devices and /api/inventory show the fields of the manifest, and a save of what they
    gave stores none of them
  - a save refuses only a value of the wrong kind and keeps the others, also while the plugin is not
@@ -22,8 +23,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, PLUGIN_RUN_DIR  # noqa: E402
+from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
 PORT = 9643
+MQTT_BASE = "harmony/controls"
 PID = "test-aircon"
 MODES = ["Auto", "Heat", "Cool"]
 failures = []
@@ -232,6 +235,44 @@ def test_saves(hub, plugin, dev):
     check(st == 400 and "value out of range" in str(res) and got == [], "Test Live checks the manifest", (st, res, got))
 
 
+def test_mqtt(hub, plugin, dev):
+    print("[-] over MQTT")
+    broker = MockBroker()
+    mark = broker.event_mark()
+    config = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": MQTT_BASE, "haDiscovery": False}
+    st, res = hub.http_post("/api/mqtt-save", config)
+    check(st == 200 and broker.wait_hub_ready(mark), "the Hub is on the broker", (st, res))
+    client = MockClient("127.0.0.1", broker.port, "controls")
+
+    def published(command, payload, count):
+        client.publish("%s/command/%s/%s" % (MQTT_BASE, dev, command), payload, qos=1)
+        return plugin.take(count, timeout=5.0 if count else 0.6)
+
+    for command, payload, want in (
+            ("Temperature", "21.5", ("Temperature", "tap", 21.5, None)),
+            ("Temperature", "21.3", ("Temperature", "tap", 21.5, None)),
+            ("Temperature", "22", ("Temperature", "tap", 22, None)),
+            ("Mode", "Cool", ("Mode", "tap", 0, "Cool")),
+            ("Mode", '"Heat"', ("Mode", "tap", 0, "Heat")),
+            ("Betriebsart", "Auto", ("Mode", "tap", 0, "Auto")),
+            ("Level", "7", ("Level", "tap", 7, None)),
+            ("Power", "PRESS", ("Power", "tap", 0, None))):
+        got = published(command, payload, 1)
+        check(got == [want], "%s with the payload %s" % (command, payload), got)
+    for command, payload in (("Temperature", "30.5"), ("Temperature", "warm"), ("Temperature", "21.5 C"),
+                             ("Temperature", ""), ("Mode", "Dry"), ("Mode", "")):
+        got = published(command, payload, 0)
+        check(got == [], "%s with the payload '%s' sends nothing" % (command, payload), got)
+
+    client.publish(MQTT_BASE + "/cmd", json.dumps({"id": "1", "action": "send_command", "deviceId": dev,
+                                                   "command": "Temperature", "value": 23.5}), qos=1)
+    got = plugin.take(1)
+    check(got == [("Temperature", "tap", 23.5, None)], "send_command on the topic cmd", got)
+    client.close()
+    hub.http_post("/api/mqtt-save", dict(config, enabled=False))
+    broker.close()
+
+
 CONTROL_FIELDS = {"kind", "stateField", "range", "step", "unit", "options"}
 
 
@@ -364,6 +405,7 @@ def main():
             wait_for_plugin(hub, plugin, dev)
             test_sends(hub, plugin, dev)
             test_saves(hub, plugin, dev)
+            test_mqtt(hub, plugin, dev)
             combined = test_not_copied(hub)
             test_read(hub, dev, combined)
 
