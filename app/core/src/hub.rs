@@ -10,6 +10,8 @@
 mod discover;
 pub mod ssh_key;
 pub mod status;
+pub mod stock_export;
+pub mod unit_id;
 pub mod wifi;
 
 pub use discover::{discover, DiscoveredHub, Discovery, SERVICE_TYPE};
