@@ -134,7 +134,11 @@ static void test_values(void) {
     sends(half, NAN, NAN, "not a number");
     sends(tenth, 21.3, 21.3, "no rounding error in 21.3");
     sends(tenth, 29.99, 30, "no rounding error at the end");
-    sends(four, 30, 28, "never past the end");
+    sends(four, 30, 30, "the end, though it is no whole step");
+    sends(four, 29.5, 30, "the end is nearer than the last step");
+    sends(four, 29, 30, "half way between the last step and the end goes up");
+    sends(four, 28.9, 28, "the last step is nearer than the end");
+    sends(four, 26, 28, "half way between two steps goes up");
     sends(odd, 2, 2.25, "steps count from the start of the range");
     sends(bass, -8.7, -7.5, "a range below 0");
     sends("", 35.4, 35, "a percentage is a whole number");

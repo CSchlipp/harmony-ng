@@ -139,16 +139,19 @@ static inline const char *cmd_control_read(const cJSON *entry, cmd_control_t *ou
     return out->kind == CMD_CONTROL_SLIDER ? cmd_control_read_slider(entry, out) : cmd_control_read_select(entry, out);
 }
 
-/* Moves value to the slider's nearest step, counted from the start of the range and never past its
- * end. 0 when value is outside the range */
+/* Moves value to the slider's nearest step, counted from the start of the range. The end of the range
+ * counts as a step too, also when it is no whole step away. 0 when value is outside the range */
 static inline int cmd_control_slider_value(const cmd_control_t *control, double value, double *out) {
     if (!(value >= control->min && value <= control->max)) return 0;
     /* the small addition: half way between two steps goes up, whatever the rounding error */
     long steps = (long)((value - control->min) / control->step + 0.5 + 1e-9);
     while (steps > 0 && control->min + steps * control->step > control->max + control->step * 1e-6) steps--;
+    double nearest = control->min + steps * control->step;
+    int end_is_nearer = control->max - value <= value - nearest + control->step * 1e-9;
+    if (end_is_nearer) nearest = control->max;
     /* 16 + 53 * 0.1 is not quite 21.3: ten digits are more than any step needs */
     char text[40];
-    snprintf(text, sizeof(text), "%.10g", control->min + steps * control->step);
+    snprintf(text, sizeof(text), "%.10g", nearest);
     *out = strtod(text, NULL);
     return 1;
 }

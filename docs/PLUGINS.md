@@ -662,7 +662,7 @@ A slider sends `value`, a select sends `option`:
 { "command": "Mode", "action": "tap", "value": 0, "option": "Cool", "...": "..." }
 ```
 
-- `value` is in the slider's **own unit**, 21.5 for 21.5 °C, not 0 to 1. The Hub has moved it to the nearest step, counted from the start of the range. It can have a fraction, so read it as a decimal number. A percentage is always a whole number: 35.4 arrives as 35.
+- `value` is in the slider's **own unit**, 21.5 for 21.5 °C, not 0 to 1. The Hub has moved it to the nearest step, counted from the start of the range. The end of the range is always allowed, also when it is no whole step away, and the Hub never goes past it: with the `range` `[16, 30]` and the `step` 4 the values are 16, 20, 24, 28 and 30. It can have a fraction, so read it as a decimal number. A percentage is always a whole number: 35.4 arrives as 35.
 - `option` is the text exactly as in `options`.
 - `action` is always `tap`: a command with a `kind` arrives once, without a `release`, also from a key that is held.
 - The Hub refuses a value outside the range, an option that is not in the list, and a send without a value. The plugin gets no datagram then.
