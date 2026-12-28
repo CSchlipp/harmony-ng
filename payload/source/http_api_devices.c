@@ -33,6 +33,7 @@
 #include "remote_slots.h"
 #include "ha_bridge.h"
 #include "ha_catalog.h"
+#include "media_control.h"
 #include "device_combine.h"
 #include "rf_proto.h"
 
@@ -801,7 +802,11 @@ static int device_config_users(const char *dev_id, cJSON *users) {
                 cJSON_ArrayForEach(e, f) if (names_device(e, dev_id)) used = 1;
             } else if (cJSON_IsObject(f) || cJSON_IsArray(f)) {
                 used = tree_uses_device(f, dev_id);
-            } else if (strcmp(f->string, "deviceId") == 0) {
+            } else if (strcmp(f->string, "deviceId") == 0
+#if HARMONY_NOW_PLAYING_V2
+                       || strcmp(f->string, "mediaDevice") == 0
+#endif
+                       ) {
                 used = names_device(f, dev_id);
             }
             if (used) cJSON_AddItemToArray(fields, cJSON_CreateString(f->string));

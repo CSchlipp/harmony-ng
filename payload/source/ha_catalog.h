@@ -19,6 +19,7 @@
  */
 
 #include "cJSON.h"
+#include "media_control.h"
 #include <stddef.h>
 
 #ifdef __cplusplus
@@ -55,6 +56,10 @@ void ha_id_text(const cJSON *dev, char *out, size_t out_sz);
 cJSON *ha_find_device(cJSON *devices_root, const char *id);
 /* Its command whose ha.key is key, NULL when none */
 cJSON *ha_find_command(const cJSON *dev, const char *key);
+#if HARMONY_NOW_PLAYING_V2
+/* First exported command whose "control" equals control (docs/NOW_PLAYING_DESIGN.md 3), else NULL */
+cJSON *ha_find_command_by_control(const cJSON *dev, const char *control);
+#endif
 
 /* ------------------------------------------------------------------------------------------ */
 /* Ids: haNextId and haRetiredIds (12.2 "Ids are not reused"), owned by the caller */

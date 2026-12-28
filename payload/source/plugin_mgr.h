@@ -2,6 +2,7 @@
 #define HARMONY_PLUGIN_MGR_H
 
 #include "cJSON.h"
+#include "media_control.h"
 #include <stddef.h>
 #include <string.h>
 #include <strings.h>
@@ -87,6 +88,10 @@ int plugin_mgr_is_running(const char *plugin_id);
 
 /* 1 when the installed plugin declares "on_demand": true (in-memory cache, zero flash I/O) */
 int plugin_mgr_is_on_demand(const char *plugin_id);
+#if HARMONY_NOW_PLAYING_V2
+/* 1 when the installed plugin declares "media_source" in manifest "capabilities" (cached in RAM) */
+int plugin_mgr_is_media_source(const char *plugin_id);
+#endif
 
 /* Told once when a queued command never reaches its plugin, with the req_id and seq of its send. On
    the worker's thread or that of a disable, uninstall or shutdown, without a lock of plugin_mgr. */

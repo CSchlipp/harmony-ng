@@ -252,6 +252,9 @@ typedef struct {
     int on_demand;
     int enabled;
     int runnable; /* built for this Hub, and its program is there */
+#if HARMONY_NOW_PLAYING_V2
+    int media_source; /* manifest "capabilities" contains "media_source" */
+#endif
 } plugin_meta_t;
 static plugin_meta_t s_meta[MAX_PLUGIN_META];
 static int s_meta_ready = 0;
@@ -759,6 +762,18 @@ static int meta_read_disk(const char *id, plugin_meta_t *m) {
         m->on_demand = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "on_demand")) ? 1 : 0;
         m->runnable = platform_ok(manifest_platform(root)) && access(exe, X_OK) == 0;
     }
+#if HARMONY_NOW_PLAYING_V2
+    const cJSON *caps = cJSON_GetObjectItemCaseSensitive(root, "capabilities");
+    if (cJSON_IsArray(caps)) {
+        const cJSON *ci = NULL;
+        cJSON_ArrayForEach(ci, caps) {
+            if (cJSON_IsString(ci) && ci->valuestring && strcmp(ci->valuestring, "media_source") == 0) {
+                m->media_source = 1;
+                break;
+            }
+        }
+    }
+#endif
     cJSON_Delete(root);
     return 0;
 }
@@ -833,6 +848,13 @@ int plugin_mgr_is_on_demand(const char *plugin_id) {
     plugin_meta_t m;
     return meta_get(plugin_id, &m) && m.on_demand;
 }
+
+#if HARMONY_NOW_PLAYING_V2
+int plugin_mgr_is_media_source(const char *plugin_id) {
+    plugin_meta_t m;
+    return meta_get(plugin_id, &m) && m.media_source;
+}
+#endif
 
 static int meta_is_enabled(const char *plugin_id) {
     plugin_meta_t m;
