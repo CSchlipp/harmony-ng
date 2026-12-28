@@ -618,8 +618,8 @@ A command of `default_commands` or `optional_commands` may describe a control in
 | Field | For | Values |
 | :--- | :--- | :--- |
 | `kind` | both | `slider` or `select`. A command without `kind` is a plain button and works as before. |
-| `stateField` | both | The field of the [state datagram](#optional-device-state-datagram-to-harmony_hub_socket) the control shows. `slider`: `level` (default) or `volume`. `select`: `mode` or `fan_mode`; without it the control is drawn without a state, like `Vane` above. |
-| `range`, `step`, `unit` | `slider` | All three or none. `range` is two numbers from -999 to 9999, the lower one first; `step` is what one press of "+" adds, from a thousandth of the range to all of it; `unit` is 1 to 15 bytes of text. Fractions are allowed in `range` and `step`. A slider without them is a percentage: whole numbers from 0 to 100. A percentage, with `level` or `volume`, may have exactly `"range": [0, 100]` without `step` and `unit`. It means the same, and an older Hub then still checks the value. Any other `range`, and every `step` or `unit`, is refused on a slider with `volume`. |
+| `stateField` | both | The field of the [state datagram](#optional-device-state-datagram-to-harmony_hub_socket) the control shows. `slider`: `level` (default), `volume` or `none`. `select`: `mode`, `fan_mode` or `none` (default). A control with `none` is drawn without a state, like `Vane` above. Each field other than `none` may appear only once in `default_commands` and `optional_commands` together, else the install is refused: give a second slider, such as a timer or the bass, `"stateField": "none"`. |
+| `range`, `step`, `unit` | `slider` | All three or none. `range` is two numbers from -999 to 9999, the lower one first; `step` is what one press of "+" adds, from a thousandth of the range to all of it; `unit` is 1 to 15 bytes of text. Fractions are allowed in `range` and `step`. A slider without them is a percentage: whole numbers from 0 to 100. A percentage, whatever its `stateField`, may have exactly `"range": [0, 100]` without `step` and `unit`. It means the same, and an older Hub then still checks the value. Any other `range`, and every `step` or `unit`, is refused on a slider with `volume`. |
 | `options` | `select` | **Required.** 1 to 16 distinct texts of 1 to 31 bytes. |
 
 Texts have no `<`, `>` or control characters. The Hub refuses the install of a manifest that breaks one of these rules. It also refuses a `kind` on a sequence (`macroSteps`) and together with `irKeyCode`, since an infrared code cannot carry the value.
@@ -628,6 +628,7 @@ The manifest is the only source of these fields: the Hub looks them up by the co
 
 - The `keyCode` of an entry with a `kind` may appear only once in `default_commands` and `optional_commands` together, else the install is refused. An entry without a `keyCode` counts as `PLUGIN:<id>:<name>`, the code the web app gives its command. Plain buttons may still share a `keyCode`.
 - The `range` of an entry with a `kind` is not copied to the device, unlike that of a plain command. One that an older version stored there is ignored.
+- A client does not have to read the manifest, which needs the admin role: the Hub adds the fields to the command in `GET /api/devices` and `GET /api/inventory` (`docs/API.md` 3.1).
 
 ##### What the plugin receives
 A slider sends `value`, a select sends `option`:
@@ -639,6 +640,7 @@ A slider sends `value`, a select sends `option`:
 
 - `value` is in the slider's **own unit**, 21.5 for 21.5 °C, not 0 to 1. The Hub has moved it to the nearest step, counted from the start of the range. It can have a fraction, so read it as a decimal number. A percentage is always a whole number: 35.4 arrives as 35.
 - `option` is the text exactly as in `options`.
+- `action` is always `tap`: a command with a `kind` arrives once, without a `release`, also from a key that is held.
 - The Hub refuses a value outside the range, an option that is not in the list, and a send without a value. The plugin gets no datagram then.
 
 ##### `range` with and without `kind`
