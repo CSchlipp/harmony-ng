@@ -333,6 +333,8 @@ int main(void) {
     g_remote_versions[0].config_version = (uint8_t)g_config_version;
     version_report(RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER | RF_CAP9_HA_CLIMATE);
     CHECK(g_config_version == raised + 3, "and that one not again");
+    version_report(RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER | RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES);
+    CHECK(g_config_version == raised + 4, "RF_CAP9_ACT_PAGES from an updated remote raises the config version");
 
     /* the saved config version (rf_config_version_load()): raised once at the start of a hub_rf that
        pushes something new, whichever remote or hub_rf ran before */
