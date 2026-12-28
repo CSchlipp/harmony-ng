@@ -2528,6 +2528,17 @@ const it: Catalog = {
     name_required: 'Dai un nome all’attività.',
     order: 'Ordine di visualizzazione',
     order_hint: 'I numeri più bassi vengono prima, anche sui telecomandi.',
+    page: 'Pagina sul telecomando',
+    page_hint_first:
+      'Per esempio Film: dà pagine tue all’elenco delle attività di un telecomando con touchscreen. Attiva «Pagine separate» sul telecomando.',
+    page_hint_none: 'Senza pagina è sulla prima, {page}.',
+    page_hint:
+      'Fino a {max} pagine, sui telecomandi con touchscreen in cui «Pagine separate» è attivo.',
+    page_hint_full: 'Ci sono già {max} pagine, quindi sarebbe sulla prima, {page}.',
+    page_hint_pushes_out:
+      'C’è posto solo per {max} pagine: {page} non verrebbe mostrata e le sue attività sarebbero sulla prima, {first}.',
+    page_too_long: 'Questo nome è troppo lungo per il telecomando.',
+    pages_used: 'Pagine in uso',
     more_icons: 'Altre icone',
     icon: 'Icona',
     power_order: 'Ordine di accensione',
@@ -2741,6 +2752,7 @@ const it: Catalog = {
     },
     inputs: 'Ingressi',
     problem_name_missing: 'L’attività non ha un nome.',
+    problem_page_too_long: 'Il nome della pagina è troppo lungo.',
     problem_device_missing:
       'Il dispositivo {device} non è più sull’Hub: rimuovilo dai dispositivi.',
     problem_step_device_missing:

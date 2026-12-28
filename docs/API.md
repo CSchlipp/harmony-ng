@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -163,7 +163,7 @@ use it to decide whether an install or update fits.
     12.2, and the fields `mode`, `fan_mode` and `temperature` on `device_state` entries, 13.4 and 13.5),
     `device_state_audio` (`volumeText`, `soundMode` and `signal` on `device_state` entries, 13.4 and 13.5),
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
-    the sliders a catalog marks with `by`, 12.2), `backup_secrets` (exports leave the
+    the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6), `backup_secrets` (exports leave the
     passwords and keys out unless `?secrets=1` asks for them, and an import keeps the Hub's, 9.1 and 9.2),
     `fsm` (the steps of a sequence take `complete`, `verify` and `on_fail`, 4.6, and a command `class`, 3.5;
     the device state leaves steps out, 4.6b;
@@ -2889,6 +2889,10 @@ Saves activity configuration with start and stop sequence steps.
     `type`, `icon` or `order`: `{"id": "123456", "name": "Films"}` only renames it. An empty list
     clears a sequence. A Hub up to 4.1.0 clears a sequence and the `deviceIds` left out, and sets a
     `type` left out to `"Custom"`.
+  - `page` (capability `activity_pages`): the page of the activity list it is on, a name of at most 19
+    bytes, on touchscreen remotes with **Activity Pages** on (docs/REMOTE.md). `""` takes it off its page; another value is refused
+    with `400`. `<`, `>`, control characters and the spaces around it are dropped. The pages are in the order of the activities that name them, at most four; an activity
+    without one, or with a fifth, is on the first page. While no activity has one, the pages are Watch and Music.
   - `deviceIds` (also `devices`): the devices of the activity, as a list or as text separated by
     commas. When left out, the list is built from the devices the steps of the two sequences send
     commands to, those in a branch of an `If` step included (4.6c); it stays as stored when the
@@ -6812,7 +6816,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},

@@ -2487,6 +2487,16 @@ const en = {
     name_required: 'Give the activity a name.',
     order: 'Display order',
     order_hint: 'Lower numbers come first, on the remotes too.',
+    page: 'Page on the remote',
+    page_hint_first:
+      'For example Movies: gives the activity list of a touchscreen remote pages of your own. Turn on Activity Pages on the remote.',
+    page_hint_none: 'Without a page it is on the first one, {page}.',
+    page_hint: 'Up to {max} pages, on touchscreen remotes with Activity Pages on.',
+    page_hint_full: 'There are {max} pages already, so it would be on the first one, {page}.',
+    page_hint_pushes_out:
+      'Only {max} pages fit: {page} would not be shown, and its activities would be on the first one, {first}.',
+    page_too_long: 'This name is too long for the remote.',
+    pages_used: 'Pages in use',
     more_icons: 'More icons',
     icon: 'Icon',
     power_order: 'Power-on order',
@@ -2690,6 +2700,7 @@ const en = {
     },
     inputs: 'Inputs',
     problem_name_missing: 'The activity has no name.',
+    problem_page_too_long: 'The name of the page is too long.',
     problem_device_missing: 'Device {device} is no longer on the Hub: remove it from the devices.',
     problem_step_device_missing:
       '{sequence}, step {step}: its device is no longer on the Hub ({command}).',

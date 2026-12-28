@@ -2552,6 +2552,17 @@ const fr: Catalog = {
     name_required: 'Donnez un nom à l’activité.',
     order: 'Ordre d’affichage',
     order_hint: 'Les plus petits nombres passent en premier, sur les télécommandes aussi.',
+    page: 'Page sur la télécommande',
+    page_hint_first:
+      'Par exemple Films : donne des pages à vous à la liste des activités d’une télécommande à écran tactile. Activez « Pages séparées » sur la télécommande.',
+    page_hint_none: 'Sans page, elle est sur la première, {page}.',
+    page_hint:
+      'Jusqu’à {max} pages, sur les télécommandes à écran tactile où « Pages séparées » est activé.',
+    page_hint_full: 'Il y a déjà {max} pages : elle serait donc sur la première, {page}.',
+    page_hint_pushes_out:
+      'Il n’y a de place que pour {max} pages : {page} ne serait pas affichée et ses activités seraient sur la première, {first}.',
+    page_too_long: 'Ce nom est trop long pour la télécommande.',
+    pages_used: 'Pages utilisées',
     more_icons: 'Plus d’icônes',
     icon: 'Icône',
     power_order: 'Ordre d’allumage',
@@ -2766,6 +2777,7 @@ const fr: Catalog = {
     },
     inputs: 'Entrées',
     problem_name_missing: 'L’activité n’a pas de nom.',
+    problem_page_too_long: 'Le nom de la page est trop long.',
     problem_device_missing:
       'L’appareil {device} n’existe plus sur le Hub : retirez-le des appareils.',
     problem_step_device_missing:
