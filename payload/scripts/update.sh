@@ -48,8 +48,6 @@ elif [ "$CMD" = "kpkg-install" ] || [ "$CMD" = "kpkg-remove" ]; then
   KPKG_ARG="${2:-}"
   REPO_ARG="${3:-}"
   TOKEN_ARG="${4:-}"
-elif [ "$CMD" = "icons-back" ]; then
-  ICONS_ARG="${2:-}"
 else
   REPO_ARG="${2:-}"
   TOKEN_ARG="${3:-}"
@@ -804,13 +802,6 @@ plugins_back() {
   return 0
 }
 
-# icons_back_or_gone [undo]: the last try. What does not fit now is gone, and the log says so.
-icons_back_or_gone() {
-  icons_back "$1" && return 0
-  icons_gone_note
-  rm -f "$ICON_RAM" "$ICON_RAM.link" 2>/dev/null
-}
-
 # prune_www: the web UI files no page loads (bundles of earlier versions: each install brings new
 # hashed names, and build/deploy_hub.py and earlier releases left the old ones). Kept: what
 # index.html names, and what the bundles it names name (their lazy chunks, the wasm). Not when
@@ -851,8 +842,7 @@ prune_www() {
 
 # drop_icons FREE NEED: removes the icon archive when that is what makes an update fit (FREE KB
 # free plus what the archive takes reach NEED KB); 0 when removed. Never for an update that would
-# not fit anyway: its refusal changes nothing. A copy waits in RAM when there is enough
-# (icons_to_ram), and icons_back puts it back once the flash has room again.
+# not fit anyway: its refusal changes nothing.
 # The archive holds Logitech's icons, so no update source publishes it: build/deploy_hub.py
 # builds it on the PC from the official remote firmware and copies it to a Hub that lacks it.
 # Meanwhile the web UIs show the devices and activities without their stock icons.
@@ -863,73 +853,9 @@ drop_icons() {
   case "$2" in ''|*[!0-9]*) return 1 ;; esac
   flash_bytes "$_di" || return 1
   [ $(( $1 + _fb_bytes / 1024 )) -ge "$2" ] || return 1
-  _di_kept=0
-  icons_to_ram "$_di" && _di_kept=1
-  if ! rm -f "$_di" 2>/dev/null; then
-    rm -f "$ICON_RAM" 2>/dev/null
-    return 1
-  fi
-  if [ -L /data/harmony/icons.tar.gz ]; then
-    rm -f /data/harmony/icons.tar.gz 2>/dev/null
-    [ $_di_kept = 1 ] && { echo > "$ICON_RAM.link"; } 2>/dev/null
-  fi
-  if [ $_di_kept = 1 ]; then
-    echo "[*] Not enough room on flash: the icon archive ($_di) waits in RAM during this update."
-  else
-    icons_gone_note
-  fi
-  return 0
-}
-
-# The icon archive in RAM while an update installs (drop_icons), and beside it a mark when its link in
-# /data/harmony went too. A restart loses both.
-ICON_RAM=/tmp/ota_icons.tar.gz
-
-icons_gone_note() {
-  echo "[!] Not enough room on flash: the icon archive ($(icons_dest)) was removed for this update. To put it back, run build/deploy_hub.py from a PC once there is room (it builds the archive from the official remote firmware), for example after moving the data to a USB stick."
-}
-
-# icons_to_ram FILE: a checked copy of the archive in ICON_RAM; 1, with none left, when RAM cannot
-# hold it with PLUGIN_RAM_SPARE_KB to spare or the copy failed
-icons_to_ram() {
-  _it_kb=$(wc -c < "$1" 2>/dev/null)
-  _it_ram=$(ram_free_kb)
-  case "$_it_kb" in ''|*[!0-9]*) return 1 ;; esac
-  case "$_it_ram" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$_it_ram" -ge $((_it_kb / 1024 + PLUGIN_RAM_SPARE_KB)) ] || return 1
-  if ! cp "$1" "$ICON_RAM" 2>/dev/null || ! cmp -s "$1" "$ICON_RAM"; then
-    rm -f "$ICON_RAM" 2>/dev/null
-    return 1
-  fi
-  return 0
-}
-
-# icons_back [undo]: the archive in RAM goes back on flash when it fits there with the reserve (undo,
-# after a failed update or going back from a trial: without it when no trial is still kept, as the
-# archive was there before). 1, with the copy still in RAM, when it does not. An archive that is
-# there meanwhile (the package's) stays.
-icons_back() {
-  [ -f "$ICON_RAM" ] || return 0
-  _ib_d=$(icons_dest)
-  if [ ! -e "$_ib_d" ]; then
-    _ib_kb=$(wc -c < "$ICON_RAM" 2>/dev/null)
-    _ib_free=$(flash_free_kb "${_ib_d%/*}")
-    _ib_res=0
-    { [ "$1" = undo ] && [ ! -f "$TRIAL_PREV/list" ]; } || _ib_res=$(flash_reserve_kb)
-    case "$_ib_kb" in ''|*[!0-9]*) return 1 ;; esac
-    case "$_ib_free" in ''|*[!0-9]*) return 1 ;; esac
-    case "$_ib_res" in ''|*[!0-9]*) return 1 ;; esac
-    [ "$_ib_free" -ge $((_ib_kb / 1024 + 1 + _ib_res)) ] || return 1
-    if ! cp "$ICON_RAM" "$_ib_d.new" 2>/dev/null || ! cmp -s "$ICON_RAM" "$_ib_d.new" ||
-       ! chmod 644 "$_ib_d.new" 2>/dev/null || ! mv -f "$_ib_d.new" "$_ib_d" 2>/dev/null; then
-      rm -f "$_ib_d.new" 2>/dev/null
-      return 1
-    fi
-    [ -f "$ICON_RAM.link" ] && [ ! -e /data/harmony/icons.tar.gz ] &&
-      ln -sf "$_ib_d" /data/harmony/icons.tar.gz 2>/dev/null
-    echo "[+] The icon archive is back on flash."
-  fi
-  rm -f "$ICON_RAM" "$ICON_RAM.link" 2>/dev/null
+  rm -f "$_di" 2>/dev/null || return 1
+  [ -L /data/harmony/icons.tar.gz ] && rm -f /data/harmony/icons.tar.gz 2>/dev/null
+  echo "[!] Not enough room on flash: the icon archive ($_di) was removed for this update. To put it back, run build/deploy_hub.py from a PC once there is room (it builds the archive from the official remote firmware), for example after moving the data to a USB stick."
   return 0
 }
 
@@ -1145,12 +1071,7 @@ install_room_check() {
         _rc_free=$(flash_free_kb "$([ "$_rc_part" = cache ] && echo /cache/bin || echo /data/harmony)")
         _rc_need=$(room_need_kb "$_rc_pkg" "$_rc_part" "$_rc_mode")
         case "$_rc_free" in ''|*[!0-9]*) continue ;; esac
-        case "$_rc_need" in ''|*[!0-9]*)
-          _rc_gone="was removed (see above)"
-          [ -f "$ICON_RAM" ] && _rc_gone="goes back on flash"
-          echo "[-] Could not measure the flash space the update needs. The icon archive $_rc_gone; nothing else was changed. Restart the Hub and run the update again."
-          return 1 ;;
-        esac
+        case "$_rc_need" in ''|*[!0-9]*) echo "[-] Could not measure the flash space the update needs. The icon archive was removed (see above); nothing else was changed. Restart the Hub and run the update again."; return 1 ;; esac
         [ "$_rc_free" -ge "$_rc_need" ] && continue
       fi
     fi
@@ -2359,10 +2280,6 @@ apply_exit() {
   if [ "$1" != 0 ]; then
     [ -e /tmp/harmony_kernel_step ] && return 0
     plugins_back
-    # before the failure is recorded: from then on another update may start, and the Hub looks as if
-    # it may be unplugged. What does not fit yet comes later (apply_locked)
-    rm -f /cache/kernel6/rootfs.sqfs.new 2>/dev/null
-    icons_back undo
     led_restore
     echo "[-] The software update ended with exit code $1."
     set_update_state failed
@@ -2469,9 +2386,8 @@ do_apply() {
 
   echo "[*] Updating Hub from v${LOCAL_VER} to v${NEW_VER}..."
   led_updating
-  # plugin programs and the icon archive an earlier run left in RAM (killed before it put them back)
+  # plugin programs an earlier run left in RAM (killed before it put them back)
   plugins_back
-  icons_back undo
 
   # The Linux 6.18 system image first: its download, check and room before anything is installed
   # files no page loads take room the checks below would miss (kernel6_fetch, install_room_check)
@@ -2867,19 +2783,9 @@ do_apply() {
   wait_activity_switch
   # Plugin programs moved to RAM go back with the services stopped: until the old programs exit,
   # the flash they took is not free again (the new ones were written beside them)
-  # The icon archive last. During a trial the old programs stay on flash also once they stopped
-  # (keep_previous): without a reboot the copy in RAM waits for its end (update_trial.sh). A reboot
-  # loses the copy, so it goes back now or not at all.
-  _da_trial=0
-  [ -f "$TRIAL_PREV/list" ] && _da_trial=1
-  if [ -f "$PLUGIN_MARK" ] || { [ -f "$ICON_RAM" ] && [ $_da_trial = 0 ]; }; then
+  if [ -f "$PLUGIN_MARK" ]; then
     [ -x /data/harmony/init.sh ] && /data/harmony/init.sh stop >/dev/null 2>&1 </dev/null
     plugins_back
-  fi
-  if [ $_da_trial = 1 ] && [ "$K6_REBOOT" != 1 ]; then
-    [ -f "$ICON_RAM" ] && echo "[*] The icon archive goes back on flash once this version has proved to work."
-  else
-    icons_back_or_gone
   fi
   # As build/deploy_hub.py: restarting the services loads the new files, no reboot needed (an
   # update has no kernel modules; a new rcS.local and the network boot itself wait for the next
@@ -2890,8 +2796,6 @@ do_apply() {
     echo "[+] Update to v${NEW_VER} applied successfully. Restarting Hub services..."
     rm -f /tmp/harmony_stop "$HUB_LED_BUSY" 2>/dev/null || true
     restart_services
-    # (a trial that could not begin, for want of room for the settings, does not end either)
-    [ -f "$TRIAL_PREV/list" ] || icons_back_or_gone
     return 0
   fi
   echo "[+] Update to v${NEW_VER} applied successfully. Initiating safe Hub reboot..."
@@ -3152,11 +3056,8 @@ apply_locked() {
     # died inside the kernel step: the lock stays until a running writer ended
     [ -e /tmp/harmony_kernel_step ] && kernel6_killed
     # the EXIT trap (apply_exit) recorded the failure, unless it was skipped (kill -9) or left it
-    # for after the kernel step: put the archive back before the state says failed (a retry can
-    # start from then on), then the state first, then the flag (never "idle" in between)
+    # for after the kernel step: the state first, then the flag (never "idle" in between)
     if ! grep -q '^state=failed' "$UPDATE_STATE" 2>/dev/null; then
-      rm -f /cache/kernel6/rootfs.sqfs.new 2>/dev/null
-      icons_back undo
       echo "[-] The software update ended with exit code $_rc."
       set_update_state failed
     fi
@@ -3174,14 +3075,6 @@ apply_locked() {
       rm -rf "$STAGE_DIR.new" 2>/dev/null
     else
       stage_drop
-    fi
-    # the staged copies are gone: the icon archive fits again (if not, the trial or next run tries again)
-    if ! icons_back undo; then
-      if [ -f "$TRIAL_PREV/list" ]; then
-        echo "[!] The icon archive waits in RAM until the trial ends or the next update run; a restart of the Hub loses it."
-      else
-        echo "[!] The icon archive waits in RAM until the next update run; a restart of the Hub loses it."
-      fi
     fi
   fi
   rm -rf "$APPLY_LOCK" 2>/dev/null
@@ -4014,18 +3907,6 @@ case "$CMD" in
     _rc=$?
     rm -rf "$APPLY_LOCK" 2>/dev/null
     exit $_rc
-    ;;
-  icons-back)
-    # the end of a trial (update_trial.sh). An update that runs puts the archive back itself;
-    # do not take the lock (an update request during the copy would see it and stay "updating").
-    if ! apply_lock_owner_runs; then
-      _ib_arg=""
-      [ "$ICONS_ARG" = undo ] && _ib_arg=undo
-      if ! icons_back "$_ib_arg" && ! apply_lock_owner_runs; then
-        icons_gone_note
-        rm -f "$ICON_RAM" "$ICON_RAM.link" 2>/dev/null
-      fi
-    fi
     ;;
   elite|remote)
     do_remote_ota "$SLOT_ARG"

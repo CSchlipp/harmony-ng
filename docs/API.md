@@ -1007,17 +1007,13 @@ Returns running version, commit hash, build date, architecture, and whether an u
   partitions), neither is downloaded, staged or written, and the update ends with the services
   restart instead of a reboot. A release has the image of the one before when neither the Hub
   system's sources, the sources of `hub_util` (`http_util.c`, `wifi_config.c` and the others) nor
-  `update.sh` changed. The installed version's script updates the Hub, so this
-  and the copy of the icon archive in RAM (below) work from the update after the one that brings them.
+  `update.sh` changed. The installed version's script updates the Hub, so this works from the
+  update after the one that brings it.
   **Room**: every room check keeps four erase blocks of the flash free beyond its estimate (256 KB
   on the Hub): JFFS2 needs them for its garbage collection, and a write into them fails although
   `df` still shows free space. Before measuring, the update removes the web UI files no page loads
   (bundles left by earlier installs). When the update still does not fit and removing the icon
   archive (`/cache/icons.tar.gz`, about 2 MB) makes it fit, that archive goes, and the log says so.
-  With enough free RAM a copy waits there and goes back to flash after a failed update, before it is
-  reported as failed. After a good one the previous programs keep their room until the new version
-  has proved to work: the copy goes back then. An update that ends with a reboot (a new system
-  image) loses the copy when it does not fit before, and the log says so.
   It is decided once, with the system image and the package both counted: a system image that fits
   only without the archive waits in RAM until the package's room check, and is copied to flash
   only after it.
