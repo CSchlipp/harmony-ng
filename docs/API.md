@@ -161,6 +161,7 @@ use it to decide whether an install or update fits.
     `range`, 12.2, and the fields `color_temp` and `hue` on `device_state` entries, 13.4 and 13.5),
     `ha_climate` (thermostats: `stateField` `mode` and `fan_mode`, a target's `range`, `step` and `unit`,
     12.2, and the fields `mode`, `fan_mode` and `temperature` on `device_state` entries, 13.4 and 13.5),
+    `device_state_audio` (`volumeText`, `soundMode` and `signal` on `device_state` entries, 13.4 and 13.5),
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
     the sliders a catalog marks with `by`, 12.2), `backup_secrets` (exports leave the
     passwords and keys out unless `?secrets=1` asks for them, and an import keeps the Hub's, 9.1 and 9.2),
@@ -1436,9 +1437,17 @@ and keys), `hideInDevicesTab` (true leaves the device out of the Devices tab of 
 and of the device list on the Remote tab of `app/ui`; the physical remote and the device editor
 still list it), `powerOnSequence`, `powerOffSequence`, and for a Bluetooth device `bdaddr`
 (older name `btHost`), `btAutoReconnect` (default on), `btReconnectDurationSec` (how long the Hub
-tries to connect the host after a command, in seconds; 0 or not set: as long as the activity runs),
-`btReconnectDelaySec`, `btTriggerDeviceId` and `btTriggerCommandName`. The MQTT pulse length is
+tries to connect the host, in seconds; 0 or not set: as long as the activity runs, but at most 120 s
+when the start of the activity or Help (4.11) asks for it, by one of its steps, a Connect step or a key
+included, or at the `Switched` point; a key or command to the device later, Connect included, tries
+again for the time that is set, else without a limit), `btReconnectDelaySec`, `btTriggerDeviceId` and `btTriggerCommandName`. The MQTT pulse length is
 `mqttPulseMs` (milliseconds, default 1000); only `POST /api/device-mqtt-test` also takes `mqttPulse`.
+With `btAutoReconnect` on, the Hub connects the host when an activity that uses the device becomes
+the current one, and after a command to the device. Help, a restart of the activity and asking for
+the running activity again connect a host that is not connected as well. A device with a
+`btTriggerCommandName` waits for that command instead, which may be a step of the start itself; a
+step counts only in an activity that uses the device. A power off during `btReconnectDelaySec` ends the
+wait, and the host is not connected. A command to the device itself connects its host too.
 A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` reads it by
 `bdaddr` from `devices.json` before it connects to the host):
 
@@ -3717,7 +3726,8 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
     form `F<carrier>P...S...` of 5.2a) given here is sent as that keycode.
 - **`live`** (optional, default `false`): `true` marks a person's press (a remote view, a
   Bluetooth remote). It is sent like a key from a remote: without the gaps between commands
-  (`interKeyDelay`, `interDeviceDelay`), and for an HTTP or TCP device it is dropped when it
+  (`interKeyDelay`, `interDeviceDelay`). It does not wait for an infrared code on air, unless it
+  is an infrared command itself. For an HTTP or TCP device it is dropped when it
   waited too long in the send queue, and may take the place of a live key over 1 s old when the
   queue is full (3.9). Leave it out for automations: their commands wait their turn and go out.
 - **`origin`**, **`slot`**, **`button`** (optional): who sent the command, for the `device_command`
@@ -4108,7 +4118,10 @@ the active plugin's `remote_definition.pairing`.
 
 Keys go through the Bluetooth remote map (`POST /api/remote-mapping-save`). A `classic:<button>`
 entry takes priority over the shared `<button>` entry (matching `classic_input.scoped_mapping` in
-`GET /api/bt-status`). Button names come from the active plugin's manifest, not the Hub (for
+`GET /api/bt-status`). A `classic:<button>` binding and the `classic:*` passthrough send what a
+shared entry sends (`origin`, `button`, the binding's `value`) and give the same button events
+(10.13). The remote is an input of its own: its keys do not end a key held on the BLE remote. With
+more than one Bluetooth adapter (6.10) the `default` one takes this remote. Button names come from the active plugin's manifest, not the Hub (for
 example, the `ps3-bd-remote` manifest maps `0x5d` to `back` and `0x0e` to `return`). Admin only,
 like `/api/bt-pairing`.
 
@@ -4524,7 +4537,7 @@ one `hub_btstack`, on `hci0`, exactly as before.
 (`/tmp/hub_btstack-usb1.sock`, `/tmp/hub_btstack_status-usb1.json`, `/tmp/bthid_input-usb1`,
 `/tmp/hub-btstack-usb1.log`) and `/data/harmony/bt/<id>/` for the files of `/data/harmony`
 (`btstack_keys.tlv`, `bthid_host_target`, `bt_host_profiles`, `bt_remote_target`,
-`bt_bd_addr.conf`). An instance only reconnects the hosts routed to it, and only the instance
+`bt_bd_addr.conf`, `bt_classic_input`). An instance only reconnects the hosts routed to it, and only the instance
 with the BLE remote looks for it. With more than one adapter the status file (6.1) also has
 `instance`, `hci`, `addr` (the controller's address), `manufacturer` (its company id, `-1` before
 the controller is up) and `roles` (a list), and the replies say whose they are (6.9).
@@ -4545,7 +4558,7 @@ With more:
 
 Plugins keep sending `adv`, `adv_listen` and `bt_page` to `/tmp/hub_btstack.sock` (PLUGINS.md):
 the `default` instance hands each one it does not have the role for to the instance that has it
-(its log says so). `bt_reconnect.sh <target> [duration] [delay] [instance]` takes the instance as
+(its log says so). `bt_reconnect.sh <target> [duration] [delay] [instance] [once]` takes the instance as
 its fourth argument.
 
 `GET /api/bt-status` (6.1) and the `bt_status` event are every instance's status in one object:
@@ -5334,7 +5347,8 @@ library against the remote's), stages it in `/tmp`, and hub_rf sends it over the
 - `202` `{"ok": true, "status": "started", "id", "name", "type", "version", "size", "unpacked",
   "expected_seconds"}`: follow it with `GET /api/remote-plugins/progress`.
 - `409` `{"status": "needs_acceptance", "permissions": [...], "sensitive": [...]}`: an app asks for
-  permissions; show them and send again with `accept_permissions`.
+  permissions; show them and send again with `accept_permissions`. With `plugin.call` among them,
+  `plugins` lists the Hub plugins the app asks.
 - `400` a package the checks refuse (`error` says which; an archive with a link, a `../` or an
   absolute name is refused before the Hub unpacks it), `403` an app with authentication off,
   `409` the remote cannot take it (stock kernel, older firmware, another transfer), or a catalog
@@ -6792,7 +6806,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},
@@ -7902,7 +7916,8 @@ on the main loop blocks at all:
 - The same order and gaps as any other command: the 90 ms duplicate filter (a tap or press
   refused with `503` before it went out does not count as the first), `interKeyDelay` and
   `interDeviceDelay` for senders that are not live, and one send at a time, so the commands of a
-  device reach the bridge in the order they were sent.
+  device reach the bridge in the order they were sent. Only a live one does not wait for an
+  infrared code on air.
 - `hold` of a command that neither has the class `step` nor was pressed with a `by` that repeats
   ("Steps", above) sends nothing, and so does a `hold` with no held
   key (no `press` before it, or after the `release`). A held key the bridge never answers sends
@@ -8224,6 +8239,7 @@ A reporter sends the state of every device it reports in one object:
 | `volume`, `muted`, `playing`, `app` | 0 to 1, bool, `playing` / `paused` / `idle`, string up to 32 bytes; each may be null or left out |
 | `title`, `artist`, `album` | string up to 127 bytes each (capability `device_state_media`), UTF-8 text without control characters; each may be null or left out |
 | `elapsed`, `duration` | integer seconds from 0 to 2147483647 (capability `device_state_media`); each may be null or left out. `elapsed` is stored with the Hub's wall-clock timestamp `elapsedAt` (ms, output only, null when `elapsed` is null or the Hub clock is unset) so clients extrapolate `elapsed + (now - elapsedAt) / 1000` while `playing` is `playing`. A report whose only change is smooth `elapsed` progression updates the stored value without sending a `device_state` event or republishing retained MQTT; a jump of more than 2 s from the extrapolated position (or a `playing` / track / presence change) sends an event. `duration` may be null for live streams or radio, and `elapsed` is not restricted against `duration` |
+| `volumeText`, `soundMode`, `signal` | the device's own words for its volume, up to 11 bytes (`"45.5"`, `"-34 dB"`), its sound mode, up to 23 bytes (`"A.F.D. Multi"`, `"Stereo"`), and the signal it receives, up to 23 bytes (`"Dolby D+ 5.1"`) (capability `device_state_audio`); each may be null or left out. A value that is not a string, too long or not UTF-8 text without control characters is stored as null; the rest of the entry is applied. A remote with a screen shows them, with `volume`, `muted` and `input`, for the device its volume keys reach in the running activity |
 | `level` | 0 to 1 (brightness, position or speed; a cover's position: 0 closed, 1 fully open; a thermostat's target within the `range` of its `slider`, 12.2, also while it is off); may be null or left out |
 | `color_temp`, `hue` | 0 to 1 each (capability `ha_light_color`), a light's white (0 the warmest, 1 the coldest) and colour (0 to 1 for 0 to 360 degrees); each may be null or left out. A light shows one of them: the reporter fills in the one its `color_mode` names and sends null for the other, since Home Assistant can give an `hs_color` for a light in white too. A light with only colours names no white: there a colour close to a white Home Assistant mixes is sent as that `color_temp`. A colour without saturation has no `hue`: null |
 | `mode`, `fan_mode` | string of 1 to 31 bytes each (capability `ha_climate`), a thermostat's mode and fan speed: one of the `options` of its `select` with that `stateField` (12.2); each may be null or left out. A thermostat whose mode is off reports `power` `off`; one with any other mode reports `on` |
@@ -8356,7 +8372,7 @@ Rules (design section 5.2):
    (13.1). Two Home Assistant instances reporting the same device are not supported; the bridge
    already takes one instance (12.1).
 8. **Display fields do not drive anything.** `volume`, `muted`, `playing`, `app`, `level`,
-   `color_temp`, `hue`, `mode`, `fan_mode`, `temperature`, `title`, `artist`, `album`, `elapsed`, `elapsedAt`, `duration` and `commands` are for the interfaces; only `available`, `power`
+   `color_temp`, `hue`, `mode`, `fan_mode`, `temperature`, `title`, `artist`, `album`, `elapsed`, `elapsedAt`, `duration`, `volumeText`, `soundMode`, `signal` and `commands` are for the interfaces; only `available`, `power`
    and `input` will be used by the activity engine.
 
 The reporter maps its own vocabulary to these fields (for a Home Assistant media player,
@@ -8373,6 +8389,7 @@ platforms or service names.
   {"device": "3", "source": "ha", "available": true, "power": "on", "input": "HDMI 2",
    "volume": 0.35, "muted": false, "playing": "playing", "app": "Netflix", "level": null,
    "color_temp": null, "hue": null, "mode": null, "fan_mode": null, "temperature": null, "title": "Pilot", "artist": null, "album": null, "elapsed": 42, "elapsedAt": 1764770004000, "duration": 2700,
+   "volumeText": null, "soundMode": null, "signal": null,
    "since": 1764770000, "age": 4},
   {"device": "5", "source": "bt_link", "available": true, "power": "off", "input": null,
    "since": 1764768800, "age": 1210}
@@ -8388,7 +8405,7 @@ platforms or service names.
   on its monotonic clock: `since` is the same at every read until the entry changes, and moves
   only when the Hub clock steps by more than a second. It goes from null to a number when the
   clock is set; that alone sends no event.
-- Display fields are present for `ha` and `plugin` sources only, always all sixteen (null when the
+- Display fields are present for `ha` and `plugin` sources only, always all nineteen (null when the
   reporter did not send them).
 - `commands` (13.4, capability `device_state_commands`) is present only when the reporter gave
   command states: an object by command name, each `{"power": "on", "level": 0.45}` (`level` null
@@ -8403,6 +8420,7 @@ because it did not change, and null means not known.
  "devices": [{"device": "3", "source": "ha", "available": true, "power": "off", "input": null,
               "volume": null, "muted": null, "playing": null, "app": null, "level": null,
               "color_temp": null, "hue": null, "mode": null, "fan_mode": null, "temperature": null, "title": null, "artist": null, "album": null, "elapsed": null, "elapsedAt": null, "duration": null,
+              "volumeText": null, "soundMode": null, "signal": null,
               "since": 1764770004, "age": 0}]}
 ```
 
@@ -8439,7 +8457,9 @@ Optional media metadata fields (capability `device_state_media`) extended 1.2, 1
 `docs/PLUGINS.md` and `docs/openapi.yaml` with `title`, `artist`, `album`, `elapsed`, `elapsedAt` (output only)
 and `duration` on `device_state` entries. A light's white and colour (capability `ha_light_color`)
 extended 1.2, 10.14, 12.2, 12.3, 13.4, 13.5 and `docs/openapi.yaml`; thermostats (capability `ha_climate`)
-extended the same and 12.6. The command states (capability
+extended the same and 12.6.
+The sound fields (capability `device_state_audio`) extended 1.2, 10.14, 13.4, 13.5, `docs/PLUGINS.md` and
+`docs/openapi.yaml` with `volumeText`, `soundMode` and `signal`. The command states (capability
 `device_state_commands`) extended 1.2, 10.14, 13.4, 13.5, `docs/PLUGINS.md` and `docs/openapi.yaml` with `commands`.
 
 ## 14. Device commands (roadmap 3.7)

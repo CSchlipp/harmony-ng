@@ -2252,6 +2252,14 @@ const it: Catalog = {
     command_missing: 'Il dispositivo non ha un comando con questo nome.',
     invalid: 'Correggi prima gli ingressi.',
   },
+  device_links: {
+    title: 'Dispositivi collegati',
+    help: 'Collega i dispositivi che lavorano insieme, come un televisore e la sua soundbar. I loro plugin possono così usare lo stato dell’altro. Un collegamento non accende né spegne mai un dispositivo.',
+    add: 'Collega un dispositivo',
+    remove: 'Rimuovi',
+    pick_title: 'Collega a {name}',
+    none: 'Non ci sono altri dispositivi.',
+  },
   device_settings: {
     details: 'Dettagli',
     name: 'Nome',
@@ -2378,7 +2386,8 @@ const it: Catalog = {
       'Avvia l’associazione, poi sulla TV o sul box cerca i dispositivi Bluetooth e scegli il nome qui sopra. Una volta associato, l’host è collegato a questo dispositivo.',
     bt_reconnect: 'Riconnessione',
     bt_auto_reconnect: 'Riconnetti da solo',
-    bt_auto_reconnect_detail: 'L’Hub si riconnette all’host quando un comando lo risveglia.',
+    bt_auto_reconnect_detail:
+      'L’Hub si connette all’host quando si avvia un’attività con questo dispositivo e quando gli viene inviato un tasto.',
     bt_identity: 'Identità annunciata',
     bt_identity_help:
       'Quello che l’Hub presenta all’host quando si connette come tastiera: il nome Bluetooth e gli ID produttore e prodotto del suo record SDP Device ID. Lasciare vuoto un campo per il valore predefinito dell’Hub. Modificarli prima di associare o connettere un host al dispositivo.',
@@ -2392,13 +2401,15 @@ const it: Catalog = {
     bt_id_invalid: 'Un ID produttore o prodotto ha da 1 a 4 cifre esadecimali, per esempio 0x000D.',
     bt_trigger: 'Riconnetti dopo',
     bt_trigger_hint:
-      'Il comando che risveglia l’host, come il PowerOn della presa smart a cui è collegato.',
-    bt_trigger_any: 'Qualsiasi tasto inviato a questo dispositivo',
+      'Il comando che risveglia l’host, come il PowerOn della presa smart a cui è collegato. L’Hub attende allora questo comando e non l’avvio dell’attività.',
+    bt_trigger_any: 'L’avvio dell’attività o qualsiasi tasto inviato a questo dispositivo',
     bt_trigger_any_device: '{command} su qualsiasi dispositivo',
     bt_delay: 'Attesa prima di riconnettere (s)',
-    bt_delay_hint: 'Dopo il comando qui sopra. Un tasto inviato al dispositivo riconnette subito.',
+    bt_delay_hint:
+      'Dopo il comando qui sopra. L’avvio dell’attività e un tasto inviato al dispositivo connettono subito.',
     bt_duration: 'Continua a provare per (s)',
-    bt_duration_hint: '0: finché l’attività è in corso.',
+    bt_duration_hint:
+      '0: finché l’attività è in corso, ma al massimo 120 s per la connessione all’avvio dell’attività.',
     calibrate: 'Misura il ritardo',
     calibrate_intro:
       'Spegni il dispositivo, poi avvia: l’Hub invia il comando qui sotto e misura quanto tempo impiega l’host a connettersi.',
@@ -2688,6 +2699,9 @@ const it: Catalog = {
     state_seconds: 'Per al massimo (secondi)',
     state_seconds_hint:
       'Un controllo di rete o Home Assistant può notare un cambiamento con qualche secondo di ritardo.',
+    suggest_wait:
+      'Dopo questo comando l’Hub attende solo {wait} s. Può anche attendere che lo stato del dispositivo mostri «{state}», per {limit} s al massimo. L’attesa fissa resta.',
+    suggest_wait_take: 'Attendi anche lo stato',
     if_it_fails: 'Se non riesce',
     fail_go_on: 'Continua con il passo successivo',
     fail_retry: 'Invialo ancora una volta',
@@ -4019,6 +4033,7 @@ const it: Catalog = {
     permissions_title: 'Consenti a {name} di usare:',
     permissions_sensitive:
       'Alcuni vanno oltre il telecomando: consentili solo ad app di cui ti fidi.',
+    permissions_plugins: 'Interroga questi plugin dell’Hub: {plugins}',
     accept: 'Consenti e installa',
     apps_need_auth: 'Attiva l’accesso sull’Hub prima di installare app.',
     version: 'Versione {version}',

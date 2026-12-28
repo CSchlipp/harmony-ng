@@ -30,6 +30,7 @@ typedef struct {
                              "bN=off" for button entry N, "dD.C=on" for command C of device D;
                              "on45" is on at 45 % */
     int skin;            /* the remote's skin id (0x64 the Ultimate, 0x70 the 950); 0 unknown, drawn as the Elite */
+    const char *receiver; /* LEVEL/MODE/SIGNAL[/INPUT] of the running activity's last device, as if the volume keys reached it (LEVEL "muted" too) */
 } render_options_t;
 
 /* Loads config and assets from o->root and sets up the state o describes */

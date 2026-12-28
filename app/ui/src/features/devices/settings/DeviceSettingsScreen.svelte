@@ -45,6 +45,7 @@
   import PowerSection from './PowerSection.svelte';
   import StateSection from './StateSection.svelte';
   import InputsSection from './InputsSection.svelte';
+  import LinkedDevicesSection from './LinkedDevicesSection.svelte';
   import { hubInputError } from './device-inputs';
 
   /**
@@ -55,7 +56,8 @@
    */
   interface Props extends ScreenProps {
     inventory?: Pick<InventoryStore, 'devices' | 'error' | 'load' | 'follow' | 'device'>;
-    hub?: Pick<HubStore, 'btStatus'> & Partial<Pick<HubStore, 'snapshot' | 'rfStatus'>>;
+    hub?: Pick<HubStore, 'btStatus'> &
+      Partial<Pick<HubStore, 'snapshot' | 'rfStatus' | 'deviceStates'>>;
     http?: Pick<HubHttpClient, 'get' | 'post'>;
     snackbar?: Pick<SnackbarService, 'show'>;
   }
@@ -211,6 +213,7 @@
         bind:form
         inventory={inventory.devices ?? []}
         rules={hasStepRules(hub)}
+        states={hub.deviceStates}
       />
 
       <section aria-labelledby="ds-timing">
@@ -242,6 +245,9 @@
       </section>
 
       <StateSection device={base} {kinds} bind:form />
+      {#if hub.snapshot?.hub.capabilities.includes('linked_devices')}
+        <LinkedDevicesSection device={base} devices={inventory.devices ?? []} bind:form />
+      {/if}
       <InputsSection
         device={base}
         {kinds}

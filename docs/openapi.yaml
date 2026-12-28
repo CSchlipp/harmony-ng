@@ -1770,11 +1770,11 @@ paths:
                 powerOnSequence: {type: array, items: {type: object}}
                 powerOffSequence: {type: array, items: {type: object}}
                 bdaddr: {type: string, description: "Bluetooth host address of a Bluetooth device (older name btHost)"}
-                btAutoReconnect: {type: boolean, default: true, description: "Reconnect the Bluetooth host when a command is sent to it, or when the trigger command is sent"}
-                btReconnectDurationSec: {type: integer, description: "Reconnect attempts last this many seconds (60 when 0 or missing)"}
-                btReconnectDelaySec: {type: integer, description: "Seconds before the reconnect starts after the trigger command (2 when missing)"}
+                btAutoReconnect: {type: boolean, default: true, description: "Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent"}
+                btReconnectDurationSec: {type: integer, description: "The Hub tries to connect the host for this many seconds (0 or missing: as long as the activity runs, at most 120 s for the connect at the activity start)"}
+                btReconnectDelaySec: {type: integer, description: "Seconds before the reconnect starts after the trigger command (2 when missing); a power off meanwhile ends the wait"}
                 btTriggerDeviceId: {type: string, description: "Device whose command starts the reconnect"}
-                btTriggerCommandName: {type: string, description: "Command that starts the reconnect (also deviceId:Command)"}
+                btTriggerCommandName: {type: string, description: "Command that starts the reconnect (also deviceId:Command); as a step of an activity only when that activity uses the device"}
                 btVendorId: {oneOf: [{type: integer, minimum: 0, maximum: 65535}, {type: string, description: "\"0x000D\" (hex) or decimal digits, 0 to 65535"}, {type: "null"}], description: "Vendor id of the Device ID SDP record advertised to this Bluetooth host (docs/API.md 3.2): 0 to 65535, as a number or a string. null, \"\" or left out with no stored value: the Hub default 0x046D; left out, the stored value is kept; a value that cannot be used answers 400"}
                 btProductId: {oneOf: [{type: integer, minimum: 0, maximum: 65535}, {type: string, description: "\"0xC52B\" (hex) or decimal digits, 0 to 65535"}, {type: "null"}], description: "Product id of the Device ID SDP record advertised to this Bluetooth host (docs/API.md 3.2): as btVendorId; default 0xC52B"}
                 btName: {oneOf: [{type: string}, {type: "null"}], description: "Bluetooth name advertised to this host in the GAP name and HID SDP record (docs/API.md 3.2): 1 to 63 bytes of printable text, outer spaces trimmed. null, \"\" or left out with no stored value: the Hub default (\"Harmony Keyboard\", or the name the last pairing used); left out, the stored value is kept; a value that cannot be used answers 400"}
@@ -2936,7 +2936,7 @@ paths:
         - Devices & Commands
       summary: Device state
       description: |
-        The state the Hub keeps for each device that has a state source (docs/API.md section 13): whether it is on (power on, off or unknown), whether the source can see it (available), when that last changed (since, Hub clock seconds, null before the clock is set) and how old the last value is (age, seconds, null before the first one). Only devices whose stateSource is not assumed are listed. Display fields (volume, muted, playing, app, level, color_temp, hue, mode, fan_mode, temperature, title, artist, album, elapsed, elapsedAt, duration) are present for the ha and plugin sources only, always all sixteen; commands (the state of single commands, power and level each) only when the reporter gave some. Open to the user role. Also pushed as the device_state WebSocket event and the retained MQTT <base>/device_state. A ha device is unknown until its reporter sends a report (POST below); a plugin device stays unknown until the plugin protocol has a state datagram.
+        The state the Hub keeps for each device that has a state source (docs/API.md section 13): whether it is on (power on, off or unknown), whether the source can see it (available), when that last changed (since, Hub clock seconds, null before the clock is set) and how old the last value is (age, seconds, null before the first one). Only devices whose stateSource is not assumed are listed. Display fields (volume, muted, playing, app, level, color_temp, hue, mode, fan_mode, temperature, title, artist, album, elapsed, elapsedAt, duration, volumeText, soundMode, signal) are present for the ha and plugin sources only, always all nineteen; commands (the state of single commands, power and level each) only when the reporter gave some. Open to the user role. Also pushed as the device_state WebSocket event and the retained MQTT <base>/device_state. A ha device is unknown until its reporter sends a report (POST below); a plugin device stays unknown until the plugin protocol has a state datagram.
       parameters:
         - name: device
           in: query
@@ -2952,7 +2952,7 @@ paths:
                 ok: true
                 devices:
                   - {device: "5", source: bt_link, available: true, power: "off", input: null, since: 1764768800, age: 1210}
-                  - {device: "9", source: ha, available: false, power: unknown, input: null, volume: null, muted: null, playing: null, app: null, level: null, color_temp: null, hue: null, mode: null, fan_mode: null, temperature: null, title: null, artist: null, album: null, elapsed: null, elapsedAt: null, duration: null, since: 1764768000, age: null}
+                  - {device: "9", source: ha, available: false, power: unknown, input: null, volume: null, muted: null, playing: null, app: null, level: null, color_temp: null, hue: null, mode: null, fan_mode: null, temperature: null, title: null, artist: null, album: null, elapsed: null, elapsedAt: null, duration: null, volumeText: null, soundMode: null, signal: null, since: 1764768000, age: null}
     post:
       tags:
         - Devices & Commands
@@ -2997,6 +2997,9 @@ paths:
                       album: {type: [string, "null"], maxLength: 127, description: "UTF-8 text without control characters; maxLength in bytes"}
                       elapsed: {type: [integer, "null"], minimum: 0, maximum: 2147483647, description: "Playback position in seconds; Hub stamps output-only elapsedAt (wall-clock ms) and suppresses events for smooth progression (<= 2 s drift)"}
                       duration: {type: [integer, "null"], minimum: 0, maximum: 2147483647, description: "Total duration in seconds, or null for live streams/radio"}
+                      volumeText: {type: [string, "null"], description: "Volume on the device's own scale, at most 11 bytes; a longer or invalid text is stored as null"}
+                      soundMode: {type: [string, "null"], description: "Sound mode in the device's words, at most 23 bytes; a longer or invalid text is stored as null"}
+                      signal: {type: [string, "null"], description: "Incoming signal, at most 23 bytes; a longer or invalid text is stored as null"}
                       commands:
                         type: [object, "null"]
                         maxProperties: 24
@@ -6962,7 +6965,7 @@ paths:
         '403':
           description: An app while authentication is off
         '409':
-          description: The remote takes no such plugin, another transfer runs, or the permissions need acceptance (status needs_acceptance, permissions, sensitive)
+          description: The remote takes no such plugin, another transfer runs, or the permissions need acceptance (status needs_acceptance, permissions, sensitive, and plugins when the app asks Hub plugins)
         '413':
           description: Larger than 4 MB (an upload whose body is over 2 MB is refused before)
         '503':
