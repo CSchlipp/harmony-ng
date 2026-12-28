@@ -3202,7 +3202,9 @@
     "device_links.add",
     "device_links.remove",
     "device_links.pick_title",
-    "device_links.none"
+    "device_links.none",
+    "device_links.full",
+    "device_links.other_full"
   ],
   "es": [
     "b25.typing",
@@ -6408,7 +6410,9 @@
     "device_links.add",
     "device_links.remove",
     "device_links.pick_title",
-    "device_links.none"
+    "device_links.none",
+    "device_links.full",
+    "device_links.other_full"
   ],
   "fr": [
     "b25.typing",
@@ -9615,7 +9619,9 @@
     "device_links.add",
     "device_links.remove",
     "device_links.pick_title",
-    "device_links.none"
+    "device_links.none",
+    "device_links.full",
+    "device_links.other_full"
   ],
   "it": [
     "b25.typing",
@@ -12821,7 +12827,9 @@
     "device_links.add",
     "device_links.remove",
     "device_links.pick_title",
-    "device_links.none"
+    "device_links.none",
+    "device_links.full",
+    "device_links.other_full"
   ],
   "nl": [
     "b25.typing",
@@ -16028,7 +16036,9 @@
     "device_links.add",
     "device_links.remove",
     "device_links.pick_title",
-    "device_links.none"
+    "device_links.none",
+    "device_links.full",
+    "device_links.other_full"
   ],
   "nb": [
     "b25.typing",
@@ -19330,7 +19340,9 @@
     "device_links.add",
     "device_links.remove",
     "device_links.pick_title",
-    "device_links.none"
+    "device_links.none",
+    "device_links.full",
+    "device_links.other_full"
   ],
   "nn": [
     "b25.typing",
@@ -22632,6 +22644,8 @@
     "device_links.add",
     "device_links.remove",
     "device_links.pick_title",
-    "device_links.none"
+    "device_links.none",
+    "device_links.full",
+    "device_links.other_full"
   ]
 }
