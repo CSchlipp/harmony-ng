@@ -286,6 +286,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x4A` | `RF_MSG_STEP_STATE` | Hub -> Remote | The step a running activity switch is at, and its result (no ACK); only to remotes that report `RF_CAP9_STEP_STATE` in `VERSION_REPORT` `payload[9]` |
 | `0x4B` | `RF_MSG_FIX_REQUEST` | Remote -> Hub | Help: the list of single fixes of the running activity, or one fix of it |
 | `0x4C` | `RF_MSG_FIX_STATUS` | Hub -> Remote | Help: the list's entries, or what came of a fix (ACK'd except `heard`); sent only in reply to `RF_MSG_FIX_REQUEST` |
+| `0x4E` | `RF_MSG_ACT_APP` | Hub -> Remote | The app that opens when the remote started an activity (ACK'd); only to remotes that report `RF_CAP9_ACT_APPS` in `VERSION_REPORT` `payload[9]` |
 
 The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_CONFIG_BACKUP`, `RF_MSG_VERSION_REPORT`, `RF_MSG_UNIT_ID` and `RF_MSG_OTA_REQUEST`; the Hub answers each of them with `RF_MSG_ACK` all the same (not the first two while an RF OTA runs).
 
@@ -383,6 +384,7 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
     (`RF_MSG_HA_TEXT` `4`), and the state fields `mode` and `fan_mode`. To a remote without the bit
     the Hub sends such a slider as not sendable (`0xF`), since it would set the target by the percent,
     and no `4`. The bit makes the Hub push again too.
+  - `0x80` (`RF_CAP9_ACT_APPS`): takes `RF_MSG_ACT_APP`. The bit makes the Hub push again too.
 - `payload[10]`: the remote plugin (app) API the remote runs (`RF_REMOTE_PLUGIN_API`), `0` = none.
 - `payload[11]`: the theme package API (`RF_REMOTE_THEME_API`), `0` = none. Both are `0` on the
   stock kernel (read from `uname` at each report, like `RF_CAP_TIME64_KERNEL`): the Hub offers
@@ -470,6 +472,12 @@ music activity, in the config push after the button list; only to remotes that r
   `RF_MSG_BUTTON_PRESS`), in the order Up, Down, Left (previous page), Right (next page), Select,
   Back (`RF_NAV_ROLE_UP`..`RF_NAV_ROLE_BACK`); `0` for a role without a key. The frame is then 25
   bytes long. A remote whose software predates it ignores the bit and the bytes
+
+#### `RF_MSG_ACT_APP` (`0x4E`)
+The app of an activity (`startApp` in the remote map, docs/API.md), one frame for each activity that
+names one, not for Off; only to remotes that report `RF_CAP9_ACT_APPS`:
+- `payload[0]`: the activity, its place in the activity list
+- `payload[1..16]`: the app's id, NUL-padded
 
 #### `RF_MSG_CONFIRM_KEY` (`0x36`)
 Hub -> remote, in the config push after `RF_MSG_ACT_FLAGS`; only to remotes that report

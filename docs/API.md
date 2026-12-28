@@ -5063,7 +5063,11 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
   open the commands, as does a remote whose software predates it. A map saved before `startPage`
   may have `"numpadFirst": true`, read as `"startPage": "numpad"` when there is no `startPage`;
   the web UI replaces it with `startPage` at its next save. The copy to a remote without a screen
-  drops both),
+  drops them and `startApp`), `startApp` (the id of an app on the remote, `"roon"`: it opens over the activity's page when
+  the activity was started on that remote and runs, and on a tap on it in the activity list; it is closed
+  when another activity starts or Off. Not for `"-1"`. An app that is not there leaves the page, as does a
+  remote whose software predates it. The web app sets it (**App** under the number pad); the legacy web UI
+  has no field for it and keeps it),
   `favoritesEnabled`, `favorites` (an
   array of up to 48 `{label, deviceId, command, icon}` objects, the activity's favourites grid),
   `favoritesIconOnly` (the grid without labels), `numpadDevice` (a device id: the device the
