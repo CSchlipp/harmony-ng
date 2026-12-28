@@ -1,6 +1,8 @@
 # Plugins: BLE advertising payload, plugin manager (install checks, manifest validation, lifecycle) and
 # device save over the API, IR alternative of a plugin command
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ble_adv_payload" "$SCRIPT_DIR/test_ble_adv_payload.c" && "$BUILD_DIR/test_ble_adv_payload"
+# the sliders and selects of a manifest: refused entries, the step a value is moved to
+build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_cmd_control" "$SCRIPT_DIR/test_cmd_control.c" "$REPO_ROOT/payload/source/cJSON.c" -lm && "$BUILD_DIR/test_cmd_control"
 # plugin sockets in a short folder of this checkout (a socket path has 108 bytes); a 3 s
 # SIGTERM grace keeps the test short
 PLUGIN_TEST_RUN="/tmp/hhp-$(printf '%s' "$BUILD_DIR" | sha1sum | cut -c1-8)-t"
