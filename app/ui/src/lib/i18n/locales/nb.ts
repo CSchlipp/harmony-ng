@@ -1120,6 +1120,11 @@ const nb: Catalog = {
     start_page_commands: 'Kommandoer',
     start_page_numpad: 'Talltastatur',
     start_page_favorites: 'Favoritter',
+    start_app: 'App',
+    start_app_hint:
+      'Åpnes over den siden når aktiviteten startes på denne fjernkontrollen, og lukkes sammen med aktiviteten.',
+    start_app_none: 'Ingen',
+    start_app_missing: '{app} (ikke på denne fjernkontrollen)',
     numpad_device: 'Talltastene går til',
     numpad_device_hint:
       'En tast som er tilordnet her, vinner; de andre sender enhetens kommando med samme navn.',

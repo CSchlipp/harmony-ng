@@ -1111,6 +1111,11 @@ const en = {
     start_page_commands: 'Commands',
     start_page_numpad: 'Number pad',
     start_page_favorites: 'Favourites',
+    start_app: 'App',
+    start_app_hint:
+      'Opens over that page when the activity is started on this remote, and closes with the activity.',
+    start_app_none: 'None',
+    start_app_missing: '{app} (not on this remote)',
     numpad_device: 'Number keys go to',
     numpad_device_hint:
       "A key bound here wins; the others send the device's command of the same name.",

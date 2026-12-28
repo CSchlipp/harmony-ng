@@ -1136,6 +1136,11 @@ const fr: Catalog = {
     start_page_commands: 'Commandes',
     start_page_numpad: 'Pavé numérique',
     start_page_favorites: 'Favoris',
+    start_app: 'Application',
+    start_app_hint:
+      "S'ouvre par-dessus cette page quand l'activité est lancée sur cette télécommande, et se ferme avec l'activité.",
+    start_app_none: 'Aucune',
+    start_app_missing: '{app} (absente de cette télécommande)',
     numpad_device: 'Les touches numériques vont à',
     numpad_device_hint:
       "Une touche affectée ici l'emporte ; les autres envoient la commande du même nom de l'appareil.",

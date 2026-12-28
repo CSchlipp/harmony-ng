@@ -1120,6 +1120,11 @@ const es: Catalog = {
     start_page_commands: 'Comandos',
     start_page_numpad: 'Teclado numérico',
     start_page_favorites: 'Favoritos',
+    start_app: 'Aplicación',
+    start_app_hint:
+      'Se abre sobre esa página cuando la actividad se inicia en este mando, y se cierra con la actividad.',
+    start_app_none: 'Ninguna',
+    start_app_missing: '{app} (no está en este mando)',
     numpad_device: 'Las teclas numéricas van a',
     numpad_device_hint:
       'Una tecla asignada aquí tiene prioridad; las demás envían el comando del mismo nombre del dispositivo.',
