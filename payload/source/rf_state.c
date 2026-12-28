@@ -1112,20 +1112,29 @@ void rf_slot_saw_protocol_frame(uint8_t slot) {
 }
 
 const char *g_rf_picture_keys_sock = RF_PICTURE_KEYS_SOCK;
+#define PIC_KEYS_HELD 16 /* at once; one more goes to the activity */
 static pthread_mutex_t s_pic_keys_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
     char names[RF_PICTURE_KEYS_MAX + 2]; /* ",Name,Name," */
     uint64_t until;
-    char down[18]; /* the key whose press the source has: its release goes there too */
-    char up[18];   /* a release that found the socket full: again with the next picture or key */
+    struct {
+        char name[18]; /* a key whose press the source has: its release goes there too; "" = free */
+        bool up;       /* released, but the socket was full: again with the next picture or key */
+    } keys[PIC_KEYS_HELD];
 } s_pic_keys[MAX_PAIRED_REMOTES];
 
 static int picture_key_send(uint8_t slot, const char *name, const char *action);
 
 /* under s_pic_keys_lock */
 static void picture_release_send(uint8_t slot) {
-    char *up = s_pic_keys[slot - 1].up;
-    if (up[0] && (picture_key_send(slot, up, "release") || (errno != EAGAIN && errno != ENOBUFS))) up[0] = 0;
+    for (int i = 0; i < PIC_KEYS_HELD; i++) {
+        char *name = s_pic_keys[slot - 1].keys[i].name;
+        if (s_pic_keys[slot - 1].keys[i].up &&
+            (picture_key_send(slot, name, "release") || (errno != EAGAIN && errno != ENOBUFS))) {
+            name[0] = 0;
+            s_pic_keys[slot - 1].keys[i].up = false;
+        }
+    }
 }
 
 void rf_picture_keys_set(uint8_t slot, const char *names) {
@@ -1152,26 +1161,32 @@ static int picture_key_send(uint8_t slot, const char *name, const char *action) 
 }
 
 int rf_picture_key(uint8_t slot, const char *name, const char *action) {
-    if (slot < 1 || slot > MAX_PAIRED_REMOTES || !name || !name[0] || strlen(name) >= sizeof(s_pic_keys[0].down)) return 0;
+    if (slot < 1 || slot > MAX_PAIRED_REMOTES || !name || !name[0] || strlen(name) >= sizeof(s_pic_keys[0].keys[0].name)) return 0;
     char item[24];
     int taken = 0;
     snprintf(item, sizeof(item), ",%s,", name);
     pthread_mutex_lock(&s_pic_keys_lock);
-    char *down = s_pic_keys[slot - 1].down;
     picture_release_send(slot);
+    int k = -1, spare = -1; /* its place, a free one */
+    for (int i = 0; i < PIC_KEYS_HELD; i++) {
+        if (strcmp(s_pic_keys[slot - 1].keys[i].name, name) == 0) k = i;
+        else if (!s_pic_keys[slot - 1].keys[i].name[0]) spare = i;
+    }
+    bool up = k >= 0 && s_pic_keys[slot - 1].keys[k].up; /* the source has not heard of the last release yet */
     if (strcmp(action, "press") == 0) {
-        down[0] = 0;
-        if ((uint64_t)get_monotonic_ms() < s_pic_keys[slot - 1].until && strstr(s_pic_keys[slot - 1].names, item) &&
-            picture_key_send(slot, name, action)) {
-            snprintf(down, sizeof(s_pic_keys[0].down), "%s", name);
+        if (!up && (k >= 0 || spare >= 0) && (uint64_t)get_monotonic_ms() < s_pic_keys[slot - 1].until &&
+            strstr(s_pic_keys[slot - 1].names, item) && picture_key_send(slot, name, action)) {
+            if (k < 0) snprintf(s_pic_keys[slot - 1].keys[spare].name, sizeof(s_pic_keys[0].keys[0].name), "%s", name);
             taken = 1;
+        } else if (k >= 0) { /* this press goes elsewhere, and the release of the last one got lost */
+            s_pic_keys[slot - 1].keys[k].up = true;
+            picture_release_send(slot);
         }
-    } else if (strcmp(down, name) == 0) {
+    } else if (k >= 0 && !up) {
         taken = 1; /* a hold says nothing new */
         if (strcmp(action, "release") == 0) {
-            snprintf(s_pic_keys[slot - 1].up, sizeof(s_pic_keys[0].up), "%s", name);
+            s_pic_keys[slot - 1].keys[k].up = true;
             picture_release_send(slot);
-            down[0] = 0;
         }
     }
     pthread_mutex_unlock(&s_pic_keys_lock);

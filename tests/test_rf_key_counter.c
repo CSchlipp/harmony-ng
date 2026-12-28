@@ -386,6 +386,18 @@ int main(void) {
         rf_picture_keys_set(2, NULL);
         CHECK(rf_picture_key(2, "Select", "release") == 1 && !strcmp(GOT(), "2 Select release"), "its release, after the end: %s", got);
         CHECK(rf_picture_key(2, "Select", "press") == 0, "no keys: as always");
+        /* two keys held: the source gets both releases */
+        rf_picture_keys_set(2, "Select,DirectionUp");
+        CHECK(rf_picture_key(2, "DirectionUp", "press") == 1 && !strcmp(GOT(), "2 DirectionUp press"), "the first: %s", got);
+        CHECK(rf_picture_key(2, "Select", "press") == 1 && !strcmp(GOT(), "2 Select press"), "the second: %s", got);
+        CHECK(rf_picture_key(2, "DirectionUp", "release") == 1 && !strcmp(GOT(), "2 DirectionUp release"), "the first's release: %s", got);
+        CHECK(rf_picture_key(2, "Select", "hold") == 1 && rf_picture_key(2, "Select", "release") == 1 &&
+              !strcmp(GOT(), "2 Select release"), "the second's release: %s", got);
+        /* the release got lost on the radio, and the next press goes to the activity */
+        CHECK(rf_picture_key(2, "Select", "press") == 1 && !strcmp(GOT(), "2 Select press"), "held at the end: %s", got);
+        rf_picture_keys_set(2, NULL);
+        CHECK(rf_picture_key(2, "Select", "press") == 0 && !strcmp(GOT(), "2 Select release"), "the source gets the release: %s", got);
+        CHECK(rf_picture_key(2, "Select", "release") == 0 && !strcmp(GOT(), ""), "the activity has press and release: %s", got);
         close(s);
         unlink(sock);
     }

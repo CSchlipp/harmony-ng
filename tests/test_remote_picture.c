@@ -177,8 +177,11 @@ int main(void) {
     s_good = false;
     assert(put() == RF_BLOB_OK); /* its fault is the next one's answer */
     assert(put() == RF_BLOB_INSTALL_FAILED && !remote_picture_active() && !g_wake_requested);
+    assert(put() == RF_BLOB_OK); /* the last one of its stream is damaged */
+    usleep(50000);
+    s_now += 16000;
     s_good = true;
-    assert(put() == RF_BLOB_OK);
+    assert(put() == RF_BLOB_OK); /* the first one of the next stream is not refused for it */
     WAIT(remote_picture_active() && g_wake_requested);
     remote_picture_draw();
     assert(g_backbuffer[0] == 0x1234 && g_backbuffer[FB_WIDTH * FB_HEIGHT - 1] == 0x1234);
@@ -196,8 +199,10 @@ int main(void) {
         s_now += 3000; /* the Hub goes on: refused as long as it does */
         assert(s_kind->accept(RF_BLOB_FMT_RAW, 9000, 1) == RF_BLOB_CLOSED);
     }
-    assert(put() == RF_BLOB_OK); /* one that was on its way does not open the view again */
+    s_good = false;
+    assert(put() == RF_BLOB_OK); /* one that was on its way does not open the view again, also a damaged one */
     usleep(50000);
+    s_good = true;
     assert(!remote_picture_active());
     s_now += 6000;
     assert(s_kind->accept(RF_BLOB_FMT_RAW, 9000, 1) == RF_BLOB_OK);

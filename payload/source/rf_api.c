@@ -709,9 +709,9 @@ static void *picture_worker(void *arg) {
             close(fd);
         }
     }
-    __sync_lock_release(&s_picture_in_progress);
     bool ok = rc == RF_BLOB_SENT;
     if (!ok || status == RF_BLOB_CLOSED) rf_picture_keys_set(r.slot, NULL);
+    __sync_lock_release(&s_picture_in_progress); /* after the keys: the next request sets its own */
     int n = snprintf(res, sizeof(res),
         "HTTP/1.1 %s\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
         "{\"ok\":%s,\"closed\":%s,\"error\":\"%s\"}",

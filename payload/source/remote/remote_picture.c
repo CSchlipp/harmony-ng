@@ -34,6 +34,12 @@ static uint16_t *s_pixels;          /* the decoded picture, FB_WIDTH x FB_HEIGHT
 static uint64_t s_shown_ms, s_closed_ms;
 static pthread_cond_t s_changed = PTHREAD_COND_INITIALIZER; /* s_decoding, one waiter on either side */
 static bool s_decoding, s_failed;
+static uint64_t s_failed_ms;
+
+/* under s_lock: the user closed the view, and the Hub's stream may still go on */
+static bool closed_lately(uint64_t now) {
+    return s_closed_ms && ms_since(now, s_closed_ms) < PIC_CLOSED_MS;
+}
 
 static uint8_t accept_picture(uint8_t fmt, uint32_t size, uint32_t crc) {
     (void)crc;
@@ -41,7 +47,7 @@ static uint8_t accept_picture(uint8_t fmt, uint32_t size, uint32_t crc) {
     if (size > RF_PICTURE_MAX_BYTES) return RF_BLOB_TOO_LARGE;
     uint64_t now = get_monotonic_ms();
     pthread_mutex_lock(&s_lock);
-    bool closed = s_closed_ms && ms_since(now, s_closed_ms) < PIC_CLOSED_MS;
+    bool closed = closed_lately(now);
     if (closed) s_closed_ms = now; /* until the Hub stops */
     pthread_mutex_unlock(&s_lock);
     return closed ? RF_BLOB_CLOSED : RF_BLOB_OK;
@@ -95,7 +101,7 @@ static uint16_t *s_next; /* the decoder's: the next picture is drawn here */
 static void show_next(void) {
     uint64_t now = get_monotonic_ms();
     pthread_mutex_lock(&s_lock);
-    if (!(s_closed_ms && ms_since(now, s_closed_ms) < PIC_CLOSED_MS)) {
+    if (!closed_lately(now)) {
         if (!s_pixels) g_wake_requested = 1; /* the power manager turns the screen on */
         g_last_activity_time = time(NULL); /* video playback keeps the screen on */
         uint16_t *old = s_pixels;
@@ -186,7 +192,8 @@ static void *decoder(void *arg) {
         bool ok = decode_file(PIC_DECODE);
         unlink(PIC_DECODE);
         pthread_mutex_lock(&s_lock);
-        s_failed = !ok;
+        s_failed_ms = get_monotonic_ms();
+        s_failed = !ok && !closed_lately(s_failed_ms);
         if (!s_pixels) { /* closed */
             free(s_next);
             s_next = NULL;
@@ -199,12 +206,13 @@ static void *decoder(void *arg) {
     return NULL;
 }
 
-/* Waits for the picture before this one, and reports that one's fault: a stream does not run ahead */
+/* Waits for the picture before this one, and reports that one's fault: a stream does not run ahead. A
+ * fault from before the view ended is of another stream. */
 static uint8_t show_picture(const char *path, uint8_t *detail) {
     (void)detail;
     pthread_mutex_lock(&s_lock);
     while (s_decoding) pthread_cond_wait(&s_changed, &s_lock);
-    bool ok = !s_failed && rename(path, PIC_DECODE) == 0;
+    bool ok = !(s_failed && ms_since(get_monotonic_ms(), s_failed_ms) <= PIC_SHOW_MS) && rename(path, PIC_DECODE) == 0;
     s_failed = false;
     if (ok) {
         s_decoding = true;
@@ -249,7 +257,7 @@ static bool end_view(bool by_user) {
             s_next = NULL;
             video_drop();
         }
-        if (by_user) s_closed_ms = now;
+        if (by_user) s_closed_ms = now, s_failed = false;
     }
     pthread_mutex_unlock(&s_lock);
     if (on) g_screen_dirty = true;
