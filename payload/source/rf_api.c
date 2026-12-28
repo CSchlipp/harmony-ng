@@ -709,6 +709,7 @@ static void *picture_worker(void *arg) {
     }
     __sync_lock_release(&s_picture_in_progress);
     bool ok = rc == RF_BLOB_SENT;
+    if (!ok || status == RF_BLOB_CLOSED) rf_picture_keys_set(r.slot, NULL);
     int n = snprintf(res, sizeof(res),
         "HTTP/1.1 %s\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
         "{\"ok\":%s,\"closed\":%s,\"error\":\"%s\"}",
@@ -729,7 +730,7 @@ static int picture_start(int fd, int slot) {
     r->fd = fd;
     r->slot = (uint8_t)slot;
     pthread_t t;
-    if (pthread_create(&t, NULL, picture_worker, r) != 0) {
+    if (rf_create_thread(&t, 64 * 1024, picture_worker, r) != 0) {
         free(r);
         __sync_lock_release(&s_picture_in_progress);
         return -1;
@@ -1457,14 +1458,29 @@ void *api_server_worker(void *arg) {
                 }
                 write(cli, res, rlen);
             } else if (route_is(buf, "POST /api/rf/picture")) {
+                int slot = qslot > 0 ? qslot : 1;
                 char keys[RF_PICTURE_KEYS_MAX];
-                rf_picture_keys_set((uint8_t)(qslot > 0 ? qslot : 1), query_param(buf, "keys", keys, sizeof(keys)) ? keys : NULL);
-                int prc = picture_start(cli, qslot > 0 ? qslot : 1);
-                if (prc == 1) continue;
-                const char *res = (prc == 0)
-                    ? "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"busy\"}"
-                    : "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"no memory\"}";
-                write(cli, res, strlen(res));
+                bool has_keys = query_param(buf, "keys", keys, sizeof(keys));
+                if (slot < 1 || slot > MAX_PAIRED_REMOTES || !g_paired_remotes[slot - 1].active || is_companion_slot((uint8_t)slot)) {
+                    const char *res = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"invalid or screenless slot\"}";
+                    write(cli, res, strlen(res));
+                } else if (has_keys && strlen(keys) >= sizeof(keys) - 1) {
+                    const char *res = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"keys list too long\"}";
+                    write(cli, res, strlen(res));
+                } else if (g_config_push_running) {
+                    const char *res = "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"config push running\"}";
+                    write(cli, res, strlen(res));
+                } else {
+                    int prc = picture_start(cli, slot);
+                    if (prc == 1) {
+                        rf_picture_keys_set((uint8_t)slot, has_keys ? keys : NULL);
+                        continue;
+                    }
+                    const char *res = (prc == 0)
+                        ? "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"busy\"}"
+                        : "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"no memory\"}";
+                    write(cli, res, strlen(res));
+                }
             } else if (route_is(buf, "POST /api/rf/ota-start") || route_is(buf, "POST /api/rf/system-ota-start")) {
                 /* system-ota-start: the remote's kernel and root file system instead of remote_ui */
                 void *(*ota_worker)(void *) = route_is(buf, "POST /api/rf/ota-start") ? rf_ota_sender_worker : rf_system_ota_worker;

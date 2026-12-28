@@ -128,6 +128,7 @@ static bool decode_mpeg(uint8_t *data, size_t len) {
         return false;
     }
     plm_buffer_t *b = plm_buffer_create_with_memory(data, len, 0);
+    b->has_ended = 1; /* all bytes of the blob are in memory: decode the last picture too */
     if (!s_video) {
         s_video = plm_video_create_with_buffer(b, 0);
         plm_video_set_no_delay(s_video, 1);
@@ -137,7 +138,9 @@ static bool decode_mpeg(uint8_t *data, size_t len) {
     }
     bool ok = false;
     plm_frame_t *f;
-    while ((f = plm_video_decode(s_video)) && (ok = next_ready())) {
+    int pics = 0;
+    while (pics < 128 && (f = plm_video_decode(s_video)) && (ok = next_ready())) {
+        pics++;
         draw_yuv(f, s_next);
         show_next();
     }

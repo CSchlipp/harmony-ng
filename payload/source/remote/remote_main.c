@@ -1172,44 +1172,45 @@ int main(int argc, char **argv) {
 
                     if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) continue;
 
-                    if (ev.value == 1 && (ui_charging_page_dismiss() || ui_key_hint_dismiss())) {
-                        key_set_swallowed(ev.code, true);
-                        continue;
-                    }
-                    if (ev.value == 1) ui_link_panel_dismiss(); /* the key still acts */
-
                     uint16_t rf_code = linux_to_harmony_rf_key(ev.code);
                     /* A key with a navigation role (below) is that role's step for the overlays too:
                      * with Select on Play, Play is OK in the open menu, not a key for the page behind */
                     int nav_role = nav_role_of_key(rf_code);
                     int ov_code = nav_role >= 0 ? nav_role_overlay_code(nav_role) : ev.code;
                     bool ok_key = ov_code == 148 || ov_code == 352 || ov_code == 28;
-                    /* Back closes a camera picture; every other key goes to the Hub (below) */
-                    if (ev.value == 1 && (nav_role == RF_NAV_ROLE_BACK || ov_code == 158 || ov_code == 174) &&
+                    /* Back closes a camera picture before any hidden overlay; every other key goes to the Hub */
+                    if (ev.value == 1 && (nav_role == RF_NAV_ROLE_BACK || ov_code == 158 || ov_code == 174 || ov_code == 412) &&
                         remote_picture_close()) {
                         key_set_swallowed(ev.code, true);
                         continue;
                     }
-                    /* The open menu takes the D-pad, OK and Back; releases pass through. Left and
-                     * Right as navigation keys do nothing there, not a step of the page behind */
-                    if (g_menu_open && ev.value != 0 &&
-                        (ui_menu_handle_key(ov_code) || nav_role == RF_NAV_ROLE_LEFT || nav_role == RF_NAV_ROLE_RIGHT))
-                        continue;
-                    /* Help takes the D-pad, OK and Back; other keys, such as volume, still act */
-                    if (!g_menu_open && ui_help_active() && ev.value != 0) {
-                        /* held or not, one press of OK sends one fix or answer */
-                        if (ev.value == 2 && ok_key) continue;
-                        if (ui_help_handle_key(ov_code)) continue;
+                    if (!remote_picture_active()) {
+                        if (ev.value == 1 && (ui_charging_page_dismiss() || ui_key_hint_dismiss())) {
+                            key_set_swallowed(ev.code, true);
+                            continue;
+                        }
+                        if (ev.value == 1) ui_link_panel_dismiss(); /* the key still acts */
+                        /* The open menu takes the D-pad, OK and Back; releases pass through. Left and
+                         * Right as navigation keys do nothing there, not a step of the page behind */
+                        if (g_menu_open && ev.value != 0 &&
+                            (ui_menu_handle_key(ov_code) || nav_role == RF_NAV_ROLE_LEFT || nav_role == RF_NAV_ROLE_RIGHT))
+                            continue;
+                        /* Help takes the D-pad, OK and Back; other keys, such as volume, still act */
+                        if (!g_menu_open && ui_help_active() && ev.value != 0) {
+                            /* held or not, one press of OK sends one fix or answer */
+                            if (ev.value == 2 && ok_key) continue;
+                            if (ui_help_handle_key(ov_code)) continue;
+                        }
+                        /* The Sleep Timer screen too */
+                        if (!g_menu_open && ui_sleep_active() && ev.value != 0 && ui_sleep_handle_key(ov_code)) continue;
+                        /* The Apps picker too; an app in front takes the keys its manifest lists (its
+                           own codes, before the navigation roles below), and Back leaves it
+                           (remote_plugin_app.c); the rest goes on as always */
+                        if (!g_menu_open && ui_apps_active() && ev.value != 0 &&
+                            (ui_apps_handle_key(ov_code) || nav_role == RF_NAV_ROLE_LEFT || nav_role == RF_NAV_ROLE_RIGHT))
+                            continue;
+                        if (remote_plugin_app_key(ev.code, ev.value)) continue;
                     }
-                    /* The Sleep Timer screen too */
-                    if (!g_menu_open && ui_sleep_active() && ev.value != 0 && ui_sleep_handle_key(ov_code)) continue;
-                    /* The Apps picker too; an app in front takes the keys its manifest lists (its
-                       own codes, before the navigation roles below), and Back leaves it
-                       (remote_plugin_app.c); the rest goes on as always */
-                    if (!g_menu_open && ui_apps_active() && ev.value != 0 &&
-                        (ui_apps_handle_key(ov_code) || nav_role == RF_NAV_ROLE_LEFT || nav_role == RF_NAV_ROLE_RIGHT))
-                        continue;
-                    if (remote_plugin_app_key(ev.code, ev.value)) continue;
 
                     /* OK (KEY_PROG1, the D-pad OK, Enter), or the activity's Select navigation key,
                        sends a device-page entry waiting for its confirm before the key can reach

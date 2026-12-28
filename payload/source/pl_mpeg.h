@@ -3038,6 +3038,7 @@ void plm_video_init_frame(plm_video_t *self, plm_frame_t *frame, uint8_t *base) 
 }
 
 void plm_video_decode_picture(plm_video_t *self) {
+	self->start_code = -1; // Harmony-NG patch: clear start_code so early return cannot spin forever
 	plm_buffer_skip(self->buffer, 10); // skip temporalReference
 	self->picture_type = plm_buffer_read(self->buffer, 3);
 	plm_buffer_skip(self->buffer, 16); // skip vbv_delay
@@ -3189,7 +3190,7 @@ void plm_video_decode_macroblock(plm_video_t *self) {
 	self->mb_row = self->macroblock_address / self->mb_width;
 	self->mb_col = self->macroblock_address % self->mb_width;
 
-	if (self->mb_col >= self->mb_width || self->mb_row >= self->mb_height) {
+	if (self->macroblock_address < 0 || self->mb_col >= self->mb_width || self->mb_row >= self->mb_height) { // Harmony-NG patch: guard negative macroblock_address
 		return; // corrupt stream;
 	}
 
