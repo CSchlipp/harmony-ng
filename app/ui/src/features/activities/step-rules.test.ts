@@ -203,10 +203,9 @@ describe('a verified step', () => {
 describe('fixedWait', () => {
   it('adds the Delay steps right after the command to its own delay', () => {
     const on = { ...commandStep('3', 'PowerOn'), delay: 500 };
-    const steps = [on, delayStep(3000), { type: 'Delay' }, on, switchedStep(), delayStep(3000)];
-    expect(fixedWait(steps, 0)).toBe(4500);
-    expect(fixedWait(steps, 3)).toBe(500);
-    expect(fixedWait([commandStep('3', 'PowerOn')], 0)).toBe(0);
+    expect(fixedWait(on, [delayStep(3000), { type: 'Delay' }, on, delayStep(3000)])).toBe(4500);
+    expect(fixedWait(on, [switchedStep(), delayStep(3000)])).toBe(500);
+    expect(fixedWait(commandStep('3', 'PowerOn'), [])).toBe(0);
   });
 });
 
@@ -218,7 +217,8 @@ describe('suggestedWait', () => {
     inputs: [{ name: 'HDMI 1', command: 'InputHdmi1' }],
   };
   const now: DeviceStateEntry = { ...deviceStateOnFixture, power: 'on', input: 'TV' };
-  const options = { wait: 1000, state: now, powerSteps: false, turnsOff: false };
+  const off: DeviceStateEntry = { ...now, power: 'off', input: null };
+  const options = { later: [delayStep(1000)], state: now, powerSteps: false, turnsOff: false };
   const of = (command: string, device: Device = seen, changed: Partial<typeof options> = {}) =>
     suggestedWait(commandStep('3', command), device, { ...options, ...changed })?.verify.condition;
 
@@ -229,13 +229,13 @@ describe('suggestedWait', () => {
       complete: 'verified',
       verify: { condition: 'on', timeout_ms: 45000 },
     });
-    expect(of('PowerOff')).toBe('off');
-    expect(of('PowerOn', seen, { turnsOff: true })).toBe('on');
+    expect(of('PowerOff', seen, { state: off })).toBe('off');
+    expect(of('PowerOn', seen, { state: off, turnsOff: true })).toBe('on');
     expect(of('InputHdmi1')).toBe('input=HDMI 1');
   });
 
   it('needs a fixed wait of a second, not the gap between two commands', () => {
-    expect(of('PowerOn', seen, { wait: 999 })).toBeUndefined();
+    expect(of('PowerOn', seen, { later: [delayStep(999)] })).toBeUndefined();
   });
 
   it('leaves a step with a rule of its own alone', () => {
@@ -255,14 +255,43 @@ describe('suggestedWait', () => {
     expect(of('InputHdmi1', seen, { state: { ...now, input: null } })).toBeUndefined();
   });
 
+  it('needs the state of the source as it is edited, not of the one stored', () => {
+    const plugin: Device = { ...seen, plugin: 'tv', stateSource: 'plugin' };
+    expect(of('PowerOn', plugin)).toBeUndefined();
+    expect(of('InputHdmi1', plugin)).toBeUndefined();
+    expect(of('PowerOn', plugin, { state: { ...now, source: 'plugin' } })).toBe('on');
+  });
+
+  it('waits for `off` only while the source shows it, which proves that it can', () => {
+    expect(of('PowerOff')).toBeUndefined();
+    expect(of('PowerOff', seen, { state: { ...now, power: 'unknown' } })).toBeUndefined();
+  });
+
+  it('leaves out a power command that another one to the device follows', () => {
+    const twice = (command: string, deviceId = '3') => ({
+      later: [delayStep(1000), commandStep(deviceId, command)],
+      state: off,
+    });
+    expect(of('PowerOff', seen, twice('PowerOff'))).toBeUndefined();
+    expect(of('PowerOff', seen, twice('PowerOff', '4'))).toBe('off');
+    expect(of('PowerOff', seen, twice('Mute'))).toBe('off');
+    const own = { powerSteps: true, turnsOff: true };
+    expect(of('PowerToggle', seen, { ...twice('PowerToggle'), ...own })).toBeUndefined();
+    expect(of('PowerToggle', seen, { state: off, ...own })).toBe('off');
+    // It says nothing of an input.
+    expect(of('InputHdmi1', seen, { ...twice('PowerOff'), state: now })).toBe('input=HDMI 1');
+  });
+
   it('leaves out a source that shows the change too late', () => {
     const probe: Device = { ...seen, stateSource: 'probe' };
-    expect(of('PowerOn', probe)).toBe('on');
-    expect(of('PowerOff', probe)).toBeUndefined();
+    const probed = (entry: DeviceStateEntry) => ({ state: { ...entry, source: 'probe' } });
+    expect(of('PowerOn', probe, probed(now))).toBe('on');
+    expect(of('PowerOff', probe, probed(off))).toBeUndefined();
     const link: Device = { ...seen, bdaddr: 'AA:BB:CC:DD:EE:FF', stateSource: 'bt_link' };
     expect(stateConditions(commandStep('3', 'PowerOn'), link)).toContain('on');
-    expect(of('PowerOn', link)).toBeUndefined();
-    expect(of('PowerOff', link)).toBeUndefined();
+    const linked = (entry: DeviceStateEntry) => ({ state: { ...entry, source: 'bt_link' } });
+    expect(of('PowerOn', link, linked(now))).toBeUndefined();
+    expect(of('PowerOff', link, linked(off))).toBeUndefined();
   });
 
   it('leaves out a command whose result the state cannot show', () => {
@@ -270,7 +299,8 @@ describe('suggestedWait', () => {
     expect(of('Gone')).toBeUndefined();
     // An input that no entry names, or that the source does not report.
     expect(of('InputGame')).toBeUndefined();
-    expect(of('InputHdmi1', { ...seen, stateSource: 'probe' })).toBeUndefined();
+    const probed = { state: { ...now, source: 'probe' } };
+    expect(of('InputHdmi1', { ...seen, stateSource: 'probe' }, probed)).toBeUndefined();
     const shared = [...seen.inputs!, { name: 'HDMI 2', command: 'InputHdmi1' }];
     expect(of('InputHdmi1', { ...seen, inputs: shared })).toBeUndefined();
   });
@@ -278,7 +308,7 @@ describe('suggestedWait', () => {
   it('takes a toggle in the device’s own steps only, by the way they switch it', () => {
     expect(of('PowerToggle')).toBeUndefined();
     expect(of('PowerToggle', seen, { powerSteps: true })).toBe('on');
-    expect(of('PowerToggle', seen, { powerSteps: true, turnsOff: true })).toBe('off');
+    expect(of('PowerToggle', seen, { powerSteps: true, turnsOff: true, state: off })).toBe('off');
   });
 });
 

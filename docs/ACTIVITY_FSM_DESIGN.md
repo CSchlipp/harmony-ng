@@ -997,8 +997,8 @@ that the state says are done. With the step contract the repairs become:
 3. Repair list and single repairs (on main, #901, #902); state strip and repair sheet in the
    UIs; step state on the remote (3.9, #993). Conditions and branches (4.1, roadmap 3.15), after
    3.6, whose rules of 5.3 they use.
-4. Editors, documentation, and a migration that turns delays into verified waits where a
-   source exists. Grow-only command sets when the first source that creates devices exists.
+4. Editors, documentation, and a migration that suggests verified waits beside the delays,
+   which stay, where a source exists. Grow-only command sets when the first source that creates devices exists.
 
 ## 14. Open questions
 

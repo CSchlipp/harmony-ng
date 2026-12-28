@@ -11,6 +11,7 @@ import { btStatusFixture } from '../../../test/fixtures/btStatus';
 import { inventoryFixture } from '../../../test/fixtures/inventory';
 import { pluginsFixture } from '../../../test/fixtures/plugins';
 import { deviceStatesFromSnapshot } from '../../../lib/services/wsProtocol';
+import { deviceStateOnFixture } from '../../../test/fixtures/deviceState';
 import { snapshotWith } from '../../../test/fixtures/snapshot';
 import { devicesTab } from '../../../test/harness/devices-tab.svelte';
 import { holdNextCall, mockHubHttp } from '../../../test/mock-hub-http';
@@ -401,7 +402,7 @@ describe('DeviceSettingsScreen', () => {
         powerOffSequence: toggle,
       }),
       [],
-      snapshotWith('fsm'),
+      { ...snapshotWith('fsm'), device_state: [{ ...deviceStateOnFixture, power: 'off' }] },
     );
     await userEvent.click(await screen.findByRole('radio', { name: /Custom steps/ }));
     const take = () => screen.getByRole('button', { name: 'Also wait for the state' });

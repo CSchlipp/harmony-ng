@@ -10,6 +10,15 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** Each critical or serious violation as `rule: element`, so a failure names what to fix. */
 async function seriousViolations(page: Page): Promise<string[]> {
+  // A button that was just enabled fades in, and has too little contrast until then.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map(({ finished }) => finished),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   return violations
     .filter(({ impact }) => impact === 'critical' || impact === 'serious')
@@ -103,7 +112,7 @@ for (const theme of ['light', 'dark', 'signature', 'signature-glass'] as const) 
         await a11yHub(page);
         const devices = inventoryFixture.devices.map((device) => ({
           ...device,
-          stateSource: 'probe',
+          stateSource: 'ha',
         }));
         await page.route('**/api/inventory', (route) => route.fulfill({ json: { devices } }));
         await page.goto('/#/activities/1001/edit');

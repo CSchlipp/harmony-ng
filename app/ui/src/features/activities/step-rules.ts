@@ -106,18 +106,18 @@ export function withCondition(step: ActivityStep, device: Device, condition: str
 }
 
 /** The fixed wait after a command step: its own delay and that of the Delay steps right after it. */
-export function fixedWait(steps: readonly ActivityStep[], index: number): number {
-  let wait = steps[index]?.delay ?? 0;
-  for (const step of steps.slice(index + 1)) {
-    if (stepKind(step) !== 'delay') break;
-    wait += step.delay ?? DEFAULT_DELAY_MS;
+export function fixedWait(step: ActivityStep, later: readonly ActivityStep[]): number {
+  let wait = step.delay ?? 0;
+  for (const next of later) {
+    if (stepKind(next) !== 'delay') break;
+    wait += next.delay ?? DEFAULT_DELAY_MS;
   }
   return wait;
 }
 
 interface SuggestOptions {
-  /** The fixed wait after the step (`fixedWait`). */
-  wait: number;
+  /** The steps after it in its list. */
+  later: readonly ActivityStep[];
   /** The device's state as the Hub has it now. */
   state: DeviceStateEntry | undefined;
   powerSteps: boolean;
@@ -133,25 +133,35 @@ interface SuggestOptions {
 export function suggestedWait(
   step: ActivityStep,
   device: Device | undefined,
-  { wait, state, powerSteps, turnsOff }: SuggestOptions,
+  { later, state, powerSteps, turnsOff }: SuggestOptions,
 ): (ActivityStep & { verify: Required<StepVerify> }) | undefined {
-  if (!device || step.complete || step.on_fail || wait < VERIFY_MS.min) return undefined;
+  if (!device || step.complete || step.on_fail) return undefined;
+  if (fixedWait(step, later) < VERIFY_MS.min) return undefined;
   const command = stepCommand(step, device);
   const [condition, other] = stateConditions(step, device, turnsOff);
   if (!command || !condition) return undefined;
+  // A source chosen but not saved yet has shown nothing.
+  const source = stateSource(device);
+  if (state?.source !== source) return undefined;
 
   if (condition.startsWith(INPUT)) {
     // A source that shows no input now may never show one, and a command two inputs share says
     // nothing about which.
-    if (!state?.input || other?.startsWith(INPUT)) return undefined;
+    if (!state.input || other?.startsWith(INPUT)) return undefined;
   } else {
     // Which way a toggle leads is sure only in the device's own steps.
     const known = ['power_on', 'power_off', ...(powerSteps ? ['power_toggle'] : [])];
     if (!known.includes(commandClass(device, command))) return undefined;
-    if (!state || state.power === 'unknown') return undefined;
+    // The state may change only with the last one: some projectors go off at a second press.
+    if (later.some((next) => next.deviceId === device.id && stepPowers(next, device))) {
+      return undefined;
+    }
+    // A device that leaves the network when it goes off never shows `off`, only `unknown`.
+    if (state.power === 'unknown' || (condition === 'off' && state.power !== 'off')) {
+      return undefined;
+    }
     // The link often opens only after the switch, and closes some 20 s after the device went off;
     // a probe needs two failures, 10 s apart, for `off` (docs/API.md 13.2, 13.3).
-    const source = stateSource(device);
     if (source === 'bt_link' || (source === 'probe' && condition === 'off')) return undefined;
   }
   // Until then the state can be the old one, which would fail a step that worked.

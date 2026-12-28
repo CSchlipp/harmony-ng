@@ -6,7 +6,6 @@
   import { moveItem } from '../../../lib/util/list';
   import { conditionStep } from '../conditions';
   import { commandStep, delayStep, stepKind, switchedStep } from '../sequence';
-  import { fixedWait } from '../step-rules';
   import StepRow from './StepRow.svelte';
 
   /**
@@ -94,7 +93,7 @@
         {turnsOff}
         {rules}
         {states}
-        wait={fixedWait(steps, index)}
+        later={steps.slice(index + 1)}
         bind:unfolded={() => unfolded[index] ?? false, (open) => (unfolded[index] = open)}
         onchange={(next) => replace(index, next)}
         onmove={(delta) => rearrange((list) => moveItem(list, index, index + delta))}

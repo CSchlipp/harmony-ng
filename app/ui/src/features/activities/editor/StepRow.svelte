@@ -61,8 +61,8 @@
     rules?: boolean;
     /** The states of the devices, for the wait the rules suggest. */
     states?: DeviceStates;
-    /** The fixed wait after the step, in ms (`fixedWait`). */
-    wait?: number;
+    /** The steps after it in its list, for the same. */
+    later?: readonly ActivityStep[];
     /** Lets an If step be edited (capability `step_conditions`); without it, it is only shown. */
     conditions?: boolean;
     /** The number of the If step whose branch the step is in (SequenceList). */
@@ -85,7 +85,7 @@
     turnsOff = false,
     rules = false,
     states,
-    wait = 0,
+    later = [],
     conditions = false,
     branchOf,
     unfolded = $bindable(false),
@@ -316,7 +316,7 @@
             {step}
             {device}
             state={states?.[step.deviceId ?? '']}
-            {wait}
+            {later}
             powerSteps={!switched}
             {turnsOff}
             ontake={(next) => void takeSuggestion(next)}

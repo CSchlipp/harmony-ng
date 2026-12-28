@@ -419,13 +419,14 @@ test('waits for the state of a device that has a source, on a phone', async ({ p
 test('suggests to wait for the state beside a fixed wait, on a small phone', async ({ page }) => {
   const hub = await fakeHub(page);
   const step = { type: 'Command', deviceId: '3', command: 'PowerOn', delay: 5000 };
+  const off = { ...step, command: 'PowerOff' };
   hub.activities[0]!.startSequence = [step];
+  hub.activities[0]!.stopSequence = [off];
+  const tv = { ...devices[1]!, stateSource: 'ha', commands: ['PowerOn', 'PowerOff'] };
   await page.route('**/api/inventory', (route) =>
-    route.fulfill({
-      json: { devices: devices.map((device) => ({ ...device, stateSource: 'ha' })) },
-    }),
+    route.fulfill({ json: { devices: [devices[0], tv, devices[2]] } }),
   );
-  const state = { ...deviceStateOnFixture, device: '3' };
+  const state = { ...deviceStateOnFixture, device: '3', power: 'off', input: null };
   await page.routeWebSocket('**/ws', (socket) =>
     socket.send(JSON.stringify({ ...snapshotWith('fsm'), device_state: [state] })),
   );
@@ -445,13 +446,20 @@ test('suggests to wait for the state beside a fixed wait, on a small phone', asy
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBe(0);
+
+  await page.getByRole('tab', { name: 'Turn off' }).click();
+  await take.click();
+  await expect(page.locator('summary')).toHaveText('Waits for the state “Off”');
   expect(hub.posts).toEqual([]);
 
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(/#\/activities$/);
-  expect(hub.posts[0]!.body.startSequence).toEqual([
-    { ...step, complete: 'verified', verify: { condition: 'on', timeout_ms: 45000 } },
-  ]);
+  const verified = (condition: string) => ({
+    complete: 'verified',
+    verify: { condition, timeout_ms: 45000 },
+  });
+  expect(hub.posts[0]!.body.startSequence).toEqual([{ ...step, ...verified('on') }]);
+  expect(hub.posts[0]!.body.stopSequence).toEqual([{ ...off, ...verified('off') }]);
 });
 
 test('tests the turn-on steps live, as edited and unsaved', async ({ page }) => {
