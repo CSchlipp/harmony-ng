@@ -2522,6 +2522,17 @@ const nn: Catalog = {
     name_required: 'Gi aktiviteten eit namn.',
     order: 'Visingsrekkjefølgje',
     order_hint: 'Lågare tal kjem først, også på fjernkontrollane.',
+    page: 'Side på fjernkontrollen',
+    page_hint_first:
+      'Til dømes Film: gir aktivitetslista på ein fjernkontroll med berøringsskjerm eigne sider. Slå på «Activity pages» på fjernkontrollen.',
+    page_hint_none: 'Utan side er han på den første, {page}.',
+    page_hint:
+      'Opptil {max} sider, på fjernkontrollar med berøringsskjerm der «Activity pages» er på.',
+    page_hint_full: 'Det er alt {max} sider, så han ville vore på den første, {page}.',
+    page_hint_pushes_out:
+      'Det er berre plass til {max} sider: {page} ville ikkje blitt vist, og aktivitetane der ville vore på den første, {first}.',
+    page_too_long: 'Dette namnet er for langt for fjernkontrollen.',
+    pages_used: 'Sider i bruk',
     more_icons: 'Fleire ikon',
     icon: 'Ikon',
     power_order: 'Påslåingsrekkjefølgje',
@@ -2732,6 +2743,7 @@ const nn: Catalog = {
     },
     inputs: 'Inngangar',
     problem_name_missing: 'Aktiviteten har ikkje noko namn.',
+    problem_page_too_long: 'Namnet på sida er for langt.',
     problem_device_missing: 'Eininga {device} finst ikkje lenger på huben: fjern ho frå einingane.',
     problem_step_device_missing:
       '{sequence}, steg {step}: eininga finst ikkje lenger på huben ({command}).',
