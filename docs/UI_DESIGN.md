@@ -381,7 +381,8 @@ sent with that device's "It's off".
   buttons (the page of the paired remote's keys), Move up and Move down. "Power Off" has the same
   row, whose `>` opens its steps.
 - **Editor** (six steps, section 10.2): Name and icon, Devices and roles, Inputs, Buttons,
-  Steps, Review. Buttons picks the device of each control role (volume, navigation, playback,
+  Steps, Review. Name and icon also has the activity's page on touchscreen remotes, typed or picked
+  from the pages in use (on a Hub with `activity_pages`). Buttons picks the device of each control role (volume, navigation, playback,
   channels, numbers) for the paired Harmony remotes; the web remote's keypad follows the same
   choice, under a key changed in "Edit web remote" (section 7.3). Steps, which can
   be left empty, is the full sequence editor of the turn-on and turn-off steps: steps with

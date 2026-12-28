@@ -2530,6 +2530,17 @@ const es: Catalog = {
     name_required: 'Pon un nombre a la actividad.',
     order: 'Orden de visualización',
     order_hint: 'Los números más bajos van primero, también en los mandos.',
+    page: 'Página en el mando',
+    page_hint_first:
+      'Por ejemplo, Películas: da páginas propias a la lista de actividades de un mando con pantalla táctil. Active «Páginas aparte» en el mando.',
+    page_hint_none: 'Sin página, está en la primera, {page}.',
+    page_hint:
+      'Hasta {max} páginas, en los mandos con pantalla táctil que tienen activado «Páginas aparte».',
+    page_hint_full: 'Ya hay {max} páginas, así que estaría en la primera, {page}.',
+    page_hint_pushes_out:
+      'Solo caben {max} páginas: {page} no se mostraría y sus actividades estarían en la primera, {first}.',
+    page_too_long: 'Este nombre es demasiado largo para el mando.',
+    pages_used: 'Páginas en uso',
     more_icons: 'Más iconos',
     icon: 'Icono',
     power_order: 'Orden de encendido',
@@ -2741,6 +2752,7 @@ const es: Catalog = {
     },
     inputs: 'Entradas',
     problem_name_missing: 'La actividad no tiene nombre.',
+    problem_page_too_long: 'El nombre de la página es demasiado largo.',
     problem_device_missing:
       'El dispositivo {device} ya no está en el Hub: quítalo de los dispositivos.',
     problem_step_device_missing:
