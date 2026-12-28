@@ -1127,6 +1127,11 @@ const nl: Catalog = {
     start_page_commands: 'Opdrachten',
     start_page_numpad: 'Numeriek toetsenblok',
     start_page_favorites: 'Favorieten',
+    start_app: 'App',
+    start_app_hint:
+      'Opent over die pagina als de activiteit op deze afstandsbediening wordt gestart, en sluit met de activiteit.',
+    start_app_none: 'Geen',
+    start_app_missing: '{app} (niet op deze afstandsbediening)',
     numpad_device: 'Cijfertoetsen gaan naar',
     numpad_device_hint:
       'Een hier toegewezen toets gaat voor; de andere sturen het gelijknamige commando van het apparaat.',
