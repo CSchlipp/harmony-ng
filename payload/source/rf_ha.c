@@ -12,6 +12,7 @@
 #include "plugin_command.h"
 #include "remote_stock_icons.h"
 #include "custom_icon_registry.h"
+#include "ha_catalog.h"
 #include "cJSON.h"
 
 #include <errno.h>
@@ -24,13 +25,17 @@
 
 #define DEVICES_FILE "/data/harmony/config/devices.json"
 #define HA_ICONS_FILE "/data/harmony/config/ha_icons.json"
-#define STATES_MAX 64            /* HomeAssistant devices the Hub keeps (ha_catalog.h HA_MAX_DEVICES) */
+/* The HomeAssistant devices the Hub keeps, and every other one that can have a state source
+ * (device_state.c DS_PLAIN_MAX): neither takes the places of the other */
+#define STATES_MAX (HA_MAX_DEVICES + 32)
 #define STATES_BODY_MAX (128 * 1024) /* GET /api/device-state: about 500 bytes a device */
 #define SEND_TRIES 3
 #define ICON_TRIES 3             /* rounds a custom image that does not arrive is sent again */
 
 typedef struct {
     char id[8];                  /* "" a free entry */
+    bool plugin;                 /* a plugin reports it, else Home Assistant */
+    bool assumed;                /* the plugin's device never confirmed the values (docs/API.md 13.4) */
     uint8_t available, power, muted;
     uint16_t level, volume, color_temp, hue; /* 0..RF_HA_SLIDER_SCALE, RF_HA_LEVEL_NONE */
     char input[64];              /* the input's name, "" none */
@@ -39,7 +44,8 @@ typedef struct {
 } ha_state_t;
 
 typedef struct {
-    int pushed;                  /* the last push since hub_rf started carried HomeAssistant devices; -1 no push */
+    int pushed;                  /* the last push since hub_rf started carried pages; -1 no push */
+    bool pushed_ha;              /* ... one of them a HomeAssistant device's */
     bool hold;                   /* it reported another config version: a push follows (5.3) */
     bool try_now;                /* something may be due and the remote may be awake */
     bool asleep;                 /* it ACKed no try: no image goes until it ACKs or is heard */
@@ -49,7 +55,7 @@ typedef struct {
     bool bridge_acked;
     uint8_t bridge[1 + 2 * RF_HA_ICON_COUNT];
     bool pending[STATES_MAX], acked[STATES_MAX];
-    uint8_t last[STATES_MAX][20]; /* RF_MSG_HA_STATE payload[4..23] it ACKed last */
+    uint8_t last[STATES_MAX][21]; /* RF_MSG_HA_STATE payload[4..24] it ACKed last */
 } ha_slot_t;
 
 static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -68,6 +74,7 @@ static bool s_sender_running, s_sender_again;
 static uint64_t s_next_read_ms;
 static int s_read_retry_ms = 5000;
 static struct stat s_devices_st;
+static unsigned s_manifest_changes; /* rf_devices_manifest_changes() at the last tick */
 
 void rf_ha_set_read_retry_ms(int ms) {
     s_read_retry_ms = ms;
@@ -98,28 +105,37 @@ static bool ready_locked(void) {
     return s_bridge >= 0 && s_states_read && s_icons_read;
 }
 
-/* The remotes RF_MSG_HA_BRIDGE and RF_MSG_HA_STATE go to (5.3) */
+/* The remotes RF_MSG_HA_STATE goes to (5.3) */
 static bool is_recipient_locked(int idx) {
     return g_paired_remotes[idx].active && (g_remote_versions[idx].caps & RF_CAP_HA_DEVICES) &&
            s_slot[idx].pushed != 0 && !s_slot[idx].hold;
 }
 
-/* The slot's last push carried the device; before the first push every device counts */
-static bool slot_has_locked(int idx, const char *id) {
-    if (s_slot[idx].pushed < 0) return true;
+/* RF_MSG_HA_BRIDGE and the chosen icons: not to one that has only the pages of plugin devices */
+static bool wants_bridge_locked(int idx) {
+    return s_slot[idx].pushed < 0 || s_slot[idx].pushed_ha;
+}
+
+/* The slot's last push carried the device; before the first push every HomeAssistant device counts */
+static bool slot_has_locked(int idx, const ha_state_t *st) {
+    if (s_slot[idx].pushed < 0 && !st->plugin) return true;
     const rf_ha_pages_t *p = &g_rf_ha_pages[idx];
     bool has = false;
     pthread_mutex_lock(&g_rf_ha_pages_lock);
-    for (int i = 0; i < p->n && !has; i++) has = strcmp(p->page[i].id, id) == 0;
+    for (int i = 0; i < p->n && !has; i++) has = strcmp(p->page[i].id, st->id) == 0;
     pthread_mutex_unlock(&g_rf_ha_pages_lock);
     return has;
 }
 
-static bool slot_has_pages(int idx) {
+/* The pages the slot's last push carried: how many, and in *has_ha whether one is a HomeAssistant
+ * device's. Call without s_lock: it reads the device list. */
+static int slot_pages(int idx, bool *has_ha) {
     pthread_mutex_lock(&g_rf_ha_pages_lock);
-    bool has = g_rf_ha_pages[idx].n > 0;
+    rf_ha_pages_t pages = g_rf_ha_pages[idx];
     pthread_mutex_unlock(&g_rf_ha_pages_lock);
-    return has;
+    *has_ha = false;
+    for (int i = 0; i < pages.n && !*has_ha; i++) *has_ha = !rf_ha_is_plugin_device(pages.page[i].id);
+    return pages.n;
 }
 
 static void forget_acks_locked(ha_slot_t *s) {
@@ -156,14 +172,15 @@ static void copy_text(char *buf, size_t size, const cJSON *j) {
     if (cJSON_IsString(j)) snprintf(buf, size, "%s", j->valuestring);
 }
 
-/* One device of hub_daemon's state list (docs/API.md 13.4, 13.5): 1 when its entry changed. Only
- * the source "ha"; an entry without a source is taken as one (POST /api/rf/ha-state). only_new:
+/* One device of hub_daemon's state list (docs/API.md 13.4, 13.5): 1 when its entry changed. Only the
+ * sources "ha" and "plugin"; an entry without one is "ha" (POST /api/rf/ha-state). only_new:
  * an entry a post gave already is newer than the list. */
 static int apply_state_locked(const cJSON *it, bool only_new) {
     const cJSON *jd = cJSON_GetObjectItemCaseSensitive(it, "device");
     const cJSON *js = cJSON_GetObjectItemCaseSensitive(it, "source");
     if (!cJSON_IsString(jd) || !jd->valuestring[0] || strlen(jd->valuestring) >= sizeof(s_states[0].id)) return 0;
-    if (js && (!cJSON_IsString(js) || strcmp(js->valuestring, "ha") != 0)) return 0;
+    const bool plugin = cJSON_IsString(js) && strcmp(js->valuestring, "plugin") == 0;
+    if (js && !plugin && (!cJSON_IsString(js) || strcmp(js->valuestring, "ha") != 0)) return 0;
     int at = -1, unused = -1;
     for (int i = 0; i < STATES_MAX && at < 0; i++) {
         if (strcmp(s_states[i].id, jd->valuestring) == 0) at = i;
@@ -178,6 +195,8 @@ static int apply_state_locked(const cJSON *it, bool only_new) {
     ha_state_t n;
     memset(&n, 0, sizeof(n));
     snprintf(n.id, sizeof(n.id), "%s", jd->valuestring);
+    n.plugin = plugin;
+    n.assumed = plugin && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(it, "assumed"));
     n.available = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(it, "available"));
     const cJSON *jp = cJSON_GetObjectItemCaseSensitive(it, "power");
     n.power = !cJSON_IsString(jp) ? RF_HA_STATE_UNKNOWN : strcmp(jp->valuestring, "on") == 0 ? 1
@@ -351,9 +370,20 @@ static bool build_bridge(uint8_t slot, uint8_t *p) {
         p[1 + 2 * i] = (uint8_t)(s_icon_ids[i] & 0xFF);
         p[2 + 2 * i] = (uint8_t)(s_icon_ids[i] >> 8);
     }
-    bool due = is_recipient_locked(slot - 1) && (!s->bridge_acked || memcmp(s->bridge, p, sizeof(s->bridge)) != 0);
+    bool due = is_recipient_locked(slot - 1) && wants_bridge_locked(slot - 1) &&
+               (!s->bridge_acked || memcmp(s->bridge, p, sizeof(s->bridge)) != 0);
     pthread_mutex_unlock(&s_lock);
     return due;
+}
+
+/* Nothing is known of the device any more */
+static void forget_values(ha_state_t *st) {
+    st->available = 0;
+    st->assumed = false;
+    st->power = st->muted = RF_HA_STATE_UNKNOWN;
+    st->level = st->volume = st->color_temp = st->hue = RF_HA_LEVEL_NONE;
+    st->temperature = RF_HA_TEMP_NONE;
+    st->input[0] = st->mode[0] = st->fan_mode[0] = '\0';
 }
 
 /* Entry i for slot from the latest state. Clears the pending flag: a change from here on sets it
@@ -362,10 +392,12 @@ static bool build_state(uint8_t slot, int i, uint8_t *p) {
     pthread_mutex_lock(&s_lock);
     ha_slot_t *s = &s_slot[slot - 1];
     ha_state_t st = s_states[i];
-    bool due = s->pending[i] && st.id[0] && is_recipient_locked(slot - 1) && slot_has_locked(slot - 1, st.id);
+    bool due = s->pending[i] && st.id[0] && is_recipient_locked(slot - 1) && slot_has_locked(slot - 1, &st);
     s->pending[i] = false;
     pthread_mutex_unlock(&s_lock);
     if (!due) return false;
+    /* the device got another state source: hub_daemon tells hub_rf only of these two */
+    if (st.plugin && !rf_ha_plugin_reports(st.id)) forget_values(&st);
     memset(p, 0, 25);
     memcpy(p, st.id, strnlen(st.id, 4));
     p[4] = st.available;
@@ -381,6 +413,7 @@ static bool build_state(uint8_t slot, int i, uint8_t *p) {
     put16(&p[16], kelvin[0]);
     put16(&p[18], kelvin[1]);
     put16(&p[22], (uint16_t)st.temperature);
+    p[24] = st.assumed ? RF_HA_STATE_ASSUMED : 0;
     pthread_mutex_lock(&s_lock);
     due = !s->acked[i] || memcmp(s->last[i], &p[4], sizeof(s->last[i])) != 0;
     pthread_mutex_unlock(&s_lock);
@@ -550,11 +583,13 @@ static void sender_start(void) {
 /* ---- what changed ---- */
 
 void rf_ha_start(void) {
+    bool has_ha[MAX_PAIRED_REMOTES];
+    for (int i = 0; i < MAX_PAIRED_REMOTES; i++) slot_pages(i, &has_ha[i]);
     pthread_mutex_lock(&s_lock);
     for (int i = 0; i < MAX_PAIRED_REMOTES; i++) {
         forget_acks_locked(&s_slot[i]);
         /* an image chosen while the remote slept may not have reached it */
-        s_slot[i].icon_tries = slot_has_pages(i) ? ICON_TRIES : 0;
+        s_slot[i].icon_tries = has_ha[i] ? ICON_TRIES : 0;
         s_slot[i].try_now = true;
     }
     pthread_mutex_unlock(&s_lock);
@@ -564,8 +599,11 @@ void rf_ha_start(void) {
 void rf_ha_tick(void) {
     struct stat st;
     bool have = stat(DEVICES_FILE, &st) == 0;
+    unsigned manifest_changes = rf_devices_manifest_changes();
     pthread_mutex_lock(&s_lock);
-    if (have && (st.st_ino != s_devices_st.st_ino || st.st_mtime != s_devices_st.st_mtime ||
+    bool other_manifest = manifest_changes != s_manifest_changes;
+    s_manifest_changes = manifest_changes;
+    if (have && (other_manifest || st.st_ino != s_devices_st.st_ino || st.st_mtime != s_devices_st.st_mtime ||
                  st.st_size != s_devices_st.st_size)) {
         /* a page may have changed: the index of its device's input or mode and the level of a range
          * go to none, or come back; or the range of a white. Only a frame that differs from the last
@@ -618,7 +656,7 @@ void rf_ha_icons_changed(void) {
     s_icons_gen++;
     s_next_read_ms = 0;
     for (int i = 0; i < MAX_PAIRED_REMOTES; i++) {
-        s_slot[i].icon_tries = ICON_TRIES;
+        s_slot[i].icon_tries = wants_bridge_locked(i) ? ICON_TRIES : 0;
         s_slot[i].try_now = true;
     }
     pthread_mutex_unlock(&s_lock);
@@ -631,9 +669,10 @@ void rf_ha_heard(uint8_t slot) {
     ha_slot_t *s = &s_slot[slot - 1];
     s->asleep = false;
     s->heard++;
-    bool due = is_recipient_locked(slot - 1) && (!s->bridge_acked || s->icon_tries > 0);
+    bool due = is_recipient_locked(slot - 1) && wants_bridge_locked(slot - 1) &&
+               (!s->bridge_acked || s->icon_tries > 0);
     for (int i = 0; i < STATES_MAX && !due && is_recipient_locked(slot - 1); i++)
-        due = s->pending[i] && s_states[i].id[0] && slot_has_locked(slot - 1, s_states[i].id);
+        due = s->pending[i] && s_states[i].id[0] && slot_has_locked(slot - 1, &s_states[i]);
     if (due) s->try_now = true;
     pthread_mutex_unlock(&s_lock);
     if (due) sender_start();
@@ -660,12 +699,15 @@ void rf_ha_states_lost(uint8_t slot) {
 
 void rf_ha_after_push(uint8_t slot, const uint16_t *synced, int synced_count) {
     if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
+    bool has_ha;
+    int pages = slot_pages(slot - 1, &has_ha);
     pthread_mutex_lock(&s_lock);
     ha_slot_t *s = &s_slot[slot - 1];
-    s->pushed = slot_has_pages(slot - 1);
+    s->pushed = pages > 0;
+    s->pushed_ha = has_ha;
     s->hold = false;
     forget_acks_locked(s); /* the remote emptied its tables */
-    s->icon_tries = s->pushed ? ICON_TRIES : 0;
+    s->icon_tries = has_ha ? ICON_TRIES : 0;
     s->try_now = true;
     bool pushed = s->pushed;
     pthread_mutex_unlock(&s_lock);

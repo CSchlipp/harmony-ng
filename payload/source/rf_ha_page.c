@@ -306,8 +306,8 @@ void rf_ha_page_close(void) {
     pthread_mutex_unlock(&g_map_lock);
 }
 
-/* The device's commands, NULL for none. Call with the device list's lock held. */
-static const cJSON *commands_of(const char *dev_id) {
+/* The device, NULL for none. Call with the device list's lock held. */
+static const cJSON *device_of(const char *dev_id) {
     const cJSON *root = rf_get_devices_cache();
     const cJSON *devices = cJSON_IsArray(root) ? root : cJSON_GetObjectItemCaseSensitive(root, "devices");
     const cJSON *d = NULL;
@@ -315,7 +315,28 @@ static const cJSON *commands_of(const char *dev_id) {
         const char *id = str_of(d, "id");
         if (id && strcmp(id, dev_id) == 0) break;
     }
-    return cJSON_GetObjectItemCaseSensitive(d, "commands");
+    return d;
+}
+
+/* Its commands, NULL for none */
+static const cJSON *commands_of(const char *dev_id) {
+    return cJSON_GetObjectItemCaseSensitive(device_of(dev_id), "commands");
+}
+
+bool rf_ha_is_plugin_device(const char *dev_id) {
+    rf_devices_cache_lock();
+    const cJSON *dev = device_of(dev_id);
+    bool is_plugin = dev && !rf_is_ha_device(dev);
+    rf_devices_cache_unlock();
+    return is_plugin;
+}
+
+bool rf_ha_plugin_reports(const char *dev_id) {
+    rf_devices_cache_lock();
+    const char *source = str_of(device_of(dev_id), "stateSource");
+    bool reports = source && strcmp(source, "plugin") == 0;
+    rf_devices_cache_unlock();
+    return reports;
 }
 
 bool rf_ha_has_range(const char *dev_id) {

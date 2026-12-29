@@ -27,6 +27,7 @@ pthread_mutex_t g_map_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static cJSON *g_rf_devices_cache = NULL;
 static rf_plugin_manifest_t *s_devices_manifests; /* those its sliders and selects came from */
+static unsigned s_manifest_changes; /* rf_devices_manifest_changes() */
 static pthread_mutex_t g_rf_devices_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static cJSON *g_rf_activities_cache = NULL;
@@ -382,6 +383,7 @@ cJSON *rf_get_devices_cache(void) {
                 buf[n] = '\0';
                 g_rf_devices_cache = cJSON_Parse(buf);
                 free(buf);
+                if (rf_plugin_manifests_changed(s_devices_manifests)) s_manifest_changes++;
                 rf_plugin_manifests_free(s_devices_manifests);
                 s_devices_manifests = rf_plugin_controls_add(g_rf_devices_cache);
             }
@@ -389,6 +391,14 @@ cJSON *rf_get_devices_cache(void) {
         }
     }
     return g_rf_devices_cache;
+}
+
+unsigned rf_devices_manifest_changes(void) {
+    rf_devices_cache_lock();
+    rf_get_devices_cache(); /* reads the list again when a manifest changed */
+    unsigned changes = s_manifest_changes;
+    rf_devices_cache_unlock();
+    return changes;
 }
 
 /* The caller holds rf_activities_cache_lock() */

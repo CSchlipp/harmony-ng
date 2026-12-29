@@ -85,6 +85,11 @@ void rf_ha_page_close(void);
 /* The range in kelvin of the device's white slider (docs/API.md 12.2, `range`), the warmest first;
  * 0, 0 for none. Takes the device list's lock. */
 void rf_ha_white_range(const char *dev_id, uint16_t kelvin[2]);
+/* Whether the device is there and is no HomeAssistant one: a page it has is a plugin's. Takes the
+ * device list's lock. */
+bool rf_ha_is_plugin_device(const char *dev_id);
+/* Whether a plugin reports the device's state ("stateSource"). Takes the device list's lock. */
+bool rf_ha_plugin_reports(const char *dev_id);
 /* Whether the device has a slider with a range and a step. Takes the device list's lock. */
 bool rf_ha_has_range(const char *dev_id);
 

@@ -1287,8 +1287,8 @@ that does not ACK one (asleep) gets the rest the next time it is heard. `hub_dae
 `hub_rf` the changes of its `device_state` event on `POST /api/rf/ha-state` (`{"devices":
 [{"device": "11", "available": true, "power": "on", "level": 0.07, "volume": null, "muted": null,
 "input": null, "color_temp": null, "hue": null, "mode": null, "fan_mode": null, "temperature":
-null}]}`, at most once a second per device, docs/API.md 13). A plugin device's entry has `"assumed":
-true` when its values are assumed. When it gives every device's state
+null}]}`, at most once a second per device, docs/API.md 13). A plugin device's entry has `"source":
+"plugin"`, and `"assumed": true` when its values are assumed. When it gives every device's state
 (after its start, or some seconds after a post that failed) the first post also has `"all"`, the
 ids of all of them (`{"all": ["11", "13"], "devices": [...]}`): `hub_rf` drops the devices it does
 not name.
@@ -1311,14 +1311,16 @@ differs from a `HomeAssistant` device:
 - **`RF_MSG_HA_TEXT`:** no `group` and no `area`. Long labels, options and ranges as above, and they
   count for the same 255 frames.
 - **The bridge:** the page does not depend on it. The remote does not grey the device while the
-  bridge is away, and the Hub never answers `0x03` to its values. `RF_MSG_HA_BRIDGE` goes only to
-  a remote whose last push carried `HomeAssistant` devices.
+  bridge is away, and the Hub never answers `0x03` to its values. A remote whose last push carried
+  only pages of plugin devices gets no `RF_MSG_HA_BRIDGE`.
 - **`RF_MSG_HA_VALUE`:** the Hub turns the thousandths into the slider's own unit,
   `min + value / 1000 * (max - min)`, a percentage being 0 to 100, and the plugin gets the nearest
   step. For a `select` it sends the text of the option.
 - **`RF_MSG_HA_STATE`** has `payload[24]` bit `0x01` when the values are assumed: the plugin last sent
   them, and the device never confirmed them (docs/API.md 13.4, `assumed`). The remote then draws a
   "~" in front of the value of a slider or a select ("~21.5 °C", "~Cool"). `input` is always none.
+  Only a remote whose last push carried the device's page gets the frame, also after a restart of
+  `hub_rf`. When the device gets another `stateSource`, its values go to none.
 
 While the state is not known, a slider with a range sends nothing on "-" and "+", as for a
 thermostat. That is so after 90 s without a report too, and always with a plugin that cannot keep

@@ -500,6 +500,168 @@ static void test_plugin_pages(void) {
     g_remote_versions[0].caps9 = was_caps9;
 }
 
+/* ---- the states of plugin devices ---- */
+
+static int s_live_sv[2];
+static pthread_t s_live_thread;
+
+/* The remotes' radio outside a push, until radio_stop() */
+static void radio_start(void) {
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, s_live_sv) != 0) { perror("socketpair"); exit(1); }
+    memset(s_frame_count, 0, sizeof(s_frame_count));
+    s_stop = 0;
+    g_rf_fd = s_live_sv[0];
+    s_radio_fd = s_live_sv[1];
+    pthread_create(&s_live_thread, NULL, radio_worker, NULL);
+}
+
+static void radio_stop(void) {
+    s_stop = 1;
+    shutdown(s_live_sv[0], SHUT_RDWR);
+    pthread_join(s_live_thread, NULL);
+    close(s_live_sv[0]);
+    close(s_live_sv[1]);
+    g_rf_fd = -1;
+}
+
+/* The latest state the slot got of a device with a one-digit id, NULL for none */
+static const frame_t *last_state(int slot, char id) {
+    const frame_t *found = NULL, *h;
+    for (int i = 0; (h = nth_type(slot, RF_MSG_HA_STATE, i)) != NULL; i++)
+        if (h->p[0] == id && !h->p[1]) found = h;
+    return found;
+}
+
+/* Waits up to 2 s for one state more than before to slot 1, then a little for one too many */
+static int one_more_state(int before) {
+    wait_frames(RF_MSG_HA_STATE, before + 1);
+    usleep(100000);
+    return count_type(1, RF_MSG_HA_STATE) == before + 1;
+}
+
+#define ST_AC(more) "{\"device\":\"2\",\"source\":\"plugin\",\"available\":true,\"power\":\"unknown\",\"level\":0.393," \
+                    "\"volume\":0.5,\"mode\":\"Cool\"" more "}"
+#define ST_LAMP "{\"device\":\"3\",\"source\":\"ha\",\"available\":true,\"power\":\"on\",\"level\":0.5}"
+#define ST_TV "{\"device\":\"1\",\"source\":\"plugin\",\"available\":true,\"power\":\"on\",\"volume\":0.1}"
+
+static void test_plugin_states(void) {
+    const uint32_t was_caps[2] = { g_remote_versions[0].caps, g_remote_versions[1].caps };
+    const uint8_t was_caps9[2] = { g_remote_versions[0].caps9, g_remote_versions[1].caps9 };
+    /* slot 2: a remote from before the pages of plugins */
+    for (int i = 0; i < 2; i++) {
+        g_remote_versions[i].caps |= RF_CAP_HA_DEVICES;
+        g_remote_versions[i].caps9 |= RF_CAP9_HA_CLIMATE;
+    }
+    g_remote_versions[0].caps |= RF_CAP_PLUGIN_CONTROLS;
+    g_remote_versions[1].caps &= ~(uint32_t)RF_CAP_PLUGIN_CONTROLS;
+    write_plugin_devices();
+    write_file("/data/harmony/remote_slot1_map.json", "{\"activities\": {}}");
+    write_file(AC_MANIFEST_FILE, AC_MANIFEST("\"Auto\", \"Cool\""));
+    s_daemon_bridge = 1;
+    s_daemon_states = NO_STATES;
+    push_again();
+
+    /* hub_rf starts again: hub_daemon's list */
+    radio_start();
+    rf_ha_reset();
+    s_daemon_states = "{\"ok\":true,\"devices\":[" ST_TV "," ST_AC(",\"assumed\":true") "," ST_LAMP "]}";
+    rf_ha_start();
+    wait_frames(RF_MSG_HA_STATE, 2);
+    usleep(200000);
+    const frame_t *ac = last_state(1, '2');
+    CHECK(count_type(1, RF_MSG_HA_STATE) == 2 && ac && last_state(1, '3') && !last_state(1, '1'),
+          "plugin state: the page's device and the lamp, not a plugin device without a page");
+    CHECK(ac && ac->p[4] == 1 && ac->p[5] == RF_HA_STATE_UNKNOWN && u16(&ac->p[6]) == 393 && u16(&ac->p[8]) == 500 &&
+          ac->p[20] == 1 && ac->p[21] == RF_HA_INPUT_NONE && ac->p[24] == RF_HA_STATE_ASSUMED,
+          "plugin state: level, volume, the index of the mode, assumed");
+    CHECK(last_state(1, '3') && last_state(1, '3')->p[24] == 0, "plugin state: the lamp's is not assumed");
+    CHECK(count_type(2, RF_MSG_HA_STATE) == 1 && last_state(2, '3'), "plugin state: an older remote gets the lamp's only");
+
+    int n = count_type(1, RF_MSG_HA_STATE);
+    CHECK(post_states("[" ST_AC("") "]") == 1 && one_more_state(n) && last_state(1, '2')->p[24] == 0 &&
+          u16(&last_state(1, '2')->p[6]) == 393, "plugin state: confirmed now, the same values: it goes");
+    CHECK(post_states("[" ST_AC("") "]") == 0, "plugin state: the same again: nothing changed");
+
+    /* another range and other options in the manifest, devices.json as it was */
+    rf_ha_tick(); /* the first look at the files after the start */
+    usleep(200000);
+    n = count_type(1, RF_MSG_HA_STATE);
+    write_file(AC_MANIFEST_FILE, AC_MANIFEST("\"Cool\", \"Auto\", \"Dry\""));
+    rf_ha_tick();
+    CHECK(one_more_state(n) && u16(&last_state(1, '2')->p[6]) == RF_HA_LEVEL_NONE && last_state(1, '2')->p[20] == RF_HA_INPUT_NONE &&
+          u16(&last_state(1, '2')->p[8]) == 500, "plugin state: another manifest since the push: no target, no mode");
+    write_file(AC_MANIFEST_FILE, AC_MANIFEST("\"Auto\", \"Cool\""));
+    rf_ha_tick();
+    CHECK(one_more_state(n + 1) && u16(&last_state(1, '2')->p[6]) == 393 && last_state(1, '2')->p[20] == 1,
+          "plugin state: ... and back with the page the remote holds");
+
+    /* no report for 90 s (hub_daemon) */
+    n = count_type(1, RF_MSG_HA_STATE);
+    post_states("[{\"device\":\"2\",\"source\":\"plugin\",\"available\":false,\"power\":\"unknown\",\"level\":null,\"mode\":null}]");
+    CHECK(one_more_state(n) && last_state(1, '2')->p[4] == 0 && u16(&last_state(1, '2')->p[6]) == RF_HA_LEVEL_NONE &&
+          last_state(1, '2')->p[20] == RF_HA_INPUT_NONE && last_state(1, '2')->p[24] == 0, "plugin state: silent: no values");
+    post_states("[" ST_AC(",\"assumed\":true") "]");
+    one_more_state(n + 1);
+
+    /* its state comes from somewhere else now: hub_daemon gives hub_rf no such state */
+    char devs[8192];
+    FILE *f = fopen("/data/harmony/config/devices.json", "r");
+    size_t len = f ? fread(devs, 1, sizeof(devs) - 1, f) : 0;
+    if (f) fclose(f);
+    devs[len] = '\0';
+    char *source = strstr(devs, "\"stateSource\": \"plugin\"");
+    if (source) memcpy(source, "\"stateSource\": \"probe\" ", 23);
+    strcat(devs, " ");
+    write_file("/data/harmony/config/devices.json", devs);
+    n = count_type(1, RF_MSG_HA_STATE);
+    rf_ha_tick();
+    ac = one_more_state(n) ? last_state(1, '2') : NULL;
+    CHECK(source && ac && ac->p[4] == 0 && ac->p[5] == RF_HA_STATE_UNKNOWN && u16(&ac->p[6]) == RF_HA_LEVEL_NONE &&
+          u16(&ac->p[8]) == RF_HA_LEVEL_NONE && ac->p[20] == RF_HA_INPUT_NONE && ac->p[24] == 0,
+          "plugin state: another state source: its last values go");
+    radio_stop();
+
+    /* 64 Home Assistant and 32 other devices: a place for each */
+    rf_ha_reset();
+    char *many = malloc(32768);
+    strcpy(many, "[");
+    for (int i = 0; i < 96; i++)
+        sprintf(many + strlen(many), "%s{\"device\":\"%d\",\"source\":\"%s\",\"available\":true}", i ? "," : "", 100 + i,
+                i < 64 ? "ha" : "plugin");
+    strcat(many, "]");
+    CHECK(post_states(many) == 96, "plugin state: all 96 devices the Hub can have a state of are kept");
+    free(many);
+    usleep(200000);
+
+    /* a remote with pages of plugin devices only: nothing about the bridge */
+    rf_ha_reset();
+    s_daemon_states = "{\"ok\":true,\"devices\":[" ST_AC("") "]}";
+    write_file("/data/harmony/config/devices.json",
+               "{\"devices\": [{\"id\": \"2\", \"name\": \"AC\", \"type\": \"plugin:ac\", \"stateSource\": \"plugin\","
+               " \"commands\": [{\"name\": \"Temperature\"}, {\"name\": \"Mode\"}]}]}");
+    push_again();
+    CHECK(count_type(1, RF_MSG_HA_DEVICE) == 1 && count_type(1, RF_MSG_HA_BRIDGE) == 0 && last_state(1, '2') &&
+          last_state(1, '2')->p[20] == 1, "plugin only: the push ends with its state, without the bridge");
+    radio_start();
+    s_icon_syncs = 0;
+    write_file("/data/harmony/config/ha_icons.json", "{\"homeassistant\": \"mine.png\"}");
+    rf_ha_icons_changed();
+    rf_ha_bridge_set(0);
+    rf_ha_heard(1);
+    post_states("[" ST_AC(",\"assumed\":true") "]");
+    CHECK(one_more_state(0) && count_type(1, RF_MSG_HA_BRIDGE) == 0 && s_icon_syncs == 0,
+          "plugin only: the bridge leaves, an icon is chosen: only the state goes");
+    radio_stop();
+
+    unlink("/data/harmony/config/ha_icons.json");
+    unlink(AC_MANIFEST_FILE);
+    s_daemon_states = NO_STATES;
+    for (int i = 0; i < 2; i++) {
+        g_remote_versions[i].caps = was_caps[i];
+        g_remote_versions[i].caps9 = was_caps9[i];
+    }
+}
+
 int main(void) {
     char devs[8192];
     snprintf(devs, sizeof(devs),
@@ -1465,6 +1627,7 @@ int main(void) {
     }
 
     test_plugin_pages();
+    test_plugin_states();
 
     if (s_fail)
         for (int i = 0; i < s_frame_count[1]; i++)
