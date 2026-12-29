@@ -1,9 +1,11 @@
 //! Verify the private settings TAR without extracting anything.
 //!
-//! Accepts regular files, directories, symlinks, hard links, GNU `@LongLink`
-//! (`L`/`K`) extension records for paths > 100 bytes, colons in filenames, and
-//! an empty `/cache` when the live listing succeeded. Rejects trailing non-zero
-//! bytes, missing parent folders, escapes, and unsupported entry types.
+//! Accepts regular files, directories, symlinks, hard links to earlier regular
+//! files or hard links inside the archive, GNU `@LongLink` (`L`/`K`) extension
+//! records for paths > 100 bytes, colons in filenames, and an empty `/cache`
+//! when the live listing proved it empty or unknown. Rejects trailing non-zero
+//! bytes, missing or non-directory parent folders, dangling/escaping hard
+//! links, escapes, and unsupported entry types.
 
 use super::{Error, MAX_BYTES};
 use std::{
@@ -16,8 +18,15 @@ use std::{
 const MAX_MEMBERS: usize = 16_384;
 const MAX_PATH_BYTES: usize = 4096;
 
-/// A directory is distinct from a regular file (its size) and a link.
-pub(super) type Contents = BTreeMap<Vec<u8>, Option<u64>>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Dir,
+    File(u64),
+    Symlink,
+    HardLink,
+}
+
+type Contents = BTreeMap<Vec<u8>, Kind>;
 
 fn read_long_record(entry: &mut tar::Entry<'_, BufReader<File>>) -> Result<Vec<u8>, Error> {
     let size = entry.size();
@@ -44,7 +53,7 @@ fn read_long_record(entry: &mut tar::Entry<'_, BufReader<File>>) -> Result<Vec<u
 pub(super) fn check(
     path: &Path,
     cache_proven_empty: bool,
-    cache_listed: bool,
+    cache_nonempty: bool,
 ) -> Result<(u64, usize, bool), Error> {
     let file = File::open(path)?;
     let bytes = file.metadata()?.len();
@@ -53,7 +62,8 @@ pub(super) fn check(
     }
     let mut archive = tar::Archive::new(BufReader::new(file));
     let mut members = Contents::new();
-    let mut data = [false; 2];
+    let mut data_has_file = false;
+    let mut cache_has_member = false;
     let mut pending_long_name: Option<Vec<u8>> = None;
     let mut pending_long_link: Option<Vec<u8>> = None;
     let damaged = |_: io::Error| Error::Archive;
@@ -126,19 +136,41 @@ pub(super) fn check(
             if target.iter().any(u8::is_ascii_control) {
                 return Err(Error::Unsupported);
             }
+            if kind.is_hard_link() {
+                let target_key = target.strip_suffix(b"/").unwrap_or(&target);
+                if target_key.starts_with(b"/")
+                    || target_key
+                        .split(|b| *b == b'/')
+                        .any(|p| p.is_empty() || p == b"." || p == b"..")
+                    || !matches!(
+                        members.get(target_key),
+                        Some(Kind::File(_) | Kind::HardLink)
+                    )
+                {
+                    return Err(Error::Archive);
+                }
+            }
         }
-        if entry.size() > bytes
-            || members
-                .insert(key.to_vec(), kind.is_file().then_some(entry.size()))
-                .is_some()
-        {
+        let stored_kind = if kind.is_dir() {
+            Kind::Dir
+        } else if kind.is_file() {
+            Kind::File(entry.size())
+        } else if kind.is_symlink() {
+            Kind::Symlink
+        } else {
+            Kind::HardLink
+        };
+        if entry.size() > bytes || members.insert(key.to_vec(), stored_kind).is_some() {
             return Err(Error::Archive);
         }
         if io::copy(&mut entry, &mut io::sink()).map_err(damaged)? != entry.size() {
             return Err(Error::Archive);
         }
-        if kind.is_file() && entry.size() > 0 {
-            data[root] = true;
+        if root == 0 && key.starts_with(b"cache/") {
+            cache_has_member = true;
+        }
+        if root == 1 && kind.is_file() && entry.size() > 0 {
+            data_has_file = true;
         }
     }
 
@@ -161,23 +193,26 @@ pub(super) fn check(
         }
         padding += n;
     }
-    if padding < 512 || !data[1] || !(data[0] || cache_proven_empty || cache_listed) {
+    if padding < 512 || !data_has_file {
         return Err(Error::Archive);
     }
+    if cache_nonempty && !cache_has_member {
+        return Err(Error::Archive);
+    }
+    if cache_proven_empty && cache_has_member {
+        return Err(Error::Changed);
+    }
     for key in [b"cache".as_slice(), b"data".as_slice()] {
-        if members.get(key) != Some(&None) {
+        if members.get(key) != Some(&Kind::Dir) {
             return Err(Error::Archive);
         }
     }
     for key in members.keys() {
         if let Some(i) = key.iter().rposition(|b| *b == b'/') {
-            if members.get(&key[..i]) != Some(&None) {
+            if members.get(&key[..i]) != Some(&Kind::Dir) {
                 return Err(Error::Archive);
             }
         }
-        if cache_proven_empty && key.starts_with(b"cache/") {
-            return Err(Error::Changed);
-        }
     }
-    Ok((bytes, members.len(), cache_proven_empty))
+    Ok((bytes, members.len(), !cache_has_member))
 }

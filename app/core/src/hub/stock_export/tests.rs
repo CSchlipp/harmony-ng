@@ -81,6 +81,10 @@ fn empty_cache_and_empty_files_in_listed_cache_are_accepted() {
     let empty = capture(Case::EmptyCache, tmp.path(), &mut |_| {}).unwrap();
     assert!(empty.empty_cache());
     empty.verify(&unit()).unwrap();
+    assert!(existing_archive(tmp.path(), &unit())
+        .unwrap()
+        .unwrap()
+        .empty_cache());
 
     let empty_files = capture(Case::CacheEmptyFiles, tmp.path(), &mut |_| {}).unwrap();
     assert!(!empty_files.empty_cache());
@@ -155,7 +159,8 @@ fn readback_rejects_fifo_trailing_data_and_missing_parent() {
         Error::Unsupported
     );
 
-    // Non-zero byte after end-of-archive zero blocks -> Error::Archive.
+    // 512 non-zero bytes after end-of-archive zero blocks -> Error::Archive
+    // (caught by the trailing-zero-block check, not by the % 512 size check).
     let trailing = tmp.path().join("trailing.tar");
     write_tar(&trailing, |b| {
         b.append_data(&mut dir_header(), "cache/", io::empty())
@@ -166,7 +171,7 @@ fn readback_rejects_fifo_trailing_data_and_missing_parent() {
             .unwrap();
     });
     let mut bytes = fs::read(&trailing).unwrap();
-    bytes.push(0x42);
+    bytes.extend_from_slice(&[0x42; 512]);
     fs::write(&trailing, bytes).unwrap();
     assert_eq!(
         readback::check(&trailing, true, false).unwrap_err(),
@@ -185,6 +190,158 @@ fn readback_rejects_fifo_trailing_data_and_missing_parent() {
     });
     assert_eq!(
         readback::check(&orphan, true, false).unwrap_err(),
+        Error::Archive
+    );
+}
+
+#[test]
+fn readback_rejects_lost_cache_link_parents_bad_hard_links_and_longlink_attacks() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Non-empty /cache listing with only `cache/` -> Error::Archive.
+    let lost_cache = tmp.path().join("lost_cache.tar");
+    write_tar(&lost_cache, |b| {
+        b.append_data(&mut dir_header(), "cache/", io::empty())
+            .unwrap();
+        b.append_data(&mut dir_header(), "data/", io::empty())
+            .unwrap();
+        b.append_data(&mut file_header(4), "data/ok", b"demo".as_slice())
+            .unwrap();
+    });
+    assert_eq!(
+        readback::check(&lost_cache, false, true).unwrap_err(),
+        Error::Archive
+    );
+    let (_, _, empty) = readback::check(&lost_cache, true, false).unwrap();
+    assert!(empty);
+
+    // Symlink used as parent folder -> Error::Archive.
+    let sym_parent = tmp.path().join("sym_parent.tar");
+    write_tar(&sym_parent, |b| {
+        b.append_data(&mut dir_header(), "cache/", io::empty())
+            .unwrap();
+        b.append_data(&mut dir_header(), "data/", io::empty())
+            .unwrap();
+        let mut sym = tar::Header::new_gnu();
+        sym.set_entry_type(tar::EntryType::Symlink);
+        sym.set_size(0);
+        sym.set_mode(0o777);
+        sym.set_cksum();
+        b.append_link(&mut sym, "data/l", "../../../etc").unwrap();
+        b.append_data(&mut file_header(4), "data/l/passwd", b"root".as_slice())
+            .unwrap();
+    });
+    assert_eq!(
+        readback::check(&sym_parent, true, false).unwrap_err(),
+        Error::Archive
+    );
+
+    // Symlink as `data` root -> Error::Archive.
+    let sym_root = tmp.path().join("sym_root.tar");
+    write_tar(&sym_root, |b| {
+        b.append_data(&mut dir_header(), "cache/", io::empty())
+            .unwrap();
+        let mut sym = tar::Header::new_gnu();
+        sym.set_entry_type(tar::EntryType::Symlink);
+        sym.set_size(0);
+        sym.set_mode(0o777);
+        sym.set_cksum();
+        b.append_link(&mut sym, "data", "/etc").unwrap();
+        b.append_data(&mut file_header(4), "data/ok", b"demo".as_slice())
+            .unwrap();
+    });
+    assert_eq!(
+        readback::check(&sym_root, true, false).unwrap_err(),
+        Error::Archive
+    );
+
+    // Hard link to external path or missing file -> Error::Archive.
+    for target in ["/etc/shadow", "data/missing"] {
+        let bad_hl = tmp.path().join("bad_hl.tar");
+        write_tar(&bad_hl, |b| {
+            b.append_data(&mut dir_header(), "cache/", io::empty())
+                .unwrap();
+            b.append_data(&mut dir_header(), "data/", io::empty())
+                .unwrap();
+            b.append_data(&mut file_header(4), "data/ok", b"demo".as_slice())
+                .unwrap();
+            let mut hl = tar::Header::new_gnu();
+            hl.set_entry_type(tar::EntryType::Link);
+            hl.set_size(0);
+            hl.set_mode(0o600);
+            hl.set_cksum();
+            b.append_link(&mut hl, "data/hl", target).unwrap();
+        });
+        assert_eq!(
+            readback::check(&bad_hl, true, false).unwrap_err(),
+            Error::Archive,
+            "hard link target {target} must be rejected"
+        );
+    }
+
+    // `..` inside a GNU @LongLink name -> Error::Archive.
+    let long_escape = tmp.path().join("long_escape.tar");
+    let escape_name = format!("data/{}/../evil", "a".repeat(110));
+    write_tar(&long_escape, |b| {
+        b.append_data(&mut dir_header(), "cache/", io::empty())
+            .unwrap();
+        b.append_data(&mut dir_header(), "data/", io::empty())
+            .unwrap();
+        b.append_data(&mut file_header(4), "data/ok", b"demo".as_slice())
+            .unwrap();
+        let mut lh = tar::Header::new_gnu();
+        lh.set_entry_type(tar::EntryType::GNULongName);
+        let mut payload = escape_name.into_bytes();
+        payload.push(0);
+        lh.set_size(payload.len() as u64);
+        lh.set_cksum();
+        b.append_data(&mut lh, "././@LongLink", payload.as_slice())
+            .unwrap();
+        b.append_data(&mut file_header(4), "data/placeholder", b"evil".as_slice())
+            .unwrap();
+    });
+    assert_eq!(
+        readback::check(&long_escape, true, false).unwrap_err(),
+        Error::Archive
+    );
+
+    // Duplicate member -> Error::Archive.
+    let dup = tmp.path().join("dup.tar");
+    write_tar(&dup, |b| {
+        b.append_data(&mut dir_header(), "cache/", io::empty())
+            .unwrap();
+        b.append_data(&mut dir_header(), "data/", io::empty())
+            .unwrap();
+        b.append_data(&mut file_header(4), "data/ok", b"demo".as_slice())
+            .unwrap();
+        b.append_data(&mut file_header(4), "data/ok", b"demo".as_slice())
+            .unwrap();
+    });
+    assert_eq!(
+        readback::check(&dup, true, false).unwrap_err(),
+        Error::Archive
+    );
+
+    // Dangling GNU @LongLink with no following member -> Error::Archive.
+    let dangling = tmp.path().join("dangling.tar");
+    write_tar(&dangling, |b| {
+        b.append_data(&mut dir_header(), "cache/", io::empty())
+            .unwrap();
+        b.append_data(&mut dir_header(), "data/", io::empty())
+            .unwrap();
+        b.append_data(&mut file_header(4), "data/ok", b"demo".as_slice())
+            .unwrap();
+        let mut lh = tar::Header::new_gnu();
+        lh.set_entry_type(tar::EntryType::GNULongName);
+        let mut payload = format!("data/{}", "b".repeat(120)).into_bytes();
+        payload.push(0);
+        lh.set_size(payload.len() as u64);
+        lh.set_cksum();
+        b.append_data(&mut lh, "././@LongLink", payload.as_slice())
+            .unwrap();
+    });
+    assert_eq!(
+        readback::check(&dangling, true, false).unwrap_err(),
         Error::Archive
     );
 }

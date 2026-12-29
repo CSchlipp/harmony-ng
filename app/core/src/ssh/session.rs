@@ -348,9 +348,15 @@ impl Session {
                     .map_err(|error| connection_error(&self.address, &error));
                 sent.and(ended)
             };
-            let (sent, output) = tokio::join!(sending, collect(read));
-            sent?;
-            output
+            let reading = collect(read);
+            tokio::pin!(sending, reading);
+            tokio::select! {
+                output = &mut reading => output,
+                sent = &mut sending => {
+                    sent?;
+                    reading.await
+                }
+            }
         })
     }
 

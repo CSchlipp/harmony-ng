@@ -347,8 +347,7 @@ fn checked_archive(path: &Path, unit: &UnitId) -> Result<Receipt, Error> {
     }
     let digest = disk_digest(path)?;
     verify_checksum(path, &digest)?;
-    let (bytes, entries, empty_cache) =
-        readback::check(path, false, true).or_else(|_| readback::check(path, true, false))?;
+    let (bytes, entries, empty_cache) = readback::check(path, false, false)?;
     Ok(Receipt {
         unit: unit.clone(),
         path: path.to_owned(),
@@ -821,7 +820,7 @@ fn capture_settings(
     }
     notify(Progress::Verifying);
     let (bytes, entries, empty_cache) =
-        readback::check(&partial.part, before == Some(true), before == Some(false))?;
+        readback::check(&partial.part, before == Some(true), before != Some(true))?;
     notify(Progress::Checksum);
     if disk_digest(&partial.part)? != digest {
         return Err(Error::Digest);

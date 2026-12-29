@@ -1293,3 +1293,28 @@ fn exec_with_input_streams_stdin_to_command() {
     assert_eq!(reply.stdout, data);
     assert!(reply.stderr.is_empty());
 }
+
+#[test]
+fn exec_with_input_returns_status_when_command_exits_early() {
+    let fixture = Fixture::new();
+    let device = fixture.device(1);
+    let session = fixture.connect(&device).expect("connected");
+    let data = vec![b'x'; 3 * 1024 * 1024];
+    let start = Instant::now();
+    let reply = session
+        .exec_with_input(
+            "exit 3",
+            &data,
+            &Limits {
+                timeout: Duration::from_secs(5),
+                cancelled: &|| false,
+            },
+        )
+        .expect("early exit must not time out");
+    assert_eq!(reply.exit, Exit::Status(3));
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "took {:?}, expected fast exit",
+        start.elapsed()
+    );
+}

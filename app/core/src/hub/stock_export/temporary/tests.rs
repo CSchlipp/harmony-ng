@@ -26,6 +26,8 @@ struct Hub {
     inner: Box<dyn Remote>,
     path: String,
     fail: &'static str,
+    cancel_on: &'static str,
+    cancelled: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     cleanup_fails: bool,
     uploaded: Vec<u8>,
     log: Vec<&'static str>,
@@ -37,6 +39,8 @@ impl Hub {
             inner: Box::new(session(case)),
             path: String::new(),
             fail: "",
+            cancel_on: "",
+            cancelled: None,
             cleanup_fails: false,
             uploaded: Vec::new(),
             log: vec![],
@@ -50,6 +54,9 @@ impl Hub {
 
 impl Remote for Hub {
     fn exec(&mut self, cmd: &str, input: &[u8], limits: &Limits) -> Result<Output, SshError> {
+        if (limits.cancelled)() {
+            return Err(SshError::Transport("cancelled".into()));
+        }
         if cmd == CHECK_RAM {
             return Ok(Output {
                 status: Some(0),
@@ -86,6 +93,12 @@ impl Remote for Hub {
         };
         assert!(!self.path.is_empty() && cmd.contains(&self.path));
         self.log.push(step);
+        if step == self.cancel_on {
+            if let Some(flag) = &self.cancelled {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            return Err(SshError::Transport("cancelled".into()));
+        }
         if step == "upload" && self.fail == "disconnect" {
             return Ok(Output {
                 status: None,
@@ -107,6 +120,9 @@ impl Remote for Hub {
         limits: &Limits,
         progress: &mut dyn FnMut(u64),
     ) -> Result<(Option<u32>, Vec<u8>), SshError> {
+        if (limits.cancelled)() {
+            return Err(SshError::Transport("cancelled".into()));
+        }
         assert!(!self.path.is_empty());
         if cmd.ends_with(&format!(" && cat {}", self.path)) {
             self.log.push("readback");
@@ -121,6 +137,12 @@ impl Remote for Hub {
         }
         assert_eq!(cmd, format!("cd / && {} tar -cf - cache data", self.path));
         self.log.push("copy");
+        if self.cancel_on == "copy" {
+            if let Some(flag) = &self.cancelled {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            return Err(SshError::Transport("cancelled".into()));
+        }
         self.inner.exec_to(
             "cd / && /bin/tar -cf - cache data",
             out,
@@ -263,6 +285,39 @@ fn cleanup_never_hides_capture_failure_or_returns_approval() {
     };
     verify_export(&path, &unit()).unwrap();
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn cancel_during_transfer_probe_or_copy_still_cleans_up_tool() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    for step in ["upload", "probe", "copy"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let flag = Arc::new(AtomicBool::new(false));
+        let mut hub = Hub::new(Case::Stock);
+        hub.cancel_on = step;
+        hub.cancelled = Some(Arc::clone(&flag));
+        let cancelled = || flag.load(Ordering::SeqCst);
+        let limits = Limits {
+            timeout: Duration::from_secs(30),
+            cancelled: &cancelled,
+        };
+        let err = run(&mut hub, &unit(), tmp.path(), SAMPLE, &limits, &mut |_| {}).unwrap_err();
+        assert!(
+            matches!(err, Failure::Failed(_)),
+            "cancel during {step} must clean up cleanly, got {err:?}"
+        );
+        assert_eq!(
+            hub.log.last(),
+            Some(&"cleanup"),
+            "cleanup must run after cancel during {step}: {:?}",
+            hub.log
+        );
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
+    }
 }
 
 #[test]

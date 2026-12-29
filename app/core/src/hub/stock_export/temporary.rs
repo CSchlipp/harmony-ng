@@ -3,7 +3,7 @@
 //! a temporary executable in RAM on this USB-selected, already trusted Hub.
 use super::*;
 
-// Hub files/tools/bin/busybox in the packaged 4.0.2 runtime.
+// tools/bin/busybox in the official Hub bundle (verified byte-for-byte against v4.1.2).
 // Never accept the remote's ARM tool or a newer rescue kernel binary.
 const PIN: &str = "09035af1b52c48b817a9cee4ccdf85ae701ba142f05b6f3cf9952c369e7f6d83";
 const SIZE: u64 = 1_138_140;
@@ -232,7 +232,7 @@ fn run(
     })();
     notify(Progress::Temporary(Step::Cleanup));
     let cleanup = format!("{checked} && /bin/rm -f {tool} && test ! -e {tool} && test ! -L {tool}");
-    let removed = quiet(remote, &cleanup, b"", limits, Problem::Transfer).is_ok();
+    let removed = quiet(remote, &cleanup, b"", &default_limits(), Problem::Transfer).is_ok();
     match (result, removed) {
         (Ok(receipt), true) => Ok(receipt),
         (Ok(receipt), false) => Err(Failure::SavedWithoutCleanup { path: receipt.path }),
