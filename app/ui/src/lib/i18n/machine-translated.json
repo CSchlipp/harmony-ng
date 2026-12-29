@@ -6492,7 +6492,17 @@
     "device_links.pick_title",
     "device_links.none",
     "device_links.full",
-    "device_links.other_full"
+    "device_links.other_full",
+    "commands.macro_badge",
+    "commands.macro_steps_hint",
+    "commands.no_base_commands",
+    "remotes.input_settings",
+    "remotes.key_ack_label",
+    "remotes.scope_label",
+    "remotes.screen_buttons_section",
+    "remotes.action_none",
+    "hold_ui.presets_label",
+    "icons.cors_admin_required"
   ],
   "fr": [
     "b25.typing",
