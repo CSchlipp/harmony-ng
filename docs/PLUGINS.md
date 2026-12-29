@@ -727,7 +727,7 @@ Plugins may declare an optional top-level `setup` object in `manifest.json` to e
 
 - **Declarative JSON schema** (`schema` inline or `schema_url` fetched directly by the browser with optional `schema_sha256` hex digest): rendered natively by `app/ui` with zero extra JS/HTML shipped or cached on the Hub.
   - Supports `version`, `title`, `description`, `init_action`, and `sections[]` with `fields[]` (`text`, `number`, `password`, `boolean`, `select`) and `actions[]` (`id`, `label`, `primary`).
-- **Plugin-bundled static page** (`page`, e.g. `"setup.html"` or `"setup.html.gz"`): streamed straight from `/data/harmony/plugins/<id>/` via `GET /api/plugins/:id/setup-page` (never kept in the Hub's static RAM cache, admin-only).
+- **Plugin-bundled static page** (`page`, e.g. `"setup.html"` or `"setup.html.gz"`): streamed straight from `/data/harmony/plugins/<id>/` via `GET /api/plugins/:id/setup-page` (never kept in the Hub's static RAM cache, admin-only). With only the `.gz` there, a client that does not send `Accept-Encoding: gzip` gets `406`; every browser sends it.
   - Rendered inside `<iframe sandbox="allow-scripts" srcdoc={html}>` (opaque origin; Hub auth tokens are never exposed to plugin JS).
   - Communicates with `app/ui` via `postMessage`:
     - `{ id, type: "rpc", action, params?, timeoutMs? }` → replies `{ id, ok, reason?, data? }`
@@ -748,7 +748,9 @@ Requires the **admin role**. Accepts `{ "action": "<name>", "params": { ... }, "
 }
 ```
 
-The plugin replies on `HARMONY_HUB_SOCKET` (`/tmp/plugins/hub.sock`) with `{ "id": "<req_id>", "ok": true|false, "reason": "...", "data": { ... } }` (within the 8192-byte datagram limit). When `data.values` is returned to a declarative schema, form fields update automatically; when `data.device_config` is returned, keys matching `device_definition.config_fields` are offered for adding a device.
+Two setup calls can wait for an answer at a time, over all plugins: a further one is refused with `409`, so that setup pages cannot take every HTTP worker of the Hub. `413`: the datagram would be larger than 8192 bytes. `504`: no answer in time. `400`: the plugin does not run, takes no setup commands, or answered `"ok": false` (then with its `reason`).
+
+The plugin replies on `HARMONY_HUB_SOCKET` (`/tmp/plugins/hub.sock`) with `{ "id": "<req_id>", "ok": true|false, "reason": "...", "data": { ... } }` (within the 8192-byte datagram limit). When `data.values` is returned to a declarative schema, form fields update automatically; when `data.device_config` is returned, keys matching `device_definition.config_fields` are kept for the plugin's next "Add device": its settings are filled in with them, once. The same goes for `save_device_config` of a bundled page. They stay in the app's memory only.
 
 ### Pairing Protocol
 

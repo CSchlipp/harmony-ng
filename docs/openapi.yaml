@@ -7312,6 +7312,46 @@ paths:
           description: Plugin not installed
         '409':
           description: A start, stop, restart or install of this plugin is already running
+  /api/plugins/{id}/setup-page:
+    get:
+      tags:
+        - Plugins
+      summary: The setup page a plugin brings with it
+      description: Admin only. The HTML file its manifest names in setup.page, with a Content-Security-Policy that sandboxes it (docs/PLUGINS.md, Setup Pages).
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: "The page (text/html), compressed for a client that accepts gzip"}
+        '400': {description: Invalid plugin id}
+        '403': {description: The file is outside the plugin's folder}
+        '404': {description: "No such plugin, or it brings no setup page"}
+        '406': {description: "The page is only there compressed, and the client does not accept gzip"}
+  /api/plugins/{id}/setup:
+    post:
+      tags:
+        - Plugins
+      summary: Send a setup action to a running plugin and wait for its answer
+      description: Admin only. Two calls wait at a time, over all plugins (docs/PLUGINS.md, Setup Pages).
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, maxLength: 63}
+                params: {type: object, description: Passed to the plugin as it is}
+                timeout_ms: {type: integer, minimum: 500, maximum: 15000, default: 10000}
+            example: {action: scan}
+      responses:
+        '200': {description: "The plugin's answer: ok, and its data when it gave some"}
+        '400': {description: "Invalid request, the plugin does not run or takes no setup commands, or it answered ok false (with its reason)"}
+        '409': {description: Two other setup calls are waiting (try again)}
+        '413': {description: The request is larger than a plugin reads (8192 bytes)}
+        '504': {description: No answer in time}
 
 components:
   securitySchemes:

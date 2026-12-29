@@ -19,7 +19,6 @@
 
 #define PLUGIN_IPC_MAX_PENDING 64
 #define PLUGIN_IPC_REQ_TTL_MS 15000
-#define PLUGIN_IPC_MAX_DGRAM 8192
 #define PLUGIN_IPC_MAX_POLL_BATCH 64
 
 typedef struct {
@@ -398,13 +397,8 @@ static void request_end(const char *req_id, int ok, const char *reason, const cJ
             fn = s_reqs[i].fn;
             arg = s_reqs[i].arg;
             if (s_reqs[i].want_data && data && !fn) {
-                char *serialized = cJSON_PrintUnformatted(data);
-                if (serialized && strlen(serialized) <= PLUGIN_IPC_MAX_DGRAM) {
-                    free(s_reqs[i].data_json);
-                    s_reqs[i].data_json = serialized;
-                } else {
-                    free(serialized);
-                }
+                free(s_reqs[i].data_json);
+                s_reqs[i].data_json = cJSON_PrintUnformatted(data);
             }
             if (fn) clear_req_slot_locked(&s_reqs[i]);
             if (s_cond_init) pthread_cond_broadcast(&s_cond);

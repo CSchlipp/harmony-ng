@@ -55,7 +55,7 @@
       const preferPage = setup.mode === 'page' || (setup.mode !== 'schema' && !!setup.page);
       if (preferPage && setup.page) {
         html = await fetchPluginSetupHtml(http, found.id);
-      } else if (setup.schema) {
+      } else if (Array.isArray(setup.schema?.sections)) {
         schema = setup.schema;
       } else if (setup.schema_url) {
         schema = await fetchPluginSetupSchema(setup.schema_url, setup.schema_sha256);

@@ -17,7 +17,7 @@
     type PluginState,
   } from '../../../lib/services/plugins';
   import type { InstalledPlugin } from '../../../lib/services/types';
-  import { addDeviceHref } from './device-wizard';
+  import { addDeviceHref, pluginSetupHref } from './device-wizard';
   import PairingSheet from './PairingSheet.svelte';
   import PluginFrame from './PluginFrame.svelte';
   import { errorMessage } from '../../../lib/util/errors';
@@ -58,9 +58,7 @@
   const portField = $derived(
     plugin.device_definition?.config_fields?.find((field) => field.key === 'port'),
   );
-  const setupHref = $derived(
-    pluginSetup(plugin) ? `/settings/plugins/${encodeURIComponent(plugin.id)}/setup` : null,
-  );
+  const setupHref = $derived(pluginSetup(plugin) ? pluginSetupHref(plugin.id) : null);
   const deviceHref = $derived(plugin.device_definition ? addDeviceHref(plugin.id) : null);
   const docsUrl = $derived(
     plugin.manifest?.homepage && /^https?:\/\//i.test(plugin.manifest.homepage)

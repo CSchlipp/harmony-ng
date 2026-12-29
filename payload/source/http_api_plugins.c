@@ -120,6 +120,129 @@ static int match_plugin_subroute(const char *path, const char *suffix, char *id_
     return 1;
 }
 
+/* A setup call keeps its HTTP worker until the plugin answers (15 s at most), and there are eight
+ * workers: no more than this many wait at a time */
+#define PLUGIN_SETUP_MAX_CALLS 2
+static int s_setup_calls;
+
+/* POST /api/plugins/:id/setup - JSON RPC proxy to the plugin's UNIX datagram socket */
+static void plugin_setup_call(int client_fd, const char *id, const char *body) {
+    cJSON *json = body ? cJSON_Parse(body) : NULL;
+    if (!json || !cJSON_IsObject(json)) {
+        cJSON_Delete(json);
+        send_json_error(client_fd, 400, "Invalid JSON body");
+        close(client_fd);
+        return;
+    }
+    const cJSON *j_act = cJSON_GetObjectItemCaseSensitive(json, "action");
+    if (!cJSON_IsString(j_act) || !j_act->valuestring[0] || strlen(j_act->valuestring) > 63) {
+        cJSON_Delete(json);
+        send_json_error(client_fd, 400, "Missing or invalid action");
+        close(client_fd);
+        return;
+    }
+    char action[64];
+    snprintf(action, sizeof(action), "%s", j_act->valuestring);
+
+    const cJSON *j_to = cJSON_GetObjectItemCaseSensitive(json, "timeout_ms");
+    int timeout_ms = cJSON_IsNumber(j_to) ? j_to->valueint : 10000;
+    if (timeout_ms < 500) timeout_ms = 500;
+    if (timeout_ms > 15000) timeout_ms = 15000;
+
+    const cJSON *j_params = cJSON_GetObjectItemCaseSensitive(json, "params");
+
+    if (!plugin_mgr_is_running(id)) {
+        cJSON_Delete(json);
+        send_json_error(client_fd, 400, "Plugin is not running");
+        close(client_fd);
+        return;
+    }
+
+    char req_id[PLUGIN_IPC_REQ_ID_MAX] = "";
+    plugin_ipc_track_begin_data();
+    int alloc_rc = plugin_ipc_alloc_req(id, "_setup", action, req_id, sizeof(req_id));
+    plugin_ipc_track_end();
+    if (alloc_rc != 0 || !req_id[0]) {
+        cJSON_Delete(json);
+        send_json_error(client_fd, 500, "Failed to allocate setup request");
+        close(client_fd);
+        return;
+    }
+
+    cJSON *cmd_obj = cJSON_CreateObject();
+    cJSON_AddStringToObject(cmd_obj, "plugin_id", id);
+    cJSON_AddStringToObject(cmd_obj, "command", "setup");
+    cJSON_AddStringToObject(cmd_obj, "action", action);
+    cJSON_AddStringToObject(cmd_obj, "request_id", req_id);
+    if (j_params) {
+        cJSON_AddItemToObject(cmd_obj, "params", cJSON_Duplicate(j_params, 1));
+    }
+    cJSON_Delete(json);
+
+    char *cmd_str = cJSON_PrintUnformatted(cmd_obj);
+    cJSON_Delete(cmd_obj);
+    if (!cmd_str) {
+        plugin_ipc_forget(req_id);
+        send_json_error(client_fd, 500, "Out of memory");
+        close(client_fd);
+        return;
+    }
+
+    if (strlen(cmd_str) > PLUGIN_IPC_MAX_DGRAM) {
+        free(cmd_str);
+        plugin_ipc_forget(req_id);
+        send_json_error(client_fd, 413, "The setup request is larger than a plugin reads (8192 bytes)");
+        close(client_fd);
+        return;
+    }
+
+    char sock_path[128];
+    snprintf(sock_path, sizeof(sock_path), HARMONY_PLUGINS_RUN_DIR "/%s.sock", id);
+    int sent = 0;
+    int s = socket(AF_UNIX, SOCK_DGRAM, 0);
+    if (s >= 0) {
+        struct sockaddr_un sun;
+        memset(&sun, 0, sizeof(sun));
+        sun.sun_family = AF_UNIX;
+        strncpy(sun.sun_path, sock_path, sizeof(sun.sun_path) - 1);
+        sent = sendto(s, cmd_str, strlen(cmd_str), MSG_DONTWAIT,
+                      (struct sockaddr *)&sun, sizeof(sun)) >= 0;
+        close(s);
+    }
+    free(cmd_str);
+
+    if (!sent) {
+        plugin_ipc_forget(req_id);
+        send_json_error(client_fd, 400, "The plugin does not take setup commands (no socket)");
+        close(client_fd);
+        return;
+    }
+
+    int plug_ok = 0;
+    char reason[PLUGIN_IPC_REASON_MAX] = "";
+    char *data_json = NULL;
+    int wrc = plugin_ipc_wait_reply_data(req_id, timeout_ms, &plug_ok,
+                                         reason, sizeof(reason), &data_json);
+    if (wrc != 0) {
+        free(data_json);
+        send_json_error(client_fd, 504, "Plugin setup request timed out");
+        close(client_fd);
+        return;
+    }
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", plug_ok ? 1 : 0);
+    if (reason[0]) cJSON_AddStringToObject(resp, "reason", reason);
+    if (data_json) {
+        cJSON *parsed = cJSON_Parse(data_json);
+        free(data_json);
+        if (parsed) cJSON_AddItemToObject(resp, "data", parsed);
+    }
+    send_cjson_resp(client_fd, plug_ok ? 200 : 400, resp);
+    cJSON_Delete(resp);
+    close(client_fd);
+}
+
 int http_api_plugins_handle(int client_fd, const char *method, const char *path,
                             const char *query, const char *body, const char *req) {
     if (strncmp(path, "/api/plugins", 12) != 0) return 0;
@@ -637,7 +760,7 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
             }
 
             char accept_enc[128] = "";
-            int client_gzip = (req && http_header_value(req, "Accept-Encoding", accept_enc, sizeof(accept_enc)) == 0 &&
+            int client_gzip = (req && http_header_value(req, "Accept-Encoding", accept_enc, sizeof(accept_enc)) &&
                                strstr(accept_enc, "gzip") != NULL);
 
             char cand_plain[512];
@@ -657,9 +780,9 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
                 chosen = cand_plain;
                 is_gzip = 0;
             } else if (stat(cand_gz, &st) == 0 && S_ISREG(st.st_mode)) {
-                /* Only .gz is present on flash */
-                chosen = cand_gz;
-                is_gzip = 1;
+                send_json_error(client_fd, 406, "This setup page is only there compressed: send Accept-Encoding: gzip");
+                close(client_fd);
+                return 1;
             }
 
             if (!chosen) {
@@ -711,7 +834,7 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
         }
     }
 
-    /* 9. POST /api/plugins/:id/setup - JSON RPC proxy to plugin UNIX datagram socket */
+    /* 9. POST /api/plugins/:id/setup */
     {
         char id[64] = "";
         if (strcmp(method, "POST") == 0 && match_plugin_subroute(path, "/setup", id, sizeof(id))) {
@@ -720,112 +843,13 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
                 close(client_fd);
                 return 1;
             }
-            cJSON *json = body ? cJSON_Parse(body) : NULL;
-            if (!json || !cJSON_IsObject(json)) {
-                cJSON_Delete(json);
-                send_json_error(client_fd, 400, "Invalid JSON body");
+            if (__atomic_add_fetch(&s_setup_calls, 1, __ATOMIC_ACQ_REL) > PLUGIN_SETUP_MAX_CALLS) {
+                send_json_error(client_fd, 409, "Other setup requests are still running: try again");
                 close(client_fd);
-                return 1;
+            } else {
+                plugin_setup_call(client_fd, id, body);
             }
-            const cJSON *j_act = cJSON_GetObjectItemCaseSensitive(json, "action");
-            if (!cJSON_IsString(j_act) || !j_act->valuestring[0] || strlen(j_act->valuestring) > 63) {
-                cJSON_Delete(json);
-                send_json_error(client_fd, 400, "Missing or invalid action");
-                close(client_fd);
-                return 1;
-            }
-            char action[64];
-            snprintf(action, sizeof(action), "%s", j_act->valuestring);
-
-            const cJSON *j_to = cJSON_GetObjectItemCaseSensitive(json, "timeout_ms");
-            int timeout_ms = cJSON_IsNumber(j_to) ? j_to->valueint : 10000;
-            if (timeout_ms < 500) timeout_ms = 500;
-            if (timeout_ms > 15000) timeout_ms = 15000;
-
-            const cJSON *j_params = cJSON_GetObjectItemCaseSensitive(json, "params");
-
-            if (!plugin_mgr_is_running(id)) {
-                cJSON_Delete(json);
-                send_json_error(client_fd, 400, "Plugin is not running");
-                close(client_fd);
-                return 1;
-            }
-
-            char req_id[PLUGIN_IPC_REQ_ID_MAX] = "";
-            plugin_ipc_track_begin_data();
-            int alloc_rc = plugin_ipc_alloc_req(id, "_setup", action, req_id, sizeof(req_id));
-            plugin_ipc_track_end();
-            if (alloc_rc != 0 || !req_id[0]) {
-                cJSON_Delete(json);
-                send_json_error(client_fd, 500, "Failed to allocate setup request");
-                close(client_fd);
-                return 1;
-            }
-
-            cJSON *cmd_obj = cJSON_CreateObject();
-            cJSON_AddStringToObject(cmd_obj, "plugin_id", id);
-            cJSON_AddStringToObject(cmd_obj, "command", "setup");
-            cJSON_AddStringToObject(cmd_obj, "action", action);
-            cJSON_AddStringToObject(cmd_obj, "request_id", req_id);
-            if (j_params) {
-                cJSON_AddItemToObject(cmd_obj, "params", cJSON_Duplicate(j_params, 1));
-            }
-            cJSON_Delete(json);
-
-            char *cmd_str = cJSON_PrintUnformatted(cmd_obj);
-            cJSON_Delete(cmd_obj);
-            if (!cmd_str) {
-                plugin_ipc_forget(req_id);
-                send_json_error(client_fd, 500, "Out of memory");
-                close(client_fd);
-                return 1;
-            }
-
-            char sock_path[128];
-            snprintf(sock_path, sizeof(sock_path), HARMONY_PLUGINS_RUN_DIR "/%s.sock", id);
-            int sent = 0;
-            int s = socket(AF_UNIX, SOCK_DGRAM, 0);
-            if (s >= 0) {
-                struct sockaddr_un sun;
-                memset(&sun, 0, sizeof(sun));
-                sun.sun_family = AF_UNIX;
-                strncpy(sun.sun_path, sock_path, sizeof(sun.sun_path) - 1);
-                sent = sendto(s, cmd_str, strlen(cmd_str), MSG_DONTWAIT,
-                              (struct sockaddr *)&sun, sizeof(sun)) >= 0;
-                close(s);
-            }
-            free(cmd_str);
-
-            if (!sent) {
-                plugin_ipc_forget(req_id);
-                send_json_error(client_fd, 400, "The plugin does not take setup commands (no socket)");
-                close(client_fd);
-                return 1;
-            }
-
-            int plug_ok = 0;
-            char reason[PLUGIN_IPC_REASON_MAX] = "";
-            char *data_json = NULL;
-            int wrc = plugin_ipc_wait_reply_data(req_id, timeout_ms, &plug_ok,
-                                                 reason, sizeof(reason), &data_json);
-            if (wrc != 0) {
-                free(data_json);
-                send_json_error(client_fd, 504, "Plugin setup request timed out");
-                close(client_fd);
-                return 1;
-            }
-
-            cJSON *resp = cJSON_CreateObject();
-            cJSON_AddBoolToObject(resp, "ok", plug_ok ? 1 : 0);
-            if (reason[0]) cJSON_AddStringToObject(resp, "reason", reason);
-            if (data_json) {
-                cJSON *parsed = cJSON_Parse(data_json);
-                free(data_json);
-                if (parsed) cJSON_AddItemToObject(resp, "data", parsed);
-            }
-            send_cjson_resp(client_fd, plug_ok ? 200 : 400, resp);
-            cJSON_Delete(resp);
-            close(client_fd);
+            __atomic_sub_fetch(&s_setup_calls, 1, __ATOMIC_ACQ_REL);
             return 1;
         }
     }

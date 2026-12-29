@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Banner from '../../../lib/components/Banner.svelte';
   import Button from '../../../lib/components/Button.svelte';
   import SectionLabel from '../../../lib/components/SectionLabel.svelte';
@@ -15,7 +16,7 @@
   } from '../../../lib/services/types';
   import { isRecord } from '../../../lib/util/guards';
   import { errorMessage } from '../../../lib/util/errors';
-  import { addDeviceHref } from './device-wizard';
+  import { addDeviceHref, offerDeviceConfig } from './device-wizard';
 
   interface Props {
     http: HubHttpClient;
@@ -44,8 +45,7 @@
   let busyAction = $state<string | null>(null);
   let statusMessage = $state('');
   let statusTone = $state<'info' | 'warning' | 'error'>('info');
-  let suggestedConfig = $state<Record<string, unknown> | null>(null);
-  let initializedFor = $state<PluginSetupSchema | null>(null);
+  let deviceReady = $state(false);
 
   function applyReturnedValues(raw: unknown): void {
     if (!isRecord(raw)) return;
@@ -56,24 +56,6 @@
       }
     }
     values = next;
-  }
-
-  function filterDeviceConfig(raw: unknown): Record<string, unknown> | null {
-    if (!isRecord(raw)) return null;
-    const declared = new Set(
-      (plugin.device_definition?.config_fields ?? []).map((f) => f.key).filter(Boolean),
-    );
-    if (declared.size === 0) return null;
-    const filtered: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (
-        declared.has(k) &&
-        (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
-      ) {
-        filtered[k] = v;
-      }
-    }
-    return Object.keys(filtered).length > 0 ? filtered : null;
   }
 
   function serializedParams(): Record<string, unknown> {
@@ -101,8 +83,7 @@
         statusTone = 'info';
         const data = isRecord(reply.data) ? reply.data : null;
         if (data?.values) applyReturnedValues(data.values);
-        const filtered = data?.device_config ? filterDeviceConfig(data.device_config) : null;
-        if (filtered) suggestedConfig = filtered;
+        if (offerDeviceConfig(plugin, data?.device_config)) deviceReady = true;
         if (typeof data?.message === 'string' && data.message) {
           statusMessage = data.message;
         } else if (reply.reason) {
@@ -121,12 +102,12 @@
   }
 
   $effect(() => {
-    if (initializedFor === schema) return;
-    initializedFor = schema;
-    values = initialValues(schema);
-    if (schema.init_action && plugin.running) {
-      void runAction(schema.init_action);
-    }
+    const shown = schema;
+    // Only a new schema starts over: the fields and the running action are read below too
+    untrack(() => {
+      values = initialValues(shown);
+      if (shown.init_action && plugin.running) void runAction(shown.init_action);
+    });
   });
 
   function fieldText(field: PluginSetupField): string {
@@ -150,12 +131,12 @@
     <Banner tone={statusTone} message={statusMessage} />
   {/if}
 
-  {#if suggestedConfig}
+  {#if deviceReady}
     <Banner tone="info" message={t('plugins.setup_device_ready')} />
     <a class="wizard-link" href={addDeviceHref(plugin.id)}>{t('plugins.add_device')}</a>
   {/if}
 
-  {#each schema.sections as section, idx (section.title ?? idx)}
+  {#each schema.sections as section, idx (idx)}
     <section class="section">
       {#if section.title}<SectionLabel label={section.title} />{/if}
       {#if section.description}<p class="caption">{section.description}</p>{/if}

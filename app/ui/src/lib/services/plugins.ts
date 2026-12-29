@@ -1,4 +1,5 @@
 import { isRecord } from '../util/guards';
+import { sha256Hex } from '../util/sha256';
 import { HubError, type HubHttpClient } from './http';
 import type {
   DeviceCommand,
@@ -362,7 +363,8 @@ export async function callPluginSetup(
     );
   } catch (error) {
     if (error instanceof HubError && isRecord(error.data) && error.data.ok === false) {
-      return error.data as unknown as PluginSetupReply;
+      const { reason, error: refusal } = error.data; // the plugin's words, else the Hub's
+      return { ...error.data, ok: false, reason: String(reason ?? refusal ?? '') };
     }
     throw error;
   }
@@ -380,13 +382,9 @@ export async function fetchPluginSetupHtml(
   return blob.text();
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /**
  * Fetches a declarative setup schema directly in the browser (never stored on the Hub).
- * When `sha256` is given, verifies the response bytes with Web Crypto before parsing.
+ * When `sha256` is given, verifies the response bytes before parsing.
  */
 export async function fetchPluginSetupSchema(
   url: string,
@@ -401,12 +399,8 @@ export async function fetchPluginSetupSchema(
     throw new Error(`Could not fetch setup schema (HTTP ${response.status})`);
   }
   const buf = await response.arrayBuffer();
-  if (sha256) {
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', buf);
-    const actual = bytesToHex(new Uint8Array(digest)).toLowerCase();
-    if (actual !== sha256.toLowerCase()) {
-      throw new Error('Setup schema SHA-256 checksum mismatch');
-    }
+  if (sha256 && sha256Hex(new Uint8Array(buf)) !== sha256.toLowerCase()) {
+    throw new Error('Setup schema SHA-256 checksum mismatch');
   }
   const text = new TextDecoder().decode(buf);
   const parsed: unknown = JSON.parse(text);

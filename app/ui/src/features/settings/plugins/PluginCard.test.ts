@@ -113,7 +113,7 @@ describe('PluginCard', () => {
     });
     expect(screen.getByRole('link', { name: 'Setup' })).toHaveAttribute(
       'href',
-      `/settings/plugins/${encodeURIComponent(runningPlugin.id)}/setup`,
+      '#/settings/plugins/demo-tv/setup',
     );
   });
 });

@@ -6,7 +6,7 @@
   import type { InstalledPlugin } from '../../../lib/services/types';
   import { isRecord } from '../../../lib/util/guards';
   import { errorMessage } from '../../../lib/util/errors';
-  import { addDeviceHref } from './device-wizard';
+  import { addDeviceHref, offerDeviceConfig } from './device-wizard';
 
   /**
    * Sandboxed iframe runner for plugin-bundled static HTML/JS setup pages.
@@ -25,24 +25,6 @@
   let frameHeight = $state(420);
   let deviceReady = $state(false);
 
-  function filterDeviceConfig(raw: unknown): Record<string, unknown> | null {
-    if (!isRecord(raw)) return null;
-    const declared = new Set(
-      (plugin.device_definition?.config_fields ?? []).map((f) => f.key).filter(Boolean),
-    );
-    if (declared.size === 0) return null;
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (
-        declared.has(k) &&
-        (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
-      ) {
-        out[k] = v;
-      }
-    }
-    return Object.keys(out).length > 0 ? out : null;
-  }
-
   function postBack(payload: Record<string, unknown>): void {
     iframe?.contentWindow?.postMessage(payload, '*');
   }
@@ -59,11 +41,9 @@
       }
 
       if (msg.type === 'save_device_config') {
-        const filtered = filterDeviceConfig(msg.config);
-        deviceReady = filtered !== null;
-        if (msg.id !== undefined) {
-          postBack({ id: msg.id, ok: filtered !== null, data: filtered ?? undefined });
-        }
+        const ok = offerDeviceConfig(plugin, msg.config);
+        if (ok) deviceReady = true;
+        if (msg.id !== undefined) postBack({ id: msg.id, ok });
         return;
       }
 

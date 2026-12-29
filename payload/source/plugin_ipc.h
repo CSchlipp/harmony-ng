@@ -19,6 +19,7 @@ extern "C" {
  */
 
 #define PLUGIN_IPC_SOCK_NAME "hub.sock"
+#define PLUGIN_IPC_MAX_DGRAM 8192 /* the longest datagram either side reads */
 #define PLUGIN_IPC_REQ_ID_MAX 32
 #define PLUGIN_IPC_REASON_MAX 128
 
