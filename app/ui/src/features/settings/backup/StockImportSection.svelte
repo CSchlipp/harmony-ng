@@ -67,18 +67,18 @@
     result = null;
     const next: Partial<Record<StockFileKind, StockFileEntry>> = { ...files };
     const bad: string[] = [];
-    const picked = new Set<StockFileKind>();
+    const picked: StockFileKind[] = [];
     const twice: string[] = [];
     for (const file of Array.from(list)) {
       const text = await file.text();
       const parsed = classifyStockFile(file.name, text);
       if (parsed.ok) {
         // The first of a kind counts: two device lists cannot be one import
-        if (picked.has(parsed.entry.kind)) {
+        if (picked.includes(parsed.entry.kind)) {
           twice.push(file.name);
           continue;
         }
-        picked.add(parsed.entry.kind);
+        picked.push(parsed.entry.kind);
         next[parsed.entry.kind] = parsed.entry;
       } else {
         bad.push(file.name);

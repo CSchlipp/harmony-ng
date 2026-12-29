@@ -950,6 +950,7 @@ static cJSON *convert_device(const cJSON *item, const char *id, const char *name
         int k = -1; /* in the order of the stock value */
         for (int i = 0; i < n_skipped; i++)
             if (skipped_n[i] && (k < 0 || skipped_ctt[i] < skipped_ctt[k])) k = i;
+        if (k < 0) break;
         char label[32];
         transport_label(skipped_ctt[k], label, sizeof(label));
         warn(warnings, "device '%s': %d %s commands not migrated (%s): %s", name, skipped_n[k], label,
