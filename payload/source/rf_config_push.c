@@ -155,7 +155,7 @@ static void queue_device_page(push_queue_t *q, uint8_t slot, int dev, const cJSO
     if (it.is_ha && plan->with_area) queue_ha_text(q, slot, RF_HA_TEXT_AREA, dev, 0, 0, push_str(d, "area"));
     rf_ha_page_begin(&it, map, d, dev_id, first_select, plan);
     while (rf_ha_page_next(&it, &e)) {
-        if (plan->with_label && rf_ha_label_is_long(e.label))
+        if ((it.is_ha ? plan->with_label : plan->plugin_label) && rf_ha_label_is_long(e.label))
             queue_ha_text(q, slot, RF_HA_TEXT_LABEL, dev, it.idx, 0, e.label);
         char range[RF_HA_RANGE_TEXT_MAX];
         if (e.kind == RF_HA_KIND_SLIDER && rf_ha_range_text(e.cmd, range, sizeof(range)))

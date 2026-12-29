@@ -289,10 +289,12 @@ static const char *ha_dev(const char *id, const char *exported) {
 /* ---- a plugin's sliders and selects ---- */
 
 #define AC_MANIFEST_FILE "/data/harmony/plugins/ac/manifest.json"
-#define AC_MANIFEST(options) \
+#define AC_RANGE ", \"range\": [16, 30], \"step\": 0.5, \"unit\": \"\\u00b0C\""
+#define AC_MANIFEST(options) AC_MANIFEST_WITH("{\"name\": \"Temperature\", \"kind\": \"slider\"" AC_RANGE "},", options)
+#define AC_MANIFEST_WITH(temperature, options) \
     "{\"id\": \"ac\", \"version\": \"1\", \"device_definition\": {\"default_commands\": [" \
     "{\"name\": \"PowerOn\"}," \
-    "{\"name\": \"Temperature\", \"kind\": \"slider\", \"range\": [16, 30], \"step\": 0.5, \"unit\": \"\\u00b0C\"}," \
+    temperature \
     "{\"name\": \"Mode\", \"kind\": \"select\", \"stateField\": \"mode\", \"options\": [" options "]}," \
     "{\"name\": \"Vane\", \"kind\": \"select\", \"options\": [\"Up\", \"Down\"]}," \
     "{\"name\": \"Fan\", \"kind\": \"slider\", \"stateField\": \"volume\"}]}}"
@@ -374,6 +376,87 @@ static int label_is(int slot, int dev, int cmd, const char *label) {
     return 0;
 }
 
+
+/* The file that says which rows of slot 1's device pages show a reported state has this line */
+static int row_shows_state(const char *line) {
+    char text[4096];
+    FILE *f = fopen("/data/harmony/rf_ui_targets_1.txt", "r");
+    size_t n = f ? fread(text, 1, sizeof(text) - 1, f) : 0;
+    if (f) fclose(f);
+    text[n] = '\0';
+    return strstr(text, line) != NULL;
+}
+
+/* An air conditioner of the plugin, then lamps of Home Assistant with 18 text frames each: group, area and
+ * the 16 options of an effect list. The first lamp's label takes 2 more. */
+static void write_lamps_and_ac(int lamps) {
+    char *devs = malloc(65536);
+    strcpy(devs, "{\"devices\": [{\"id\": \"2\", \"name\": \"AC\", \"type\": \"plugin:ac\", \"commands\": ["
+                 "{\"name\": \"Temperature\"}, {\"name\": \"Mode\"}, {\"name\": \"" LONG_LABEL "\"}]}");
+    for (int i = 0; i < lamps; i++) {
+        sprintf(devs + strlen(devs), ",{\"id\": \"%d\", \"name\": \"Lamp %d\", \"type\": \"HomeAssistant\", \"group\": \"light\","
+                " \"area\": \"Hall\", \"ha\": {\"key\": \"l%d\"}, \"commands\": [{\"name\": \"Effect\", \"label\": \"%s\","
+                " \"kind\": \"select\", \"transport\": \"ha\", \"options\": [", 10 + i, i, i, i ? "Effect" : LONG_LABEL);
+        for (int k = 0; k < 16; k++) sprintf(devs + strlen(devs), "%s\"Effect %d\"", k ? "," : "", k);
+        strcat(devs, "]}]}");
+    }
+    strcat(devs, "]}");
+    write_file("/data/harmony/config/devices.json", devs);
+    free(devs);
+}
+
+/* The texts of slot 1's devices from the second on, the lamps, are the same as at keep_frames() */
+static int same_lamp_texts(void) {
+    int k = 0;
+    for (int i = 0; i < s_frame_count[1]; i++) {
+        const frame_t *now = &s_frames[1][i];
+        if (now->type != RF_MSG_HA_TEXT || now->p[1] == 0) continue;
+        while (k < s_kept_count[1] && s_kept[1][k].type != RF_MSG_HA_TEXT) k++;
+        if (k >= s_kept_count[1] || memcmp(now->p, s_kept[1][k++].p, sizeof(now->p)) != 0) return 0;
+    }
+    while (k < s_kept_count[1] && s_kept[1][k].type != RF_MSG_HA_TEXT) k++;
+    return k == s_kept_count[1];
+}
+
+/* With little room for texts, a plugin's are left out and never a Home Assistant device's */
+static void test_plugin_budget(void) {
+    const uint32_t was_caps = g_remote_versions[0].caps;
+    const uint8_t was_caps9 = g_remote_versions[0].caps9;
+    write_file("/data/harmony/remote_slot1_map.json", "{\"activities\": {}}");
+    write_file("/data/harmony/config/activities.json", "{\"activities\": []}");
+    write_file(AC_MANIFEST_FILE, AC_MANIFEST("\"Auto\", \"Cool\""));
+    g_remote_versions[0].caps9 |= RF_CAP9_HA_CLIMATE;
+    /* 14 lamps leave 1 frame, 15 lamps none and not even their areas, 13 enough for all */
+    static const struct { int lamps, areas, ranges, ac_options, ac_label; } k_cases[] = {
+        { 13, 13, 1, 2, 2 }, { 14, 14, 1, 0, 0 }, { 15, 0, 0, 0, 0 },
+    };
+    char txt[512];
+    for (size_t c = 0; c < sizeof(k_cases) / sizeof(k_cases[0]); c++) {
+        write_lamps_and_ac(k_cases[c].lamps);
+        g_remote_versions[0].caps &= ~(uint32_t)RF_CAP_PLUGIN_CONTROLS;
+        push_again();
+        keep_frames();
+        g_remote_versions[0].caps |= RF_CAP_PLUGIN_CONTROLS;
+        push_again();
+        const frame_t *ac = page_of(1, 0);
+        int texts = count_type(1, RF_MSG_HA_TEXT);
+        int fits = k_cases[c].ac_options > 0;
+        printf("    %d lamps: %d text frames, %d areas\n", k_cases[c].lamps, texts, count_text(1, RF_HA_TEXT_AREA));
+        CHECK(ac && texts <= RF_HA_TEXT_FRAMES_MAX && same_lamp_texts() && count_text(1, RF_HA_TEXT_AREA) == k_cases[c].areas,
+              "plugin budget: the lamps get the texts they have without the plugin's page");
+        CHECK(ac && count_text(1, RF_HA_TEXT_RANGE) == k_cases[c].ranges &&
+              kind_at(ac, 0) == (k_cases[c].ranges ? RF_HA_KIND_SLIDER : RF_HA_KIND_NOT_SENDABLE),
+              "plugin budget: its range goes while there is room, else the slider is 0xF");
+        CHECK(ac && kind_at(ac, 1) == (fits ? RF_HA_KIND_SELECT : RF_HA_KIND_NOT_SENDABLE) &&
+              ha_text(1, RF_HA_TEXT_OPTION, 0, 1, 1, txt, sizeof(txt)) == (fits ? 1 : 0) &&
+              ha_text(1, RF_HA_TEXT_LABEL, 0, 2, 0, txt, sizeof(txt)) == k_cases[c].ac_label,
+              "plugin budget: so do its options and its long label");
+    }
+    unlink(AC_MANIFEST_FILE);
+    g_remote_versions[0].caps = was_caps;
+    g_remote_versions[0].caps9 = was_caps9;
+}
+
 static void test_plugin_pages(void) {
     const uint32_t was_caps = g_remote_versions[0].caps;
     const uint8_t was_caps9 = g_remote_versions[0].caps9;
@@ -447,6 +530,12 @@ static void test_plugin_pages(void) {
     CHECK(ha_text(1, RF_HA_TEXT_OPTION, 1, 2, 1, txt, sizeof(txt)) == 1 && strcmp(txt, "Cool") == 0 &&
           ha_text(1, RF_HA_TEXT_OPTION, 4, 1, 0, txt, sizeof(txt)) == 1 && strcmp(txt, "Auto") == 0,
           "plugin: the options of its selects");
+    g_remote_versions[0].caps |= RF_CAP_UI_STATE;
+    push_again();
+    CHECK(row_shows_state("\t2\tPowerOn\n") && row_shows_state("\t2\tOdd\n") && !row_shows_state("\tTemperature\n") &&
+          !row_shows_state("\tMode\n"), "plugin: its plain buttons keep their state mark, its sliders and selects have none");
+    g_remote_versions[0].caps = was_caps | RF_CAP_PLUGIN_CONTROLS;
+    push_again();
 
     /* the page the remote holds, and a manifest that changes without a change of devices.json */
     rf_ha_bridge_set(0);
@@ -594,6 +683,38 @@ static void test_plugin_states(void) {
     rf_ha_tick();
     CHECK(one_more_state(n + 1) && u16(&last_state(1, '2')->p[6]) == 393 && last_state(1, '2')->p[20] == 1,
           "plugin state: ... and back with the page the remote holds");
+
+    /* the remote still reads the level as degrees when the manifest has no range any more */
+    static const char *const k_no_range[] = {
+        AC_MANIFEST_WITH("{\"name\": \"Temperature\", \"kind\": \"slider\"},", "\"Auto\", \"Cool\""),
+        AC_MANIFEST_WITH("", "\"Auto\", \"Cool\""),
+        "{\"id\": \"ac\", \"version\": \"2\", \"device_definition\": {\"default_commands\": []}}",
+    };
+    static const char *const k_no_range_name[] = {
+        "plugin state: the slider is a percentage since the push: no target",
+        "plugin state: the slider is gone since the push: no target",
+        "plugin state: no slider and no select since the push: no target",
+    };
+    for (int i = 0; i < 3; i++) {
+        n = count_type(1, RF_MSG_HA_STATE);
+        write_file(AC_MANIFEST_FILE, k_no_range[i]);
+        rf_ha_tick();
+        CHECK(one_more_state(n) && u16(&last_state(1, '2')->p[6]) == RF_HA_LEVEL_NONE, k_no_range_name[i]);
+        write_file(AC_MANIFEST_FILE, AC_MANIFEST("\"Auto\", \"Cool\""));
+        rf_ha_tick();
+        CHECK(one_more_state(n + 1) && u16(&last_state(1, '2')->p[6]) == 393, "plugin state: ... and back");
+    }
+    /* the same for a device that reports nothing but the level */
+    n = count_type(1, RF_MSG_HA_STATE);
+    post_states("[{\"device\":\"2\",\"source\":\"plugin\",\"available\":true,\"power\":\"unknown\",\"level\":0.393}]");
+    CHECK(one_more_state(n) && u16(&last_state(1, '2')->p[6]) == 393, "plugin state: only a level");
+    write_file(AC_MANIFEST_FILE, k_no_range[0]);
+    rf_ha_tick();
+    CHECK(one_more_state(n + 1) && u16(&last_state(1, '2')->p[6]) == RF_HA_LEVEL_NONE,
+          "plugin state: ... of a slider that is a percentage since the push: no target");
+    write_file(AC_MANIFEST_FILE, AC_MANIFEST("\"Auto\", \"Cool\""));
+    rf_ha_tick();
+    one_more_state(n + 2);
 
     /* no report for 90 s (hub_daemon) */
     n = count_type(1, RF_MSG_HA_STATE);
@@ -1628,6 +1749,7 @@ int main(void) {
 
     test_plugin_pages();
     test_plugin_states();
+    test_plugin_budget();
 
     if (s_fail)
         for (int i = 0; i < s_frame_count[1]; i++)

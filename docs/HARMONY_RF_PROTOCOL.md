@@ -1314,8 +1314,10 @@ differs from a `HomeAssistant` device:
   track there is no room for the `~`.
 - **`RF_MSG_HA_DEVICE`** has the flag `0x02` (`RF_HA_DEV_PLUGIN`) in `payload[1]`, in every frame of
   the device.
-- **`RF_MSG_HA_TEXT`:** no `group` and no `area`. Long labels, options and ranges as above, and they
-  count for the same 255 frames.
+- **`RF_MSG_HA_TEXT`:** no `group` and no `area`. Long labels, options and ranges as above. They
+  count for the same 255 frames, after those of all `HomeAssistant` devices: when the room is short,
+  texts of the plugin devices are left out first, in the same order as above, and no
+  `HomeAssistant` device loses a text to them.
 - **The bridge:** the page does not depend on it. The remote does not grey the device while the
   bridge is away, and the Hub never answers `0x03` to its values. A remote whose last push carried
   only pages of plugin devices gets no `RF_MSG_HA_BRIDGE`.

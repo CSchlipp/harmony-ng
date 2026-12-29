@@ -167,58 +167,105 @@ int rf_ha_page_next(rf_ha_iter_t *it, rf_ha_entry_t *e) {
         char range[RF_HA_RANGE_TEXT_MAX];
         if (e->kind == RF_HA_KIND_SELECT && it->select++ >= it->plan->selects) e->kind = RF_HA_KIND_NOT_SENDABLE;
         /* without its range a remote takes it for a brightness: a key would add a quarter of the range */
-        if (!it->plan->with_range && rf_ha_range_text(e->cmd, range, sizeof(range))) e->kind = RF_HA_KIND_NOT_SENDABLE;
+        const int with_range = it->is_ha ? it->plan->with_range : it->plan->plugin_range;
+        if (!with_range && rf_ha_range_text(e->cmd, range, sizeof(range))) e->kind = RF_HA_KIND_NOT_SENDABLE;
         e->field = field_of(e->cmd, e->kind, it->input, it->plan->climate);
     }
     return 1;
 }
 
-void rf_ha_plan_make(const cJSON *map, const cJSON *const *devs, char ids[][32], int plain_count,
-                     const uint8_t *order, int lim, uint32_t caps, uint8_t caps9, rf_ha_plan_t *plan) {
-    memset(plan, 0, sizeof(*plan));
-    plan->climate = plan->with_range = (caps9 & RF_CAP9_HA_CLIMATE) != 0;
-    const uint32_t plugin_caps = RF_CAP_PLUGIN_CONTROLS | RF_CAP_HA_DEVICES;
-    const bool plugin_pages = plan->climate && (caps & plugin_caps) == plugin_caps;
-    plan->selects = 0x7FFFFFFF; /* all of them while they are counted */
-    int groups = 0, ranges = 0, areas = 0, labels = 0, options = 0;
+/* The devices of a push, as rf_ha_plan_make() gets them */
+typedef struct {
+    const cJSON *map;
+    const cJSON *const *devs;
+    char (*ids)[32];
+    int plain_count;
+    const uint8_t *order;
+    int lim;
+} push_devices_t;
+
+/* The device at position p of the remote's order when it has a page and is of the sort, else -1 */
+static int page_device(const push_devices_t *push, const rf_ha_plan_t *plan, int p, bool is_ha) {
+    int d = push->order[p];
+    return plan->has_page[d] && (d >= push->plain_count) == is_ha ? d : -1;
+}
+
+/* The text frames of the ranges on the pages of the HomeAssistant devices, or of the plugin devices */
+static int range_frames(const push_devices_t *push, const rf_ha_plan_t *plan, bool is_ha) {
+    int frames = 0;
+    char range[RF_HA_RANGE_TEXT_MAX];
     rf_ha_iter_t it;
     rf_ha_entry_t e;
-    char range[RF_HA_RANGE_TEXT_MAX];
-    for (int p = 0; p < lim; p++) {
-        int d = order[p];
-        const bool is_ha = d >= plain_count;
-        plan->has_page[d] = is_ha || (plugin_pages && rf_plugin_has_controls(devs[d]));
-        if (!plan->has_page[d]) continue;
-        if (is_ha) groups += rf_ha_text_frames(str_of(devs[d], "group"));
-        if (!plan->climate) continue;
-        rf_ha_page_begin(&it, map, devs[d], ids[d], 0, plan);
+    for (int p = 0; p < push->lim; p++) {
+        int d = page_device(push, plan, p, is_ha);
+        if (d < 0) continue;
+        rf_ha_page_begin(&it, push->map, push->devs[d], push->ids[d], 0, plan);
         while (rf_ha_page_next(&it, &e))
             if (e.kind == RF_HA_KIND_SLIDER && rf_ha_range_text(e.cmd, range, sizeof(range)))
-                ranges += rf_ha_text_frames(range);
+                frames += rf_ha_text_frames(range);
     }
-    if (groups + ranges > RF_HA_TEXT_FRAMES_MAX) plan->with_range = ranges = 0;
-    groups += ranges; /* both go before anything else */
-    int seen = 0, full = 0, selects = 0;
-    for (int p = 0; p < lim; p++) {
-        int d = order[p];
-        if (!plan->has_page[d]) continue;
-        plan->first_select[d] = seen;
-        if (d >= plain_count) areas += rf_ha_text_frames(str_of(devs[d], "area"));
-        rf_ha_page_begin(&it, map, devs[d], ids[d], seen, plan);
+    return frames;
+}
+
+/* The selects counted so far, and those of them that keep their options */
+typedef struct {
+    int seen, kept;
+    bool full; /* one did not fit: none after it is kept */
+} select_count_t;
+
+/* Plans the texts of the HomeAssistant devices, or of the plugin devices, for room frames: the ranges
+ * before anything else, then the options, the areas and the long labels. Returns the room left. */
+static int plan_texts(const push_devices_t *push, bool is_ha, int room, select_count_t *selects, rf_ha_plan_t *plan) {
+    int *with_range = is_ha ? &plan->with_range : &plan->plugin_range;
+    int ranges = *with_range ? range_frames(push, plan, is_ha) : 0;
+    if (ranges > room) *with_range = ranges = 0;
+    room -= ranges;
+    int options = 0, kept_options = 0, areas = 0, labels = 0;
+    rf_ha_iter_t it;
+    rf_ha_entry_t e;
+    for (int p = 0; p < push->lim; p++) {
+        int d = page_device(push, plan, p, is_ha);
+        if (d < 0) continue;
+        plan->first_select[d] = selects->seen;
+        if (is_ha) areas += rf_ha_text_frames(str_of(push->devs[d], "area"));
+        rf_ha_page_begin(&it, push->map, push->devs[d], push->ids[d], selects->seen, plan);
         while (rf_ha_page_next(&it, &e)) {
             if (rf_ha_label_is_long(e.label)) labels += rf_ha_text_frames(e.label);
             if (e.kind != RF_HA_KIND_SELECT) continue;
             /* past the limit the selects go from the last one back: the first ones that fit stay */
-            int n = options_frames(e.cmd);
-            if (!full && groups + options + n > RF_HA_TEXT_FRAMES_MAX) full = 1;
-            if (!full) selects++;
-            options += n;
+            options += options_frames(e.cmd);
+            if (options > room) selects->full = true;
+            if (selects->full) continue;
+            selects->kept++;
+            kept_options = options;
         }
-        seen = it.select;
+        selects->seen = it.select;
     }
-    plan->selects = selects;
-    plan->with_area = groups + options + areas <= RF_HA_TEXT_FRAMES_MAX;
-    plan->with_label = groups + options + areas + labels <= RF_HA_TEXT_FRAMES_MAX;
+    bool area_fits = options + areas <= room, label_fits = options + areas + labels <= room;
+    if (is_ha) plan->with_area = area_fits;
+    *(is_ha ? &plan->with_label : &plan->plugin_label) = label_fits;
+    return room - kept_options - (area_fits ? areas : 0) - (label_fits ? labels : 0);
+}
+
+void rf_ha_plan_make(const cJSON *map, const cJSON *const *devs, char ids[][32], int plain_count,
+                     const uint8_t *order, int lim, uint32_t caps, uint8_t caps9, rf_ha_plan_t *plan) {
+    const push_devices_t push = { map, devs, ids, plain_count, order, lim };
+    memset(plan, 0, sizeof(*plan));
+    plan->climate = plan->with_range = plan->plugin_range = (caps9 & RF_CAP9_HA_CLIMATE) != 0;
+    const uint32_t plugin_caps = RF_CAP_PLUGIN_CONTROLS | RF_CAP_HA_DEVICES;
+    const bool plugin_pages = plan->climate && (caps & plugin_caps) == plugin_caps;
+    int groups = 0;
+    for (int p = 0; p < lim; p++) {
+        int d = order[p];
+        const bool is_ha = d >= plain_count;
+        plan->has_page[d] = is_ha || (plugin_pages && rf_plugin_has_controls(devs[d]));
+        if (is_ha) groups += rf_ha_text_frames(str_of(devs[d], "group"));
+    }
+    plan->selects = 0x7FFFFFFF; /* all of them while they are counted */
+    select_count_t selects = {0};
+    int room = plan_texts(&push, true, RF_HA_TEXT_FRAMES_MAX - groups, &selects, plan);
+    plan_texts(&push, false, room, &selects, plan);
+    plan->selects = selects.kept;
 }
 
 static uint32_t sum_bytes(uint32_t h, const void *p, size_t n) { /* FNV-1a */

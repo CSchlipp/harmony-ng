@@ -14,14 +14,17 @@
 #define RF_HA_OPTIONS_MAX 16     /* options of a select (docs/API.md 12.2) */
 #define RF_HA_PAGE_ENTRIES_MAX 255 /* the commands a push sends of one device */
 
-/* What a push to one remote leaves out of RF_MSG_HA_TEXT to stay in RF_HA_TEXT_FRAMES_MAX */
+/* What a push to one remote leaves out of RF_MSG_HA_TEXT to stay in RF_HA_TEXT_FRAMES_MAX. The
+ * HomeAssistant devices are counted first: plugin devices get the room they leave. */
 typedef struct {
-    int with_label, with_area;
+    int with_label, with_area;        /* of the HomeAssistant devices */
+    int plugin_label;                 /* with_label of the plugin devices */
     int climate;                      /* the remote knows a thermostat (RF_CAP9_HA_CLIMATE) */
     int with_range;                   /* it gets each slider's RF_HA_TEXT_RANGE; without, those are not sendable */
+    int plugin_range;                 /* with_range of the plugin devices */
     bool has_page[RF_MAX_DEVICES];    /* by index in the push's device list: the others are sent as plain buttons */
-    int selects;                      /* the first selects, in the order of the push, keep their options */
-    int first_select[RF_MAX_DEVICES]; /* by index in the push's device list: the selects before the device's */
+    int selects;                      /* the first selects, counted as above, keep their options */
+    int first_select[RF_MAX_DEVICES]; /* by index in the push's device list: the selects counted before the device's */
 } rf_ha_plan_t;
 
 /* One command of the page. All pointers are into the device, or the slot's map. */
@@ -41,7 +44,7 @@ typedef struct {
     const cJSON *item;   /* the next entry */
     int from_sbtns;
     int idx;             /* the index of the entry rf_ha_page_next() gave last */
-    int select;          /* selects seen in the push so far */
+    int select;          /* selects counted so far, from first_select on */
     const rf_ha_plan_t *plan;
 } rf_ha_iter_t;
 

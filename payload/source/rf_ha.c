@@ -339,13 +339,18 @@ static uint8_t option_index(const cJSON *select, const char *text) {
 
 /* What of the state depends on the page the remote holds: the index of the input, the mode and the
  * fan mode among its options, and the level of a range, which stands for other degrees when the
- * range changed since the push. Not known when the page is not the one the last push sent. */
+ * range changed since the push. Not known when the page is not the one the last push sent: a
+ * plugin's level then never is, as its slider may have had a range the manifest no longer gives. */
 static void put_page_values(uint8_t slot, const ha_state_t *st, uint8_t *p) {
     p[11] = p[20] = p[21] = RF_HA_INPUT_NONE;
     rf_ha_page_t pg;
     if (!st->input[0] && !st->mode[0] && !st->fan_mode[0] &&
-        (st->level == RF_HA_LEVEL_NONE || !rf_ha_has_range(st->id))) return; /* most states: no page to plan */
-    if (!rf_ha_page_open(slot, st->id, &pg)) return;
+        (st->level == RF_HA_LEVEL_NONE || (!st->plugin && !rf_ha_has_range(st->id)))) return; /* most states: no page to plan */
+    if (!rf_ha_page_open(slot, st->id, &pg)) {
+        if (st->plugin) put16(&p[6], RF_HA_LEVEL_NONE);
+        return;
+    }
+    if (st->plugin && !pg.current) put16(&p[6], RF_HA_LEVEL_NONE);
     const cJSON *c = NULL;
     char range[RF_HA_RANGE_TEXT_MAX];
     if (!pg.current) cJSON_ArrayForEach(c, cJSON_GetObjectItemCaseSensitive(pg.it.dev, "commands"))
