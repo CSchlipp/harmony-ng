@@ -188,7 +188,6 @@ _Static_assert(REMOTE_MAP_FILE_MAX == REMOTE_MAP_FILE_MAX_HEADER, "REMOTE_MAP_FI
 
 static uint64_t key_monotonic_ms(void);
 
-/* An error answer of the Bluetooth pairing functions: {"error": msg}, as send_json_error() */
 static bool binding_opens_app(const cJSON *b) {
     const cJSON *a = cJSON_GetObjectItemCaseSensitive(b, "action");
     if (!a) a = cJSON_GetObjectItemCaseSensitive(b, "type");
@@ -204,7 +203,7 @@ static void drop_open_app_keys(cJSON *keys) {
         if (!cJSON_IsObject(b)) continue;
         bool dropped = binding_opens_app(b);
         if (dropped) {
-            static const char *const own[] = { "action", "type", "app", "confirm" };
+            static const char *const own[] = { "action", "type", "app", "confirm", "deviceId", "command", "commandId" };
             for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); i++) cJSON_DeleteItemFromObjectCaseSensitive(b, own[i]);
         }
         bool other = false;
@@ -224,6 +223,7 @@ static void drop_open_app_keys(cJSON *keys) {
     }
 }
 
+/* An error answer of the Bluetooth pairing functions: {"error": msg}, as send_json_error() */
 static int bt_err(cJSON **out, int code, const char *msg) {
     *out = cJSON_CreateObject();
     if (*out) {

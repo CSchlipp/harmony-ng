@@ -64,12 +64,16 @@ MAP = {
             "startApp": "roon",
             "navKeys": {"up": "RockerUp", "select": "Ha1"},
             "Red": {"type": "open_app", "action": "open_app", "app": "roon", "confirm": True},
-            "Green": {"type": "open_app", "action": "open_app", "app": "roon", "longPressMs": 700,
+            "Green": {"type": "open_app", "action": "open_app", "app": "roon", "confirm": True, "longPressMs": 700,
                       "longPress": {"type": "help", "action": "help"},
                       "doublePress": {"type": "open_app", "app": "weather"}, "doublePressMs": 300},
             "Blue": {"type": "help", "action": "help", "longPress": {"action": "open_app", "app": "weather"},
                      "longPressMs": 700},
             "Info": {"longPress": {"action": "open_app", "app": "weather"}, "longPressMs": 700},
+            "Yellow": {"type": "open_app", "action": "open_app", "app": "roon", "deviceId": "1", "command": "Mute",
+                       "commandId": "7"},
+            "Play": {"deviceId": "1", "command": "Play", "longPress": {"action": "open_app", "app": "weather"},
+                     "longPressMs": 700},
         }
     },
     "layers": {"10": {"Red": {"action": "open_app", "app": "roon"}, "Info": {"action": "help"}}},
@@ -127,6 +131,8 @@ def main():
         check("Red" not in a and "Info" not in a, "a key that only opened apps is gone, the fallback's shows", str(a))
         check(a.get("Green") == {"longPress": help_key, "longPressMs": 700}, "another press of such a key stays",
               str(a.get("Green")))
+        check("Yellow" not in a, "so is one with the command it had before", str(a.get("Yellow")))
+        check(a.get("Play") == {"deviceId": "1", "command": "Play"}, "a command without an action stays", str(a.get("Play")))
         check(a.get("Blue") == help_key, "a long press that opened an app goes, its key stays", str(a.get("Blue")))
         check((m2 or {}).get("layers") == {"10": {"Info": {"action": "help"}}}, "the same in a key layer",
               str((m2 or {}).get("layers")))
