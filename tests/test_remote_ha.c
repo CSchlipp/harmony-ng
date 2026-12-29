@@ -1015,6 +1015,103 @@ static void test_climate(void) {
     puts("PASS: a thermostat: its mode from a key, kept over a restart, a push");
 }
 
+/* ---- a plugin's sliders and selects ---- */
+
+/* A TV, a plugin device with its commands in the Hub's order, and a lamp of Home Assistant */
+static void push_plugin(void) {
+    uint8_t p[25] = {0, 9, 40};
+    hub_frame(RF_MSG_CONFIG_END, p);
+    static const char *const devs[] = { "TV", "Air con", "Lamp" };
+    for (int i = 0; i < 3; i++) {
+        memset(p, 0, sizeof(p));
+        p[0] = (uint8_t)i; p[1] = 3; p[2] = 1; p[3] = (uint8_t)('1' + i);
+        memcpy(&p[7], devs[i], strlen(devs[i]));
+        hub_frame(RF_MSG_DEVICE_LIST_CHUNK, p);
+    }
+    static const char *const names[] = { "PowerOn", "TargetTemp", "Mode", "FanSpeed", "Louvre" };
+    for (int i = 0; i < 5; i++) cmd_chunk(1, (uint8_t)i, 5, names[i]);
+    cmd_chunk(2, 0, 1, "Toggle");
+    memset(p, 0, sizeof(p));
+    p[0] = 1; p[1] = RF_HA_DEV_PLUGIN; p[2] = 5;
+    p[3] = (RF_HA_KIND_SLIDER << 4) | RF_HA_KIND_BUTTON;
+    p[4] = (RF_HA_KIND_SLIDER << 4) | RF_HA_KIND_SELECT;
+    p[5] = RF_HA_KIND_SLIDER;
+    put_fields(p, (const uint8_t[]){ RF_HA_FIELD_NONE, RF_HA_FIELD_LEVEL, RF_HA_FIELD_MODE, RF_HA_FIELD_VOLUME, RF_HA_FIELD_NONE }, 5);
+    hub_frame(RF_MSG_HA_DEVICE, p);
+    memset(p, 0, sizeof(p));
+    p[0] = 2; p[2] = 1; p[3] = RF_HA_KIND_SWITCH;
+    hub_frame(RF_MSG_HA_DEVICE, p);
+    hub_text(RF_HA_TEXT_GROUP, 2, 0, 0, "light");
+    hub_text(RF_HA_TEXT_RANGE, 1, 1, 0, "16 30 0.5 °C");
+    hub_text(RF_HA_TEXT_RANGE, 1, 4, 0, "0 90 15 °");
+    hub_text(RF_HA_TEXT_OPTION, 1, 2, 0, "Auto");
+    hub_text(RF_HA_TEXT_OPTION, 1, 2, 1, "Cool");
+    memset(p, 0, sizeof(p));
+    p[0] = 1; p[1] = 9;
+    hub_frame(RF_MSG_CONFIG_END, p);
+    g_is_syncing_config = false;
+}
+
+/* RF_MSG_HA_STATE of the plugin device: its target, mode and fan in percent of the range */
+static void hub_plugin_state(int available, unsigned target, int mode, unsigned fan, uint8_t flags) {
+    uint8_t p[25] = {'2', 0, 0, 0, (uint8_t)available, 2, (uint8_t)target, (uint8_t)(target >> 8), (uint8_t)fan,
+                     (uint8_t)(fan >> 8), 2, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    p[20] = (uint8_t)mode;
+    p[21] = 0xFF;
+    p[22] = RF_HA_TEMP_NONE & 0xFF;
+    p[23] = RF_HA_TEMP_NONE >> 8;
+    p[24] = flags;
+    hub_frame(RF_MSG_HA_STATE, p);
+    assert(count_of(RF_MSG_ACK) == 1);
+}
+
+static void test_plugin_tables(void) {
+    push_plugin();
+    hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){0});
+    for (int restart = 0; restart < 2; restart++) {
+        assert(!remote_ha_is_plugin(0) && remote_ha_is_plugin(1) && remote_ha_is_device(1) && !remote_ha_is_plugin(2) &&
+               remote_ha_is_device(2));
+        assert(remote_ha_away() && !remote_ha_device_away(1) && remote_ha_device_away(2));
+        assert(!remote_ha_assumed(1));
+        if (restart) break;
+        save_rf_config();
+        remote_ha_clear();
+        assert(!remote_ha_is_plugin(1));
+        g_rf_device_count = 0;
+        load_rf_config();
+    }
+    puts("PASS: a plugin's device is told apart, also over a restart; the bridge has nothing to do with it");
+
+    hub_plugin_state(1, 393, 1, 500, RF_HA_STATE_ASSUMED);
+    assert(remote_ha_assumed(1) && remote_ha_value(1, 1) == 393 && remote_ha_value(1, 2) == 1 && remote_ha_value(1, 3) == 500);
+    hub_plugin_state(1, 393, 1, 500, 0xFE); /* bits this remote does not know */
+    assert(!remote_ha_assumed(1) && remote_ha_value(1, 1) == 393);
+    hub_plugin_state(0, 393, 1, 500, RF_HA_STATE_ASSUMED);
+    assert(!remote_ha_assumed(1) && remote_ha_value(1, 1) == -1);
+    hub_plugin_state(1, 393, 1, 500, RF_HA_STATE_ASSUMED);
+    push_plugin();
+    assert(!remote_ha_assumed(1));
+    puts("PASS: a plugin's assumed values are marked, until a state or a push that says otherwise");
+
+    /* with the bridge away its slider sends, also the value that waits for the last press */
+    int fds[2];
+    assert(pipe(fds) == 0);
+    g_rf_fd = fds[1];
+    s_sent_count = 0;
+    remote_ha_send_later(1, 1, "TargetTemp", 429);
+    remote_ha_tick(get_monotonic_ms() + REMOTE_HA_LATER_MS + 1);
+    assert(values_sent() == 1 && value_of(last_of(RF_MSG_HA_VALUE)) == 429);
+    hub_ack(last_of(RF_MSG_HA_VALUE), RF_HA_VALUE_SENT);
+    s_sent_count = 0;
+    remote_ha_send_later(2, 0, "Toggle", 500);
+    remote_ha_tick(get_monotonic_ms() + REMOTE_HA_LATER_MS + 1);
+    assert(values_sent() == 0);
+    g_rf_fd = -1;
+    close(fds[0]);
+    close(fds[1]);
+    puts("PASS: a plugin's value goes while the bridge is away, a Home Assistant device's does not");
+}
+
 int main(void) {
     g_tx_seq = 0x20; /* past the 4 bits a frame carries */
     g_key_hint_pending = false; /* the first start's key hint covers every page */
@@ -2101,6 +2198,7 @@ int main(void) {
     test_light_color();
     test_climate();
     test_own_order();
+    test_plugin_tables();
 
     free(g_fb_mem);
     puts("PASS: test_remote_ha");
