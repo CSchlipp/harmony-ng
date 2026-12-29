@@ -243,6 +243,7 @@ static inline int rf_ha_icon_index(const char *group) {
 }
 /* RF_MSG_HA_DEVICE payload[1] */
 #define RF_HA_DEV_OWN_ORDER        0x01  /* the page has screen_buttons: drawn in that order */
+#define RF_HA_DEV_PLUGIN           0x02  /* a plugin device: listed among the other devices, no bridge */
 #define RF_HA_KIND_BUTTON          0
 #define RF_HA_KIND_SWITCH          1
 #define RF_HA_KIND_SLIDER          2
@@ -679,6 +680,8 @@ static inline const char *rf_nav_legacy_key_name(int role) {
                                                 SETTINGS_PUSH payload[23] = RF_NAV_KEYS_PER_ACTIVITY */
 #define RF_CAP_KEY_FEEDBACK        0x200000  /* gives a pulse on RF_MSG_KEY_FEEDBACK */
 #define RF_CAP_IR_RX               0x400000  /* learns IR (the ALSA capture): sends RF_BLOB_KIND_IR_LEARNED */
+#define RF_CAP_PLUGIN_CONTROLS     0x800000  /* draws the sliders and selects of plugin devices (5.3); reports
+                                                RF_CAP_HA_DEVICES and RF_CAP9_HA_CLIMATE too */
 /* VERSION_REPORT payload[6]: the shared C library in the remote's root file system (/lib,
  * build/build_rootfs6_remote.sh), as RF_LIBC_ID: uClibc-ng 1.0.N is N (1..254); 0 (RF_LIBC_NONE)
  * when there is none, the kernel is not the Linux 6.18 one, or the library is another one. A Hub

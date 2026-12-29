@@ -1,4 +1,5 @@
-/* The page of a HomeAssistant device as a config push sends it to a remote
+/* The page of a HomeAssistant device, or of a plugin device with sliders or selects
+ * (rf_plugin_controls.h), as a config push sends it to a remote
  * (docs/HARMONY_RF_PROTOCOL.md 5.3): each command's kind, state field, label and options. The
  * push (rf_config_push.c) sends it; the values a remote sends and the states it gets (rf_ha.c)
  * read it again to know whether the remote still holds this page. */
@@ -18,6 +19,7 @@ typedef struct {
     int with_label, with_area;
     int climate;                      /* the remote knows a thermostat (RF_CAP9_HA_CLIMATE) */
     int with_range;                   /* it gets each slider's RF_HA_TEXT_RANGE; without, those are not sendable */
+    bool has_page[RF_MAX_DEVICES];    /* by index in the push's device list: the others are sent as plain buttons */
     int selects;                      /* the first selects, in the order of the push, keep their options */
     int first_select[RF_MAX_DEVICES]; /* by index in the push's device list: the selects before the device's */
 } rf_ha_plan_t;
@@ -34,6 +36,7 @@ typedef struct {
 typedef struct {
     const cJSON *dev;
     const char *dev_id;
+    bool is_ha;          /* a HomeAssistant device, else a plugin's */
     const cJSON *input;  /* the device's input select, NULL for none */
     const cJSON *item;   /* the next entry */
     int from_sbtns;
@@ -43,10 +46,10 @@ typedef struct {
 } rf_ha_iter_t;
 
 /* devs, ids: the push's device list (rf_push_devices()), the HomeAssistant ones from plain_count
- * on; order: the remote's order of the first lim positions; caps9: the remote's RF_CAP9_*. Call
+ * on; order: the remote's order of the first lim positions; caps, caps9: the remote's. Call
  * with g_map_lock held. */
 void rf_ha_plan_make(const cJSON *map, const cJSON *const *devs, char ids[][32], int plain_count,
-                     const uint8_t *order, int lim, uint8_t caps9, rf_ha_plan_t *plan);
+                     const uint8_t *order, int lim, uint32_t caps, uint8_t caps9, rf_ha_plan_t *plan);
 
 /* The entries of a device's page, in order; first_select: plan->first_select of the device. Call
  * with g_map_lock held; plan must outlive the iterator. */
@@ -70,7 +73,7 @@ int rf_ha_label_is_long(const char *label);
 
 /* The page a push to slot would send for the device now. Returns 1 with g_map_lock and the
  * device list's lock held until rf_ha_page_close(), 0 with neither when the remote does not get
- * the device. */
+ * the device, or gets it without a page. */
 typedef struct {
     rf_ha_plan_t plan;
     rf_ha_iter_t it;     /* begun */

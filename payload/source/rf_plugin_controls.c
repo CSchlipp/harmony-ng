@@ -102,6 +102,19 @@ rf_plugin_manifest_t *rf_plugin_controls_add(cJSON *devices) {
     return list;
 }
 
+bool rf_plugin_is_control(const cJSON *dev, const cJSON *cmd) {
+    return cJSON_IsObject(cmd) && !device_is_home_assistant(dev) && !device_command_is_macro(cmd) &&
+           plugin_command_is(dev, cmd) && cmd_control_has_kind(cmd);
+}
+
+bool rf_plugin_has_controls(const cJSON *dev) {
+    const cJSON *cmd = NULL;
+    cJSON_ArrayForEach(cmd, cJSON_GetObjectItemCaseSensitive(dev, "commands")) {
+        if (rf_plugin_is_control(dev, cmd)) return true;
+    }
+    return false;
+}
+
 bool rf_plugin_manifests_changed(const rf_plugin_manifest_t *manifests) {
     for (const rf_plugin_manifest_t *m = manifests; m; m = m->next) {
         char path[256];

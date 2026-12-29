@@ -2,6 +2,7 @@
 #include "json_number.h"
 #include "rf_keymap.h"
 #include "rf_button_list.h"
+#include "rf_plugin_controls.h"
 #include "hub_key_channel.h"
 #include "hub_log.h"
 #include "key_disambig.h"
@@ -25,6 +26,7 @@ static cJSON *g_remote_map_cache[MAX_PAIRED_REMOTES];
 pthread_mutex_t g_map_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static cJSON *g_rf_devices_cache = NULL;
+static rf_plugin_manifest_t *s_devices_manifests; /* those its sliders and selects came from */
 static pthread_mutex_t g_rf_devices_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static cJSON *g_rf_activities_cache = NULL;
@@ -352,13 +354,18 @@ void rf_keymap_invalidate_map(uint8_t slot) {
 
 /* The caller holds rf_devices_cache_lock(). hub_daemon saves the devices (a Home Assistant
  * catalog, an edit) without telling hub_rf: a new file (saved by rename) reloads the list, as
- * get_remote_map_unlocked() does for the maps. */
+ * get_remote_map_unlocked() does for the maps. So does a changed manifest of a plugin: its sliders
+ * and selects are in the list. */
 cJSON *rf_get_devices_cache(void) {
     static struct stat s_devs_st;
     struct stat st;
     if (g_rf_devices_cache && stat("/data/harmony/config/devices.json", &st) == 0 &&
         (st.st_ino != s_devs_st.st_ino || st.st_mtime != s_devs_st.st_mtime ||
          st.st_mtim.tv_nsec != s_devs_st.st_mtim.tv_nsec || st.st_size != s_devs_st.st_size)) {
+        cJSON_Delete(g_rf_devices_cache);
+        g_rf_devices_cache = NULL;
+    }
+    if (g_rf_devices_cache && rf_plugin_manifests_changed(s_devices_manifests)) {
         cJSON_Delete(g_rf_devices_cache);
         g_rf_devices_cache = NULL;
     }
@@ -375,6 +382,8 @@ cJSON *rf_get_devices_cache(void) {
                 buf[n] = '\0';
                 g_rf_devices_cache = cJSON_Parse(buf);
                 free(buf);
+                rf_plugin_manifests_free(s_devices_manifests);
+                s_devices_manifests = rf_plugin_controls_add(g_rf_devices_cache);
             }
             fclose(fd);
         }
