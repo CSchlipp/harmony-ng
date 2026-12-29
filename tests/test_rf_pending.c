@@ -170,15 +170,42 @@ static void test_plugin_update(void) {
     CHECK(IS("device changed 5 Air con") && s_pending && s_slot == 0, "another option: the push is due by itself");
     install("{\"name\":\"Mode\",\"kind\":\"select\",\"options\":[\"Auto\",\"Cool\"]}");
     CHECK(IS(""), "the old version again: no change left");
-    rf_pending_settle();
     rf_ha_tick();
-    CHECK(IS("") && !s_pending, "the same fields in a new file: no push is due");
+    CHECK(IS("") && !s_pending, "... and the push is not due any more");
+    unlink(HARMONY_PLUGINS_DIR "/ac/manifest.json");
+    rf_ha_tick();
+    CHECK(IS("device changed 5 Air con") && s_pending, "the plugin is gone for a moment");
+    install("{\"name\":\"Mode\",\"kind\":\"select\",\"options\":[\"Auto\",\"Cool\"]}");
+    rf_ha_tick();
+    CHECK(IS("") && !s_pending, "installed again: no push is due");
+
+    /* a notice another writer put there on purpose (/api/sync) stays, before and after the manifest's */
+    notice(0, "");
+    install("{\"name\":\"Mode\",\"kind\":\"select\",\"options\":[\"Auto\"]}");
+    rf_ha_tick();
+    install("{\"name\":\"Mode\",\"kind\":\"select\",\"options\":[\"Auto\",\"Cool\"]}");
+    rf_ha_tick();
+    CHECK(IS("") && s_pending, "a notice that was there before the manifest changed stays");
+    rf_pending_settle();
+    install("{\"name\":\"Mode\",\"kind\":\"select\",\"options\":[\"Auto\"]}");
+    rf_ha_tick();
+    notice(0, "");
+    install("{\"name\":\"Mode\",\"kind\":\"select\",\"options\":[\"Auto\",\"Cool\"]}");
+    rf_ha_tick();
+    CHECK(IS("") && s_pending, "so does one that was written since");
+    rf_pending_settle();
+
     install("{\"name\":\"Mode\"}");
     rf_ha_tick();
     CHECK(IS("device changed 5 Air con") && s_pending, "the select is gone");
     g_config_version++;
     config_push_worker(NULL);
     CHECK(IS("") && !s_pending, "pushed again");
+    notice(0, "");
+    install("{\"name\":\"Mode\" }");
+    rf_ha_tick();
+    CHECK(IS("") && s_pending, "after the push a new notice is not the manifest's");
+    rf_pending_settle();
 }
 
 /* hub_rf starts again: only the files are left */

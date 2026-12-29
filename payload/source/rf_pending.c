@@ -450,6 +450,18 @@ static void write_notice(const cJSON *left) {
         fprintf(stderr, "[-] Could not keep the notice of a pending push (flash full?)\n");
 }
 
+/* FLAG_FILE as rf_pending_manifest_changed() left it, st_ino 0 for none: when the manifest is again
+ * as the remotes have it, only this notice goes, not one another writer put there on purpose
+ * (docs/API.md 7.1). Each write makes a new file. Under s_files_lock. */
+static struct stat s_manifest_notice;
+
+static bool notice_is_of_manifest(void) {
+    struct stat now;
+    return s_manifest_notice.st_ino && stat(FLAG_FILE, &now) == 0 && now.st_ino == s_manifest_notice.st_ino &&
+           now.st_mtim.tv_sec == s_manifest_notice.st_mtim.tv_sec &&
+           now.st_mtim.tv_nsec == s_manifest_notice.st_mtim.tv_nsec;
+}
+
 /* A writer saves its file first and its notice after. So when no file changed between the
  * comparison and the end of this function, a notice removed here was not a newer change's. The
  * caller holds s_files_lock. */
@@ -555,7 +567,14 @@ void rf_pending_manifest_changed(void) {
     cJSON_ArrayForEach(c, left) {
         if (strcmp(cJSON_GetStringValue(get(c, "kind")), "device") == 0) device_changed = true;
     }
-    if (device_changed) write_notice(left);
+    bool of_manifest = notice_is_of_manifest();
+    if (device_changed) {
+        of_manifest = of_manifest || access(FLAG_FILE, F_OK) != 0;
+        write_notice(left);
+        if (!of_manifest || stat(FLAG_FILE, &s_manifest_notice) != 0) s_manifest_notice.st_ino = 0;
+    } else if (of_manifest) {
+        settle();
+    }
     pthread_mutex_unlock(&s_files_lock);
     cJSON_Delete(left);
 }
