@@ -408,6 +408,69 @@ int rf_plugin_ctrl(int slot, uint8_t op, uint8_t arg, const char *id, uint8_t *s
     return 0;
 }
 
+/* An app ends within 2 s of the request (remote_plugin_app.c), a crashed one a little later */
+#define OPEN_APP_WAIT_MS 4000
+#define OPEN_APP_RETRY_MS 150
+
+typedef struct {
+    uint8_t slot;
+    char id[RF_PLUGIN_ID_MAX + 1];
+} open_app_t;
+
+static pthread_mutex_t s_open_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool s_opening[MAX_PAIRED_REMOTES];
+
+static void open_app_done(uint8_t slot) {
+    pthread_mutex_lock(&s_open_lock);
+    s_opening[slot - 1] = false;
+    pthread_mutex_unlock(&s_open_lock);
+}
+
+static void *open_app_worker(void *arg) {
+    open_app_t a = *(open_app_t *)arg;
+    free(arg);
+    uint64_t until = get_monotonic_ms() + OPEN_APP_WAIT_MS;
+    bool stopped = false;
+    uint8_t st = 0;
+    int rc;
+    while ((rc = rf_plugin_ctrl(a.slot, RF_PLUGIN_OP_LAUNCH, RF_PLUGIN_ENTRY_APPS, a.id, &st)) == 0 &&
+           st == RF_PLUGIN_ERR_BUSY && g_running && get_monotonic_ms() < until) {
+        if (!stopped) stopped = rf_plugin_ctrl(a.slot, RF_PLUGIN_OP_STOP, 0, NULL, NULL) == 0;
+        usleep(OPEN_APP_RETRY_MS * 1000);
+    }
+    if (rc != 0) printf("[-] App %s not opened by a key: slot %d does not answer\n", a.id, a.slot);
+    else if (st) printf("[-] App %s not opened by a key on slot %d: error 0x%02X\n", a.id, a.slot, st);
+    else printf("[+] App %s opened by a key on slot %d\n", a.id, a.slot);
+    open_app_done(a.slot);
+    return NULL;
+}
+
+bool rf_plugin_open_app(uint8_t slot, const char *id) {
+    if (slot < 1 || slot > MAX_PAIRED_REMOTES || !rf_plugin_id_valid(id)) return false;
+    if (!g_remote_versions[slot - 1].plugin_api || rf_plugin_busy()) {
+        printf("[*] App %s not opened by a key: slot %d runs no apps, or a package transfer runs\n", id, slot);
+        return false;
+    }
+    pthread_mutex_lock(&s_open_lock);
+    bool busy = s_opening[slot - 1];
+    s_opening[slot - 1] = true;
+    pthread_mutex_unlock(&s_open_lock);
+    if (busy) return false;
+    open_app_t *a = calloc(1, sizeof(*a));
+    pthread_t th;
+    if (a) {
+        a->slot = slot;
+        snprintf(a->id, sizeof(a->id), "%s", id);
+    }
+    if (!a || rf_create_thread(&th, 64 * 1024, open_app_worker, a) != 0) {
+        free(a);
+        open_app_done(slot);
+        return false;
+    }
+    pthread_detach(th);
+    return true;
+}
+
 int rf_plugin_list(int slot, rf_plugin_entry_t *out, int max, int timeout_ms) {
     if (slot < 1 || slot > MAX_PAIRED_REMOTES) return -1;
     pthread_mutex_lock(&s_list_lock);

@@ -1141,6 +1141,7 @@ const fr: Catalog = {
       "S'ouvre par-dessus cette page quand l'activité est lancée sur cette télécommande, et se ferme avec l'activité.",
     start_app_none: 'Aucune',
     start_app_missing: '{app} (absente de cette télécommande)',
+    action_open_app: 'Ouvrir une application',
     numpad_device: 'Les touches numériques vont à',
     numpad_device_hint:
       "Une touche affectée ici l'emporte ; les autres envoient la commande du même nom de l'appareil.",

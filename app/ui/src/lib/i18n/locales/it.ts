@@ -1128,6 +1128,7 @@ const it: Catalog = {
       "Si apre sopra quella pagina quando l'attività viene avviata su questo telecomando, e si chiude con l'attività.",
     start_app_none: 'Nessuna',
     start_app_missing: '{app} (non presente su questo telecomando)',
+    action_open_app: "Apri un'app",
     numpad_device: 'I tasti numerici vanno a',
     numpad_device_hint:
       'Un tasto assegnato qui ha la precedenza; gli altri inviano il comando del dispositivo con il nome del tasto.',

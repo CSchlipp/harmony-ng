@@ -89,6 +89,15 @@ static void use_map(const char *map) {
     rf_keymap_invalidate_map(1);
 }
 
+static int s_open_app_calls;
+static uint8_t s_open_app_slot;
+static char s_open_app_id[32];
+static void note_open_app(uint8_t slot, const char *app) {
+    s_open_app_calls++;
+    s_open_app_slot = slot;
+    snprintf(s_open_app_id, sizeof(s_open_app_id), "%s", app);
+}
+
 int main(void) {
     printf("[*] test_rf_keymap_sleep\n");
     snprintf(s_dir, sizeof(s_dir), "/tmp/hng_keymap_sleep.XXXXXX");
@@ -172,6 +181,41 @@ int main(void) {
     expect(!handled && s_sleep_posts == 0, "a button index the map does not have");
     handled = rf_keymap_screen_button_action(1, "99", 0);
     expect(!handled && s_sleep_posts == 0, "an activity the map does not have");
+
+    /* a key bound to open an app: its remote opens it, once a press */
+    use_map("{\"activities\":{\"10\":{"
+            "\"Red\":{\"action\":\"open_app\",\"app\":\"weather\"},"
+            "\"Green\":{\"action\":\"open_app\",\"app\":\"Bad/Id\"},"
+            "\"Blue\":{\"action\":\"open_app\"},"
+            "\"Menu\":{\"type\":\"open_app\",\"app\":\"roon\"}},"
+            "\"-1\":{\"Info\":{\"action\":\"open_app\",\"app\":\"lyrion\"}}}}");
+    reset_counts();
+    dispatch_remote_button(1, "Red", "press", NULL);
+    expect(s_open_app_calls == 0, "no callback set: nothing happens");
+    rf_keymap_on_open_app(note_open_app);
+    dispatch_remote_button(1, "Red", "press", NULL);
+    dispatch_remote_button(1, "Red", "hold", NULL);
+    dispatch_remote_button(1, "Red", "release", NULL);
+    wait_posts(1);
+    expect(s_open_app_calls == 1 && s_open_app_slot == 1 && strcmp(s_open_app_id, "weather") == 0,
+           "a key opens its app once, not again while it is held");
+    expect(s_cmd_posts == 0 && s_sleep_posts == 0, "and sends no command");
+    dispatch_remote_button(1, "Red", "release", NULL);
+    expect(s_open_app_calls == 1, "a release whose press was lost opens nothing");
+    dispatch_remote_button(1, "Menu", "press", NULL);
+    expect(s_open_app_calls == 2 && strcmp(s_open_app_id, "roon") == 0, "the action named by its type");
+    dispatch_remote_button(1, "Info", "press", NULL);
+    expect(s_open_app_calls == 3 && strcmp(s_open_app_id, "lyrion") == 0, "a key of Off, in an activity that does not bind it");
+    write_file(s_act_path, "-1\n");
+    dispatch_remote_button(1, "Info", "press", NULL);
+    expect(s_open_app_calls == 4 && strcmp(s_open_app_id, "lyrion") == 0, "and with everything off");
+    write_file(s_act_path, "10\n");
+    dispatch_remote_button(1, "Green", "press", NULL);
+    dispatch_remote_button(1, "Blue", "press", NULL);
+    expect(s_open_app_calls == 4, "an invalid or missing app id opens nothing");
+    rf_key_result_t pressed;
+    rf_api_reason_t reason = rf_keymap_api_key(1, "Red", "tap", &pressed);
+    expect(reason == RF_API_UNBOUND && s_open_app_calls == 4, "a client's press opens nothing on the remote and says so");
 
     /* the device whose state the remote shows (rf_receiver.c) */
     char vol[64];

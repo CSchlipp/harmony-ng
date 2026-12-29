@@ -63,10 +63,23 @@ static uint8_t s_status;
 static rf_frame_t s_reply[16];
 static int s_nreply;
 static rf_frame_t s_last_req;
+/* A remote whose app ends some launches after it was told to stop */
+static bool s_app_remote;
+static volatile bool s_app_runs, s_stop_asked;
+static volatile int s_launches, s_stops, s_ends_after, s_hold_ms;
 int rf_send_frame_acked(rf_frame_t *frame, int timeout_ms) {
     (void)timeout_ms;
     s_last_req = *frame;
+    if (s_hold_ms) usleep(s_hold_ms * 1000);
+    if (s_app_remote && frame->payload[0] == RF_PLUGIN_OP_LAUNCH) s_launches++;
+    if (s_app_remote && frame->payload[0] == RF_PLUGIN_OP_STOP) s_stops++;
     if (s_answer != 0) return -1;
+    if (s_app_remote) {
+        s_status = 0;
+        if (frame->payload[0] == RF_PLUGIN_OP_STOP) s_stop_asked = true;
+        else if (s_app_runs && s_stop_asked && s_ends_after-- <= 0) s_app_runs = false;
+        if (frame->payload[0] == RF_PLUGIN_OP_LAUNCH && s_app_runs) s_status = RF_PLUGIN_ERR_BUSY;
+    }
     g_ack_status = s_status;
     for (int i = 0; i < s_nreply; i++) rf_plugin_note_ctrl(frame->dev_slot, &s_reply[i]);
     return 0;
@@ -91,6 +104,22 @@ static void end(int n, uint32_t data_free, uint32_t keep, uint32_t tmp_free, uin
     put32(&p[11], tmp_free);
     put32(&p[15], tmp_need);
     rf_build_frame(&s_reply[s_nreply++], 1, RF_MSG_PLUGIN_CTRL, 0, 0, p, sizeof(p));
+}
+
+/* Opens an app and waits until the request is done: a new one is taken again */
+static bool open_and_wait(bool other_runs, int ends_after) {
+    s_app_runs = other_runs;
+    s_stop_asked = false;
+    s_ends_after = ends_after;
+    s_launches = s_stops = 0;
+    if (!rf_plugin_open_app(1, "weather")) return false;
+    int launches, quiet = 0;
+    do {
+        launches = s_launches;
+        usleep(200 * 1000);
+        quiet = s_launches == launches ? quiet + 1 : 0;
+    } while (quiet < 2);
+    return true;
 }
 
 int main(void) {
@@ -196,6 +225,31 @@ int main(void) {
     s_blob_busy = false;
     g_remote_versions[0].theme_api = 0;
     unlink(good);
+
+    /* an app opened by a key */
+    s_nreply = 0;
+    s_app_remote = true;
+    CHECK(!rf_plugin_open_app(1, "weather"), "a remote that runs no apps: nothing starts");
+    g_remote_versions[0].plugin_api = 1;
+    CHECK(!rf_plugin_open_app(0, "weather") && !rf_plugin_open_app(7, "weather") && !rf_plugin_open_app(1, "Bad/Id"),
+          "a slot out of range or an invalid id is refused");
+    CHECK(open_and_wait(false, 0) && s_launches == 1 && s_stops == 0, "no app runs: one launch, nothing stopped");
+    CHECK(strcmp((const char *)&s_last_req.payload[2], "weather") == 0 && s_last_req.payload[1] == RF_PLUGIN_ENTRY_APPS,
+          "it names the app, opened as from the Apps screen");
+    CHECK(open_and_wait(true, 2) && s_stops == 1 && s_launches == 4 && !s_app_runs,
+          "another app runs: it is stopped once, and the launch is sent again until it has ended");
+    CHECK(open_and_wait(true, 1000) && s_stops == 1 && s_launches > 5 && s_launches < 40,
+          "an app that does not end: the launch is given up");
+    s_answer = -1;
+    CHECK(open_and_wait(false, 0) && s_launches == 3 && s_stops == 0, "no answer: one request, on the air three times");
+    s_answer = 0;
+    s_hold_ms = 300;
+    CHECK(rf_plugin_open_app(1, "weather") && !rf_plugin_open_app(1, "roon"), "a second press while the first is under way starts nothing");
+    usleep(600 * 1000);
+    s_hold_ms = 0;
+    CHECK(rf_plugin_open_app(1, "roon"), "and once it is done, a press opens an app again");
+    usleep(300 * 1000);
+    s_app_remote = false;
 
     if (failed) {
         printf("[-] %d check(s) failed\n", failed);

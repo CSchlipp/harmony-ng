@@ -1131,6 +1131,7 @@ const nn: Catalog = {
       'Opnast over den sida når aktiviteten blir starta på denne fjernkontrollen, og blir lukka saman med aktiviteten.',
     start_app_none: 'Ingen',
     start_app_missing: '{app} (ikkje på denne fjernkontrollen)',
+    action_open_app: 'Opne ein app',
     numpad_device: 'Taltastane går til',
     numpad_device_hint:
       'Ein tast som er tilordna her, vinn; dei andre sender kommandoen til eininga med same namn.',

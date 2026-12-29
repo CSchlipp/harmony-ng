@@ -831,6 +831,8 @@ export interface RemoteBindingAction {
   activityId?: string;
   targetActivity?: string;
   minutes?: number;
+  /** The app of an `open_app` key (docs/API.md 7.6), by its id. */
+  app?: string;
   layer?: string;
   on?: { deviceId?: string; command?: string; value?: number | string; by?: number };
   off?: { deviceId?: string; command?: string; value?: number | string; by?: number };
