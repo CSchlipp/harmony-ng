@@ -4161,14 +4161,14 @@ const fr: Catalog = {
     title: 'Séquences globales',
     link_subtitle: 'Chaînes de commandes multi-appareils réutilisables pour les touches',
     intro:
-      'Créez des séquences réutilisables envoyant des commandes à tout appareil avec des pauses.',
+      'Créez des séquences réutilisables envoyant des commandes à tout appareil avec des attentes.',
     empty: 'Aucune séquence globale pour le moment.',
     new_title: 'Nouvelle séquence globale',
     edit_title: 'Modifier la séquence globale',
     name_label: 'Nom de la séquence',
     name_placeholder: 'Lumières soirée film',
     steps_hint:
-      'Jusqu’à 32 commandes ou pauses (0 à 60000 ms). La séquence propre à un appareil ne peut pas être une étape.',
+      'Jusqu’à 32 commandes ou attentes (0 à 60000 ms). La séquence propre à un appareil ne peut pas être une étape.',
     step_device_label: 'Appareil',
     stop_on_error: 'Arrêter si cette étape échoue',
     no_commands: 'Aucun appareil n’a de commande à envoyer.',

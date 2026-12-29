@@ -4039,7 +4039,7 @@ const en = {
     title: 'Global sequences',
     link_subtitle: 'Reusable multi-device command chains for remote buttons',
     intro:
-      'Create reusable sequences that send commands to any device with delays in between. Assign them to remote buttons or run them directly.',
+      'Create reusable sequences that send commands to any device with waits in between. Assign them to remote buttons or run them directly.',
     empty: 'No global sequences yet.',
     new_title: 'New global sequence',
     edit_title: 'Edit global sequence',

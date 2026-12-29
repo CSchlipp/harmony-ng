@@ -704,6 +704,10 @@ int sequence_store_parse_steps(const cJSON *seq_obj, hw_macro_step_t *out, int m
 int sequence_store_run(const char *id, char *err_buf, size_t err_sz) {
     cJSON *seq = sequence_store_get_copy(id);
     if (!seq) {
+        if (sequence_store_init() != 0) {
+            set_err(err_buf, err_sz, "sequences.json could not be read");
+            return -4;
+        }
         set_err(err_buf, err_sz, "sequence not found");
         return -1;
     }
@@ -719,6 +723,10 @@ int sequence_store_run(const char *id, char *err_buf, size_t err_sz) {
         return -3;
     }
     return 0;
+}
+
+int sequence_store_run_status(int rc) {
+    return rc == 0 ? 200 : rc == -1 ? 404 : rc == -2 ? 400 : rc == -3 ? 409 : 500;
 }
 
 int sequence_store_device_users(const char *dev_id, cJSON *users) {
@@ -803,7 +811,7 @@ int sequence_store_backup_shape_ok(const cJSON *root, char *err_buf, size_t err_
     return 1;
 }
 
-/* A screen button or favorite that does nothing any more: only its label and icon are left */
+/* A key, screen button or favorite that does nothing any more: only its label and icon are left */
 static int button_is_dead(const cJSON *btn) {
     static const char *const does[] = { "action", "type", "command", "commandId", "sequenceId", "longPress", "doublePress" };
     for (size_t i = 0; i < sizeof(does) / sizeof(does[0]); i++) {
@@ -812,34 +820,39 @@ static int button_is_dead(const cJSON *btn) {
     return 1;
 }
 
+static int runs_sequence(const cJSON *binding, const char *seq_id) {
+    const char *ref = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(binding, "sequenceId"));
+    return ref && strcmp(ref, seq_id) == 0;
+}
+
 /* Every binding of the sequence under node, wherever the map keeps it (older maps have no
- * "activities" object): unbound, and gone altogether when it is a button, a long or a double press */
+ * "activities" object): unbound, and gone altogether when it did nothing else. A key left as {}
+ * would no longer fall through to the Off and idle bindings. */
 static int clean_node(cJSON *node, const char *seq_id) {
     int removed = 0;
-    if (cJSON_IsObject(node)) {
-        const char *ref = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(node, "sequenceId"));
-        if (ref && strcmp(ref, seq_id) == 0) {
-            cJSON_DeleteItemFromObjectCaseSensitive(node, "sequenceId");
-            cJSON_DeleteItemFromObjectCaseSensitive(node, "action");
-            cJSON_DeleteItemFromObjectCaseSensitive(node, "type");
-            removed++;
-        }
+    if (runs_sequence(node, seq_id)) {
+        cJSON_DeleteItemFromObjectCaseSensitive(node, "sequenceId");
+        cJSON_DeleteItemFromObjectCaseSensitive(node, "action");
+        cJSON_DeleteItemFromObjectCaseSensitive(node, "type");
+        removed++;
     }
     for (cJSON *c = node->child, *next; c; c = next) {
         next = c->next;
         if (!cJSON_IsObject(c) && !cJSON_IsArray(c)) continue;
-        int n = clean_node(c, seq_id);
-        removed += n;
-        if (!n || !cJSON_IsObject(c)) continue;
-        int stage = c->string && (strcmp(c->string, "longPress") == 0 || strcmp(c->string, "doublePress") == 0);
-        if (stage ? !c->child : cJSON_IsArray(node) && button_is_dead(c))
+        /* not an activity or a layer that is empty now: that one stays */
+        int binding = runs_sequence(c, seq_id) ||
+                      runs_sequence(cJSON_GetObjectItemCaseSensitive(c, "longPress"), seq_id) ||
+                      runs_sequence(cJSON_GetObjectItemCaseSensitive(c, "doublePress"), seq_id);
+        removed += clean_node(c, seq_id);
+        if (binding && button_is_dead(c))
             cJSON_Delete(cJSON_DetachItemViaPointer(node, c));
     }
     return removed;
 }
 
 static int clean_map_file(const char *path, const char *seq_id) {
-    /* The map editors save a whole file with no lock: one saved meanwhile is read again */
+    /* The map saves hold the configuration lock, as the caller does; a file replaced by anything
+     * else meanwhile is read again */
     for (int attempt = 0; attempt < 3; attempt++) {
         struct stat st, now;
         if (stat(path, &st) != 0 || st.st_size <= 0 || st.st_size > 512 * 1024) return 0;

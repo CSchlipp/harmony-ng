@@ -4020,14 +4020,15 @@ it as `sequences.json.corrupt-<time>`, and the Hub starts with an empty list.
   nested macros or missing device/command), or `409` when 64 sequences already
   exist, when the file would grow past 256 KB, or while the remote maps are being changed (try again).
 - **`DELETE /api/sequences?id=<id>`** or **`POST /api/sequences/delete`** (admin only):
-  Deletes a sequence and its `sequenceId` references in the remote key maps. A screen button or
-  favorite that did nothing else goes with it.
-  Returns `{"ok": true, "id": "...", "removedBindings": N}` or `404`.
+  Deletes a sequence and its `sequenceId` references in the remote key maps. A key, screen button or
+  favorite that did nothing else goes with it (a key then has its Off and idle bindings again).
+  Returns `{"ok": true, "id": "...", "removedBindings": N}`, `404`, or `409` while the remote maps are
+  being changed or a Home Assistant catalog is being applied (try again).
 - **`POST /api/sequences/run`** (user role allowed):
   Body: `{"id": "<id>"}`. A Hub process on loopback can add `origin` (`remote`, `bt_remote`),
   `slot` and `button`, as for `POST /api/ir-send` (5.1). Starts the sequence asynchronously via `hw_macro_start_global()`.
   Returns `{"ok": true, "id": "..."}`, `404` if not found, `400` if empty/invalid, or `409` if
-  the macro runner queue is full.
+  the macro runner queue is full. `500` when `sequences.json` cannot be read, also for `?id=` above.
 
 ---
 

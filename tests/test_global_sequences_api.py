@@ -146,9 +146,23 @@ def main():
                 "POST /api/sequences/delete removes 2 bindings",
                 f"got {st} {resp}",
             )
+            with open(os.path.join(h.data_dir, "remote_slot1_map.json")) as f:
+                left = json.load(f)["activities"]["1"]
+            check("Red" not in left, "the key goes: its Off and idle bindings work again", str(left))
 
             st, resp = h.http_get("/api/sequences")
             check(st == 200 and resp.get("sequences") == [], "GET /api/sequences empty after delete", f"got {st} {resp}")
+
+            # A file that cannot be read is no "sequence not found"
+            store = os.path.join(h.data_dir, "sequences.json")
+            os.remove(store)
+            os.mkdir(store)
+            for name, (st, resp) in (
+                ("run", h.http_post("/api/sequences/run", {"id": "seq_movie"})),
+                ("get", h.http_get("/api/sequences?id=seq_movie")),
+                ("button-press", h.http_post("/api/button-press", {"button": "Red", "action": "press", "sequenceId": "seq_movie"})),
+            ):
+                check(st == 500 and "could not be read" in str(resp), "unreadable file: %s answers 500" % name, f"got {st} {resp}")
     finally:
         shutil.rmtree(seed_dir, ignore_errors=True)
 

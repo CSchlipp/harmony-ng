@@ -49,7 +49,8 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
         if (id[0]) {
             cJSON *seq = sequence_store_get_copy(id);
             if (!seq) {
-                send_seq_error(client_fd, 404, "sequence not found");
+                if (sequence_store_init() != 0) send_seq_error(client_fd, 500, "sequences.json could not be read");
+                else send_seq_error(client_fd, 404, "sequence not found");
                 return 1;
             }
             cJSON *resp = cJSON_CreateObject();
@@ -129,8 +130,15 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
             send_seq_error(client_fd, 409, "the remote maps are being changed: try again");
             return 1;
         }
+        /* the map saves hold this one: none may land between the read and the write of a map here */
+        if (config_store_lock_for_write() != 0) {
+            remote_maps_unlock();
+            send_seq_error(client_fd, 409, CATALOG_APPLYING_MSG);
+            return 1;
+        }
         int drc = sequence_store_delete(id, &found);
         int removed_refs = drc == 0 && found ? sequence_store_clean_map_refs(id, HARMONY_DIR) : 0;
+        config_store_unlock();
         remote_maps_unlock();
         if (drc != 0) {
             send_seq_error(client_fd, 500, "failed to delete sequence");
@@ -185,7 +193,7 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
         int rc = sequence_store_run(seq_id, err, sizeof(err));
         ha_ctx_pop(hprev);
         if (rc != 0) {
-            int code = (rc == -1) ? 404 : (rc == -2) ? 400 : 409;
+            int code = sequence_store_run_status(rc);
             send_seq_error(client_fd, code, err[0] ? err : "failed to run sequence");
             return 1;
         }

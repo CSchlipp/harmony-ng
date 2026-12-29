@@ -22,6 +22,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -255,6 +256,33 @@ def main():
             check(sorted(str(x["id"]) for x in d["devices"]) == ["1", "2", "3", "4"], "the devices as before", str(d))
         else:
             print("  SKIP as root: a read-only folder can still be written")
+
+        print("[-] the last file saved by an editor meanwhile: the sequences written before it are put back")
+        layouts_file = os.path.join(hub.data_dir, "web_remote_layouts.json")
+        seq_file = os.path.join(hub.data_dir, "sequences.json")
+        seq_mtime = os.stat(seq_file).st_mtime_ns
+        stop = threading.Event()
+
+        def editor():
+            at = 1000000000
+            while not stop.is_set():
+                at += 10
+                os.utime(layouts_file, (at, at))
+                time.sleep(0.0005)
+
+        toucher = threading.Thread(target=editor)
+        toucher.start()
+        try:
+            st, r = hub.http_post("/api/devices/combine", body)
+        finally:
+            stop.set()
+            toucher.join()
+        check(st == 409 and "nothing was changed" in str(r.get("error")), "409", "%s %s" % (st, r))
+        check(os.stat(seq_file).st_mtime_ns != seq_mtime, "sequences.json was written")
+        after = snapshot(hub)
+        check(after == before, "and is as before, with every other file", str([n for n in before if before[n] != after[n]]))
+        check(hub.http_get("/api/sequences")[1].get("sequences") == before["sequences.json"]["sequences"],
+              "the API lists the sequences as before")
 
         print("[-] the combine")
         st, r = hub.http_post("/api/devices/combine", body)

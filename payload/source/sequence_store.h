@@ -66,8 +66,11 @@ int sequence_store_delete(const char *id, int *found);
 int sequence_store_parse_steps(const cJSON *seq_obj, hw_macro_step_t *out, int max);
 
 /* Start running a stored sequence by id via hw_macro_start_global().
- * Returns: 0 started, -1 not found, -2 invalid/empty steps, -3 runner queue full. */
+ * Returns: 0 started, -1 not found, -2 invalid/empty steps, -3 runner queue full, -4 the file cannot be read. */
 int sequence_store_run(const char *id, char *err_buf, size_t err_sz);
+
+/* The HTTP status of what sequence_store_run() returned */
+int sequence_store_run_status(int rc);
 
 /* Append {"type":"sequence","id":"...","name":"..."} to users for each sequence referencing dev_id.
  * Returns count appended. */
@@ -78,7 +81,8 @@ int sequence_store_device_users(const char *dev_id, cJSON *users);
 int sequence_store_backup_shape_ok(const cJSON *root, char *err_buf, size_t err_sz);
 
 /* Remove dangling references to seq_id from remote slot maps and bt_remote_map.
- * Returns total number of bindings removed. */
+ * Returns total number of bindings removed. The caller holds config_store_lock_for_write(), as the map
+ * saves do. */
 int sequence_store_clean_map_refs(const char *seq_id, const char *harmony_dir);
 
 #ifdef __cplusplus

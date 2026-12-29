@@ -290,6 +290,26 @@ static void test_unreadable_file(const char *dir) {
     sequence_store_set_path(path);
     assert(sequence_store_save(s, s_devs, NULL, 0, NULL, err, sizeof(err)) == -3 && strstr(err, "could not be read"));
     assert(sequence_store_list_copy() == NULL);
+    int rc = sequence_store_run("seq_1", err, sizeof(err)); /* not "not found" */
+    assert(rc == -4 && sequence_store_run_status(rc) == 500 && strstr(err, "could not be read"));
+
+    /* A file just under 256 KB: one more sequence does not fit, and the file stays as it was */
+    snprintf(path, sizeof(path), "%s/large.json", dir);
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fputs("{\"version\":1,\"pad\":\"", f);
+    for (int i = 0; i < SEQUENCE_FILE_MAX_BYTES - 60; i++) fputc('x', f);
+    fputs("\",\"sequences\":[]}", f);
+    fclose(f);
+    char *before = read_text(path);
+    assert(strlen(before) < SEQUENCE_FILE_MAX_BYTES);
+    sequence_store_set_path(path);
+    assert(sequence_store_save(s, s_devs, NULL, 0, NULL, err, sizeof(err)) == -2 && strstr(err, "256 KB"));
+    char *after = read_text(path);
+    assert(strcmp(before, after) == 0);
+    free(before);
+    free(after);
+    assert(sequence_store_run("seq_1", err, sizeof(err)) == -1);
     cJSON_Delete(s);
 }
 
@@ -364,20 +384,24 @@ static void test_store_crud_and_limit(const char *dir) {
     FILE *mf = fopen(mpath, "w");
     assert(mf != NULL);
     fputs("{\"activities\":{\"1\":{\"Red\":{\"action\":\"sequence\",\"type\":\"sequence\",\"sequenceId\":\"seq_1\"},\"screen_buttons\":[{\"label\":\"M\",\"action\":\"sequence\",\"sequenceId\":\"seq_1\"},"
-          "{\"label\":\"N\",\"command\":\"Mute\",\"deviceId\":\"tv\",\"longPress\":{\"action\":\"sequence\",\"sequenceId\":\"seq_1\"}}]}}}", mf);
+          "{\"label\":\"N\",\"command\":\"Mute\",\"deviceId\":\"tv\",\"longPress\":{\"action\":\"sequence\",\"sequenceId\":\"seq_1\"}}],"
+          "\"Green\":{\"longPress\":{\"action\":\"sequence\",\"sequenceId\":\"seq_1\"},\"longPressMs\":700}}},"
+          "\"layers\":{\"night\":{\"Red\":{\"action\":\"sequence\",\"sequenceId\":\"seq_1\"}}}}", mf);
     fclose(mf);
     snprintf(mpath, sizeof(mpath), "%s/remote_slot2_map.json", dir);
     mf = fopen(mpath, "w");
     assert(mf != NULL);
     fputs("{\"1\":{\"Red\":{\"action\":\"sequence\",\"sequenceId\":\"seq_1\"},\"Blue\":{\"action\":\"sequence\",\"sequenceId\":\"seq_2\"}}}", mf);
     fclose(mf);
-    assert(sequence_store_clean_map_refs("seq_1", dir) == 4);
+    assert(sequence_store_clean_map_refs("seq_1", dir) == 6);
     char *left = read_text(mpath);
     assert(!strstr(left, "seq_1") && strstr(left, "seq_2"));
     free(left);
     snprintf(mpath, sizeof(mpath), "%s/remote_slot1_map.json", dir);
     left = read_text(mpath);
     assert(!strstr(left, "seq_1") && !strstr(left, "\"M\"") && strstr(left, "\"N\"") && !strstr(left, "longPress"));
+    /* a key with nothing left goes too (as {} it would hide the Off and idle bindings), its layer stays */
+    assert(!strstr(left, "\"Red\"") && !strstr(left, "\"Green\"") && strstr(left, "\"night\":{}"));
     free(left);
 
     /* Delete seq_1 */

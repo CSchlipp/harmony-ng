@@ -982,7 +982,7 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
             char seq_err[160] = {0};
             int src = sequence_store_run(seq_id, seq_err, sizeof(seq_err));
             if (src != 0) {
-                int code = (src == -1) ? 404 : (src == -2) ? 400 : 409;
+                int code = sequence_store_run_status(src);
                 send_json_error(client_fd, code, seq_err[0] ? seq_err : "failed to run sequence");
                 close(client_fd);
                 return 1;

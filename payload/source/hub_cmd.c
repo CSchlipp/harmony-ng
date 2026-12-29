@@ -756,7 +756,7 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
             if (rc == 0) {
                 r = ack_with(req, action, 200, keyrep);
             } else {
-                int code = (rc == -1) ? 404 : (rc == -2) ? 400 : 409;
+                int code = sequence_store_run_status(rc);
                 r = key_refusal(req, action, code, rc == -1 ? "not_found" : "sequence_error", err[0] ? err : "failed to run sequence");
                 sent = 0;
             }
