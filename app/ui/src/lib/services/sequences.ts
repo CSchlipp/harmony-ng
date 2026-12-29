@@ -1,12 +1,7 @@
 import { isMacro } from './commands';
 import { commandSlot } from './devices';
 import { HubError, type HubHttpClient } from './http';
-import type {
-  DeviceCommand,
-  GlobalSequence,
-  GlobalSequenceStep,
-  SequencesResponse,
-} from './types';
+import type { DeviceCommand, GlobalSequence, GlobalSequenceStep, SequencesResponse } from './types';
 
 export type SequencesHttp = Pick<HubHttpClient, 'get' | 'post'>;
 
@@ -114,10 +109,7 @@ export async function deleteSequence(
   return { removedBindings: reply?.removedBindings ?? 0 };
 }
 
-export async function runSequence(
-  http: Pick<HubHttpClient, 'post'>,
-  id: string,
-): Promise<void> {
+export async function runSequence(http: Pick<HubHttpClient, 'post'>, id: string): Promise<void> {
   const reply = await http.post<{ ok?: boolean; error?: string } | null>('/api/sequences/run', {
     id,
   });

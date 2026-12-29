@@ -513,7 +513,9 @@ describe('emptyButtonMap', () => {
   });
 
   it('summarizes, parses, and builds global sequence bindings', () => {
-    const seqs = [{ id: 'seq_1', name: 'Movie Lights', steps: [{ type: 'delay' as const, delay: 100 }] }];
+    const seqs = [
+      { id: 'seq_1', name: 'Movie Lights', steps: [{ type: 'delay' as const, delay: 100 }] },
+    ];
     const binding = { type: 'sequence', action: 'sequence', sequenceId: 'seq_1' };
     expect(summarizeBinding(binding, { activities, devices, sequences: seqs })).toBe(
       'Global sequence: Movie Lights',

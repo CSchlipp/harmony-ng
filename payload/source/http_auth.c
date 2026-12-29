@@ -1069,7 +1069,7 @@ int http_auth_is_user_role_permitted(const char *method, const char *clean_path)
             strcmp(clean_path, "/api/auth/me") == 0 ||
             strcmp(clean_path, "/api/auth/tokens") == 0 || /* own tokens only (the handler filters) */
             strcmp(clean_path, "/api/activities") == 0 ||
-            strcmp(clean_path, "/api/sequences") == 0 ||
+            (strcmp(clean_path, "/api/sequences") == 0 && strcmp(method, "GET") == 0) ||
             strcmp(clean_path, "/api/activity") == 0 ||
             strcmp(clean_path, "/api/current_activity") == 0 ||
             strcmp(clean_path, "/api/devices") == 0 ||

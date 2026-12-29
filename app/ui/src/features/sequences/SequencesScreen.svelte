@@ -110,11 +110,7 @@
   <ScreenTitle title={t('sequences.title')}>
     {#snippet action()}
       {#if canEdit}
-        <IconButton
-          aria-label={t('sequences.new_title')}
-          disabled={atLimit}
-          onclick={openNew}
-        >
+        <IconButton aria-label={t('sequences.new_title')} disabled={atLimit} onclick={openNew}>
           {#snippet icon()}<Icon paths={paths.plus} size={20} />{/snippet}
         </IconButton>
       {/if}
