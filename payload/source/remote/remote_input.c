@@ -355,7 +355,7 @@ void *key_repeat_thread(void *arg) {
          * 450 ms and then every 150 ms, when each one was one more send of the command.
          * Counted from this press: the thread may still have slept through the one before it. */
         uint64_t slept = get_monotonic_ms() - since;
-        if (slept < KEY_HOLD_INTERVAL_MS) usleep((useconds_t)(KEY_HOLD_INTERVAL_MS - slept) * 1000);
+        if (slept < KEY_HOLD_FIRST_MS) usleep((useconds_t)(KEY_HOLD_FIRST_MS - slept) * 1000);
 
         uint64_t held_since = get_monotonic_ms();
         while (g_running && same_press_held(key, since, false)) {
@@ -369,7 +369,7 @@ void *key_repeat_thread(void *arg) {
             if (!same_press_held(key, since, true)) break;
             g_screen_dirty = true;
             rf_send_button_event(key, 2);
-            usleep(KEY_HOLD_INTERVAL_MS * 1000);
+            usleep(KEY_HOLD_REPEAT_MS * 1000);
         }
     }
     return NULL;
