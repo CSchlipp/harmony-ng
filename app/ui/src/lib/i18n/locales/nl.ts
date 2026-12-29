@@ -1132,6 +1132,7 @@ const nl: Catalog = {
       'Opent over die pagina als de activiteit op deze afstandsbediening wordt gestart, en sluit met de activiteit.',
     start_app_none: 'Geen',
     start_app_missing: '{app} (niet op deze afstandsbediening)',
+    action_open_app: 'App openen',
     numpad_device: 'Cijfertoetsen gaan naar',
     numpad_device_hint:
       'Een hier toegewezen toets gaat voor; de andere sturen het gelijknamige commando van het apparaat.',

@@ -1117,6 +1117,7 @@ const en = {
       'Opens over that page when the activity is started on this remote, and closes with the activity.',
     start_app_none: 'None',
     start_app_missing: '{app} (not on this remote)',
+    action_open_app: 'Open an app',
     numpad_device: 'Number keys go to',
     numpad_device_hint:
       "A key mapped here wins; the others send the device's command of the same name.",

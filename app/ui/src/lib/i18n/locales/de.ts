@@ -1147,6 +1147,7 @@ const de: Catalog = {
       'Öffnet sich über dieser Seite, wenn die Aktivität auf dieser Fernbedienung gestartet wird, und schließt sich mit der Aktivität.',
     start_app_none: 'Keine',
     start_app_missing: '{app} (nicht auf dieser Fernbedienung)',
+    action_open_app: 'App öffnen',
     numpad_device: 'Zifferntasten gehen an',
     numpad_device_hint:
       'Eine hier belegte Taste hat Vorrang; die anderen senden den gleichnamigen Befehl des Geräts.',

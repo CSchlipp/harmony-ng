@@ -1125,6 +1125,7 @@ const es: Catalog = {
       'Se abre sobre esa página cuando la actividad se inicia en este mando, y se cierra con la actividad.',
     start_app_none: 'Ninguna',
     start_app_missing: '{app} (no está en este mando)',
+    action_open_app: 'Abrir una aplicación',
     numpad_device: 'Las teclas numéricas van a',
     numpad_device_hint:
       'Una tecla asignada aquí tiene prioridad; las demás envían el comando del mismo nombre del dispositivo.',

@@ -188,6 +188,41 @@ _Static_assert(REMOTE_MAP_FILE_MAX == REMOTE_MAP_FILE_MAX_HEADER, "REMOTE_MAP_FI
 
 static uint64_t key_monotonic_ms(void);
 
+static bool binding_opens_app(const cJSON *b) {
+    const cJSON *a = cJSON_GetObjectItemCaseSensitive(b, "action");
+    if (!a) a = cJSON_GetObjectItemCaseSensitive(b, "type");
+    return cJSON_IsString(a) && strcmp(a->valuestring, "open_app") == 0;
+}
+
+/* Takes the open_app presses out of the keys of an activity or a layer: a remote without a screen
+ * runs no apps, and a key left with nothing to do goes, so that the key of Off shows again */
+static void drop_open_app_keys(cJSON *keys) {
+    static const char *const press[][2] = { { "longPress", "longPressMs" }, { "doublePress", "doublePressMs" } };
+    for (cJSON *b = keys ? keys->child : NULL, *next; b; b = next) {
+        next = b->next;
+        if (!cJSON_IsObject(b)) continue;
+        bool dropped = binding_opens_app(b);
+        if (dropped) {
+            static const char *const own[] = { "action", "type", "app", "confirm", "deviceId", "command", "commandId" };
+            for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); i++) cJSON_DeleteItemFromObjectCaseSensitive(b, own[i]);
+        }
+        bool other = false;
+        for (int i = 0; i < 2; i++) {
+            const cJSON *p = cJSON_GetObjectItemCaseSensitive(b, press[i][0]);
+            if (p && binding_opens_app(p)) {
+                cJSON_DeleteItemFromObjectCaseSensitive(b, press[i][0]);
+                cJSON_DeleteItemFromObjectCaseSensitive(b, press[i][1]);
+                dropped = true;
+            } else if (p) {
+                other = true;
+            }
+        }
+        if (dropped && !other && !cJSON_GetObjectItemCaseSensitive(b, "action") && !cJSON_GetObjectItemCaseSensitive(b, "type") &&
+            !cJSON_GetObjectItemCaseSensitive(b, "command") && !cJSON_GetObjectItemCaseSensitive(b, "commandId"))
+            cJSON_Delete(cJSON_DetachItemViaPointer(keys, b));
+    }
+}
+
 /* An error answer of the Bluetooth pairing functions: {"error": msg}, as send_json_error() */
 static int bt_err(cJSON **out, int code, const char *msg) {
     *out = cJSON_CreateObject();
@@ -1135,7 +1170,12 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                             for (int k = 0; screen_only_act_keys[k]; k++) {
                                 cJSON_DeleteItemFromObjectCaseSensitive(a, screen_only_act_keys[k]);
                             }
+                            drop_open_app_keys(a);
                         }
+                    }
+                    cJSON *layer = NULL;
+                    cJSON_ArrayForEach(layer, cJSON_GetObjectItemCaseSensitive(mj, "layers")) {
+                        if (cJSON_IsObject(layer)) drop_open_app_keys(layer);
                     }
                     cJSON_DeleteItemFromObjectCaseSensitive(mj, "devices");
                     cJSON_DeleteItemFromObjectCaseSensitive(mj, "deviceOrder"); /* the device list's order */

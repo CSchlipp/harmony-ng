@@ -608,6 +608,10 @@ static void sig_handler(int sig) {
     g_running = false;
 }
 
+static void open_app_on_key(uint8_t slot, const char *app) {
+    rf_plugin_open_app(slot, app);
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -704,6 +708,7 @@ int main(int argc, char **argv) {
     }
 
     rf_keymap_on_long_press(rf_send_long_press_feedback);
+    rf_keymap_on_open_app(open_app_on_key);
     pthread_t disp_th;
     if (rf_create_thread(&disp_th, 64 * 1024, dispatch_worker, NULL) != 0) {
         perror("pthread_create dispatch_worker");
