@@ -24,17 +24,14 @@ function setup(
   btEnabled = true,
   btSettings?: { ok: true; disable_sniff: boolean } | 'missing',
 ) {
-  const http = mockHubHttp(
-    async (path: string) => {
-      if (path === '/api/services') return { ...services, bt_enabled: btEnabled };
-      if (path === '/api/bt/settings') {
-        if (btSettings === 'missing') throw new Error('404');
-        return btSettings ?? { ok: true, disable_sniff: false };
-      }
-      return status;
-    },
-    post,
-  );
+  const http = mockHubHttp(async (path: string) => {
+    if (path === '/api/services') return { ...services, bt_enabled: btEnabled };
+    if (path === '/api/bt/settings') {
+      if (btSettings === 'missing') throw new Error('404');
+      return btSettings ?? { ok: true, disable_sniff: false };
+    }
+    return status;
+  }, post);
   const hub = $state<{ btStatus: BtStatusEvent | null }>({ btStatus: null });
   const inventory = { devices, follow: () => {}, load: vi.fn(async () => {}) };
   const snackbar = { show: vi.fn(() => 0) };

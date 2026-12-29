@@ -190,8 +190,7 @@
     savingSettings = true;
     try {
       const saved = await saveBtSettings(http, { disable_sniff: next });
-      disableSniff =
-        typeof saved?.disable_sniff === 'boolean' ? saved.disable_sniff : next;
+      disableSniff = typeof saved?.disable_sniff === 'boolean' ? saved.disable_sniff : next;
       snackbar.show(t('bt.disable_sniff_saved'));
     } catch (error) {
       disableSniff = previous;
