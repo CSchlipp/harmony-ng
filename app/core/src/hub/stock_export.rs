@@ -1,18 +1,29 @@
-//! Read-only Logitech stock settings export for an identity-checked Hub over a
-//! single, already trusted owner SSH session (M2, `docs/APP_TOOLS_CONTRACTS.md` §7.3).
+//! Stock settings export (`/cache` and `/data`) for an identity-checked Hub over
+//! a single, already-trusted owner SSH session (M2, `docs/APP_TOOLS_CONTRACTS.md` §7.3).
 //!
-//! Extraction ladder (zero uploads to the Hub):
+//! Read-only ladder (zero uploads to the Hub):
 //! 1. Native `tar` (`/bin/tar`, `/usr/bin/tar`)
 //! 2. Hub BusyBox `tar` (`/bin/busybox tar`, `/usr/bin/busybox tar`)
-//! 3. Deterministic local TAR construction from two matching inventories
-//!    (`find -print0` or shell fallback), `stat` metadata, and length-checked `cat` reads.
 //!
-//! Temporary RAM-only BusyBox consent fallback and standalone LAN flow follow in M2 PR 2.
+//! On a standard stock Hub (BusyBox 1.13.4 has no `tar`, `find`, `stat`, or `dd`),
+//! [`export`] returns [`Error::Tools`] (`can_offer_temporary() == true`). The caller
+//! may then obtain explicit owner consent and run [`temporary::export_with_consent`]
+//! to stage the pinned BusyBox temporarily in executable RAM (`tmpfs`), capture the
+//! archive, verify it, and remove the temporary file.
+//!
+//! Note on live changes: with `tar`, only whether `/cache` is empty is compared before
+//! and after the copy (matching `tools/root_hub_usb.py`); full live-tree diffing is not
+//! performed.
+//!
+//! Note on identifiers: [`UnitId`] is [`crate::steps::UnitId`]. Even its SHA-256
+//! [`unit_id::fingerprint`] is treated as **Personal** (`docs/APP_TOOLS_CONTRACTS.md` §5.1)
+//! and redacted in [`Receipt`]'s `Debug` output.
 
-use super::unit_id::UnitId;
+use super::unit_id::{self, UnitId};
 use crate::ssh::{Exit, Limits, Session};
 use sha2::{Digest, Sha256};
 use std::{
+    fmt,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -21,14 +32,15 @@ use std::{
 
 #[cfg(test)]
 pub mod fixture;
-mod local_tar;
 mod readback;
+pub mod temporary;
 #[cfg(test)]
 mod tests;
 
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
 const WAIT: Duration = Duration::from_secs(20);
 const STREAM_IDLE: Duration = Duration::from_secs(40);
+const COPY_TIMEOUT: Duration = Duration::from_secs(180);
 const STOCK: &str = "test -d /cache && test -d /data && test ! -L /cache && test ! -L /data && test ! -e /data/harmony && uname -r";
 // An empty mount point is not proof the partition was mounted. Include hidden
 // names. Only the boolean result is retained, never the directory listing.
@@ -41,6 +53,21 @@ const TAR: [&str; 4] = [
     "/usr/bin/busybox tar",
 ];
 
+fn step_limits<'a>(caller: &'a Limits<'a>, cap: Duration) -> Limits<'a> {
+    Limits {
+        timeout: caller.timeout.min(cap),
+        cancelled: caller.cancelled,
+    }
+}
+
+/// Default limits for stock export steps (180 s overall, non-cancelled).
+pub fn default_limits() -> Limits<'static> {
+    Limits {
+        timeout: COPY_TIMEOUT,
+        cancelled: &|| false,
+    }
+}
+
 /// Transport error returned by [`Remote`].
 #[derive(Debug, thiserror::Error)]
 pub enum SshError {
@@ -51,11 +78,24 @@ pub enum SshError {
 }
 
 /// Output of a single remote command.
-#[derive(Debug, Clone, Default)]
+///
+/// `Debug` prints only the exit status and byte lengths so factory records or
+/// backup data never leak into logs.
+#[derive(Clone, Default)]
 pub struct Output {
     pub status: Option<u32>,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+}
+
+impl fmt::Debug for Output {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Output")
+            .field("status", &self.status)
+            .field("stdout_bytes", &self.stdout.len())
+            .field("stderr_bytes", &self.stderr.len())
+            .finish()
+    }
 }
 
 impl Output {
@@ -69,33 +109,28 @@ impl Output {
 }
 
 /// Minimal remote command interface used by `unit_id` and `stock_export`.
-/// Implemented for [`crate::ssh::Session`] and by deterministic test fakes in [`fixture`].
+/// Implemented for [`crate::ssh::Session`] and by deterministic test fakes.
 pub trait Remote {
-    fn exec(&mut self, command: &str, input: &[u8], timeout: Duration) -> Result<Output, SshError>;
+    fn exec(&mut self, command: &str, input: &[u8], limits: &Limits) -> Result<Output, SshError>;
 
     fn exec_to(
         &mut self,
         command: &str,
         out: &mut dyn Write,
         idle: Duration,
+        limits: &Limits,
         progress: &mut dyn FnMut(u64),
     ) -> Result<(Option<u32>, Vec<u8>), SshError>;
 }
 
 impl Remote for Session {
-    fn exec(&mut self, command: &str, input: &[u8], timeout: Duration) -> Result<Output, SshError> {
-        if !input.is_empty() {
-            return Err(SshError::Local(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "stdin forwarding is not used by read-only stock export",
-            )));
+    fn exec(&mut self, command: &str, input: &[u8], limits: &Limits) -> Result<Output, SshError> {
+        let reply = if input.is_empty() {
+            Session::exec(self, command, limits)
+        } else {
+            Session::exec_with_input(self, command, input, limits)
         }
-        let limits = Limits {
-            timeout,
-            cancelled: &|| false,
-        };
-        let reply = Session::exec(self, command, &limits)
-            .map_err(|e| SshError::Transport(e.to_string()))?;
+        .map_err(|e| SshError::Transport(e.to_string()))?;
         let status = match reply.exit {
             Exit::Status(code) => Some(code),
             Exit::NoStatus | Exit::ConnectionLost => None,
@@ -112,12 +147,16 @@ impl Remote for Session {
         command: &str,
         out: &mut dyn Write,
         idle: Duration,
+        limits: &Limits,
         progress: &mut dyn FnMut(u64),
     ) -> Result<(Option<u32>, Vec<u8>), SshError> {
-        let reply = self.exec(command, b"", idle)?;
-        out.write_all(&reply.stdout).map_err(SshError::Local)?;
-        progress(reply.stdout.len() as u64);
-        Ok((reply.status, reply.stderr))
+        let (exit, stderr) = Session::exec_stream(self, command, out, idle, limits, progress)
+            .map_err(|e| SshError::Transport(e.to_string()))?;
+        let status = match exit {
+            Exit::Status(code) => Some(code),
+            Exit::NoStatus | Exit::ConnectionLost => None,
+        };
+        Ok((status, stderr))
     }
 }
 
@@ -125,7 +164,7 @@ impl Remote for Session {
 pub enum Method {
     HubArchive,
     BusyBoxArchive,
-    ComputerArchive,
+    TemporaryBusyBox,
     ExistingArchive,
 }
 
@@ -133,8 +172,8 @@ pub enum Method {
 pub enum Progress {
     Checking,
     CheckingTools,
+    Temporary(temporary::Step),
     Copying(Method, u64),
-    CheckingFiles,
     Verifying,
     Checksum,
 }
@@ -148,22 +187,12 @@ pub enum Error {
     Identity,
     #[error("This Hub could not confirm both Logitech settings folders.")]
     Folders,
-    #[error("This Hub cannot make a TAR or supply a complete read-only file list with metadata.")]
+    #[error("This Hub cannot make a TAR archive with its built-in tools.")]
     Tools,
-    #[error("The Hub could not supply file sizes, times and ownership for the local TAR.")]
-    Metadata,
     #[error("One or more items cannot be copied safely with the Hub's file tools.")]
     Unsupported,
-    #[error(
-        "The Hub could not list all settings. Check access to the settings folders and retry."
-    )]
-    Enumeration,
-    #[error("The Hub could not read file details for a complete settings backup.")]
-    FileMetadata,
     #[error("The Hub could not finish creating the archive. Keep the Hub connected and retry.")]
     ArchiveRead,
-    #[error("The Hub could not read all of its settings. No complete archive was received.")]
-    Read,
     #[error("The settings changed during the copy. Wait for the Hub to be idle and retry.")]
     Changed,
     #[error("The export did not pass the /cache and /data checks.")]
@@ -175,9 +204,9 @@ pub enum Error {
 }
 
 impl Error {
-    /// Only a missing capability may lead to the one-time consent screen in M2 PR 2.
+    /// Only a missing capability may lead to the one-time consent screen (`temporary`).
     pub fn can_offer_temporary(self) -> bool {
-        matches!(self, Self::Tools | Self::Metadata)
+        matches!(self, Self::Tools)
     }
 }
 
@@ -197,7 +226,7 @@ impl From<SshError> for Error {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Receipt {
     unit: UnitId,
     path: PathBuf,
@@ -206,6 +235,19 @@ pub struct Receipt {
     entries: usize,
     bytes: u64,
     empty_cache: bool,
+}
+
+impl fmt::Debug for Receipt {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Receipt")
+            .field("unit", &"<personal>")
+            .field("path", &"<personal>")
+            .field("method", &self.method)
+            .field("entries", &self.entries)
+            .field("bytes", &self.bytes)
+            .field("empty_cache", &self.empty_cache)
+            .finish()
+    }
 }
 
 impl Receipt {
@@ -238,8 +280,8 @@ impl Receipt {
         )
     }
     /// Never reconstruct an approval from a path, IP or previously saved file.
-    pub fn verify(&self, selected: UnitId) -> Result<(), Error> {
-        if selected != self.unit {
+    pub fn verify(&self, selected: &UnitId) -> Result<(), Error> {
+        if selected != &self.unit {
             return Err(Error::Identity);
         }
         let sha = self.path.with_extension("tar.sha256");
@@ -262,19 +304,19 @@ impl Receipt {
 
 // Bind the checksum filename to the original unit even if both files are
 // accidentally copied into another Hub's directory. Never embed a serial.
-fn recovery_tag(unit: UnitId) -> String {
-    let digest = Sha256::digest(format!("settings-v1:{}", unit.fingerprint()));
+fn recovery_tag(unit: &UnitId) -> String {
+    let digest = Sha256::digest(format!("settings-v1:{}", unit_id::fingerprint(unit)));
     hex(&digest[..12])
 }
 
 /// Validate a completed checkpoint for recovery. This never creates an install approval.
-pub fn verify_export(path: &Path, unit: UnitId) -> Result<(), Error> {
+pub fn verify_export(path: &Path, unit: &UnitId) -> Result<(), Error> {
     checked_archive(path, unit).map(|_| ())
 }
 
 /// Return a verified archive, never installation consent. The caller must still
 /// authenticate the live Hub and obtain approval for the current selection.
-pub fn existing_archive(dir: &Path, unit: UnitId) -> Result<Option<Receipt>, Error> {
+pub fn existing_archive(dir: &Path, unit: &UnitId) -> Result<Option<Receipt>, Error> {
     let files = match fs::read_dir(dir) {
         Ok(files) => files,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -290,7 +332,7 @@ pub fn existing_archive(dir: &Path, unit: UnitId) -> Result<Option<Receipt>, Err
         .find_map(|path| checked_archive(path, unit).ok()))
 }
 
-fn checked_archive(path: &Path, unit: UnitId) -> Result<Receipt, Error> {
+fn checked_archive(path: &Path, unit: &UnitId) -> Result<Receipt, Error> {
     let suffix = format!("-{}.tar", recovery_tag(unit));
     if !path
         .file_name()
@@ -306,9 +348,9 @@ fn checked_archive(path: &Path, unit: UnitId) -> Result<Receipt, Error> {
     let digest = disk_digest(path)?;
     verify_checksum(path, &digest)?;
     let (bytes, entries, empty_cache) =
-        readback::check(path, false, None).or_else(|_| readback::check(path, true, None))?;
+        readback::check(path, false, true).or_else(|_| readback::check(path, true, false))?;
     Ok(Receipt {
-        unit,
+        unit: unit.clone(),
         path: path.to_owned(),
         method: Method::ExistingArchive,
         digest,
@@ -382,9 +424,33 @@ fn timestamp(at: SystemTime) -> String {
     )
 }
 
+fn copy_noclobber(src: &Path, dst: &Path) -> io::Result<()> {
+    let mut reader = File::open(src)?;
+    let mut writer = create(dst)?;
+    if let Err(err) = io::copy(&mut reader, &mut writer).and_then(|_| writer.sync_all()) {
+        drop(writer);
+        let _ = fs::remove_file(dst);
+        return Err(err);
+    }
+    Ok(())
+}
+
 fn publish_part(part: &mut PathBuf, final_path: &Path) -> io::Result<()> {
     // Hard link guarantees no-replace publication on POSIX/NTFS.
-    fs::hard_link(&*part, final_path)?;
+    // On filesystems without hard links (such as exFAT), fall back to
+    // create_new + copy + sync_all.
+    match fs::hard_link(&*part, final_path) {
+        Ok(()) => {}
+        Err(err)
+            if matches!(
+                err.kind(),
+                io::ErrorKind::AlreadyExists | io::ErrorKind::NotFound
+            ) =>
+        {
+            return Err(err);
+        }
+        Err(_) => copy_noclobber(&*part, final_path)?,
+    }
     let _ = fs::remove_file(&*part);
     part.clear();
     Ok(())
@@ -400,11 +466,16 @@ fn status(code: Option<u32>) -> Result<bool, Error> {
     }
 }
 
-pub fn verify_selected(remote: &mut dyn Remote, unit: UnitId) -> Result<(), Error> {
-    if UnitId::from_session(remote)? != Some(unit) {
+pub fn verify_selected(
+    remote: &mut dyn Remote,
+    unit: &UnitId,
+    limits: &Limits,
+) -> Result<(), Error> {
+    let lim = step_limits(limits, WAIT);
+    if unit_id::from_session(remote, &lim)?.as_ref() != Some(unit) {
         return Err(Error::Identity);
     }
-    let reply = remote.exec(STOCK, b"", WAIT)?;
+    let reply = remote.exec(STOCK, b"", &lim)?;
     let kernel = reply.stdout_text();
     let stock = kernel.trim().strip_prefix("2.6.").is_some_and(|rest| {
         rest.starts_with(|c: char| c.is_ascii_digit())
@@ -418,8 +489,8 @@ pub fn verify_selected(remote: &mut dyn Remote, unit: UnitId) -> Result<(), Erro
     Ok(())
 }
 
-fn cache_empty(remote: &mut dyn Remote) -> Result<Option<bool>, Error> {
-    let out = remote.exec(CACHE, b"", WAIT)?;
+fn cache_empty(remote: &mut dyn Remote, limits: &Limits) -> Result<Option<bool>, Error> {
+    let out = remote.exec(CACHE, b"", &step_limits(limits, WAIT))?;
     Ok((status(out.status)? && out.stderr.is_empty()).then_some(out.stdout.is_empty()))
 }
 
@@ -484,11 +555,12 @@ fn tar_probe(tool: &str) -> String {
     )
 }
 
-fn native_tar(remote: &mut dyn Remote) -> Result<Option<&'static str>, Error> {
+fn native_tar(remote: &mut dyn Remote, limits: &Limits) -> Result<Option<&'static str>, Error> {
+    let lim = step_limits(limits, WAIT);
     for tool in TAR {
         let command = tar_probe(tool);
         let mut sink = Limited::new(io::sink(), 64 * 1024);
-        let result = remote.exec_to(&command, &mut sink, WAIT, &mut |_| {});
+        let result = remote.exec_to(&command, &mut sink, WAIT, &lim, &mut |_| {});
         if sink.overflow {
             return Err(Error::Archive);
         }
@@ -502,7 +574,7 @@ fn native_tar(remote: &mut dyn Remote) -> Result<Option<&'static str>, Error> {
 }
 
 /// A fresh, non-overwriting partial. Only a complete, flushed and reread file
-/// gets a .tar name. Hard links provide no-replace publication on NTFS/APFS.
+/// gets a .tar name. Uses hard links with create_new fallback for exFAT.
 /// On failure remove only names made by this invocation, never older snapshots.
 struct Partial {
     part: PathBuf,
@@ -524,7 +596,7 @@ fn create(path: &Path) -> io::Result<File> {
 }
 
 impl Partial {
-    fn begin(dir: &Path, unit: UnitId) -> Result<(Self, File), Error> {
+    fn begin(dir: &Path, unit: &UnitId) -> Result<(Self, File), Error> {
         let mut opts = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -576,7 +648,7 @@ impl Partial {
         drop(sum);
         publish_part(&mut self.part, &self.final_path)?;
         self.made_archive = true;
-        receipt.verify(receipt.unit)?;
+        receipt.verify(&receipt.unit)?;
         if !self.part.as_os_str().is_empty() {
             fs::remove_file(&self.part)?;
         }
@@ -601,165 +673,162 @@ impl Drop for Partial {
     }
 }
 
-/// Adopt a settings pair staged privately on the same filesystem without
-/// overwriting any existing backup or converting it to consent for installation.
-pub fn import_export(path: &Path, unit: UnitId, root: &Path) -> Result<PathBuf, Error> {
+/// Adopt a settings pair staged privately without overwriting any existing backup
+/// or converting it to consent for installation.
+///
+/// Recovers cleanly if a prior run stopped after writing only `.tar.sha256` with
+/// matching checksum bytes.
+pub fn import_export(path: &Path, unit: &UnitId, root: &Path) -> Result<PathBuf, Error> {
     verify_export(path, unit)?;
-    let directory = unit.backup_dir(root);
-    fs::create_dir_all(&directory)?;
+    let directory = unit_id::backup_dir(unit, root);
+    let mut opts = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        opts.mode(0o700);
+    }
+    opts.recursive(true).create(&directory)?;
     if !fs::symlink_metadata(&directory)?.is_dir() {
         return Err(Error::Local);
     }
-    let dest = directory.join(path.file_name().ok_or(Error::Local)?);
+    let name = path.file_name().ok_or(Error::Local)?;
+    let dest = directory.join(name);
     let sum = dest.with_extension("tar.sha256");
-    if dest.try_exists()? || sum.try_exists()? {
+    let source_digest = disk_digest(path)?;
+    let expected_line = format!("{source_digest}  {}\n", name.to_string_lossy());
+
+    let dest_exists = dest.try_exists()?;
+    let sum_exists = sum.try_exists()?;
+    if dest_exists {
         verify_export(&dest, unit)?;
-        if disk_digest(path)? == disk_digest(&dest)? {
+        if source_digest == disk_digest(&dest)? {
             return Ok(dest);
         }
         return Err(Error::Digest);
     }
-    let stage = |source: &Path, limit| -> Result<tempfile::NamedTempFile, Error> {
+    if sum_exists {
+        let meta = fs::symlink_metadata(&sum)?;
+        if !meta.is_file()
+            || meta.len() != expected_line.len() as u64
+            || fs::read(&sum)? != expected_line.as_bytes()
+        {
+            return Err(Error::Digest);
+        }
+    }
+
+    let stage = |source: &Path, limit: u64| -> Result<PathBuf, Error> {
         let mut tmp = tempfile::NamedTempFile::new_in(&directory)?;
         if io::copy(&mut File::open(source)?.take(limit + 1), &mut tmp)? > limit {
             return Err(Error::Archive);
         }
         tmp.as_file().sync_all()?;
-        Ok(tmp)
+        let (_, tmp_path) = tmp.keep().map_err(|_| Error::Local)?;
+        Ok(tmp_path)
     };
-    let archive = stage(path, MAX_BYTES)?;
-    stage(&path.with_extension("tar.sha256"), 1024)?
-        .persist_noclobber(&sum)
-        .map_err(|_| Error::Local)?;
-    if archive.persist_noclobber(&dest).is_err() {
-        let _ = fs::remove_file(sum);
-        return Err(Error::Local);
+
+    let mut archive_tmp = stage(path, MAX_BYTES)?;
+    let mut sum_created = false;
+    if !sum_exists {
+        let mut sum_tmp = stage(&path.with_extension("tar.sha256"), 1024)?;
+        let res = publish_part(&mut sum_tmp, &sum);
+        if !sum_tmp.as_os_str().is_empty() {
+            let _ = fs::remove_file(&sum_tmp);
+        }
+        res?;
+        sum_created = true;
+    }
+    let publish_res = publish_part(&mut archive_tmp, &dest);
+    if !archive_tmp.as_os_str().is_empty() {
+        let _ = fs::remove_file(&archive_tmp);
+    }
+    if let Err(err) = publish_res {
+        if sum_created {
+            let _ = fs::remove_file(&sum);
+        }
+        return Err(err.into());
     }
     if let Err(err) = verify_export(&dest, unit) {
-        let _ = fs::remove_file(dest);
-        let _ = fs::remove_file(sum);
+        let _ = fs::remove_file(&dest);
+        if sum_created {
+            let _ = fs::remove_file(&sum);
+        }
         return Err(err);
     }
     Ok(dest)
 }
 
-/// Adopt a private copy only after matching the complete legacy archive to
-/// this live Hub. Never edit the original or trust its filename as identity.
-pub fn adopt_legacy(
-    remote: &mut dyn Remote,
-    unit: UnitId,
-    source: &Path,
-    dir: &Path,
-) -> Result<Option<Receipt>, Error> {
-    let meta = match fs::symlink_metadata(source) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        other => other?,
-    };
-    if !meta.is_file() || meta.len() > MAX_BYTES {
-        return Ok(None);
-    }
-    verify_selected(remote, unit)?;
-    let (partial, mut file) = Partial::begin(dir, unit)?;
-    io::copy(&mut File::open(source)?.take(MAX_BYTES + 1), &mut file)?;
-    file.sync_all()?;
-    drop(file);
-    let empty = cache_empty(remote)? == Some(true);
-    let Ok((bytes, entries, empty_cache)) = readback::check(&partial.part, empty, None) else {
-        return Ok(None);
-    };
-    let digest = disk_digest(&partial.part)?;
-    match local_tar::matches_live(remote, &partial.part) {
-        Ok(true) => (),
-        Err(Error::Connection | Error::Identity) => return Err(Error::Connection),
-        _ => return Ok(None),
-    }
-    verify_selected(remote, unit)?;
-    let path = partial.final_path.clone();
-    partial
-        .publish(Receipt {
-            unit,
-            path,
-            method: Method::ExistingArchive,
-            digest,
-            entries,
-            bytes,
-            empty_cache,
-        })
-        .map(Some)
-}
-
 /// Export `/cache` and `/data` from an identity-checked stock Hub without uploading any tool.
 pub fn export(
     remote: &mut dyn Remote,
-    unit: UnitId,
+    unit: &UnitId,
     dir: &Path,
+    limits: &Limits,
     notify: &mut dyn FnMut(Progress),
 ) -> Result<Receipt, Error> {
     notify(Progress::Checking);
-    verify_selected(remote, unit)?;
-    let before = cache_empty(remote)?;
+    verify_selected(remote, unit, limits)?;
+    let before = cache_empty(remote, limits)?;
     notify(Progress::CheckingTools);
-    let tar = native_tar(remote)?;
-    capture_settings(remote, unit, dir, notify, before, tar)
+    let Some(tar) = native_tar(remote, limits)? else {
+        return Err(Error::Tools);
+    };
+    capture_settings(remote, unit, dir, limits, notify, before, tar)
 }
 
 fn capture_settings(
     remote: &mut dyn Remote,
-    unit: UnitId,
+    unit: &UnitId,
     dir: &Path,
+    limits: &Limits,
     notify: &mut dyn FnMut(Progress),
     before: Option<bool>,
-    tar: Option<&str>,
+    tool: &str,
 ) -> Result<Receipt, Error> {
     let (partial, mut file) = Partial::begin(dir, unit)?;
     let mut writer = Capture {
         writer: Limited::new(&mut file, MAX_BYTES),
         hash: Sha256::new(),
     };
-    let (method, expected) = if let Some(tool) = tar {
-        let method = if TAR.contains(&tool) && tool.ends_with("busybox tar") {
-            Method::BusyBoxArchive
-        } else {
-            Method::HubArchive
-        };
-        notify(Progress::Copying(method, 0));
-        let result = remote.exec_to(
-            &format!("cd / && {tool} -cf - cache data"),
-            &mut writer,
-            STREAM_IDLE,
-            &mut |n| notify(Progress::Copying(method, n)),
-        );
-        if writer.writer.overflow {
-            return Err(Error::Archive);
-        }
-        let (code, err) = result?;
-        if !status(code)? || !err.is_empty() {
-            return Err(Error::ArchiveRead);
-        }
-        (method, None)
+    let method = if TAR.contains(&tool) && tool.ends_with("busybox tar") {
+        Method::BusyBoxArchive
+    } else if TAR.contains(&tool) {
+        Method::HubArchive
     } else {
-        notify(Progress::CheckingFiles);
-        let expected = local_tar::build(remote, &mut writer, notify)?;
-        (Method::ComputerArchive, Some(expected))
+        Method::TemporaryBusyBox
     };
+    notify(Progress::Copying(method, 0));
+    let result = remote.exec_to(
+        &format!("cd / && {tool} -cf - cache data"),
+        &mut writer,
+        STREAM_IDLE,
+        limits,
+        &mut |n| notify(Progress::Copying(method, n)),
+    );
+    if writer.writer.overflow {
+        return Err(Error::Archive);
+    }
+    let (code, err) = result?;
+    if !status(code)? || !err.is_empty() {
+        return Err(Error::ArchiveRead);
+    }
     let digest = hex(&writer.hash.finalize());
     file.sync_all()?;
     drop(file);
-    let after = cache_empty(remote)?;
-    verify_selected(remote, unit)?;
+    let after = cache_empty(remote, limits)?;
+    verify_selected(remote, unit, limits)?;
     if before != after {
         return Err(Error::Changed);
     }
     notify(Progress::Verifying);
     let (bytes, entries, empty_cache) =
-        readback::check(&partial.part, before == Some(true), expected.as_ref())?;
+        readback::check(&partial.part, before == Some(true), before == Some(false))?;
     notify(Progress::Checksum);
     if disk_digest(&partial.part)? != digest {
         return Err(Error::Digest);
     }
     let path = partial.final_path.clone();
     partial.publish(Receipt {
-        unit,
+        unit: unit.clone(),
         path,
         method,
         digest,

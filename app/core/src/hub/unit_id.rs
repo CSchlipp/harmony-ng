@@ -1,20 +1,17 @@
 //! Match the stock USB serial to the factory unitid (`payload/source/mfg_id.h`).
-//! Only the SHA-256 fingerprint survives the read. Neither serial nor fingerprint is logged.
+//!
+//! Uses [`crate::steps::UnitId`] so the entire crate shares one device identifier type.
+//! Note: even the SHA-256 fingerprint derived by [`fingerprint`] is **Personal**
+//! (`docs/APP_TOOLS_CONTRACTS.md` §5.1) — the serial is a timestamp plus 6 digits, so
+//! it is not anonymous. Never log the serial or its fingerprint.
+
+pub use crate::steps::UnitId;
 
 use crate::hub::stock_export::{Remote, SshError};
+use crate::ssh::Limits;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct UnitId([u8; 32]);
-
-impl std::fmt::Debug for UnitId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("UnitId(<private>)")
-    }
-}
 
 // The first record only. Never request the following factory key or certificate.
 const HEADER: &[u8] = b"harmony!\0\0\0\x06unitid\0\0\0\x15";
@@ -33,88 +30,61 @@ else
     exit 1
 fi"#;
 
-// Some factory images have neither dd nor a usable Lua reader. Filter on
-// the Hub so the manufacturing partition never travels over SSH.
-const LAN_SERIAL: &str = r#"part=$(grep '"mfg"' /proc/mtd | cut -d: -f1)
-case "$part" in mtd[0-9]|mtd[0-9][0-9]) ;; *) exit 1 ;; esac
-cat "/dev/$part" | grep -ao '[0-9]\{14\}-[0-9]\{6\}'"#;
-
-impl UnitId {
-    pub fn from_serial(serial: &str) -> Option<Self> {
-        let bytes = serial.as_bytes();
-        if bytes.len() != 21
-            || bytes[14] != b'-'
-            || !bytes[..14]
-                .iter()
-                .chain(&bytes[15..])
-                .all(u8::is_ascii_digit)
-        {
-            return None;
-        }
-        Some(Self(Sha256::digest(bytes).into()))
+/// Validate a factory serial (`YYYYMMDDHHMMSS-NNNNNN`) into a [`UnitId`].
+pub fn parse_serial(serial: &str) -> Option<UnitId> {
+    let bytes = serial.as_bytes();
+    if bytes.len() != 21
+        || bytes[14] != b'-'
+        || !bytes[..14]
+            .iter()
+            .chain(&bytes[15..])
+            .all(u8::is_ascii_digit)
+    {
+        return None;
     }
+    UnitId::new(serial).ok()
+}
 
-    /// Compare against a precomputed SHA-256 digest of the factory serial.
-    pub fn matches_digest(self, digest: &[u8; 32]) -> bool {
-        &self.0 == digest
-    }
+fn digest(unit: &UnitId) -> [u8; 32] {
+    Sha256::digest(unit.as_str().as_bytes()).into()
+}
 
-    fn from_record(bytes: &[u8]) -> Option<Self> {
-        Self::from_serial(std::str::from_utf8(bytes.strip_prefix(HEADER)?).ok()?)
-    }
+/// Compare `unit` against a precomputed SHA-256 digest of the factory serial.
+pub fn matches_digest(unit: &UnitId, expected: &[u8; 32]) -> bool {
+    &digest(unit) == expected
+}
 
-    pub fn from_session(remote: &mut dyn Remote) -> Result<Option<Self>, SshError> {
-        let out = remote.exec(READ_ID, b"", Duration::from_secs(10))?;
-        Ok(out
-            .success()
-            .then(|| Self::from_record(&out.stdout))
-            .flatten())
-    }
+fn from_record(bytes: &[u8]) -> Option<UnitId> {
+    parse_serial(std::str::from_utf8(bytes.strip_prefix(HEADER)?).ok()?)
+}
 
-    /// Only use this with trusted owner access and independent stock serial/skin checks.
-    pub fn from_lan_session(remote: &mut dyn Remote) -> Result<Option<Self>, SshError> {
-        let out = remote.exec(READ_ID, b"", Duration::from_secs(10))?;
-        if !out.stdout.is_empty() {
-            // Never replace a malformed or contradictory factory record with a scan.
-            return Ok(out
-                .success()
-                .then(|| Self::from_record(&out.stdout))
-                .flatten());
-        }
-        let out = remote.exec(LAN_SERIAL, b"", Duration::from_secs(10))?;
-        if !out.success() || !out.stderr.is_empty() {
-            return Ok(None);
-        }
-        Ok(Self::unique_serial(&out.stdout))
-    }
+/// Read the Hub's factory unit id over an already-trusted SSH session.
+pub fn from_session(remote: &mut dyn Remote, limits: &Limits) -> Result<Option<UnitId>, SshError> {
+    let out = remote.exec(READ_ID, b"", limits)?;
+    Ok(out.success().then(|| from_record(&out.stdout)).flatten())
+}
 
-    fn unique_serial(bytes: &[u8]) -> Option<Self> {
-        let mut lines = std::str::from_utf8(bytes).ok()?.lines();
-        let unit = Self::from_serial(lines.next()?)?;
-        lines
-            .all(|line| Self::from_serial(line) == Some(unit))
-            .then_some(unit)
-    }
+/// Read the Hub's factory unit id from a saved `mfg.bin` inside `dir`.
+pub fn from_backup(dir: &Path) -> Option<UnitId> {
+    let mut file = std::fs::File::open(dir.join("mfg.bin")).ok()?;
+    file.seek(SeekFrom::Start(0x9000)).ok()?;
+    let mut bytes = [0; RECORD_LEN];
+    file.read_exact(&mut bytes).ok()?;
+    from_record(&bytes)
+}
 
-    pub fn from_backup(dir: &Path) -> Option<Self> {
-        let mut file = std::fs::File::open(dir.join("mfg.bin")).ok()?;
-        file.seek(SeekFrom::Start(0x9000)).ok()?;
-        let mut bytes = [0; RECORD_LEN];
-        file.read_exact(&mut bytes).ok()?;
-        Self::from_record(&bytes)
-    }
+/// Local backup-folder key derived from `unit`.
+///
+/// Treated as **Personal** (`docs/APP_TOOLS_CONTRACTS.md` §5.1): never include in
+/// logs or agent responses.
+pub fn fingerprint(unit: &UnitId) -> String {
+    let d = digest(unit);
+    format!("{:032x}", u128::from_be_bytes(d[..16].try_into().unwrap()))
+}
 
-    /// Local enrollment and backup key. Do not include this in agent responses.
-    pub fn fingerprint(self) -> String {
-        format!(
-            "{:032x}",
-            u128::from_be_bytes(self.0[..16].try_into().unwrap())
-        )
-    }
-
-    pub fn backup_dir(self, backups: &Path) -> PathBuf {
-        backups.join(format!("hub-{}", self.fingerprint()))
-    }
+/// Per-unit backup folder under `backups`.
+pub fn backup_dir(unit: &UnitId, backups: &Path) -> PathBuf {
+    backups.join(format!("hub-{}", fingerprint(unit)))
 }
 
 #[cfg(test)]
@@ -122,38 +92,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lan_scan_only_accepts_one_distinct_factory_identity() {
-        let serial = "20190715073405-000001";
-        let unit = UnitId::from_serial(serial).unwrap();
-        for text in [
-            serial.to_owned(),
-            format!("{serial}\n"),
-            format!("{serial}\n{serial}\n"),
-        ] {
-            assert_eq!(UnitId::unique_serial(text.as_bytes()), Some(unit));
-        }
-        for text in [
-            "",
-            "invalid",
-            "20190715073405-000001\n20190715073405-000002\n",
-            "20190715073405-000001\nextra",
-        ] {
-            assert!(UnitId::unique_serial(text.as_bytes()).is_none());
-        }
-    }
-
-    #[test]
     fn from_record_rejects_bad_headers_and_serials() {
         let mut record = HEADER.to_vec();
         record.extend_from_slice(b"20190715073405-000001");
-        assert!(UnitId::from_record(&record).is_some());
-        assert!(UnitId::from_record(b"bad-header").is_none());
-        assert!(UnitId::from_serial("20190715073405-00001").is_none());
+        let unit = from_record(&record).unwrap();
+        assert_eq!(unit.as_str(), "20190715073405-000001");
+        assert!(from_record(b"bad-header").is_none());
+        assert!(parse_serial("20190715073405-00001").is_none());
+        assert!(parse_serial("20190715073405-00000a").is_none());
     }
 
     #[test]
-    fn debug_redacts_unit_id() {
-        let unit = UnitId::from_serial("20190715073405-000001").unwrap();
-        assert_eq!(format!("{unit:?}"), "UnitId(<private>)");
+    fn fingerprint_and_digest_match_serial() {
+        let unit = parse_serial("20190715073405-000001").unwrap();
+        let expected: [u8; 32] = Sha256::digest(b"20190715073405-000001").into();
+        assert!(matches_digest(&unit, &expected));
+        assert!(!matches_digest(&unit, &[0u8; 32]));
+        assert_eq!(fingerprint(&unit).len(), 32);
+        let dir = backup_dir(&unit, Path::new("/tmp/backups"));
+        assert!(dir.ends_with(format!("hub-{}", fingerprint(&unit))));
     }
 }
