@@ -8,6 +8,7 @@
 //! system and deploy come with the rest of milestones M2 and M3.
 
 mod discover;
+pub mod root;
 pub mod ssh_key;
 pub mod status;
 pub mod stock_export;
