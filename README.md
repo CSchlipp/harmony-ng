@@ -606,6 +606,18 @@ Harmony-NG is created by [@iranl](https://github.com/iranl) and maintained under
 
 ---
 
+## Community Projects
+
+These independent projects are built by members of the community outside the [Harmony-NG](https://github.com/Harmony-NG) organization. They are **not maintained, controlled, reviewed, or audited by Harmony-NG**, and you use them at your own risk — we simply like what their authors are building and want to highlight them here.
+
+| Project | Author | Description | Discussion |
+|---|---|---|---|
+| [`demrios-de/harmony-ng-theme-studio`](https://github.com/demrios-de/harmony-ng-theme-studio) | [@demrios-de](https://github.com/demrios-de) | Browser-based theme editor and live previewer for Harmony-NG touchscreen remotes (Harmony Elite / 950), with WebAssembly firmware rendering and ready-to-install ZIP export. | [#970](https://github.com/Harmony-NG/harmony-ng/discussions/970) |
+| [`DARKFiB3R/harmony-ng-pc-control`](https://github.com/DARKFiB3R/harmony-ng-pc-control) | [@DARKFiB3R](https://github.com/DARKFiB3R) | Mirror and drive a Harmony Elite / 950 running Harmony-NG from a Windows PC over USB. | — |
+| [`DARKFiB3R/harmony-nx`](https://github.com/DARKFiB3R/harmony-nx) | [@DARKFiB3R](https://github.com/DARKFiB3R) | Home Assistant Lovelace remote card for Harmony-NG with a Harmony 950-style touchscreen preview. | [#612](https://github.com/Harmony-NG/harmony-ng/discussions/612) |
+
+---
+
 ## License & Legal Information
 
 This project is licensed under the **MIT License**. See [`LICENSE`](LICENSE) for complete terms.
