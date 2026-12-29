@@ -1,5 +1,6 @@
 #include "http_api_backup.h"
 #include "backup_secrets.h"
+#include "stock_migrate.h"
 #include "http_util.h"
 #include "http_auth.h"
 #include "wifi_config.h"
@@ -1055,6 +1056,182 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
         return 1;
     }
 
+    /* Route: POST /api/backup/import-stock
+     * Migrates raw stock Logitech JSON files (DeviceList.json + optional ActivityList.json,
+     * MapList.json, Context.json) on-device into canonical Harmony-NG config files.
+     * Supports mode: "replace" (default) or "merge". */
+    if (strcmp(clean_path, "/api/backup/import-stock") == 0 && strcmp(method, "POST") == 0) {
+        cJSON *params = parse_request_params(body);
+        if (!params || !cJSON_IsObject(params)) {
+            cJSON_Delete(params);
+            send_json_error(client_fd, 400, "Invalid JSON request body");
+            close(client_fd);
+            return 1;
+        }
+        const cJSON *mode_j = cJSON_GetObjectItemCaseSensitive(params, "mode");
+        int merge = 0;
+        if (mode_j && cJSON_IsString(mode_j) && mode_j->valuestring) {
+            if (strcmp(mode_j->valuestring, "merge") == 0) merge = 1;
+            else if (strcmp(mode_j->valuestring, "replace") != 0) {
+                cJSON_Delete(params);
+                send_json_error(client_fd, 400, "mode must be 'replace' or 'merge'");
+                close(client_fd);
+                return 1;
+            }
+        }
+        const cJSON *dev_list = cJSON_GetObjectItemCaseSensitive(params, "device_list");
+        const cJSON *act_list = cJSON_GetObjectItemCaseSensitive(params, "activity_list");
+        const cJSON *map_list = cJSON_GetObjectItemCaseSensitive(params, "map_list");
+        const cJSON *ctx_json = cJSON_GetObjectItemCaseSensitive(params, "context");
+        if (!dev_list || !cJSON_IsObject(dev_list)) {
+            cJSON_Delete(params);
+            send_json_error(client_fd, 400, "device_list (DeviceList.json) is required");
+            close(client_fd);
+            return 1;
+        }
+
+        if (config_store_lock_for_write() != 0) {
+            cJSON_Delete(params);
+            send_json_error(client_fd, 409, CATALOG_APPLYING_MSG);
+            close(client_fd);
+            return 1;
+        }
+
+        cJSON *existing_devs = NULL;
+        cJSON *existing_acts = NULL;
+        if (merge) {
+            char *dtxt = read_file_text_alloc(HARMONY_DEVICES_FILE, 2000000, NULL);
+            if (dtxt) { existing_devs = cJSON_Parse(dtxt); free(dtxt); }
+            char *atxt = read_file_text_alloc(HARMONY_ACTIVITIES_FILE, 2000000, NULL);
+            if (atxt) { existing_acts = cJSON_Parse(atxt); free(atxt); }
+        }
+
+        stock_migrate_opts_t opts = { .merge = merge };
+        stock_migrate_result_t res;
+        char err[256] = {0};
+        int mrc = stock_migrate_run(dev_list, act_list, map_list, ctx_json,
+                                    existing_devs, existing_acts, &opts, &res,
+                                    err, sizeof(err));
+        cJSON_Delete(existing_devs);
+        cJSON_Delete(existing_acts);
+        if (mrc != 0) {
+            config_store_unlock();
+            cJSON_Delete(params);
+            send_json_error(client_fd, 400, err[0] ? err : "Stock migration failed");
+            close(client_fd);
+            return 1;
+        }
+
+        /* Prepare files for atomic commit */
+        struct import_file files[10];
+        memset(files, 0, sizeof(files));
+        int nfiles = 0;
+        int write_failed = 0;
+        int settings_in = 0;
+        int activities_in = 0;
+        char slot_paths[REMOTE_SLOT_MAX][48];
+        int remote_maps_written = 0;
+
+        if (res.devices) {
+            sanitize_devices_json(res.devices);
+            char *dtxt = cJSON_Print(res.devices);
+            if (!dtxt) write_failed = 1;
+            else files[nfiles++] = (struct import_file){ HARMONY_DEVICES_FILE, dtxt, strlen(dtxt), NULL };
+        }
+        if (!write_failed && res.activities) {
+            sanitize_activities_json(res.activities);
+            char *atxt = cJSON_Print(res.activities);
+            if (!atxt) write_failed = 1;
+            else {
+                files[nfiles++] = (struct import_file){ HARMONY_ACTIVITIES_FILE, atxt, strlen(atxt), NULL };
+                activities_in = 1;
+            }
+        }
+        for (int i = 0; !write_failed && i < res.remote_map_count && i < REMOTE_SLOT_MAX; i++) {
+            snprintf(slot_paths[i], sizeof(slot_paths[i]), "/data/harmony/remote_slot%d_map.json", i + 1);
+            cJSON *to_write = NULL;
+            if (merge) {
+                char *etxt = read_file_text_alloc(slot_paths[i], REMOTE_MAP_FILE_MAX, NULL);
+                cJSON *emap = etxt ? cJSON_Parse(etxt) : NULL;
+                free(etxt);
+                to_write = stock_migrate_merge_remote_map(emap, res.remote_maps[i]);
+                cJSON_Delete(emap);
+            } else {
+                to_write = cJSON_Duplicate(res.remote_maps[i], 1);
+            }
+            if (to_write) {
+                char *mtxt = cJSON_PrintUnformatted(to_write);
+                cJSON_Delete(to_write);
+                if (mtxt && strlen(mtxt) < REMOTE_MAP_FILE_MAX) {
+                    files[nfiles++] = (struct import_file){ slot_paths[i], mtxt, strlen(mtxt), NULL };
+                    remote_maps_written++;
+                } else {
+                    free(mtxt);
+                }
+            }
+        }
+        if (!write_failed && res.timezone[0]) {
+            char *stxt = read_file_text_alloc(HARMONY_SETTINGS_FILE, 65536, NULL);
+            cJSON *settings = stxt ? cJSON_Parse(stxt) : NULL;
+            free(stxt);
+            if (!settings || !cJSON_IsObject(settings)) {
+                cJSON_Delete(settings);
+                settings = cJSON_CreateObject();
+            }
+            const cJSON *cur_tz = cJSON_GetObjectItemCaseSensitive(settings, "timezone");
+            int have_tz = (cur_tz && cJSON_IsString(cur_tz) && cur_tz->valuestring && cur_tz->valuestring[0]);
+            if (!merge || !have_tz) {
+                cJSON_DeleteItemFromObjectCaseSensitive(settings, "timezone");
+                cJSON_AddStringToObject(settings, "timezone", res.timezone);
+                char *new_stxt = cJSON_Print(settings);
+                if (new_stxt) {
+                    files[nfiles++] = (struct import_file){ HARMONY_SETTINGS_FILE, new_stxt, strlen(new_stxt), NULL };
+                    settings_in = 1;
+                }
+            }
+            cJSON_Delete(settings);
+        }
+
+        if (!write_failed && import_commit(files, nfiles) != 0) {
+            write_failed = 1;
+        }
+        import_free(files, nfiles);
+        config_store_unlock();
+
+        if (!write_failed) {
+            import_apply(settings_in, 0);
+            state_watch_notify_config_changed("devices");
+            if (activities_in) state_watch_notify_config_changed("activities");
+            if (settings_in) state_watch_notify_config_changed("settings");
+            ha_bridge_drop_pages();
+            ha_bridge_changed();
+        }
+
+        cJSON *resp = cJSON_CreateObject();
+        cJSON_AddBoolToObject(resp, "ok", !write_failed);
+        if (write_failed) {
+            cJSON_AddStringToObject(resp, "error", "Failed to write migrated configuration files");
+        } else {
+            cJSON_AddStringToObject(resp, "mode", merge ? "merge" : "replace");
+            cJSON_AddNumberToObject(resp, "devices", res.device_count);
+            cJSON_AddNumberToObject(resp, "activities", res.activity_count);
+            cJSON_AddNumberToObject(resp, "added_devices", res.added_devices);
+            cJSON_AddNumberToObject(resp, "added_activities", res.added_activities);
+            cJSON_AddNumberToObject(resp, "skipped_devices", res.skipped_devices);
+            cJSON_AddNumberToObject(resp, "skipped_activities", res.skipped_activities);
+            cJSON_AddNumberToObject(resp, "remote_maps", remote_maps_written);
+            cJSON_AddStringToObject(resp, "timezone", settings_in ? res.timezone : "");
+            cJSON_AddNumberToObject(resp, "dropped_commands", res.dropped_commands);
+            cJSON_AddItemToObject(resp, "warnings", res.warnings ? cJSON_Duplicate(res.warnings, 1) : cJSON_CreateArray());
+        }
+        stock_migrate_result_free(&res);
+        cJSON_Delete(params);
+        send_cjson_resp(client_fd, write_failed ? 500 : 200, resp);
+        cJSON_Delete(resp);
+        close(client_fd);
+        return 1;
+    }
+
     return 0;
 }
 
@@ -1094,7 +1271,8 @@ cJSON *backup_bundle_build_locked(int with_secrets) {
 int http_api_backup_handle(int client_fd, const char *method, const char *clean_path,
                            const char *query, const char *body, const char *req) {
     int is_backup = (strncmp(clean_path, "/export/", 8) == 0 && strcmp(method, "GET") == 0) ||
-                    (strcmp(clean_path, "/import") == 0 && strcmp(method, "POST") == 0);
+                    (strcmp(clean_path, "/import") == 0 && strcmp(method, "POST") == 0) ||
+                    (strcmp(clean_path, "/api/backup/import-stock") == 0 && strcmp(method, "POST") == 0);
     if (!is_backup) return 0;
     if (!backup_take_slot()) {
         send_json_error(client_fd, 409, "Another import or export is running");

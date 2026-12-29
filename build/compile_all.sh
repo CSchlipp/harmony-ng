@@ -283,6 +283,7 @@ build_daemon() {
         payload/source/http_api_remotes.c \
         payload/source/http_api_ota.c \
         payload/source/http_api_backup.c \
+        payload/source/stock_migrate.c \
         payload/source/backup_secrets.c \
         payload/source/http_api_system.c \
         payload/source/http_api_ssh_keys.c \

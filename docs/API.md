@@ -6063,6 +6063,49 @@ passphrase.
 
 ---
 
+### 9.4 Import Stock Logitech JSON Files
+
+`POST /api/backup/import-stock` (admin, body limit 3 MB)
+
+Migrates raw stock Logitech Hub JSON files on-device into canonical Harmony-NG configuration files (`devices.json`, `activities.json`, `remote_slot1..6_map.json`, and `settings.json` `timezone` when recognized).
+
+**Request body:**
+```json
+{
+  "mode": "replace",
+  "device_list": { "DevicesWithFeatures": [] },
+  "activity_list": { "Activities": [] },
+  "map_list": { "ButtonMaps": [] },
+  "context": { "Locale": { "UserTimeZone": "europe/rome" } }
+}
+```
+- `device_list` (required): stock `DeviceList.json` object.
+- `activity_list` (optional): stock `ActivityList.json` object.
+- `map_list` (optional): stock `MapList.json` object.
+- `context` (optional): stock `Context.json` object (`Locale.UserTimeZone` / `Locale.TimeZone`).
+- `mode` (optional): `"replace"` (default) replaces existing devices, activities and mapped remote slots; `"merge"` keeps existing devices/activities (matching by name, case-insensitive) and existing remote map entries, adding only new ones and keeping an existing `settings.json` time zone.
+
+**Response (`200 OK`):**
+```json
+{
+  "ok": true,
+  "mode": "merge",
+  "devices": 5,
+  "activities": 3,
+  "added_devices": 2,
+  "added_activities": 1,
+  "skipped_devices": 3,
+  "skipped_activities": 2,
+  "remote_maps": 2,
+  "timezone": "Europe/Rome",
+  "dropped_commands": 1,
+  "warnings": []
+}
+```
+Returns `400` on invalid input (nothing changed), `409` while a catalog apply holds the config lock, and `500` if writing files fails.
+
+---
+
 ## 10. WebSocket Protocol (`/ws` or Port 8089)
 
 Connect via WebSocket to `ws://<hub_ip>:8089/ws`. In normal operation nothing listens on port 80. The upgrade is recognised by its `Upgrade: websocket` header, on any path. The Hub serves at most 16 WebSocket clients, ports 8089 and 8088 together: a further upgrade is answered `503`.
