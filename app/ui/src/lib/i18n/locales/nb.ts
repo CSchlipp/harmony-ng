@@ -2239,6 +2239,9 @@ const nb: Catalog = {
     name: 'Navn på inngang',
     command: 'Kommando',
     command_choose: 'Velg en kommando',
+    command_macro: '{name} (sekvens)',
+    macro_hint:
+      'En inngang som trenger flere kommandoer (InputTuner, så InputFM) peker på en sekvens for enheten: lag den med {button}.',
     add: 'Legg til inngang',
     remove: 'Fjern inngang {n}',
     too_many: 'Høyst {max} innganger.',
@@ -3918,8 +3921,6 @@ const nb: Catalog = {
     support: 'Støtte',
     support_hint: 'Spørsmål og feilrapporter, på GitHub',
     design_credit: 'Design basert på Melodious',
-    legacy_ui: 'Gammelt nettgrensesnitt',
-    legacy_ui_hint: 'Hubens tidligere grensesnitt, beholdt mens denne appen erstatter det',
   },
   hold_ui: {
     section_title: 'Holdeatferd',

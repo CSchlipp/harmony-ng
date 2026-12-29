@@ -20,8 +20,8 @@
 #### `GET /health` or `GET /`
 Returns service status. `/health` needs no credentials. `GET /` gives this answer only on a Hub
 without a web UI. The new app (`app/ui`) is served at `/app/` (`/app` is redirected there), and
-`/` is redirected there too (`302`, with `Cache-Control: no-store`) when the Hub has it. The
-legacy web UI is at `/index.html`, and at `/` on a Hub without the new app.
+`/` and `/index.html` (the address of the old web UI) are redirected there too (`302`, with
+`Cache-Control: no-store`) when the Hub has it.
 - **Response `200 OK`**:
   ```json
   {
@@ -459,7 +459,7 @@ Returns tail (up to 12KB) of requested daemon or system log.
   ```
 
 **Log levels.** One scale for hub_daemon and hub_rf (`payload/source/hub_log.h`), set with the
-`log_level` action of `POST /system` (1.10), the web app (Settings, System, Log detail) or the legacy UI: `0` errors and warnings, `1` default
+`log_level` action of `POST /system` (1.10), the web app (Settings, System, Log detail): `0` errors and warnings, `1` default
 (start and stop, activity switch steps and who asked for them, links, battery reports, errors; no line per key), `2`
 developer (also a line per key press, MQTT and HBUS details), `3` debug (also the
 radio frames and sync requests of hub_rf, and the debug flag below). hub_btstack only follows the
@@ -1140,8 +1140,7 @@ newer of branch `ota-beta`, the pre-releases and drafts, which are tested less, 
 or a development channel (2.4): `{"channel": "nightly"}`, `{"channel": "pr", "pr": 317}`,
 `{"channel": "branch", "branch": "fix-x"}`, or the value itself, `{"channel": "pr:317"}`.
 A pre-release of another major version on `ota-beta` is never followed (`ota-beta` carries the
-v4 pre-releases; v3 releases, on branch `ota`, have no beta); the legacy web UI shows the
-channel select from v4 on. The channel applies to the
+v4 pre-releases; v3 releases, on branch `ota`, have no beta). The channel applies to the
 default source only: a custom source is followed as it is (not on a development channel: 2.4). A
 change clears the stored latest version, the update flag, `last_check` (2.1) and the last check (`update_state.conf`,
 whose source the remote update and the remote commands read). Answers `{"ok": true, "channel":
@@ -1304,7 +1303,7 @@ system. So programs, root file system and remote image change together, once, by
   a test Hub with 4.4 MB free was refused ("Nothing was changed", nothing left behind) and crossed
   once the archive was removed by hand (`build/deploy_hub.py` puts it back). Its check also keeps no
   reserve for JFFS2, so a crossing it lets through at the margin can still stop when the programs
-  are staged (`failed`, the old programs stay, the update is offered again). Its legacy web UI
+  are staged (`failed`, the old programs stay, the update is offered again). Its old web UI
   sends its own version with Check and reads only the v4 branch, so it never shows the
   crossing, and a Check there clears an `update_available` the Hub found itself; the new web UI
   and Home Assistant show it. On a Hub with 32 MB of RAM the crossing by update can run out of
@@ -1587,7 +1586,7 @@ it). The command fields are saved with `POST /api/command-save` (3.5) or a `comm
 - `inputs` (every kind of device; design section 5 of `docs/ACTIVITY_FSM_DESIGN.md`): the
   device's inputs in menu order, each a `name` and an optional `command` that selects it directly,
   as `[{"name": "HDMI 2", "command": "InputHdmi2"}, {"name": "TV"}]`, or that
-  list as JSON text (a form post, as the legacy web UI sends it). At most 32 entries. A `name` is 1
+  list as JSON text (a form post, as the old web UI sent it). At most 32 entries. A `name` is 1
   to 63 bytes of UTF-8 text without control characters (U+0000 to U+001F, U+007F to U+009F; `<`
   and `>` are allowed, unlike in device and command names: they are text, and every client that
   shows a name escapes them), does not start or end with a space, and is unique
@@ -2622,7 +2621,7 @@ its activity, or with another activity queued, powers nothing off.
   docs/HARMONY_RF_PROTOCOL.md, `RF_MSG_SLEEP_REQUEST`). With `"minutes": N` it starts the timer
   directly (`0` cancels it), also on remotes without that screen. `minutes` is a whole number
   0..240 or a string holding one; any other value (`null`, `"abc"`, `500`) counts as no
-  `minutes`, so a binding never cancels the timer by mistake. The legacy web UI offers it as
+  `minutes`, so a binding never cancels the timer by mistake. The old web UI offered it as
   "Sleep Timer" in the key editor and as the "Sleep Timer" target of a screen button, and next
   to Power Off in its activity bar: a list of durations while an activity runs, the time left
   while a timer runs.
@@ -3753,7 +3752,7 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   ```
   - `port`: Port bitmask (`1` = Front Hub blaster, `2` = Jack 1, `4` = Jack 2, `7` = All emitters). Default 7.
   - `repeats`: N of the press (above), 0 to 20 (higher is 20); left out, 3, as for a device
-    without `pressMinRepeats`. The Test buttons of the web UI, the legacy UI and the Android app
+    without `pressMinRepeats`. The Test buttons of the web app
     send the device's `pressMinRepeats`, 0 included, on the device's `controlPort`, so a test
     sends what a tap of the saved command sends. A number or its text; anything else counts as
     left out.
@@ -5097,8 +5096,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
   drops them and `startApp`), `startApp` (the id of an app on the remote, `"roon"`: it opens over the activity's page when
   the activity was started on that remote and runs, and on a tap on it in the activity list; it is closed
   when another activity starts or Off. Not for `"-1"`. An app that is not there leaves the page, as does a
-  remote whose software predates it. The web app sets it (**App** under the number pad); the legacy web UI
-  has no field for it and keeps it),
+  remote whose software predates it. The web app sets it (**App** under the number pad)),
   `favoritesEnabled`, `favorites` (an
   array of up to 48 `{label, deviceId, command, icon}` objects, the activity's favourites grid),
   `favoritesIconOnly` (the grid without labels), `numpadDevice` (a device id: the device the
@@ -6884,8 +6882,7 @@ Harmony Hub supports a multi-tier authentication model:
 create none. Until then every client on the LAN is admin on every route of port 8089, the
 WebSocket included. To turn it on:
 - web app, Settings, Users and access: set up the administrator account, then switch on "Require
-  sign-in" (legacy web UI: System page, "User Accounts & Access Control": enter the admin user name
-  and password, tick "Require authentication" and save);
+  sign-in";
 - or `POST /api/system-action` with
   `{"action": "auth", "authUsername": "admin", "authPassword": "<password>", "authEnabled": true}`
   (refused with `400` while no admin account exists and no password is given).
@@ -6928,8 +6925,7 @@ admin (8.1), and port 8088 (1.12) is never authenticated.
   Both web UIs show the list right after the switch, with Delete per item (`DELETE /api/users`,
   `DELETE /api/auth/tokens`; deleting an account also deletes its tokens; one already gone counts as
   deleted) and Keep all; the account logged in is never offered. The switch ends every session, so
-  the list is kept until an admin is logged in: the legacy UI asks for the login and shows it then,
-  and its Users page can open the last list of the session again.
+  the list is kept until an admin is logged in.
   The new app (`app/ui`) signs in again with the admin password typed with the switch and shows
   the list on Users and access once an admin is signed in, where a banner opens it again while the
   app runs.
@@ -7013,10 +7009,9 @@ curl -X POST -H "Authorization: Bearer hht_018f..." http://192.168.1.1:8089/api/
 ### 11.3 Personal Access Tokens (PAT) for Home Automation
 Designed for Home Assistant, Homebridge, Node-RED, or automation scripts. Never requires sharing or hardcoding admin passwords.
 
-The Android app uses one too: when you log in, it creates a token named
-`Android app (<phone model>, <date>)` for your account and keeps only that token, never the
-password. Logging out (or deleting the Hub profile) deletes the token on the Hub when the Hub can
-be reached.
+The retired Android app used one too: at the login it created a token named
+`Android app (<phone model>, <date>)` for the account and kept only that token, never the
+password. If you no longer use the app, delete that token.
 
 ```bash
 # 1. Generate new Personal Access Token (an operator gets role user, see 11.1)
@@ -7849,8 +7844,7 @@ on the main loop blocks at all:
   while it is off): the field says the press sends nothing until the device offers it again, and its
   "No value" entry clears it. They keep no value when the binding names another command, and save
   the binding without one while the field is empty or holds a value
-  out of range, saying under the field that it sends nothing. The legacy web UI sets none, and
-  keeps a value it reads while the binding names the same command. One saved without a value is
+  out of range, saying under the field that it sends nothing. One saved without a value is
   saved, and at a press it sends nothing and is logged "value required" once; one whose value left
   the `options` in a later catalog sends nothing and is logged, like a command that is not
   exported. A value on a binding to any other command (not a Home Assistant slider or select) is

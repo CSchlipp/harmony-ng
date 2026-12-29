@@ -15,12 +15,12 @@ It needs a C compiler and nothing else. The remote's hardware calls that the dra
 
 ```sh
 tools/remote_render/build.sh --wasm                            # needs Emscripten; writes build/tmp/remote-render/web
-tools/remote_render/build.sh --wasm android-app/public/assets  # the legacy web UI's copy (CI and release builds do this)
+tools/remote_render/build.sh --wasm payload/www/assets  # the Hub's web root copy (CI and release builds do this)
 ```
 
-`build/build_webui.py` and `build/deploy_hub.py` run the `--wasm` build themselves when `emcc` is installed, into `android-app/public/assets`.
+`build/build_webui.py` and `build/deploy_hub.py` run the `--wasm` build themselves when `emcc` is installed, into `payload/www/assets`.
 
-The WebAssembly build is the same code with `remote_render_wasm.c` as its entry point: about 86 KB of WebAssembly and 18 KB of JavaScript, gzipped. It writes `remote_render.js`, `remote_render.wasm` and `web/remote_preview.js`, which loads files into the module, writes the config the way the remote stores the Hub's push, and draws into a canvas. The legacy web UI (`android-app/src/app/app_remotes_screen.js`) imports `remote_preview.js` from its assets on the remote page and keeps its HTML mock-up when the files are missing. `web/index.html` is a development page, copied only into the default directory. To try it, put an uncompressed tar of a filesystem root next to the page and serve the directory:
+The WebAssembly build is the same code with `remote_render_wasm.c` as its entry point: about 86 KB of WebAssembly and 18 KB of JavaScript, gzipped. It writes `remote_render.js`, `remote_render.wasm` and `web/remote_preview.js`, which loads files into the module, writes the config the way the remote stores the Hub's push, and draws into a canvas. The web app (`app/ui/src/lib/services/remote-renderer.ts`) imports `remote_preview.js` from `/assets/` on the remote page. `web/index.html` is a development page, copied only into the default directory. To try it, put an uncompressed tar of a filesystem root next to the page and serve the directory:
 
 ```sh
 (cd ROOT && tar --format ustar -cf ../build/tmp/remote-render/web/root.tar .)
@@ -76,7 +76,7 @@ $R bench --root ROOT --view activities --layout grid --active 10002 -o last.png
 
 ```sh
 python3 tools/remote_render/build_theme.py                 # every theme in remote/themes, into build/tmp/remote-themes
-python3 tools/remote_render/build_theme.py dark --tar android-app/public/assets/themes   # also the web UI's copy
+python3 tools/remote_render/build_theme.py dark --tar payload/www/assets/themes   # also the Hub web root copy
 ```
 
 Builds the theme packages the remote reads from `/data/themes/<name>/` from `remote/themes/<name>/theme.json` and `sources.json`. The sources name icons and fonts in `icon_sets.json`; the script reads them, at pinned versions, from `build/vendor/theme-sources` (never downloads; `THEME_FETCH=1` downloads a file that is not there yet, see `build/vendor/README.md`), rasterises the icons, converts the fonts and adds their licences. `build/compile_all.sh remote` builds the themes into the remote package and OTA package; `--tar` writes the copies the web UI's screen preview loads.

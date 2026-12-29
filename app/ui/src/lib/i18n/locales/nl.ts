@@ -2266,6 +2266,9 @@ const nl: Catalog = {
     name: 'Naam van de ingang',
     command: 'Commando',
     command_choose: 'Kies een commando',
+    command_macro: '{name} (reeks)',
+    macro_hint:
+      'Een ingang die meerdere opdrachten nodig heeft (InputTuner, dan InputFM) noemt een reeks van het apparaat: maak die met {button}.',
     add: 'Ingang toevoegen',
     remove: 'Ingang {n} verwijderen',
     too_many: 'Hoogstens {max} ingangen.',
@@ -3969,8 +3972,6 @@ const nl: Catalog = {
     support: 'Hulp',
     support_hint: 'Vragen en foutmeldingen, op GitHub',
     design_credit: 'Ontwerp gebaseerd op Melodious',
-    legacy_ui: 'Oude webinterface',
-    legacy_ui_hint: 'De vorige interface van de Hub, bewaard zolang deze app hem vervangt',
   },
   hold_ui: {
     section_title: 'Vasthoudgedrag',
