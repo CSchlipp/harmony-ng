@@ -364,6 +364,8 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
   - `0x20` (`RF_CAP_KEY_FEEDBACK`, `0x200000`): understands `RF_MSG_KEY_FEEDBACK`.
   - `0x40` (`RF_CAP_IR_RX`, `0x400000`): learns IR with its own receiver and sends the code to
     the Hub (`RF_BLOB_KIND_IR_LEARNED`).
+  - `0x80` (`RF_CAP_PLUGIN_CONTROLS`, `0x800000`): takes the sliders and selects of plugin devices
+    (5.3, "Sliders and selects of plugin devices"). The last bit of this mask.
 - `payload[8]`: belongs to another capability (see the table in 5.1), `0` for now.
 - `payload[9]`: Capabilities, a second bit mask (`RF_CAP9_*`), kept apart as `caps9` (bits
   `0x02` and `0x08` of `payload[7]` are promised to #351 and #959). The frame is
@@ -994,7 +996,8 @@ frame with `payload[2]` `0` in the same place, so its texts (`RF_MSG_HA_TEXT`) s
 - `payload[0]`: Device index, as in `RF_MSG_DEVICE_LIST_CHUNK`.
 - `payload[1]`: Flags. `0x01` (`RF_HA_DEV_OWN_ORDER`): the page has `screen_buttons` in the slot's
   map, the same in every frame of the device. A remote then draws the commands in the order they
-  were sent. Without it `remote_ui` draws the page's sliders first, then the other commands. The
+  were sent. Without it `remote_ui` draws the page's sliders first, then the other commands. `0x02`
+  (`RF_HA_DEV_PLUGIN`): a plugin device (below), only to a remote with `RF_CAP_PLUGIN_CONTROLS`. The
   other bits are `0`, and no remote may read them. A remote from before the flag ignores it and
   always draws the sliders first; a Hub from before it sends `0`.
 - `payload[2]`: Number of kinds in this frame `n`, 0 to 24.
@@ -1251,7 +1254,8 @@ Home Assistant reports it (docs/API.md 13.4; read with `GET /api/device-state`, 
 - `payload[21]`: `fan_mode`, as `mode`.
 - `payload[22..23]`: `temperature`, what a thermostat measures, in tenths of a degree, 16-bit
   little-endian, signed; `0x7FFF` none.
-- `payload[24]`: `0` for now (no remote may read it).
+- `payload[24]`: Flags. `0x01`: the values are assumed (a plugin device's, below). The other bits are
+  `0`, and no remote may read them.
 
 An older Hub sends `0` in the fields it does not know: `payload[12..19]` without a light's white and
 colour, `payload[20..23]` without thermostats. A remote takes `payload[20..23]` all `0` as none.
@@ -1283,10 +1287,46 @@ that does not ACK one (asleep) gets the rest the next time it is heard. `hub_dae
 `hub_rf` the changes of its `device_state` event on `POST /api/rf/ha-state` (`{"devices":
 [{"device": "11", "available": true, "power": "on", "level": 0.07, "volume": null, "muted": null,
 "input": null, "color_temp": null, "hue": null, "mode": null, "fan_mode": null, "temperature":
-null}]}`, at most once a second per device, docs/API.md 13). When it gives every device's state
+null}]}`, at most once a second per device, docs/API.md 13). A plugin device's entry has `"assumed":
+true` when its values are assumed. When it gives every device's state
 (after its start, or some seconds after a post that failed) the first post also has `"all"`, the
 ids of all of them (`{"all": ["11", "13"], "devices": [...]}`): `hub_rf` drops the devices it does
 not name.
+
+#### Sliders and selects of plugin devices
+A plugin's manifest can describe sliders and selects (docs/PLUGINS.md, "Sliders and selects"). A
+remote that reports `RF_CAP_PLUGIN_CONTROLS` (`payload[7]` of `RF_MSG_VERSION_REPORT`, bit `0x80`)
+gets a page for them with the frames above. It reports `RF_CAP_HA_DEVICES` and
+`RF_CAP9_HA_CLIMATE` too, since the page needs their frames, texts and state fields. Any other
+remote gets the device as before, with a plain button for each command.
+
+A plugin device has a page when at least one of its commands is a slider or a select in the
+manifest of its plugin. Its other commands are sent as `button`, without a state field. What
+differs from a `HomeAssistant` device:
+- **Its place:** it stays among the other devices, in the order of `devices.json` or
+  `deviceOrder`, and keeps its `Warmup` step. The remote lists it there, not under the "Home
+  Assistant" row.
+- **`RF_MSG_HA_DEVICE`** has the flag `0x02` (`RF_HA_DEV_PLUGIN`) in `payload[1]`, in every frame of
+  the device.
+- **`RF_MSG_HA_TEXT`:** no `group` and no `area`. Long labels, options and ranges as above, and they
+  count for the same 255 frames.
+- **The bridge:** the page does not depend on it. The remote does not grey the device while the
+  bridge is away, and the Hub never answers `0x03` to its values. `RF_MSG_HA_BRIDGE` goes only to
+  a remote whose last push carried `HomeAssistant` devices.
+- **`RF_MSG_HA_VALUE`:** the Hub turns the thousandths into the slider's own unit,
+  `min + value / 1000 * (max - min)`, a percentage being 0 to 100, and the plugin gets the nearest
+  step. For a `select` it sends the text of the option.
+- **`RF_MSG_HA_STATE`** has `payload[24]` bit `0x01` when the values are assumed: the plugin last sent
+  them, and the device never confirmed them (docs/API.md 13.4, `assumed`). The remote then draws a
+  "~" in front of the value of a slider or a select ("~21.5 °C", "~Cool"). `input` is always none.
+
+While the state is not known, a slider with a range sends nothing on "-" and "+", as for a
+thermostat. That is so after 90 s without a report too, and always with a plugin that cannot keep
+a state.
+
+`hub_rf` reads the fields of these controls from the manifests itself: they are not in
+`devices.json`. It reads a manifest again when the file changed. An update of the plugin can
+therefore change the page without a change of `devices.json`; the checksum above covers that.
 
 #### Cost
 Per `HomeAssistant` device the push grows by one `RF_MSG_HA_DEVICE`, one or two frames for the

@@ -8395,8 +8395,9 @@ Rules (design section 5.2):
    an entry with `power` `unknown` and `input` null whatever the entry says, since the activity engine uses
    them (rule 8). `available` then means that the plugin can send. `GET /api/device-state`, the
    `device_state` event and the MQTT list (13.5) give `"assumed": true` for it and leave the field out
-   otherwise. An interface that shows such values marks them as assumed; one that cannot, such as the
-   remotes today, shows none. Rule 3 holds for it like for any other entry.
+   otherwise. An interface that shows such values marks them as assumed; one that cannot shows none. A
+   touchscreen remote puts a "~" in front of them on the device's page (`docs/HARMONY_RF_PROTOCOL.md`
+   5.3); on its other screens and on remotes with older firmware they are left out. Rule 3 holds for it like for any other entry.
 3. **Freshness on the Hub's clock.** A reporter sends a report at least every 30 s even when
    nothing changed. When the Hub has accepted nothing from a reporter for 90 s (measured on its
    own monotonic clock), every device of that reporter goes to `unknown`. The reporter's own
