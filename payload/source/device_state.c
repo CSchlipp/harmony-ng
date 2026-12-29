@@ -78,7 +78,8 @@ enum {
     DS_F_INPUT = 1, DS_F_VOLUME = 2, DS_F_MUTED = 4, DS_F_PLAYING = 8, DS_F_APP = 16, DS_F_LEVEL = 32,
     DS_F_TITLE = 64, DS_F_ARTIST = 128, DS_F_ALBUM = 256, DS_F_ELAPSED = 512, DS_F_DURATION = 1024,
     DS_F_COLOR_TEMP = 2048, DS_F_HUE = 4096, DS_F_MODE = 8192, DS_F_FAN_MODE = 16384, DS_F_TEMPERATURE = 32768,
-    DS_F_VOLUME_TEXT = 65536, DS_F_SOUND_MODE = 131072, DS_F_SIGNAL = 262144
+    DS_F_VOLUME_TEXT = 65536, DS_F_SOUND_MODE = 131072, DS_F_SIGNAL = 262144,
+    DS_F_ASSUMED = 524288 /* no field: the values are what a plugin last sent, never confirmed (rule 2) */
 };
 /* What changed an entry since its last event: the Hub or another source, or only its plugin's own report */
 enum { DS_DIRTY = 1, DS_DIRTY_OWN = 2 };
@@ -195,9 +196,9 @@ static bt_ack_link_t g_ev_links[BT_ACK_LINKS_MAX];
 static int g_ev_n;
 static int g_ev_on;
 static void ds_bt_links_locked(const bt_ack_link_t *links, int n, int alive, long long now);
-/* The hosts that were up when hub_btstack last said (device_state_link()); -1 it is not running */
-static char g_up_links[BT_ACK_LINKS_MAX][18];
-static int g_up_n = -1;
+/* The links as hub_btstack last said (device_state_link()); -1 it is not running */
+static bt_ack_link_t g_links[BT_ACK_LINKS_MAX];
+static int g_links_n = -1;
 static ds_reporter_t g_rep_ha;
 static ds_plugin_rep_t g_rep_plugins[DS_MAX_PLUGIN_REPORTERS];
 static long long g_report_gap_ms = DS_REPORT_GAP_MS;
@@ -551,9 +552,8 @@ static void ds_bt_entry(ds_entry_t *e, const bt_ack_link_t *links, int n, long l
 /* Every host's link (13.2), from hub_btstack's link events (bt_ack.c) or its status file.
  * alive: its process runs. Applied whole each time: a value that did not change marks nothing. */
 static void ds_bt_links_locked(const bt_ack_link_t *links, int n, int alive, long long now) {
-    g_up_n = alive ? 0 : -1;
-    for (int k = 0; alive && k < n && k < BT_ACK_LINKS_MAX; k++)
-        if (links[k].connected) snprintf(g_up_links[g_up_n++], sizeof(g_up_links[0]), "%.17s", links[k].addr);
+    g_links_n = alive ? 0 : -1;
+    for (int k = 0; alive && k < n && k < BT_ACK_LINKS_MAX; k++) g_links[g_links_n++] = links[k];
     for (int i = 0; i < g_n; i++) {
         ds_entry_t *e = &g_ent[i];
         if (e->source != STATE_SRC_BT_LINK) continue;
@@ -677,6 +677,7 @@ static void ds_set_reported(ds_entry_t *e, int available, int power, const ds_fi
     int had_el = (e->rep.set & DS_F_ELAPSED) != 0;
     int has_el = (f->set & DS_F_ELAPSED) != 0;
     ds_set(e, available, power, now);
+    if ((e->rep.set ^ f->set) & DS_F_ASSUMED) g_cmd_dirty = 1; /* hub_rf gets no assumed command states */
     if (input_changed) {
         e->since_ms = now;
         e->since_wall = 0;
@@ -1049,6 +1050,19 @@ static const char *parse_entry_values(const cJSON *it, ds_rep_entry_t *re) {
     return NULL;
 }
 
+/* "assumed" of a plugin's entry (13.4 rule 2): what the plugin last sent to a device that never confirms
+ * anything. The activity engine goes by power and input (rule 8), so neither is kept. NULL, or why the
+ * entry is rejected */
+static const char *parse_entry_assumed(const cJSON *it, ds_rep_entry_t *re) {
+    const cJSON *assumed = cJSON_GetObjectItemCaseSensitive(it, "assumed");
+    if (!assumed || cJSON_IsFalse(assumed)) return NULL;
+    if (!cJSON_IsTrue(assumed)) return "assumed must be true or false";
+    re->power = DS_P_UNKNOWN;
+    re->f.input[0] = '\0';
+    re->f.set = (re->f.set & ~(unsigned)DS_F_INPUT) | DS_F_ASSUMED;
+    return NULL;
+}
+
 /* The whole-report checks that need nothing but the object (13.4): 0, or 400 with the reason */
 static int ds_parse_report(const cJSON *obj, int sender, ds_report_t *r, char *err, size_t err_sz) {
     if (!cJSON_IsObject(obj)) {
@@ -1106,6 +1120,7 @@ static int ds_parse_report(const cJSON *obj, int sender, ds_report_t *r, char *e
         memset(re, 0, sizeof(*re));
         snprintf(re->device, sizeof(re->device), "%s", dev);
         re->error = parse_entry_values(it, re);
+        if (!re->error && sender == DEVICE_STATE_SENDER_PLUGIN) re->error = parse_entry_assumed(it, re);
     }
     return 0;
 }
@@ -1355,6 +1370,7 @@ static cJSON *entry_json(ds_entry_t *e, long long now, long long wall_ms) {
     /* neither measured source knows the input; a reporter may (13.4) */
     if (reported && (e->rep.set & DS_F_INPUT)) cJSON_AddStringToObject(o, "input", e->rep.input);
     else cJSON_AddNullToObject(o, "input");
+    if (reported && (e->rep.set & DS_F_ASSUMED)) cJSON_AddTrueToObject(o, "assumed");
     if (reported) {
         /* the display fields: always all sixteen for a reported source, null when not reported */
         const ds_fields_t *f = &e->rep;
@@ -1519,7 +1535,7 @@ static char *ds_cmd_file_text_locked(void) {
     buf[0] = '\0';
     for (int i = 0; i < g_n; i++) {
         const ds_entry_t *e = &g_ent[i];
-        if (!e->cmds) continue;
+        if (!e->cmds || (e->rep.set & DS_F_ASSUMED)) continue; /* the remotes cannot mark them yet */
         for (int k = 0; k < e->cmds->n; k++) {
             const ds_cmd_t *c = &e->cmds->c[k];
             int code = c->power == DS_P_ON ? 2 : c->power == DS_P_OFF ? 1 : 0;
@@ -1596,6 +1612,7 @@ static cJSON *ds_audio_locked(void) {
         const ds_entry_t *e = &g_ent[i];
         const ds_fields_t *f = &e->rep;
         if ((e->source != STATE_SRC_HA && e->source != STATE_SRC_PLUGIN) || !e->available || e->power == DS_P_OFF) continue;
+        if (f->set & DS_F_ASSUMED) continue; /* the remotes cannot mark it as assumed yet */
         if (!(f->set & (DS_F_VOLUME | DS_F_MUTED | DS_F_VOLUME_TEXT | DS_F_SOUND_MODE | DS_F_SIGNAL))) continue;
         cJSON *o = cJSON_CreateObject();
         if (!o) break;
@@ -1747,10 +1764,23 @@ void device_state_view(const char *device, device_view_t *v) {
 
 int device_state_link(const char *bdaddr) {
     pthread_mutex_lock(&g_lock);
-    int up = g_up_n < 0 ? -1 : 0;
-    for (int k = 0; k < g_up_n; k++) up = up || strcasecmp(g_up_links[k], bdaddr) == 0;
+    int up = g_links_n < 0 ? -1 : 0;
+    for (int k = 0; k < g_links_n; k++) up = up || (g_links[k].connected && strcasecmp(g_links[k].addr, bdaddr) == 0);
     pthread_mutex_unlock(&g_lock);
     return up;
+}
+
+uint32_t device_state_link_close_rest(const char *bdaddr, uint32_t close_ms) {
+    long long now = mono_ms(), rest = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int k = 0; k < g_links_n; k++) {
+        const bt_ack_link_t *l = &g_links[k];
+        if (strcasecmp(l->addr, bdaddr) != 0) continue;
+        long long left = l->connected ? close_ms : l->end == BT_ACK_END_HUB && l->ms > 0 ? l->ms + close_ms - now : 0;
+        if (left > rest) rest = left;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return rest > close_ms ? close_ms : (uint32_t)rest;
 }
 
 static sr_last_on_t g_last_on; /* g_lock */

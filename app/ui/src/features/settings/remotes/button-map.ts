@@ -17,6 +17,7 @@ import {
   stepUnit,
   type FixedValue,
 } from '../../devices/ha-value';
+import type { RemoteApp } from './remote-apps';
 import { DOUBLE_PRESS_MS, LONG_PRESS_MS } from './remote-config';
 
 /**
@@ -36,6 +37,7 @@ export type ActionKind =
   | 'activity_stop'
   | 'help'
   | 'sleep_timer'
+  | 'open_app'
   | 'layer_toggle'
   | 'script';
 
@@ -55,6 +57,7 @@ const screenOnly = new Set([
   'favoritesIconOnly',
   'numpadFirst',
   'startPage',
+  'startApp',
   'deviceOrder',
   'navKeys',
   'SwipeUp',
@@ -174,10 +177,12 @@ export const STOP_ACTIVITY: RemoteKeyBinding = { type: 'activity_stop', action: 
 
 const is = (a: RemoteBindingAction, kind: string) => a.action === kind || a.type === kind;
 
-/** The names the page shows activities and devices by. */
+/** The names the page shows activities, devices and the remote's apps by. */
 export interface Names {
   activities: readonly Activity[];
   devices: readonly Device[];
+  /** The apps on the slot's remote; none or null: an app shows by its id. */
+  apps?: readonly RemoteApp[] | null;
 }
 
 function describeAction(a: RemoteBindingAction | undefined, names: Names): string | null {
@@ -192,6 +197,10 @@ function describeAction(a: RemoteBindingAction | undefined, names: Names): strin
     return `${t('remotes.action_layer_toggle')}${a.layer ? ` (${a.layer})` : ''}`;
   }
   if (a.action === 'sleep_timer') return t('remotes.action_sleep_timer');
+  if (is(a, 'open_app')) {
+    const name = names.apps?.find(({ id }) => id === a.app)?.name ?? a.app ?? '';
+    return `${t('remote_map.action_open_app')}: ${name}`;
+  }
   if (is(a, 'event_only')) return t('remotes.action_event_only');
   if (is(a, 'help')) return t('remotes.action_help');
   if (a.command) {
@@ -243,6 +252,7 @@ const NAMED_KINDS: ActionKind[] = [
   'activity_start',
   'activity_stop',
   'help',
+  'open_app',
   'layer_toggle',
   'script',
 ];
@@ -279,6 +289,8 @@ export interface ActionForm {
   activityId: string;
   /** A number field's value; empty opens the remote's Sleep Timer screen. */
   sleepMinutes: string | number;
+  /** The id of the app the key opens, empty for none. */
+  app: string;
   layer: string;
   layerOnDevice: string;
   layerOnCommand: string;
@@ -317,6 +329,7 @@ export function formFor(
       target?.targetActivity ??
       String(startableActivities(activities)[0]?.id ?? ''),
     sleepMinutes: target?.minutes !== undefined ? String(target.minutes) : '',
+    app: target?.app ?? '',
     layer: target?.layer ?? '',
     layerOnDevice: target?.on?.deviceId ?? '',
     layerOnCommand: target?.on?.command ?? '',
@@ -444,6 +457,8 @@ export function buildAction(
         action: 'sleep_timer',
         ...withMinutes(form.sleepMinutes),
       };
+    case 'open_app':
+      return form.app ? { type: 'open_app', action: 'open_app', app: form.app } : null;
     case 'layer_toggle':
       return {
         type: 'layer_toggle',

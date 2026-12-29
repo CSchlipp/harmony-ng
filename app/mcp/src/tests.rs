@@ -2038,11 +2038,12 @@ fn a_slot_map_read_and_saved_back_keeps_every_field() {
             "12": {
                 "navKeys": {"up":"RockerUp","down":"RockerDown","select":"Ha1"},
                 "deviceOrder": ["8"],
-                "startPage": "numpad", "numpadDevice": "8", "favoritesEnabled": true,
+                "startPage": "numpad", "startApp": "roon", "numpadDevice": "8", "favoritesEnabled": true,
                 "VolumeUp": {"action":"device_cmd","deviceId":"8","command":"VolumeUp","longPressMs":700,"doublePressMs":300,
                     "longPress": {"action":"start_activity","targetActivity":"13"},
                     "doublePress": {"action":"sleep_timer","minutes":30}},
                 "Red": {"action":"device_cmd","deviceId":"23","command":"Input","value":"HDMI 2"},
+                "Blue": {"action":"open_app","app":"weather"},
                 "Guide": {"action":"layer_toggle","layer":"amp",
                     "on": {"deviceId":"23","command":"Level","value":40}, "off": {"deviceId":"3","command":"Blue"}},
                 "Dvr": null,

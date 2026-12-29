@@ -23,6 +23,7 @@
     OFF_ID,
     OFF_KEY,
     resolveBinding,
+    startAppOf,
     startPageOf,
     withActivityKey,
     withBinding,
@@ -63,6 +64,7 @@
   import PresetSheet from './PresetSheet.svelte';
   import { numbersDevice, presetBinding, type PresetChange, type PresetKind } from './presets';
   import type { KeyState } from './RemotePicture.svelte';
+  import type { RemoteApp } from './remote-apps';
   import RemoteKeysView from './RemoteKeysView.svelte';
   import ScreenButtonList from './ScreenButtonList.svelte';
   import { shownPictures } from './shown-pictures';
@@ -85,6 +87,10 @@
     devices: readonly Device[];
     http: Pick<HubHttpClient, 'get' | 'baseUrl'>;
     loadRenderer?: typeof loadRemoteRenderer;
+    /** The apps on the slot's remote, null while the Hub has not said. */
+    apps?: readonly RemoteApp[] | null;
+    /** The Hub opens an app for a key (`open_app_key`, docs/API.md 7.6). */
+    opensApps?: boolean;
     /** The activity the map opens on; the Off context by default. */
     activityId?: string;
     /** The Hub's last button event (docs/API.md 10.13). */
@@ -101,6 +107,8 @@
     devices,
     http,
     loadRenderer,
+    apps = null,
+    opensApps = false,
     activityId = $bindable(OFF_ID),
     button = null,
     children,
@@ -124,7 +132,7 @@
   /** No screen: no device pages, no screen buttons, no confirmation on the screen. */
   const screenless = $derived(model !== 'touch' || headless);
   const at = $derived<MapContext>({ scope, activityId, deviceId, layer });
-  const names = $derived<Names>({ activities, devices });
+  const names = $derived<Names>({ activities, devices, apps });
   const layerNames = $derived(Object.keys(map.layers ?? {}));
   /** The touchscreen is off: the remote moves through the screen with its keys only. */
   const touchOff = $derived(config['touchEnabled'] === false || config['touch'] === 0);
@@ -349,6 +357,9 @@
       numpadDevice={String(activityOption('numpadDevice') ?? '')}
       onnumpad={(name, value) => (map = withActivityKey(map, activityId, name, value || null))}
       onstartpage={(page) => (map = withStartPage(map, activityId, page))}
+      startApp={startAppOf(map, activityId)}
+      onstartapp={(id) => (map = withActivityKey(map, activityId, 'startApp', id || null))}
+      {apps}
       {http}
       {activities}
       {devices}
@@ -473,6 +484,7 @@
     devices={[...devices]}
     {activities}
     {layerNames}
+    apps={opensApps ? apps : null}
     fixedDevice={scope === 'device' ? deviceId : null}
     anyDevice={HOME_KEYS.has(editing.key)}
     inherited={inherited?.binding ?? null}

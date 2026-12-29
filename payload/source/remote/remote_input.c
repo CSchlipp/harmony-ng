@@ -1,3 +1,4 @@
+#include "remote_picture.h"
 #include "remote_input.h"
 #include "remote_plugin_app.h"
 #include "remote_fb.h"
@@ -258,7 +259,39 @@ void remote_key_tap(uint16_t rf_code) {
  * must not have the Hub repeat volume up for as long as it stays awake */
 #define KEY_REPEAT_MAX_MS (60 * 1000)
 
+/* EVIOCGKEY throws away the key events still unread on the descriptor it is asked on (evdev, Linux
+ * 3.11 and later). The thread that sends an app's data to the Hub asks every 10 ms while a key is
+ * down. Asked on the descriptor the main loop reads, that swallowed a release the busy loop had not
+ * read yet: the key then counted as held until the next key, with a hold frame every 300 ms for up to
+ * a minute. So the state is asked on a second descriptor of the same device, which no one reads. */
+static int key_state_fd(int fd) {
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static struct { int of, fd; } s[2] = { { -1, -1 }, { -1, -1 } }; /* the hard keys, the touch device */
+    static bool logged;
+    int state = -1;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < 2 && state < 0; i++) {
+        if (s[i].of != fd && s[i].of >= 0) continue;
+        if (s[i].fd < 0) {
+            char path[32];
+            snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+            s[i].fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            s[i].of = s[i].fd >= 0 ? fd : -1;
+            if (s[i].fd < 0 && !logged) {
+                printf("[-] Key state: no second descriptor of fd %d: %s, its keys count as not pressed\n", fd, strerror(errno));
+                logged = true;
+            }
+        }
+        state = s[i].fd;
+        break;
+    }
+    pthread_mutex_unlock(&lock);
+    return state;
+}
+
 static bool fd_keys_down(int fd, int only_a, int only_b) {
+    if (fd < 0) return false;
+    fd = key_state_fd(fd);
     if (fd < 0) return false;
     unsigned char bits[KEY_MAX / 8 + 1];
     memset(bits, 0, sizeof(bits));
@@ -738,6 +771,7 @@ void handle_navigation_key(int code, int value) {
         ui_help_close();
         ui_sleep_close();
         ui_apps_close();
+        remote_picture_close();
         remote_plugin_app_leave();
     }
     if (code == 364 && value == 0) {
@@ -931,7 +965,7 @@ static void nav_step(int code) {
                     } else if (app_page_open()) {
                     } else if (has_configured_activities()) {
                         g_current_view = VIEW_ACTIVITIES;
-                        if (home_has_pages()) home_open_page(VIEW_MUSIC);
+                        if (home_has_pages()) home_open_page(home_last_page());
                     } else {
                         g_current_view = VIEW_SETTINGS;
                         g_settings_subview = SETTINGS_VIEW_CATEGORIES;
@@ -958,10 +992,10 @@ static void nav_step(int code) {
             } else if (g_current_view == VIEW_DEVICES) {
                 if (!app_page_open()) {
                     g_current_view = VIEW_ACTIVITIES;
-                    if (home_has_pages()) home_open_page(VIEW_MUSIC);
+                    if (home_has_pages()) home_open_page(home_last_page());
                 }
-            } else if (ui_current_page() == VIEW_MUSIC) {
-                home_open_page(VIEW_ACTIVITIES);
+            } else if (home_page_index(ui_current_page()) > 0) {
+                home_open_page(home_page_view(home_page_index(ui_current_page()) - 1));
             } else if (g_current_view == VIEW_ACTIVITIES) {
                 g_current_view = VIEW_SETTINGS;
                 g_settings_subview = SETTINGS_VIEW_CATEGORIES;

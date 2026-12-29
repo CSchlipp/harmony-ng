@@ -101,7 +101,7 @@ rm -rf "$SHARED_STATE_DIR"
 # RF visual improvements: font scaling, top nav dots, float-left widths, numpad enable, favorites grid, 32 devices, per-key confirm
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_visual_improvements" \
     "$SCRIPT_DIR/test_remote_visual_improvements.c" "${REMOTE_TEST_SRCS[@]}" \
-    -Wl,--wrap=blit_png_file,--wrap=blit_png_file_faded,--wrap=blit_png_logo,--wrap=ui_label -lpthread -lm
+    -Wl,--wrap=blit_png_file,--wrap=blit_png_file_faded,--wrap=blit_png_logo,--wrap=ui_label,--wrap=ui_label_side -lpthread -lm
 VIS_DIR="$(mktemp -d /tmp/hng_remote_vis.XXXXXX)"
 mkdir -p "$VIS_DIR/data/assets/custom"
 cp "$REPO_ROOT/tests/fixtures/tile_icon.png" "$VIS_DIR/data/assets/custom/32769.png"
@@ -200,7 +200,7 @@ rm -rf "$SEND_INDICATOR_DIR"
 # The framebuffer driver can offer just one page or lose panning on wake.
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" \
     -o "$BUILD_DIR/test_remote_present" "$SCRIPT_DIR/test_remote_present.c" \
-    "$REPO_ROOT/payload/source/remote/remote_present.c" -Wl,--wrap=ioctl,--wrap=usleep -lpthread
+    "$REPO_ROOT/payload/source/remote/remote_present.c" -Wl,--wrap=ioctl,--wrap=usleep,--wrap=memcpy -lpthread
 "$BUILD_DIR/test_remote_present"
 
 # Drive complete and interrupted page transitions without waiting on a real LCD.

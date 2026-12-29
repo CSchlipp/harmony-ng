@@ -207,7 +207,7 @@ Legacy: `#view-activities`, `app/app_activities_view.js`, `app/app_activities_ed
 | 6.05 | Power Off entry in the list (its Turn off button fails: section 22) | `loadActivitiesView` | ❌ | 7.4 | ☑ #510 |
 | 6.06 | Change the icon from the card, saved at once | `loadActivitiesView` (`.btn-act-icon`) | ❌ in the editor only | 7.4 | ☑ in the editor's first step, saved with it: the rows of the list have no action for it |
 | 6.07 | Editor in three tabs (profile, turn-on, turn-off) | `#actEditTabsNav` | 🟡 one page | 7.4 editor | ☑ #510: a wizard (name and icon, devices and roles, inputs, review), the sequences in a Steps step of their own before Review: #873; its Buttons step, the control roles on every paired Harmony remote (the RF remotes; the Homatics B25 keeps its own map): #625; a wide row's Buttons and the editor's menu open a paired remote's map on the activity (7.4): #641 |
-| 6.08 | Editor tab 1: name, display order (0 to 99), icon (list of 28 and full picker) | `openActivityEditor` | 🟡 no display order | 7.4 editor | ☑ name, order, the 28 icons: #510; the full icon picker ("More icons"): #641 |
+| 6.08 | Editor tab 1: name, display order (0 to 99), icon (list of 28 and full picker) | `openActivityEditor` | 🟡 no display order | 7.4 editor | ☑ name, order, the 28 icons: #510; the full icon picker ("More icons"): #641; the page on the remote (Hubs with `activity_pages`) |
 | 6.09 | Editor tab 1: participating devices with power order (earlier, later, remove) | `openActivityEditor` | 🟡 devices without order | 7.4 | ☑ #510 |
 | 6.10 | Editor tab 2 and 3: turn-on and turn-off sequences | `renderSequenceList` | ✅ | 7.4 | ☑ #510; Power Off's two sequences, when everything turns off and when leaving Power Off: #743; the Steps step of the editor, which says when a step replaces a device's own power steps: #873; an `If` step (roadmap 3.15) with its condition and the steps of its two branches, on a Hub with `step_conditions` |
 | 6.11 | Step types: command (tap or hold, hold seconds), delay (ms), Switched (marks the activity started early, the rest runs in the background) | `addSequenceStep` | 🟡 no Switched step | 7.4 | ☑ #510 |
@@ -409,6 +409,8 @@ are on the page of the button map (11.3), saved with it, since #1083.
 | 11.3.22 | Screen buttons: width (full, half, third), icon only, confirm with a second press (#421) | `renderRemoteScreenButtons` | ❌ | 7.4 | ☑ #619; icon only and confirm on device pages: #954 |
 | 11.3.23 | Long press and double press of a key, each with its own binding; long press time and double press window (#497) | `app/app_remotes_screen.js` | ❌ | 7.4 | ☑ #506, #540 |
 | 11.3.24 | Key layers: create, rename, delete, map a layer's keys; the Toggle Key Layer action, with its target layer and a feedback command for on and off (#497) | `app/app_remotes_screen.js` | ❌ | 7.4 | ☑ all but rename: #540; rename, in a sheet that refuses a bad or a taken name, the keys that toggle the layer following it (an activity's own layer keeps its name): #658 |
+| 11.3.25 | The app that opens with an activity on this remote (`startApp`), from the apps installed on it; a copy of the map to a remote without a screen leaves it out | — (new app only; the legacy UI keeps it when it saves) | ❌ | 7.4 | ☑ #1304 |
+| 11.3.26 | The Open an app action on a key: one of the apps installed on the remote (`open_app`) | — (new app only; the legacy UI keeps it, unless that key itself is saved in its editor) | ❌ | 7.4 | ☑ #1314 |
 
 ## 12. MQTT and Home Assistant
 

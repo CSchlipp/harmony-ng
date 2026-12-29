@@ -195,7 +195,8 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             }
             /* Counts the key frames that did not arrive (rf_proto.h RF_KEY_COUNTER_OFF);
              * suppress duplicate execution when the remote retries an unacknowledged key frame. */
-            if (!rf_key_note_event_dedup(slot, f->payload[RF_KEY_COUNTER_OFF], key_code, state, name)) {
+            if (!rf_key_note_event_dedup(slot, f->payload[RF_KEY_COUNTER_OFF], key_code, state, name) &&
+                !rf_picture_key(slot, name, action)) {
                 enqueue_remote_button(slot, name, action, dev_id);
             }
             if (!is_ota_busy()) {
@@ -440,7 +441,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             bool caps_changed = (g_remote_versions[idx].caps != caps ||
                                  ((g_remote_versions[idx].caps9 ^ caps9) &
                                   (RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER |
-                                   RF_CAP9_HA_CLIMATE))) &&
+                                   RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES | RF_CAP9_ACT_APPS))) &&
                                 strcmp(g_remote_versions[idx].sw_version, "unknown") != 0;
             snprintf(g_remote_versions[idx].sw_version, sizeof(g_remote_versions[idx].sw_version), "%s", new_ver);
             /* the version the last RF update sent counts while the report matches its first three
@@ -607,6 +608,10 @@ static void sig_handler(int sig) {
     g_running = false;
 }
 
+static void open_app_on_key(uint8_t slot, const char *app) {
+    rf_plugin_open_app(slot, app);
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -703,6 +708,7 @@ int main(int argc, char **argv) {
     }
 
     rf_keymap_on_long_press(rf_send_long_press_feedback);
+    rf_keymap_on_open_app(open_app_on_key);
     pthread_t disp_th;
     if (rf_create_thread(&disp_th, 64 * 1024, dispatch_worker, NULL) != 0) {
         perror("pthread_create dispatch_worker");

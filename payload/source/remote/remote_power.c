@@ -264,6 +264,11 @@ bool remote_gyro_wake_allowed(void) {
     return strcmp(ps, "cradle") != 0 && strcmp(ps, "wall_adapter") != 0 && strcmp(ps, "usb_charge") != 0;
 }
 
+bool remote_motion_wakes_screen(uint64_t now_boot_ms) {
+    return !g_screen_on && g_gyro_enabled && remote_gyro_wake_allowed() &&
+           ms_since(now_boot_ms, s_last_blank_time_ms) >= REMOTE_MOTION_SETTLE_MS;
+}
+
 bool remote_on_external_power(void) {
     char psrc[16] = {0};
     FILE *fp = fopen("/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource", "r");
@@ -362,8 +367,9 @@ void fb_set_blank(bool blank) {
         }
         s_panel_powered_down = false;
     }
-    g_screen_on = !blank;
     uint64_t now_ms = get_boot_ms(); /* the blank time counts a suspend (get_boot_ms) */
+    if (blank) s_last_blank_time_ms = now_ms; /* first: the main loop compares motion events with it */
+    g_screen_on = !blank;
 
     if (g_screen_on) {
         s_last_wake_ms = now_ms;
@@ -385,7 +391,6 @@ void fb_set_blank(bool blank) {
                         g_battery_info.voltage_mv, g_battery_info.percent,
                         g_battery_info.powersource, g_battery_info.charging);
     } else {
-        s_last_blank_time_ms = now_ms;
         pthread_mutex_unlock(&g_render_mutex);
         if (g_gyro_fd >= 0) {
             struct input_event ev[16];
@@ -635,11 +640,15 @@ bool remote_deep_standby_due(uint64_t standby_s) {
     return standby_s >= (uint64_t)g_deep_standby_min * 60;
 }
 
+/* tests that link remote_power.c without remote_picture.c get false */
+__attribute__((weak)) bool remote_picture_active(void) { return false; }
+
 /* The stock firmware also holds the screen on while pairing is open or an activity starts: a
  * remote that sleeps stops its pairing requests, and wakes into a locked switch overlay */
 bool remote_suspend_blocked(void) {
     return g_pairing_state == 1 || g_is_switching_activity || g_is_syncing_config || g_is_ota_updating ||
-           remote_key_held() || gestures_key_held() || screen_btn_keeps_awake() || remote_ir_busy();
+           remote_key_held() || gestures_key_held() || screen_btn_keeps_awake() || remote_ir_busy() ||
+           remote_picture_active();
 }
 
 bool remote_should_suspend(uint64_t standby_s, uint64_t now_ms) {

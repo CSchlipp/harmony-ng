@@ -515,7 +515,7 @@ const es: Catalog = {
     sso_label: 'Texto del botón',
     sso_role_claim: 'Claim de roles',
     sso_admin_values: 'Valores para administrador (separados por comas)',
-    sso_user_values: 'Valores para operador (separados por comas)',
+    sso_user_values: 'Valores para usuario (separados por comas)',
     sso_username_claim: 'Claim del nombre de usuario',
     sso_scopes: 'Scopes adicionales',
     sso_saved: 'Ajustes de inicio de sesión único guardados',
@@ -1120,6 +1120,12 @@ const es: Catalog = {
     start_page_commands: 'Comandos',
     start_page_numpad: 'Teclado numérico',
     start_page_favorites: 'Favoritos',
+    start_app: 'Aplicación',
+    start_app_hint:
+      'Se abre sobre esa página cuando la actividad se inicia en este mando, y se cierra con la actividad.',
+    start_app_none: 'Ninguna',
+    start_app_missing: '{app} (no está en este mando)',
+    action_open_app: 'Abrir una aplicación',
     numpad_device: 'Las teclas numéricas van a',
     numpad_device_hint:
       'Una tecla asignada aquí tiene prioridad; las demás envían el comando del mismo nombre del dispositivo.',
@@ -1723,7 +1729,7 @@ const es: Catalog = {
     pairing_open: 'Abierto durante 30 segundos',
     pairing_open_slot: 'Abierto durante 30 segundos: el próximo mando entra en la ranura {slot}',
     pairing_help:
-      'En un mando con pantalla, abre Ajustes y luego Emparejar mando. En un Companion, mantén pulsados sus botones de emparejamiento.',
+      'En un mando con pantalla táctil, toca «Vincular al Hub», o abre Ajustes, Sistema, Vinculación y toca «Iniciar vinculación». En un Companion, mantén pulsados sus botones de emparejamiento.',
     cancel_pairing: 'Cancelar el emparejamiento',
     unknown: 'Desconocido',
     none: 'Ninguna',
@@ -2265,6 +2271,8 @@ const es: Catalog = {
     remove: 'Quitar',
     pick_title: 'Vincular con {name}',
     none: 'No hay ningún otro dispositivo.',
+    full: '{name} tiene {max} vínculos, el máximo de un dispositivo. Desmarca uno para vincular otro dispositivo.',
+    other_full: 'Ya tiene {max} vínculos.',
   },
   device_settings: {
     details: 'Detalles',
@@ -2530,6 +2538,17 @@ const es: Catalog = {
     name_required: 'Pon un nombre a la actividad.',
     order: 'Orden de visualización',
     order_hint: 'Los números más bajos van primero, también en los mandos.',
+    page: 'Página en el mando',
+    page_hint_first:
+      'Por ejemplo, Películas: da páginas propias a la lista de actividades de un mando con pantalla táctil. Active «Páginas aparte» en el mando.',
+    page_hint_none: 'Sin página, está en la primera, {page}.',
+    page_hint:
+      'Hasta {max} páginas, en los mandos con pantalla táctil que tienen activado «Páginas aparte».',
+    page_hint_full: 'Ya hay {max} páginas, así que estaría en la primera, {page}.',
+    page_hint_pushes_out:
+      'Solo caben {max} páginas: {page} no se mostraría y sus actividades estarían en la primera, {first}.',
+    page_too_long: 'Este nombre es demasiado largo para el mando.',
+    pages_used: 'Páginas en uso',
     more_icons: 'Más iconos',
     icon: 'Icono',
     power_order: 'Orden de encendido',
@@ -2741,6 +2760,7 @@ const es: Catalog = {
     },
     inputs: 'Entradas',
     problem_name_missing: 'La actividad no tiene nombre.',
+    problem_page_too_long: 'El nombre de la página es demasiado largo.',
     problem_device_missing:
       'El dispositivo {device} ya no está en el Hub: quítalo de los dispositivos.',
     problem_step_device_missing:
@@ -2849,6 +2869,7 @@ const es: Catalog = {
     check: 'Comprobar',
     found: 'La versión {version} está disponible.',
     check_failed: 'El Hub no pudo buscar actualizaciones: {error}',
+    source_unread: 'No se pudo leer la fuente de actualizaciones.',
     auto_check: 'Buscar actualizaciones cada día',
     auto_check_hint:
       'Una vez al día, y unos minutos después de arrancar, el Hub lee un pequeño archivo público de su fuente de actualizaciones para saber si hay una versión nueva. No envía nada sobre sí mismo y no instala nada por su cuenta.',
@@ -3370,12 +3391,13 @@ const es: Catalog = {
     state: 'Puente',
     connected: 'Conectado',
     disconnected: 'No conectado',
+    not_set_up: 'Sin configurar',
     connected_since: 'Conectado desde {time}',
     left_at: 'Desconectado en {time}',
     instance: 'Instancia',
     none_linked: 'Ninguna vinculada',
     link_hint:
-      'No hay ninguna instancia de Home Assistant vinculada. Para vincular una, activa el inicio de sesión, crea un token de acceso con el rol Administrador en Usuarios y acceso y añade la integración Harmony-NG en Home Assistant.',
+      'No hay ninguna instancia de Home Assistant vinculada. Para vincular una, activa el inicio de sesión, crea un token de acceso con el rol Administrador en Usuarios y acceso y añade la integración Harmony-NG en Home Assistant. Después abre allí Configurar en la integración, elige «Export to Harmony-NG» y selecciona al menos una entidad: el puente se conecta con la primera exportación.',
     copy_id: 'Copiar ID de instancia',
     devices: 'Dispositivos',
     devices_count: {
@@ -3894,6 +3916,29 @@ const es: Catalog = {
     theme_plugin_hint: 'Un plugin de tema de este Hub.',
     theme_plugin_missing:
       'Este Hub no ofrece este tema ahora. Vuelve cuando el Hub lo tenga de nuevo.',
+    theme_import: 'Importar un tema',
+    theme_import_replace: 'Sustituir el tema importado',
+    theme_import_remove: 'Quitar el tema importado',
+    theme_imported_hint: 'Importado de un archivo, solo en este dispositivo.',
+    theme_file_too_large: 'Este archivo es demasiado grande para un tema.',
+    theme_file_not_json: 'Este archivo no es un tema: no es JSON válido.',
+    theme_file_not_theme:
+      'Este archivo no es un tema para esta app. Necesita «name», «base» («dark» o «light») y «tokens».',
+    theme_file_no_colour: 'Este tema no tiene ningún color que esta app pueda usar.',
+    theme_file_bad_value: 'El tema no se ha importado: la app no puede usar su valor para {token}.',
+    theme_contrast_title: 'Este tema puede ser difícil de leer',
+    theme_contrast_message: 'Algunas partes tienen muy poco contraste con su fondo.',
+    theme_contrast_ratio: '{part}: {ratio}:1, se necesita al menos {target}:1',
+    theme_contrast_use: 'Usarlo de todos modos',
+    theme_part_text: 'Texto',
+    theme_part_secondary: 'Texto secundario',
+    theme_part_links: 'Enlaces, títulos de sección y foco del teclado',
+    theme_part_status: 'Colores de estado y de error',
+    theme_part_buttons: 'Botones y elementos seleccionados',
+    theme_part_power: 'Botones de apagar y eliminar',
+    theme_part_messages: 'Mensajes breves de la parte inferior',
+    theme_part_borders: 'Bordes de campos y botones',
+    theme_part_equipment: 'Panel de control de los dispositivos',
     about: 'Acerca de',
     version: 'Versión',
     licences: 'Licencias',
