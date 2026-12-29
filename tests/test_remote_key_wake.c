@@ -23,6 +23,9 @@
  * gesture screen, through the touch device: a swipe's key goes out while the finger moves, is held
  * while it stays, and is released when it lifts.
  *
+ * A picture from the Hub in front: the menu, the page and the gesture pad behind it get no keys and no
+ * touches, Back (the Elite's too) or a touch closes it, and the remote does not sleep.
+ *
  * Run with the mock library and a fresh mock root:
  *   HARMONY_MOCK_DIR=<dir> HARMONY_MOCK_ROLE=remote LD_PRELOAD=libmock_hardware.so ./test_remote_key_wake
  * Linked with -Wl,--wrap=system,--wrap=open,--wrap=settimeofday (the helpers remote_ui starts on
@@ -40,6 +43,7 @@
 
 #define main remote_ui_main
 #include "../payload/source/remote/remote_main.c"
+#include "../payload/source/sha256.h"
 #undef main
 
 #define KEY_VOLUMEUP_CODE 115
@@ -414,6 +418,55 @@ static bool blank_file_says_on(const char *md) {
     if (!fgets(buf, sizeof(buf), f)) buf[0] = '\0';
     fclose(f);
     return buf[0] == '0';
+}
+
+static void send_key(int code, int value) {
+    struct input_event ev[2];
+    fill_event(&ev[0], EV_KEY, (uint16_t)code, value);
+    fill_event(&ev[1], EV_SYN, 0, 0);
+    if (__real_write(s_btn_w, ev, sizeof(ev)) != (ssize_t)sizeof(ev)) perror("write");
+    usleep(150000);
+}
+
+/* A picture from the Hub (48x32, red), as its blob; true when it is on the screen */
+static bool picture_from_hub(void) {
+    static const uint8_t mpeg[] = {
+        0x00, 0x00, 0x01, 0xb3, 0x03, 0x00, 0x20, 0x13, 0xff, 0xff, 0xe0, 0x18, 0x00, 0x00, 0x01, 0xb8, 0x00,
+        0x08, 0x00, 0x40, 0x00, 0x00, 0x01, 0x00, 0x00, 0x0f, 0xff, 0xf8, 0x00, 0x00, 0x01, 0x01, 0x13, 0xf2,
+        0x14, 0xa5, 0x2f, 0x99, 0xbf, 0x70, 0xb9, 0x4a, 0x52, 0x22, 0xe5, 0x29, 0x48, 0x88, 0x00, 0x00, 0x01,
+        0x02, 0x13, 0xf2, 0x14, 0xa5, 0x2f, 0x99, 0xbf, 0x70, 0xb9, 0x4a, 0x52, 0x22, 0xe5, 0x29, 0x48, 0x88
+    };
+    uint8_t p[21] = { RF_BLOB_KIND_PICTURE, RF_BLOB_FMT_RAW, sizeof(mpeg) }, d[2 + 2 * RF_LARGE_DATA_BYTES] = {0}, dg[32];
+    uint32_t crc = rf_crc32(mpeg, sizeof(mpeg));
+    memcpy(&p[6], &crc, 4);
+    rf_frame_t f;
+    rf_build_frame(&f, 1, RF_MSG_BLOB_START, 1, RF_FLAG_ACK_REQ, p, 10);
+    /* the first 5 s after a close it is refused */
+    for (int i = 0; i < 60; i++) {
+        s_ack[1] = 0xEE;
+        handle_hub_frame_remote(&f);
+        if (s_ack[1] == RF_BLOB_OK) break;
+        if (s_ack[1] != RF_BLOB_CLOSED) return false;
+        usleep(5200000);
+    }
+    for (uint32_t i = 0; i * RF_LARGE_DATA_BYTES < sizeof(mpeg); i++) {
+        size_t off = i * RF_LARGE_DATA_BYTES, n = sizeof(mpeg) - off;
+        memset(d, 0, sizeof(d));
+        d[0] = (uint8_t)(RF_OTA_HDR_DATA | i);
+        memcpy(&d[2], &mpeg[off], n < RF_LARGE_DATA_BYTES ? n : RF_LARGE_DATA_BYTES);
+        remote_blob_data(d, RF_LARGE_DATA_BYTES);
+    }
+    sha256_ctx_t c;
+    sha256_init(&c);
+    sha256_update(&c, mpeg, sizeof(mpeg));
+    sha256_final(dg, &c);
+    p[0] = 1;
+    memcpy(&p[1], dg, 20);
+    rf_build_frame(&f, 1, RF_MSG_BLOB_END, 2, RF_FLAG_ACK_REQ, p, 21);
+    handle_hub_frame_remote(&f);
+    for (int i = 0; i < 200 && !remote_picture_active(); i++) usleep(5000);
+    usleep(100000);
+    return remote_picture_active();
 }
 
 int main(void) {
@@ -1320,6 +1373,60 @@ int main(void) {
         CHECK(count("fix", m) == 0 && s_presses == presses + 1 && !ui_help_active(),
               "the screen was off: OK goes to the activity, no fix (%d fixes, %d presses)", count("fix", m), s_presses - presses);
     }
+
+    printf("[-] a picture from the Hub in front\n");
+    ui_help_close();
+    usleep(300000);
+    if (!g_screen_on) { key_event(1); key_event(0); wait_screen(true, 2000); usleep(300000); }
+    g_current_view = VIEW_ACTIVITIES;
+    ui_menu_open();
+    CHECK(picture_from_hub(), "it is shown");
+    CHECK(remote_suspend_blocked(), "the remote does not sleep");
+    m = mark();
+    s_ov_code = -1;
+    send_key(108, 1);
+    send_key(108, 0);
+    send_key(28, 1);
+    send_key(28, 0);
+    CHECK(s_ov_code == -1 && g_menu_open && count("other-key", m) == 4 && count("nav-other", m) + count("nav-select", m) == 0,
+          "Down and OK go to the Hub, not to the menu behind it (%d frames)", count("other-key", m));
+    g_charging_page_until_ms = get_monotonic_ms() + 60000;
+    m = mark();
+    send_key(412, 1);
+    CHECK(!remote_picture_active() && g_charging_page_until_ms && g_menu_open, "the Elite's Back closes it, and only it");
+    send_key(412, 0);
+    CHECK(count("other-key", m) == 0, "that Back is not sent");
+    g_charging_page_until_ms = 0;
+    ui_menu_close();
+
+    open_button_page();
+    CHECK(picture_from_hub(), "shown over a page with a button");
+    m = mark();
+    finger(true, BTN_X, BTN_Y);
+    usleep(600000);
+    finger(false, 0, 0);
+    usleep(200000);
+    CHECK(count("btn-press", m) + count("btn-hold", m) + count("btn-tap", m) + count("btn-rel", m) == 0 &&
+          !remote_picture_active(), "a touch closes it, the button behind it sends nothing");
+    close_button_page();
+
+    g_current_view = VIEW_GESTURES;
+    CHECK(picture_from_hub(), "shown over the gesture screen");
+    m = mark();
+    finger(true, 120, 240);
+    usleep(20000);
+    for (int y = 230; y >= 140; y -= 10) {
+        touch_event(EV_ABS, ABS_Y, y);
+        touch_event(EV_SYN, 0, 0);
+        usleep(10000);
+    }
+    usleep(300000);
+    finger(false, 0, 0);
+    usleep(300000);
+    CHECK(count("swipe-press", m) + count("swipe-hold", m) + count("swipe-rel", m) + count("other-key", m) == 0 &&
+          !remote_picture_active() && !gestures_key_held(), "a swipe closes it and sends no key");
+    CHECK(!remote_suspend_blocked(), "and the remote may sleep again");
+    g_current_view = VIEW_ACTIVITIES;
 
     g_running = false;
     {
