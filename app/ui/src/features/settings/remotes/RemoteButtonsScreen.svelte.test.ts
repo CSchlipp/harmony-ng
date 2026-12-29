@@ -453,7 +453,7 @@ describe('RemoteButtonsScreen', () => {
 
     // The editor names the Amp's command, not the TV's in its place.
     await userEvent.click(key('Light 1'));
-    expect(screen.getByText(/shown here for Off \/ Idle \(Default\)/)).toBeTruthy();
+    expect(screen.getByText(/shown here for Off \/ Idle \(default\)/)).toBeTruthy();
     let editor = await screen.findByRole('dialog');
     expect(within(editor).getByLabelText('Command')).toHaveTextContent('Amp › Mute');
     await userEvent.selectOptions(
