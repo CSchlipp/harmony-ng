@@ -234,9 +234,9 @@ void remote_ha_bridge_frame(const uint8_t *p) {
     g_screen_dirty = true;
 }
 
-bool remote_ha_range(int dev, int cmd_idx, remote_ha_range_t *r) {
-    if (remote_ha_kind(dev, cmd_idx) != RF_HA_KIND_SLIDER || remote_ha_field(dev, cmd_idx) != RF_HA_FIELD_LEVEL)
-        return false;
+/* The range the push gave for a slider, whatever state it shows */
+static bool slider_range(int dev, int cmd_idx, remote_ha_range_t *r) {
+    if (remote_ha_kind(dev, cmd_idx) != RF_HA_KIND_SLIDER) return false;
     for (int i = 0; i < s_range_count; i++) {
         if (s_ranges[i].dev != dev || s_ranges[i].cmd != cmd_idx) continue;
         char *at = s_ranges[i].text;
@@ -248,6 +248,10 @@ bool remote_ha_range(int dev, int cmd_idx, remote_ha_range_t *r) {
         return r->high > r->low && r->step > 0;
     }
     return false;
+}
+
+bool remote_ha_range(int dev, int cmd_idx, remote_ha_range_t *r) {
+    return remote_ha_field(dev, cmd_idx) == RF_HA_FIELD_LEVEL && slider_range(dev, cmd_idx, r);
 }
 
 static long nearest(double v) {
@@ -294,6 +298,17 @@ void remote_ha_range_text(const remote_ha_range_t *r, int value, char *buf, size
     v = nearest(v * scale) / (double)scale; /* rounded here: "%.1f" makes "-0.0" of one just below zero */
     if (n < 1) n = decimals(v); /* one between two steps: 21.3 with a step of 1 */
     snprintf(buf, size, "%.*f %s", n, v, r->unit);
+}
+
+bool remote_ha_unit_text(int dev, int cmd_idx, int value, char *buf, size_t size) {
+    remote_ha_range_t r;
+    if (value < 0 || !slider_range(dev, cmd_idx, &r)) return false;
+    double width = r.high - r.low, at = width * value / RF_HA_SLIDER_SCALE;
+    double on_step = nearest(at / r.step) * r.step;
+    /* the end of the range is a step too (cmd_control_slider_value() on the Hub) */
+    if (on_step > width || width - at < at - on_step) on_step = width;
+    remote_ha_range_text(&r, (int)nearest(on_step * RF_HA_SLIDER_SCALE / width), buf, size);
+    return true;
 }
 
 bool remote_ha_room_text(int dev, char *buf, size_t size) {

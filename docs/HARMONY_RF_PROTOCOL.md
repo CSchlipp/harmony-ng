@@ -1306,6 +1306,12 @@ differs from a `HomeAssistant` device:
 - **Its place:** it stays among the other devices, in the order of `devices.json` or
   `deviceOrder`, and keeps its `Warmup` step. The remote lists it there, not under the "Home
   Assistant" row.
+- **Its other commands** are drawn as on a device without a page, with the icon of their name and
+  their state mark.
+- **A slider with a range and no state field** (`stateField` `none`) has a track, with the value sent
+  last beside its name in its unit, for up to 6 s.
+- **An assumed value in percent** is drawn beside the slider's name too, `Fan Speed: ~50%`: left of the
+  track there is no room for the `~`.
 - **`RF_MSG_HA_DEVICE`** has the flag `0x02` (`RF_HA_DEV_PLUGIN`) in `payload[1]`, in every frame of
   the device.
 - **`RF_MSG_HA_TEXT`:** no `group` and no `area`. Long labels, options and ranges as above, and they

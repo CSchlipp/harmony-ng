@@ -1112,6 +1112,109 @@ static void test_plugin_tables(void) {
     puts("PASS: a plugin's value goes while the bridge is away, a Home Assistant device's does not");
 }
 
+static void render_list(void) {
+    s_drawn_count = 0;
+    g_current_view = VIEW_DEVICE_BROWSER;
+    g_browse_dev = -1;
+    g_browse_ha = 0;
+    g_browse_sel = 0;
+    render_device_browser_view();
+}
+
+/* One of the texts drawn, else all of them for the log */
+static void must_draw(const char *text) {
+    if (drawn(text) >= 0) return;
+    for (int i = 0; i < s_drawn_count; i++) printf("    drawn: \"%s\"\n", s_drawn[i]);
+    printf("    not drawn: \"%s\"\n", text);
+    fflush(stdout);
+    assert(!"not drawn");
+}
+
+static void test_plugin_page(void) {
+    push_plugin();
+    hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){0});
+    hub_plugin_state(1, 393, 1, 500, RF_HA_STATE_ASSUMED);
+
+    render_list();
+    must_draw("Air con");
+    assert(drawn("TV") < drawn("Air con") && drawn("Air con") < drawn("Home Assistant") && drawn("Lamp") < 0);
+    assert(browser_item_count() == 3 && s_drawn_col[drawn("Air con")] == RGB_WHITE &&
+           s_drawn_col[drawn("Home Assistant")] == RGB_TEXT_MUTED);
+    puts("PASS: a plugin's device stays among the other devices, not greyed while the bridge is away");
+
+    /* the sliders first, two rows each: TargetTemp 0, FanSpeed 2, Louvre 4, PowerOn 6, Mode 7 */
+    render_page();
+    must_draw("~21.5 °C");
+    must_draw("Target Temp");
+    must_draw("Fan Speed: ~50%");
+    assert(s_drawn_col[drawn("~21.5 °C")] == RGB_WHITE);
+    render_whole_page();
+    must_draw("Mode: ~Cool");
+    must_draw("Power On");
+    hub_plugin_state(1, 393, 1, 500, 0);
+    render_page();
+    must_draw("21.5 °C");
+    must_draw("50%");
+    hub_plugin_state(1, 393, 1, 1000, RF_HA_STATE_ASSUMED);
+    render_page();
+    must_draw("Fan Speed: ~100%");
+    hub_plugin_state(0, 393, 1, 500, RF_HA_STATE_ASSUMED);
+    render_page();
+    must_draw("--");
+    puts("PASS: a plugin's page: assumed values with a \"~\", confirmed ones without, none when they are not known");
+
+    int fds[2];
+    assert(pipe(fds) == 0);
+    g_rf_fd = fds[1];
+    /* the plus of a target that is not known sends nothing, then one step */
+    tap(0, FB_WIDTH - 40);
+    remote_ha_tick(get_monotonic_ms() + 5000);
+    assert(values_sent() == 0);
+    hub_plugin_state(1, 393, 1, 500, RF_HA_STATE_ASSUMED);
+    render_page();
+    tap(0, FB_WIDTH - 40);
+    must_draw("~22.0 °C");
+    remote_ha_tick(get_monotonic_ms() + REMOTE_HA_LATER_MS + 1);
+    assert(values_sent() == 1 && value_of(last_of(RF_MSG_HA_VALUE)) == 429);
+    hub_ack(last_of(RF_MSG_HA_VALUE), RF_HA_VALUE_SENT);
+
+    /* a slider without a state: the value sent, in its own unit on the step the plugin gets */
+    list_scroll_to(100000);
+    render_device_browser_view();
+    assert(drag(4, 100, 180) == 1);
+    int sent = (int)value_of(last_of(RF_MSG_HA_VALUE));
+    char want[32];
+    snprintf(want, sizeof(want), "Louvre: ~%d °", (sent * 90 / 1000 + 7) / 15 * 15);
+    s_drawn_count = 0;
+    render_device_browser_view();
+    must_draw(want);
+    hub_ack(last_of(RF_MSG_HA_VALUE), RF_HA_VALUE_SENT);
+
+    /* an option from the list, a plain command: both with the bridge away */
+    device_browser_activate_at(7, FB_WIDTH / 2);
+    s_drawn_count = 0;
+    render_device_browser_view();
+    assert(browser_options_cmd() == 2 && s_drawn_col[drawn("Cool")] == RGB_WHITE);
+    s_sent_count = 0;
+    device_browser_activate_at(0, FB_WIDTH / 2);
+    assert(count_of(RF_MSG_HA_VALUE) == 1 && value_of(last_of(RF_MSG_HA_VALUE)) == 0 && browser_options_cmd() < 0);
+    s_sent_count = 0;
+    device_browser_activate_at(6, FB_WIDTH / 2);
+    assert(count_of(RF_MSG_DEVICE_CMD_INDEX) == 1 && last_of(RF_MSG_DEVICE_CMD_INDEX)->payload[4] == 0);
+    g_rf_fd = -1;
+    close(fds[0]);
+    close(fds[1]);
+    puts("PASS: a plugin's page sends its values and commands while the bridge is away");
+
+    char text[32];
+    assert(remote_ha_unit_text(1, 4, 1000, text, sizeof(text)) && strcmp(text, "90 °") == 0);
+    assert(remote_ha_unit_text(1, 4, 90, text, sizeof(text)) && strcmp(text, "15 °") == 0);
+    assert(!remote_ha_unit_text(1, 3, 500, text, sizeof(text)) && !remote_ha_unit_text(1, 4, -1, text, sizeof(text)));
+
+    puts("PASS: a slider's value in its unit is on a step of the range");
+    hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){1});
+}
+
 int main(void) {
     g_tx_seq = 0x20; /* past the 4 bits a frame carries */
     g_key_hint_pending = false; /* the first start's key hint covers every page */
@@ -1130,9 +1233,10 @@ int main(void) {
     close(fds[0]);
     close(fds[1]);
     assert(out[5] == RF_MSG_VERSION_REPORT && (out[7 + 7] & (RF_CAP_HA_DEVICES >> 16)) &&
+           (out[7 + 7] & (RF_CAP_PLUGIN_CONTROLS >> 16)) &&
            (out[7 + 9] & RF_CAP9_DEVICE_ICONS) && (out[7 + 9] & RF_CAP9_HA_LIGHT_COLOR) &&
            (out[7 + 9] & RF_CAP9_HA_OWN_ORDER) && (out[7 + 9] & RF_CAP9_HA_CLIMATE)); /* the other bits are not this test's */
-    puts("PASS: VERSION_REPORT carries RF_CAP_HA_DEVICES in payload[7], RF_CAP9_DEVICE_ICONS, _HA_LIGHT_COLOR, _HA_OWN_ORDER and _HA_CLIMATE in payload[9]");
+    puts("PASS: VERSION_REPORT carries RF_CAP_HA_DEVICES and RF_CAP_PLUGIN_CONTROLS in payload[7], RF_CAP9_DEVICE_ICONS, _HA_LIGHT_COLOR, _HA_OWN_ORDER and _HA_CLIMATE in payload[9]");
 
     g_rf_fd = -1;
     push();
@@ -2199,6 +2303,7 @@ int main(void) {
     test_climate();
     test_own_order();
     test_plugin_tables();
+    test_plugin_page();
 
     free(g_fb_mem);
     puts("PASS: test_remote_ha");

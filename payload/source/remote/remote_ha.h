@@ -78,6 +78,9 @@ typedef struct {
 } remote_ha_range_t;
 /* False for any other command */
 bool remote_ha_range(int dev, int cmd_idx, remote_ha_range_t *r);
+/* The value of any other slider with a range, one that shows no state (a plugin's), as text on the
+ * nearest step, as the Hub sends it on; false for one in percent */
+bool remote_ha_unit_text(int dev, int cmd_idx, int value, char *buf, size_t size);
 /* The value (0..1000) one step up (way 1) or down (-1) from one: the next multiple of the step from
  * the range's start, at most its ends */
 int remote_ha_range_step(const remote_ha_range_t *r, int value, int way);
