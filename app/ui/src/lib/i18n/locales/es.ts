@@ -2327,6 +2327,9 @@ const es: Catalog = {
     repeat_per_hold: 'Un paso por pulsación mantenida',
     repeat_per_hold_detail:
       'Una tecla mantenida envía el comando de nuevo en cada pulso del mando, con una pausa entre ellos, en lugar de una señal continua. Para un volumen que sube demasiado rápido al mantener.',
+    volume_jumps:
+      '¿El volumen da saltos? Prueba «{frames}» en 0 y «{hold}» activado. Una pulsación envía entonces una sola trama: si el dispositivo no la recibe, la pulsación se pierde, también para el encendido y las entradas.',
+    volume_jumps_take: 'Probar estos ajustes',
     state: 'Estado',
     state_source: 'De dónde viene su estado',
     state_assumed: 'Ninguna: el Hub lo supone por lo que envió',

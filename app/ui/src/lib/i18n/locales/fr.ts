@@ -2364,6 +2364,9 @@ const fr: Catalog = {
     repeat_per_hold: 'Un pas par maintien',
     repeat_per_hold_detail:
       'Une touche maintenue renvoie la commande à chaque battement de la télécommande, avec une pause entre deux, au lieu d’un signal continu. Pour un volume qui monte trop vite quand on maintient la touche.',
+    volume_jumps:
+      'Le volume fait des bonds ? Essayez « {frames} » à 0 et « {hold} » activé. Un appui n’envoie alors qu’une seule trame : si l’appareil la manque, l’appui est perdu, aussi pour l’alimentation et les entrées.',
+    volume_jumps_take: 'Essayer ces réglages',
     state: 'État',
     state_source: 'D’où vient son état',
     state_assumed: 'Aucune : le Hub le déduit de ce qu’il a envoyé',

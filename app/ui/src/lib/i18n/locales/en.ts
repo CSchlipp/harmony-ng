@@ -2293,6 +2293,9 @@ const en = {
     repeat_per_hold: 'Step once per hold',
     repeat_per_hold_detail:
       'A held key sends the command again at each beat of the remote, with a pause between, instead of a continuous stream. For volume that ramps too fast while held.',
+    volume_jumps:
+      'Does the volume jump? Try “{frames}” at 0 and “{hold}” on. A press then sends a single frame: if the device misses it, the press is lost, for power and inputs too.',
+    volume_jumps_take: 'Try these settings',
     state: 'State',
     state_source: 'Where its state comes from',
     state_assumed: 'None: the Hub assumes it from what it sent',
