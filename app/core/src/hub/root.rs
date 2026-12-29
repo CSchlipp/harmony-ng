@@ -52,9 +52,10 @@ pub const DROPBEAR_SHA256: &str =
 /// The bootstrap script, byte for byte the template of `tools/root_hub_usb.py`.
 const BOOTSTRAP: &str = include_str!("root_bootstrap.sh");
 
-/// Known touchscreen remote skins (`docs/APP_TOOLS_CONTRACTS.md`, 7.2.1 / M5.2).
-/// USB id `046D:C132` is shared between Hubs and remotes, so the skin decides.
-const REMOTE_SKINS: &[u32] = &[99, 102, 105, 111, 112];
+/// Known touchscreen remote skins (`docs/APP_TOOLS_CONTRACTS.md`, 7.2.4, and `REMOTE_SKINS` in
+/// `tools/harmony_firmware.py`). USB id `046D:C132` is shared between Hubs and remotes, so the skin
+/// decides.
+const REMOTE_SKINS: &[u32] = &[99, 100, 102, 105, 108, 111, 112, 116];
 
 /// How long to re-read `/sys/wifi/connect` when the Hub says `connected` without an address yet.
 const WIFI_ADDRESS_WAIT: Duration = Duration::from_secs(10);
@@ -150,8 +151,8 @@ impl Output for Rooted {
                  and reconnect power to finish starting SSH, then try: {login}"
             )),
             Some(SshWait::NotUp) => text.push_str(&format!(
-                "\nThe Hub restarted, but TCP port {SSH_PORT} at {} did not open in time. Check \
-                 the Hub's Wi-Fi address in your router and retry.",
+                "\nTCP port {SSH_PORT} at {} did not open in time. If the Hub did not restart, \
+                 unplug it and plug it back in; else check its address in your router.",
                 self.address
             )),
             None => text.push_str(&format!(
@@ -564,22 +565,51 @@ mod tests {
 
     #[test]
     fn a_remote_skin_is_refused_before_any_write() {
-        let mut hub = stock_hub();
-        hub.files.insert(
-            "/sys/sysinfo".into(),
-            b"fw_ver,4.15.330\0skin,111\0\0".to_vec(),
-        );
-        let mut client = Client::with_timeouts(hub, quick());
-        let err = root(
-            Model::HubPro,
-            &mut client,
-            &key(),
-            RootOptions::default(),
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert!(matches!(err, RootError::WrongModel { skin: 111 }));
-        assert!(client.transport_ref().written.is_empty());
+        for skin in [99u32, 100, 102, 105, 108, 111, 112, 116] {
+            let mut hub = stock_hub();
+            hub.files.insert(
+                "/sys/sysinfo".into(),
+                format!("fw_ver,4.15.330\0skin,{skin}\0\0").into_bytes(),
+            );
+            let mut client = Client::with_timeouts(hub, quick());
+            let err = root(
+                Model::HubPro,
+                &mut client,
+                &key(),
+                RootOptions::default(),
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err, RootError::WrongModel { skin: s } if s == skin),
+                "expected WrongModel for skin {skin}, got {err:?}"
+            );
+            assert!(
+                client.transport_ref().written.is_empty(),
+                "skin {skin} must not receive any writes"
+            );
+        }
+
+        for skin_text in ["97", "106", "115", "0x61", "0x6a", "0x73"] {
+            let mut hub = stock_hub();
+            hub.files.insert(
+                "/sys/sysinfo".into(),
+                format!("fw_ver,4.15.330\0skin,{skin_text}\0\0").into_bytes(),
+            );
+            let mut client = Client::with_timeouts(hub, quick());
+            let rooted = root(
+                Model::Hub,
+                &mut client,
+                &key(),
+                RootOptions {
+                    restart: false,
+                    hub_ip: None,
+                },
+                &mut |_| {},
+            )
+            .expect("Hub skin must be accepted");
+            assert_eq!(rooted.address, "192.168.1.21");
+        }
     }
 
     #[test]
@@ -737,7 +767,7 @@ mod tests {
 
     #[test]
     fn a_refused_trigger_stops_before_the_restart() {
-        // Refuse WRITE (command 0x03) once the Dropbear payload has been written.
+        // Refuse OPEN (command 0x01) once the Dropbear payload has been written.
         struct RefuseAfterPayload {
             inner: FakeHub,
         }
@@ -902,6 +932,8 @@ mod tests {
         assert!(!never.contains("in about a minute"));
         let not_up = base(true, Some(SshWait::NotUp)).render_text();
         assert!(not_up.contains("did not open in time"));
+        assert!(!not_up.contains("The Hub restarted"));
+        assert!(not_up.contains("If the Hub did not restart"));
         assert!(!not_up.contains("in about a minute"));
         assert!(base(true, None).render_text().contains("in about a minute"));
         assert!(base(false, None).render_text().contains("Not restarted"));
