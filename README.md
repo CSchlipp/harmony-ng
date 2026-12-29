@@ -328,12 +328,12 @@ The Hub has one BLE input slot. A keyboard uses the same slot as the Bluetooth r
 Keep your remote mappings and layers saved while using the keyboard.
 
 1. In **Settings → Bluetooth**, pair the Hub as a keyboard with each receiving host.
-   Enable the keyboard page, link each host to a Bluetooth device and include that
+   Turn on **Keyboard** under **What the Hub sends the host**, link each host to a Bluetooth device and include that
    device in the activity that uses it. A paired host can be selected while
    disconnected. Connect it before typing.
 2. Open **Bluetooth remote**, put the BLE keyboard into pairing mode, choose
    **Scan for remotes**, select the keyboard and pair it.
-3. Under **Key mapping**, choose an activity, then its **Bluetooth keyboard types on**.
+3. Under **Key mapping**, choose an activity, then what the **Bluetooth keyboard types on**.
    Repeat for each activity and choose **Save mappings**. The choices survive restart.
    Choosing **Off** for every target and saving restores normal button mapping.
 4. Start an activity, focus a search field and type. The host controls layout and
