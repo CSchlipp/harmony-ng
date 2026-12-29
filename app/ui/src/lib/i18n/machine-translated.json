@@ -9761,7 +9761,9 @@
     "icons.limits_max_icon_kb",
     "icons.limits_max_total_kb",
     "icons.pushed",
-    "icons.cors_admin_required"
+    "icons.cors_admin_required",
+    "hold_ui.section_title",
+    "hold_ui.preset_deliberate"
   ],
   "it": [
     "b25.typing",

@@ -184,7 +184,7 @@ describe('RemoteButtonsScreen', () => {
     await userEvent.click(tabs.getByRole('tab', { name: 'Companion' }));
     expect(navigate).toHaveBeenCalledWith('/settings/remotes/2/buttons/100', inPlace);
 
-    await pickActivity('Off / Idle (Default)');
+    await pickActivity('Off / Idle (default)');
     await userEvent.click(tabs.getByRole('tab', { name: 'Companion' }));
     expect(navigate).toHaveBeenLastCalledWith('/settings/remotes/2/buttons', inPlace);
   });
@@ -384,18 +384,18 @@ describe('RemoteButtonsScreen', () => {
     expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Watch TV');
 
     await rerender({ params: { slot: '1', activity: '-1' } });
-    expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Off / Idle (Default)');
+    expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Off / Idle (default)');
     await rerender({ params: { slot: '1', activity: '100' } });
     expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Watch TV');
     await rerender({ params: { slot: '1', activity: '999' } });
-    expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Off / Idle (Default)');
+    expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Off / Idle (default)');
   });
 
   it('opens on Off for an activity the Hub no longer has', async () => {
     setup({ activity: '999' });
     await ready();
 
-    expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Off / Idle (Default)');
+    expect(screen.getByLabelText('Activity')).toHaveDisplayValue('Off / Idle (default)');
   });
 
   it('binds a key in an activity, saves the map and shows what the Hub stored', async () => {

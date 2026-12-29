@@ -124,7 +124,7 @@ describe('PluginsScreen, installed', () => {
     const wake = screen.getByRole('article', { name: 'Demo Wake' });
     await userEvent.click(within(wake).getByRole('button', { name: 'Start Demo Wake' }));
     await userEvent.click(within(wake).getByRole('switch', { name: 'Enabled' }));
-    await userEvent.click(within(tv).getByRole('button', { name: 'Pull files Demo TV' }));
+    await userEvent.click(within(tv).getByRole('button', { name: 'Reinstall the files Demo TV' }));
 
     await waitFor(() =>
       expect(posts(http)).toEqual([
@@ -164,7 +164,7 @@ describe('PluginsScreen, installed', () => {
   it('pulls nothing and installs nothing while sign-in is off', async () => {
     renderScreen({ status: 'open' });
     const tv = await screen.findByRole('article', { name: 'Demo TV' });
-    expect(within(tv).getByRole('button', { name: 'Pull files Demo TV' })).toBeDisabled();
+    expect(within(tv).getByRole('button', { name: 'Reinstall the files Demo TV' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Upload an archive/ })).toBeDisabled();
   });
 
@@ -259,8 +259,8 @@ describe('PluginsScreen, marketplace', () => {
   });
 
   it.each([
-    ['loads', () => new Promise<never>(() => {}), 'Downloading the catalog…'],
-    ['could not be read', fails, 'The catalog could not be downloaded: no route'],
+    ['loads', () => new Promise<never>(() => {}), 'Downloading the catalogue…'],
+    ['could not be read', fails, 'The catalogue could not be downloaded: no route'],
     ['is empty', [], 'No plugin in the repositories. Check the Repositories tab.'],
   ])('offers no search while the catalog %s', async (_state, marketplace, text) => {
     renderScreen({ marketplace });
