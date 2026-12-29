@@ -288,10 +288,7 @@
 #define HTTP_BODY_MAX_LARGE_BIG          (4 * 1024 * 1024 - 1)
 #endif
 #ifndef HTTP_BODY_MAX_SEALED
-#define HTTP_BODY_MAX_SEALED             (3 * 1024 * 1024 - 1)
-#endif
-#ifndef HTTP_BODY_MAX_SEALED_BIG
-#define HTTP_BODY_MAX_SEALED_BIG         (6 * 1024 * 1024 - 1)
+#define HTTP_BODY_MAX_SEALED             (3 * 1024 * 1024 - 1)  /* on every storage: GIST_FILE_MAX and hub_fetch take no more */
 #endif
 #ifndef STATIC_CACHE_MAX_ENTRIES
 #define STATIC_CACHE_MAX_ENTRIES         64
@@ -563,7 +560,6 @@ struct harmony_effective_limits {
     size_t backup_export_devices_max;
     size_t bt_keys_max;
     size_t http_body_max_large;
-    size_t http_body_max_sealed;
 };
 
 #ifdef __cplusplus

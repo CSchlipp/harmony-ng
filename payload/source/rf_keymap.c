@@ -370,7 +370,7 @@ cJSON *rf_get_devices_cache(void) {
             fseek(fd, 0, SEEK_END);
             long sz = ftell(fd);
             fseek(fd, 0, SEEK_SET);
-            char *buf = (sz > 0 && sz < 2000000) ? malloc(sz + 1) : NULL;
+            char *buf = (sz > 0 && sz <= CONFIG_FILE_MAX_BYTES_LARGE) ? malloc(sz + 1) : NULL;
             if (buf) {
                 size_t n = fread(buf, 1, sz, fd);
                 buf[n] = '\0';
@@ -391,7 +391,7 @@ cJSON *rf_get_activities_cache(void) {
             fseek(f, 0, SEEK_END);
             long sz = ftell(f);
             fseek(f, 0, SEEK_SET);
-            if (sz > 0 && sz < 2000000) {
+            if (sz > 0 && sz <= CONFIG_FILE_MAX_BYTES_LARGE) {
                 char *buf = malloc(sz + 1);
                 if (buf) {
                     size_t n = fread(buf, 1, sz, f);

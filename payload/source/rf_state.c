@@ -149,7 +149,7 @@ int rf_map_has_nav_keys(const cJSON *map) {
     return 0;
 }
 
-/* A JSON file of at most 2 MB, parsed; NULL when missing or not JSON. *missing (may be NULL) is
+/* A JSON file of at most CONFIG_FILE_MAX_BYTES_LARGE, parsed; NULL when missing or not JSON. *missing (may be NULL) is
  * 1 only when the file does not exist: a file that cannot be read or parsed (too large, not JSON,
  * no memory) is not "no file", and nothing may be written over it */
 static cJSON *nav_read_json_ex(const char *path, int *missing) {
@@ -163,7 +163,7 @@ static cJSON *nav_read_json_ex(const char *path, int *missing) {
     if (fseek(f, 0, SEEK_END) == 0) {
         long sz = ftell(f);
         if (sz == 0 && missing) *missing = 1; /* an empty file holds nothing to keep */
-        if (sz > 0 && sz < 2000000 && fseek(f, 0, SEEK_SET) == 0) {
+        if (sz > 0 && sz <= CONFIG_FILE_MAX_BYTES_LARGE && fseek(f, 0, SEEK_SET) == 0) {
             char *buf = malloc((size_t)sz + 1);
             if (buf) {
                 size_t n = fread(buf, 1, (size_t)sz, f);

@@ -102,7 +102,6 @@ void harmony_limits_compute(struct harmony_effective_limits *out,
     out->backup_file_read_max = big ? BACKUP_FILE_READ_MAX_LARGE : BACKUP_FILE_READ_MAX;
     out->backup_export_devices_max = big ? BACKUP_EXPORT_DEVICES_MAX_LARGE : BACKUP_EXPORT_DEVICES_MAX;
     out->http_body_max_large = big ? HTTP_BODY_MAX_LARGE_BIG : HTTP_BODY_MAX_LARGE;
-    out->http_body_max_sealed = big ? HTTP_BODY_MAX_SEALED_BIG : HTTP_BODY_MAX_SEALED;
     out->bt_keys_max = large ? BT_KEYS_MAX_LARGE : BT_KEYS_MAX;
 
     /* Per-icon byte size is ALWAYS capped at 16 KB (HARMONY_HARD_RF_ICON_MAX_BYTES).
@@ -162,7 +161,7 @@ struct cJSON *harmony_limits_to_json(const struct harmony_effective_limits *lim,
     cJSON_AddNumberToObject(eff, "bt_keys_max", (double)lim->bt_keys_max);
     cJSON_AddNumberToObject(eff, "gist_file_max", (double)GIST_FILE_MAX);
     cJSON_AddNumberToObject(eff, "http_body_max_large", (double)lim->http_body_max_large);
-    cJSON_AddNumberToObject(eff, "http_body_max_sealed", (double)lim->http_body_max_sealed);
+    cJSON_AddNumberToObject(eff, "http_body_max_sealed", (double)HTTP_BODY_MAX_SEALED);
     cJSON_AddNumberToObject(eff, "ir_tables_max_bytes", (double)IR_TABLES_MAX_BYTES);
     cJSON_AddNumberToObject(eff, "catalog_max_bytes", (double)CATALOG_MAX_BYTES);
     cJSON_AddNumberToObject(eff, "http_tokens_file_max", (double)HTTP_TOKENS_FILE_MAX);

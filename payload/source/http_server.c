@@ -291,8 +291,8 @@ static long http_body_limit(const char *req) {
     harmony_limits_compute(&lim, 0, 0, 0, hub_info_ram_mb());
     const struct { const char *route; long max; } limits[] = {
         { "POST /import", (long)lim.http_body_max_large },
-        /* an encrypted backup (docs/API.md 9.3) of a bundle up to the import limit */
-        { "POST /api/backup/decrypt", (long)lim.http_body_max_sealed },
+        /* an encrypted backup (docs/API.md 9.3) (GIST_FILE_MAX) */
+        { "POST /api/backup/decrypt", HTTP_BODY_MAX_SEALED },
         { "POST /api/custom-icons", (long)lim.http_body_max_large },
         /* a plugin archive sent as base64 JSON: the android-tv archive alone is over 64 KB */
         { "POST /api/plugins/install", (long)lim.http_body_max_large },
