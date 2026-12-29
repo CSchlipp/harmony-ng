@@ -1657,8 +1657,10 @@ const fr: Catalog = {
     mode_label: 'Mode d’importation',
     mode_replace: 'Remplacer',
     mode_merge: 'Fusionner',
-    mode_replace_hint: 'Remplace les appareils, activités et emplacements de télécommande associés par la sauvegarde d’origine.',
-    mode_merge_hint: 'Conserve les appareils et activités existants et ajoute uniquement les nouveaux depuis la sauvegarde d’origine.',
+    mode_replace_hint:
+      'Remplace les appareils, activités et emplacements de télécommande associés par la sauvegarde d’origine.',
+    mode_merge_hint:
+      'Conserve les appareils et activités existants et ajoute uniquement les nouveaux depuis la sauvegarde d’origine.',
     choose_files: 'Choisir les fichiers JSON d’origine',
     selected_files: 'Fichiers JSON d’origine sélectionnés',
     ignored_files: 'Fichiers non reconnus ignorés : {files}',
@@ -1670,8 +1672,10 @@ const fr: Catalog = {
     no_timezone: 'Aucun fuseau horaire',
     import_button: 'Importer la sauvegarde d’origine',
     confirm_title: 'Importer la sauvegarde d’origine ?',
-    confirm_replace: 'Cela remplace les appareils, activités et emplacements de télécommande actuels du Hub.',
-    confirm_merge: 'Cela conserve les éléments existants et ajoute les nouveaux appareils et activités des fichiers d’origine.',
+    confirm_replace:
+      'Cela remplace les appareils, activités et emplacements de télécommande actuels du Hub.',
+    confirm_merge:
+      'Cela conserve les éléments existants et ajoute les nouveaux appareils et activités des fichiers d’origine.',
     done: '{added_devices} appareils, {added_activities} activités et {remote_maps} configuration(s) de télécommande importés.',
     skipped: 'Éléments existants conservés : {devices} appareils, {activities} activités.',
     timezone_applied: 'Fuseau horaire défini sur {timezone}.',

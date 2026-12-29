@@ -1637,8 +1637,10 @@ const nn: Catalog = {
     mode_label: 'Importmodus',
     mode_replace: 'Erstatt',
     mode_merge: 'Slå saman',
-    mode_replace_hint: 'Erstatter eksisterande einingar, aktivitetar og tilordna fjernkontrollplassar med den originale tryggleikskopien.',
-    mode_merge_hint: 'Behald eksisterande einingar og aktivitetar og legg berre til nye frå den originale tryggleikskopien.',
+    mode_replace_hint:
+      'Erstatter eksisterande einingar, aktivitetar og tilordna fjernkontrollplassar med den originale tryggleikskopien.',
+    mode_merge_hint:
+      'Behald eksisterande einingar og aktivitetar og legg berre til nye frå den originale tryggleikskopien.',
     choose_files: 'Vel originale JSON-filer',
     selected_files: 'Valde originale JSON-filer',
     ignored_files: 'Ukjende filer hoppa over: {files}',
@@ -1650,8 +1652,10 @@ const nn: Catalog = {
     no_timezone: 'Inga tidssone',
     import_button: 'Importer original tryggleikskopi',
     confirm_title: 'Importere original tryggleikskopi?',
-    confirm_replace: 'Dette erstatter Huben sine noverande einingar, aktivitetar og tilordna fjernkontrollplassar.',
-    confirm_merge: 'Dette held fram med eksisterande oppføringar og legg til nye einingar og aktivitetar frå dei originale filene.',
+    confirm_replace:
+      'Dette erstatter Huben sine noverande einingar, aktivitetar og tilordna fjernkontrollplassar.',
+    confirm_merge:
+      'Dette held fram med eksisterande oppføringar og legg til nye einingar og aktivitetar frå dei originale filene.',
     done: 'Importerte {added_devices} einingar, {added_activities} aktivitetar og {remote_maps} fjernkontrolloppsett.',
     skipped: 'Behaldt eksisterande oppføringar: {devices} einingar, {activities} aktivitetar.',
     timezone_applied: 'Tidssone sett til {timezone}.',

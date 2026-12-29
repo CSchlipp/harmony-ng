@@ -1615,8 +1615,10 @@ const en = {
     mode_label: 'Import mode',
     mode_replace: 'Replace',
     mode_merge: 'Merge',
-    mode_replace_hint: 'Replaces existing devices, activities and mapped remote slots with the stock backup.',
-    mode_merge_hint: 'Keeps existing devices and activities and adds only new ones from the stock backup.',
+    mode_replace_hint:
+      'Replaces existing devices, activities and mapped remote slots with the stock backup.',
+    mode_merge_hint:
+      'Keeps existing devices and activities and adds only new ones from the stock backup.',
     choose_files: 'Choose stock JSON files',
     selected_files: 'Selected stock JSON files',
     ignored_files: 'Unrecognized files skipped: {files}',
@@ -1629,7 +1631,8 @@ const en = {
     import_button: 'Import stock backup',
     confirm_title: 'Import stock backup?',
     confirm_replace: 'This replaces the Hub’s current devices, activities and mapped remote slots.',
-    confirm_merge: 'This keeps existing items and adds new devices and activities from the stock files.',
+    confirm_merge:
+      'This keeps existing items and adds new devices and activities from the stock files.',
     done: 'Imported {added_devices} devices, {added_activities} activities and {remote_maps} remote map(s).',
     skipped: 'Kept existing entries: {devices} devices, {activities} activities.',
     timezone_applied: 'Time zone set to {timezone}.',

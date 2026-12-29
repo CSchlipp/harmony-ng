@@ -1636,8 +1636,10 @@ const it: Catalog = {
     mode_label: 'Modalità di importazione',
     mode_replace: 'Sostituisci',
     mode_merge: 'Unisci',
-    mode_replace_hint: 'Sostituisce i dispositivi, le attività e gli slot telecomando mappati con il backup originale.',
-    mode_merge_hint: 'Mantiene dispositivi e attività esistenti e aggiunge solo quelli nuovi dal backup originale.',
+    mode_replace_hint:
+      'Sostituisce i dispositivi, le attività e gli slot telecomando mappati con il backup originale.',
+    mode_merge_hint:
+      'Mantiene dispositivi e attività esistenti e aggiunge solo quelli nuovi dal backup originale.',
     choose_files: 'Scegli file JSON originali',
     selected_files: 'File JSON originali selezionati',
     ignored_files: 'File non riconosciuti ignorati: {files}',
@@ -1649,8 +1651,10 @@ const it: Catalog = {
     no_timezone: 'Nessun fuso orario',
     import_button: 'Importa backup originale',
     confirm_title: 'Importare il backup originale?',
-    confirm_replace: 'Questo sostituisce i dispositivi, le attività e gli slot telecomando attuali dell’Hub.',
-    confirm_merge: 'Questo mantiene gli elementi esistenti e aggiunge nuovi dispositivi e attività dai file originali.',
+    confirm_replace:
+      'Questo sostituisce i dispositivi, le attività e gli slot telecomando attuali dell’Hub.',
+    confirm_merge:
+      'Questo mantiene gli elementi esistenti e aggiunge nuovi dispositivi e attività dai file originali.',
     done: 'Importati {added_devices} dispositivi, {added_activities} attività e {remote_maps} mappa/e telecomando.',
     skipped: 'Elementi esistenti mantenuti: {devices} dispositivi, {activities} attività.',
     timezone_applied: 'Fuso orario impostato su {timezone}.',

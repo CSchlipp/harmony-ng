@@ -1666,8 +1666,10 @@ const de: Catalog = {
     mode_label: 'Importmodus',
     mode_replace: 'Ersetzen',
     mode_merge: 'Zusammenführen',
-    mode_replace_hint: 'Ersetzt vorhandene Geräte, Aktivitäten und zugeordnete Fernbedienungs-Slots durch das Original-Backup.',
-    mode_merge_hint: 'Behält vorhandene Geräte und Aktivitäten und fügt nur neue aus dem Original-Backup hinzu.',
+    mode_replace_hint:
+      'Ersetzt vorhandene Geräte, Aktivitäten und zugeordnete Fernbedienungs-Slots durch das Original-Backup.',
+    mode_merge_hint:
+      'Behält vorhandene Geräte und Aktivitäten und fügt nur neue aus dem Original-Backup hinzu.',
     choose_files: 'Originale JSON-Dateien wählen',
     selected_files: 'Ausgewählte originale JSON-Dateien',
     ignored_files: 'Nicht erkannte Dateien übersprungen: {files}',
@@ -1679,8 +1681,10 @@ const de: Catalog = {
     no_timezone: 'Keine Zeitzone',
     import_button: 'Original-Backup importieren',
     confirm_title: 'Original-Backup importieren?',
-    confirm_replace: 'Dies ersetzt die aktuellen Geräte, Aktivitäten und zugeordneten Fernbedienungs-Slots auf dem Hub.',
-    confirm_merge: 'Dies behält vorhandene Einträge und fügt neue Geräte und Aktivitäten aus den Originaldateien hinzu.',
+    confirm_replace:
+      'Dies ersetzt die aktuellen Geräte, Aktivitäten und zugeordneten Fernbedienungs-Slots auf dem Hub.',
+    confirm_merge:
+      'Dies behält vorhandene Einträge und fügt neue Geräte und Aktivitäten aus den Originaldateien hinzu.',
     done: '{added_devices} Geräte, {added_activities} Aktivitäten und {remote_maps} Fernbedienungsbelegung(en) importiert.',
     skipped: 'Vorhandene Einträge behalten: {devices} Geräte, {activities} Aktivitäten.',
     timezone_applied: 'Zeitzone auf {timezone} gesetzt.',

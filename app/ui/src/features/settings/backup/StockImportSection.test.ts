@@ -35,11 +35,9 @@ describe('StockImportSection', () => {
       'DeviceList.json',
       { type: 'application/json' },
     );
-    const actFile = new File(
-      [JSON.stringify({ Activities: [{}] })],
-      'ActivityList.json',
-      { type: 'application/json' },
-    );
+    const actFile = new File([JSON.stringify({ Activities: [{}] })], 'ActivityList.json', {
+      type: 'application/json',
+    });
     await userEvent.upload(input, [devFile, actFile]);
 
     await waitFor(() => expect(importBtn).toBeEnabled());

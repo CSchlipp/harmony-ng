@@ -1639,8 +1639,10 @@ const es: Catalog = {
     mode_label: 'Modo de importación',
     mode_replace: 'Reemplazar',
     mode_merge: 'Combinar',
-    mode_replace_hint: 'Reemplaza los dispositivos, actividades y ranuras de mando asignadas con la copia original.',
-    mode_merge_hint: 'Conserva los dispositivos y actividades existentes y añade solo los nuevos de la copia original.',
+    mode_replace_hint:
+      'Reemplaza los dispositivos, actividades y ranuras de mando asignadas con la copia original.',
+    mode_merge_hint:
+      'Conserva los dispositivos y actividades existentes y añade solo los nuevos de la copia original.',
     choose_files: 'Elegir archivos JSON originales',
     selected_files: 'Archivos JSON originales seleccionados',
     ignored_files: 'Archivos no reconocidos omitidos: {files}',
@@ -1652,8 +1654,10 @@ const es: Catalog = {
     no_timezone: 'Sin zona horaria',
     import_button: 'Importar copia original',
     confirm_title: '¿Importar copia de seguridad original?',
-    confirm_replace: 'Esto reemplaza los dispositivos, actividades y ranuras de mando actuales del Hub.',
-    confirm_merge: 'Esto conserva los elementos existentes y añade nuevos dispositivos y actividades desde los archivos originales.',
+    confirm_replace:
+      'Esto reemplaza los dispositivos, actividades y ranuras de mando actuales del Hub.',
+    confirm_merge:
+      'Esto conserva los elementos existentes y añade nuevos dispositivos y actividades desde los archivos originales.',
     done: 'Se importaron {added_devices} dispositivos, {added_activities} actividades y {remote_maps} mapa(s) de mando.',
     skipped: 'Entradas existentes conservadas: {devices} dispositivos, {activities} actividades.',
     timezone_applied: 'Zona horaria establecida en {timezone}.',

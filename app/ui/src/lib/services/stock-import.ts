@@ -44,10 +44,7 @@ export function classifyStockFile(
 
   const base = fileName.replace(/^.*[\\/]/, '').toLowerCase();
 
-  if (
-    base === 'devicelist.json' ||
-    Array.isArray(parsed.DevicesWithFeatures)
-  ) {
+  if (base === 'devicelist.json' || Array.isArray(parsed.DevicesWithFeatures)) {
     if (!Array.isArray(parsed.DevicesWithFeatures)) return { ok: false, reason: 'unknown' };
     return {
       ok: true,

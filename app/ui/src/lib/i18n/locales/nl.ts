@@ -1646,8 +1646,10 @@ const nl: Catalog = {
     mode_label: 'Importmodus',
     mode_replace: 'Vervangen',
     mode_merge: 'Samenvoegen',
-    mode_replace_hint: 'Vervangt bestaande apparaten, activiteiten en toegewezen afstandsbedieningsslots door de originele back-up.',
-    mode_merge_hint: 'Behoudt bestaande apparaten en activiteiten en voegt alleen nieuwe uit de originele back-up toe.',
+    mode_replace_hint:
+      'Vervangt bestaande apparaten, activiteiten en toegewezen afstandsbedieningsslots door de originele back-up.',
+    mode_merge_hint:
+      'Behoudt bestaande apparaten en activiteiten en voegt alleen nieuwe uit de originele back-up toe.',
     choose_files: 'Kies originele JSON-bestanden',
     selected_files: 'Geselecteerde originele JSON-bestanden',
     ignored_files: 'Niet-herkende bestanden overgeslagen: {files}',
@@ -1659,8 +1661,10 @@ const nl: Catalog = {
     no_timezone: 'Geen tijdzone',
     import_button: 'Originele back-up importeren',
     confirm_title: 'Originele back-up importeren?',
-    confirm_replace: 'Dit vervangt de huidige apparaten, activiteiten en toegewezen afstandsbedieningsslots op de Hub.',
-    confirm_merge: 'Dit behoudt bestaande items en voegt nieuwe apparaten en activiteiten uit de originele bestanden toe.',
+    confirm_replace:
+      'Dit vervangt de huidige apparaten, activiteiten en toegewezen afstandsbedieningsslots op de Hub.',
+    confirm_merge:
+      'Dit behoudt bestaande items en voegt nieuwe apparaten en activiteiten uit de originele bestanden toe.',
     done: '{added_devices} apparaten, {added_activities} activiteiten en {remote_maps} afstandsbedieningsindeling(en) geïmporteerd.',
     skipped: 'Bestaande items behouden: {devices} apparaten, {activities} activiteiten.',
     timezone_applied: 'Tijdzone ingesteld op {timezone}.',

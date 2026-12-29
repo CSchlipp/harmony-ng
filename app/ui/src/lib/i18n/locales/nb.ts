@@ -1633,8 +1633,10 @@ const nb: Catalog = {
     mode_label: 'Importmodus',
     mode_replace: 'Erstatt',
     mode_merge: 'Slå sammen',
-    mode_replace_hint: 'Erstatter eksisterende enheter, aktiviteter og tilordnede fjernkontrollplasser med den originale sikkerhetskopien.',
-    mode_merge_hint: 'Beholder eksisterende enheter og aktiviteter og legger bare til nye fra den originale sikkerhetskopien.',
+    mode_replace_hint:
+      'Erstatter eksisterende enheter, aktiviteter og tilordnede fjernkontrollplasser med den originale sikkerhetskopien.',
+    mode_merge_hint:
+      'Beholder eksisterende enheter og aktiviteter og legger bare til nye fra den originale sikkerhetskopien.',
     choose_files: 'Velg originale JSON-filer',
     selected_files: 'Valgte originale JSON-filer',
     ignored_files: 'Ukjente filer hoppet over: {files}',
@@ -1646,8 +1648,10 @@ const nb: Catalog = {
     no_timezone: 'Ingen tidssone',
     import_button: 'Importer original sikkerhetskopi',
     confirm_title: 'Importere original sikkerhetskopi?',
-    confirm_replace: 'Dette erstatter Hubens nåværende enheter, aktiviteter og tilordnede fjernkontrollplasser.',
-    confirm_merge: 'Dette beholder eksisterende oppføringer og legger til nye enheter og aktiviteter fra de originale filene.',
+    confirm_replace:
+      'Dette erstatter Hubens nåværende enheter, aktiviteter og tilordnede fjernkontrollplasser.',
+    confirm_merge:
+      'Dette beholder eksisterende oppføringer og legger til nye enheter og aktiviteter fra de originale filene.',
     done: 'Importerte {added_devices} enheter, {added_activities} aktiviteter og {remote_maps} fjernkontrolloppsett.',
     skipped: 'Beholdt eksisterende oppføringer: {devices} enheter, {activities} aktiviteter.',
     timezone_applied: 'Tidssone satt til {timezone}.',

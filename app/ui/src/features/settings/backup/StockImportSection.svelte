@@ -164,12 +164,7 @@
           <span class="kind">{kindLabel(entry.kind)}</span>
           <span class="name">{entry.name}</span>
           <span class="detail">{entryDetail(entry)}</span>
-          <Button
-            variant="text"
-            size="small"
-            disabled={busy}
-            onclick={() => remove(entry.kind)}
-          >
+          <Button variant="text" size="small" disabled={busy} onclick={() => remove(entry.kind)}>
             {t('backup.clear_file')}
           </Button>
         </li>
@@ -227,11 +222,7 @@
   open={confirming}
   destructive={mode === 'replace'}
   title={t('stock_import.confirm_title')}
-  message={t(
-    mode === 'replace'
-      ? 'stock_import.confirm_replace'
-      : 'stock_import.confirm_merge',
-  )}
+  message={t(mode === 'replace' ? 'stock_import.confirm_replace' : 'stock_import.confirm_merge')}
   confirmLabel={t('stock_import.import_button')}
   cancelLabel={t('actions.cancel')}
   onconfirm={() => void runImport()}
