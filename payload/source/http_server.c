@@ -294,8 +294,7 @@ static int is_http_keep_alive(const char *req) {
 static long http_body_limit(const char *req) {
     static const struct { const char *route; long max; } limits[] = {
         { "POST /import", HTTP_BODY_MAX_LARGE },
-        /* raw stock JSON files (DeviceList + ActivityList + MapList + Context) */
-        { "POST /api/backup/import-stock", HTTP_BODY_MAX_SEALED },
+        { "POST /api/backup/import-stock", HTTP_BODY_MAX_LARGE },
         /* an encrypted backup (docs/API.md 9.3) of a bundle up to the 2 MB an import takes */
         { "POST /api/backup/decrypt", HTTP_BODY_MAX_SEALED },
         { "POST /api/custom-icons", HTTP_BODY_MAX_LARGE },

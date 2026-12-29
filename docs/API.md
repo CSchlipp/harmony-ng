@@ -6,7 +6,7 @@
 
 **Requests from web pages.** Port 8089 refuses requests and WebSocket upgrades that a browser sends on behalf of another web site: an `Origin` header that is not the Hub's own clients answers `403`, and so does a request without `Origin` that the browser marks `Sec-Fetch-Site: cross-site` or `same-site`. A WebSocket upgrade refused this way gets no answer: the connection is closed. Allowed origins: the Hub itself (the `Origin` host matches the request's `Host`, or `X-Forwarded-Host` behind a reverse proxy), `http://` and `https://` with `localhost`, `127.0.0.1` or `[::1]` on any port (the Android app, local development servers), `capacitor://localhost` and `ionic://localhost`. Clients outside a browser (the Home Assistant integration, scripts, `curl`) send neither header and are not affected. One route is let through: `GET /api/auth/oidc/callback`, where an OpenID Connect provider sends the browser back (11.7). A CORS preflight (`OPTIONS`) from any other origin is answered `403`. On port 8088 (Logitech protocol) only the WebSocket upgrade is checked: one with an `Origin` other than the request's own `Host` is answered `403`; its two HTTP routes (1.12) are not checked.
 
-**Request size.** A request body may be at most 64 KB, except `POST /api/rf-mapping-save`, `POST /api/remote-mapping-save` and `POST /api/ui-remote-layout` (a whole button map or the web remote layouts, up to 256 KB), and `POST /import`, `POST /api/custom-icons` and `POST /api/plugins/install` (up to 2 MB; the icon image itself may be at most 16 KB, see 1.8). A larger `Content-Length` is answered `413` before the body is read.
+**Request size.** A request body may be at most 64 KB, except `POST /api/rf-mapping-save`, `POST /api/remote-mapping-save` and `POST /api/ui-remote-layout` (a whole button map or the web remote layouts, up to 256 KB), and `POST /import`, `POST /api/backup/import-stock`, `POST /api/custom-icons` and `POST /api/plugins/install` (up to 2 MB; the icon image itself may be at most 16 KB, see 1.8). A larger `Content-Length` is answered `413` before the body is read.
 
 **Other platforms.** On the Harmony Hub every route below is offered. A build of this firmware for other hardware (see `payload/source/platform.h`) may leave the network, the hostname, the clock, updates and the factory reset to its operating system: a route it does not offer answers `501` with `{"ok": false, "error": "Not available on this platform: the operating system manages it"}`, and `GET /api/system-info` names the platform (1.3).
 
@@ -6065,9 +6065,9 @@ passphrase.
 
 ### 9.4 Import Stock Logitech JSON Files
 
-`POST /api/backup/import-stock` (admin, body limit 3 MB)
+`POST /api/backup/import-stock` (admin, body limit 2 MB)
 
-Migrates raw stock Logitech Hub JSON files on-device into canonical Harmony-NG configuration files (`devices.json`, `activities.json`, `remote_slot1..6_map.json`, and `settings.json` `timezone` when recognized).
+Converts the JSON files of a stock Logitech Hub into the Hub's own devices, activities, remote maps (`remote_slot1..6_map.json`) and time zone, by the same rules as `tools/migrate_hub_configs.py`. The Hub runs the new setup at once, as after `POST /import` (9.2).
 
 **Request body:**
 ```json
@@ -6080,10 +6080,13 @@ Migrates raw stock Logitech Hub JSON files on-device into canonical Harmony-NG c
 }
 ```
 - `device_list` (required): stock `DeviceList.json` object.
-- `activity_list` (optional): stock `ActivityList.json` object.
+- `activity_list` (optional): stock `ActivityList.json` object. Without it no activities and no remote maps are imported.
 - `map_list` (optional): stock `MapList.json` object.
 - `context` (optional): stock `Context.json` object (`Locale.UserTimeZone` / `Locale.TimeZone`).
-- `mode` (optional): `"replace"` (default) replaces existing devices, activities and mapped remote slots; `"merge"` keeps existing devices/activities (matching by name, case-insensitive) and existing remote map entries, adding only new ones and keeping an existing `settings.json` time zone.
+- `mode` (optional):
+  - `"replace"` (default): the imported setup takes the place of the Hub's. Its activities go, and so do all remote maps the import does not write: the other slots, `bt_remote_map.json` and `web_remote_layouts.json`, whose ids would now name other devices. The Home Assistant devices (12.3) stay.
+  - `"merge"`: the Hub's devices, activities, map entries and time zone stay, and what is new is added with new ids. A stock device or activity with the name of one on the Hub (without case) is that one. Two of the same name in the stock files are two devices.
+- A device with the name of a Home Assistant device gets a number behind its name, with a warning.
 
 **Response (`200 OK`):**
 ```json
@@ -6102,7 +6105,8 @@ Migrates raw stock Logitech Hub JSON files on-device into canonical Harmony-NG c
   "warnings": []
 }
 ```
-Returns `400` on invalid input (nothing changed), `409` while a catalog apply holds the config lock, and `500` if writing files fails.
+- `devices` counts the devices of the result without those of Home Assistant. `warnings` names what was left out or changed, each dropped command too (at most 200 warnings).
+- `400`: a file is missing or not valid, or has no devices. `413`: the devices or activities would take 1 MB or more, or a remote map 256 KB or more (as 9.2). `409` "catalog being applied" (12.1). `500`: out of memory, or a file could not be written. Nothing is changed by a refused import.
 
 ---
 

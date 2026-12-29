@@ -1637,11 +1637,12 @@ const it: Catalog = {
     mode_replace: 'Sostituisci',
     mode_merge: 'Unisci',
     mode_replace_hint:
-      'Sostituisce i dispositivi, le attività e gli slot telecomando mappati con il backup originale.',
+      'Sostituisce i dispositivi, le attività e le mappe dei telecomandi dell’Hub con il backup originale. I dispositivi di Home Assistant restano.',
     mode_merge_hint:
       'Mantiene dispositivi e attività esistenti e aggiunge solo quelli nuovi dal backup originale.',
     choose_files: 'Scegli file JSON originali',
     selected_files: 'File JSON originali selezionati',
+    duplicate_files: 'Viene usato un solo file per tipo. Non usati: {files}',
     ignored_files: 'File non riconosciuti ignorati: {files}',
     need_devices: 'DeviceList.json è obbligatorio per l’importazione.',
     kind_devices: 'Dispositivi',
@@ -1652,7 +1653,7 @@ const it: Catalog = {
     import_button: 'Importa backup originale',
     confirm_title: 'Importare il backup originale?',
     confirm_replace:
-      'Questo sostituisce i dispositivi, le attività e gli slot telecomando attuali dell’Hub.',
+      'Questo sostituisce i dispositivi, le attività e le mappe dei telecomandi dell’Hub, anche quelle dei telecomandi Bluetooth e del telecomando web. I dispositivi di Home Assistant restano. Non si può annullare: scarica prima un backup dell’Hub.',
     confirm_merge:
       'Questo mantiene gli elementi esistenti e aggiunge nuovi dispositivi e attività dai file originali.',
     done: 'Importati {added_devices} dispositivi, {added_activities} attività e {remote_maps} mappa/e telecomando.',

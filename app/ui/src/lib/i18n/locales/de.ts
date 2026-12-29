@@ -1667,11 +1667,12 @@ const de: Catalog = {
     mode_replace: 'Ersetzen',
     mode_merge: 'Zusammenführen',
     mode_replace_hint:
-      'Ersetzt vorhandene Geräte, Aktivitäten und zugeordnete Fernbedienungs-Slots durch das Original-Backup.',
+      'Ersetzt die Geräte, Aktivitäten und Fernbedienungsbelegungen des Hubs durch das Original-Backup. Home-Assistant-Geräte bleiben.',
     mode_merge_hint:
       'Behält vorhandene Geräte und Aktivitäten und fügt nur neue aus dem Original-Backup hinzu.',
     choose_files: 'Originale JSON-Dateien wählen',
     selected_files: 'Ausgewählte originale JSON-Dateien',
+    duplicate_files: 'Von jeder Art wird nur eine Datei verwendet. Nicht verwendet: {files}',
     ignored_files: 'Nicht erkannte Dateien übersprungen: {files}',
     need_devices: 'DeviceList.json ist für den Import erforderlich.',
     kind_devices: 'Geräte',
@@ -1682,7 +1683,7 @@ const de: Catalog = {
     import_button: 'Original-Backup importieren',
     confirm_title: 'Original-Backup importieren?',
     confirm_replace:
-      'Dies ersetzt die aktuellen Geräte, Aktivitäten und zugeordneten Fernbedienungs-Slots auf dem Hub.',
+      'Dies ersetzt die Geräte, Aktivitäten und Fernbedienungsbelegungen des Hubs, auch die von Bluetooth-Fernbedienungen und der Web-Fernbedienung. Home-Assistant-Geräte bleiben. Das lässt sich nicht rückgängig machen: Lade zuerst ein Backup des Hubs herunter.',
     confirm_merge:
       'Dies behält vorhandene Einträge und fügt neue Geräte und Aktivitäten aus den Originaldateien hinzu.',
     done: '{added_devices} Geräte, {added_activities} Aktivitäten und {remote_maps} Fernbedienungsbelegung(en) importiert.',

@@ -32,6 +32,7 @@
   let files = $state<Partial<Record<StockFileKind, StockFileEntry>>>({});
   let mode = $state<StockImportMode>('replace');
   let rejected = $state<string[]>([]);
+  let duplicates = $state<string[]>([]);
   let busy = $state(false);
   let confirming = $state(false);
   let result = $state<StockImportResponse | null>(null);
@@ -66,10 +67,18 @@
     result = null;
     const next: Partial<Record<StockFileKind, StockFileEntry>> = { ...files };
     const bad: string[] = [];
+    const picked = new Set<StockFileKind>();
+    const twice: string[] = [];
     for (const file of Array.from(list)) {
       const text = await file.text();
       const parsed = classifyStockFile(file.name, text);
       if (parsed.ok) {
+        // The first of a kind counts: two device lists cannot be one import
+        if (picked.has(parsed.entry.kind)) {
+          twice.push(file.name);
+          continue;
+        }
+        picked.add(parsed.entry.kind);
         next[parsed.entry.kind] = parsed.entry;
       } else {
         bad.push(file.name);
@@ -77,6 +86,7 @@
     }
     files = next;
     rejected = bad;
+    duplicates = twice;
   }
 
   function remove(kind: StockFileKind): void {
@@ -88,6 +98,7 @@
   function clearAll(): void {
     files = {};
     rejected = [];
+    duplicates = [];
     result = null;
     error = null;
   }
@@ -154,6 +165,13 @@
     <Banner
       tone="warning"
       message={t('stock_import.ignored_files', { files: rejected.join(', ') })}
+    />
+  {/if}
+
+  {#if duplicates.length > 0}
+    <Banner
+      tone="warning"
+      message={t('stock_import.duplicate_files', { files: duplicates.join(', ') })}
     />
   {/if}
 

@@ -9,50 +9,43 @@
 extern "C" {
 #endif
 
+/* The stock files, parsed, and what the Hub has now. Only device_list is required. */
 typedef struct {
-    int merge; /* 0 = replace existing devices/activities/maps, 1 = merge with existing */
-} stock_migrate_opts_t;
+    const cJSON *device_list;    /* DeviceList.json */
+    const cJSON *activity_list;  /* ActivityList.json: without it no activities and no remote maps */
+    const cJSON *map_list;       /* MapList.json */
+    const cJSON *context;        /* Context.json, for the time zone */
+    const cJSON *hub_devices;    /* the Hub's devices.json: in replace mode only its Home Assistant
+                                    devices count, whose names and ids stay theirs */
+    const cJSON *hub_activities; /* the Hub's activities.json, for merge */
+    const cJSON *retired_ids;    /* ids that named a Home Assistant device: never given out */
+    int merge;                   /* keep the Hub's devices, activities and maps, add what is new */
+} stock_migrate_in_t;
 
 typedef struct {
     cJSON *devices;                       /* {"devices": [...]} */
-    cJSON *activities;                    /* {"activities": [...]} (NULL if none produced) */
+    cJSON *activities;                    /* {"activities": [...]} */
     cJSON *remote_maps[REMOTE_SLOT_MAX];  /* NULL if none for that slot (0-based index = slot-1) */
     int remote_map_count;
     char timezone[64];                    /* canonical Hub IANA name, or "" if none/unknown */
     cJSON *warnings;                      /* array of warning strings */
     int dropped_commands;
-    int device_count;                     /* total devices in result */
+    int device_count;                     /* devices in the result, without those of Home Assistant */
     int activity_count;                   /* total activities in result */
     int added_devices;
     int added_activities;
     int skipped_devices;
     int skipped_activities;
-    int merged;
 } stock_migrate_result_t;
 
 /*
- * Convert stock Logitech JSON files into canonical Harmony-NG JSON structures.
+ * Convert stock Logitech JSON files into the Hub's own (docs/API.md 9.4). In merge mode the result
+ * holds the Hub's devices and activities too. One call at a time.
  *
- *   device_list        (required): parsed DeviceList.json
- *   activity_list      (optional): parsed ActivityList.json
- *   map_list           (optional): parsed MapList.json
- *   context_json       (optional): parsed Context.json (for Locale time zone)
- *   existing_devices   (optional): current devices.json (used when opts->merge == 1)
- *   existing_activities(optional): current activities.json (used when opts->merge == 1)
- *   opts               (optional): NULL defaults to replace mode (merge = 0)
- *
- * Returns 0 on success (caller must call stock_migrate_result_free(out)),
- * or -1 on invalid input / out of memory (reason written to err if non-NULL).
+ * 0 on success (free out with stock_migrate_result_free()), -1 when the files are not valid (the
+ * reason in err), -2 out of memory.
  */
-int stock_migrate_run(const cJSON *device_list,
-                      const cJSON *activity_list,
-                      const cJSON *map_list,
-                      const cJSON *context_json,
-                      const cJSON *existing_devices,
-                      const cJSON *existing_activities,
-                      const stock_migrate_opts_t *opts,
-                      stock_migrate_result_t *out,
-                      char *err, size_t err_sz);
+int stock_migrate_run(const stock_migrate_in_t *in, stock_migrate_result_t *out, char *err, size_t err_sz);
 
 /*
  * Merge a migrated remote map (src) into an existing remote map (existing).

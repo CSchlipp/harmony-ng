@@ -1638,11 +1638,12 @@ const nn: Catalog = {
     mode_replace: 'Erstatt',
     mode_merge: 'Slå saman',
     mode_replace_hint:
-      'Erstatter eksisterande einingar, aktivitetar og tilordna fjernkontrollplassar med den originale tryggleikskopien.',
+      'Erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben med den originale tryggleikskopien. Home Assistant-einingar blir verande.',
     mode_merge_hint:
       'Behald eksisterande einingar og aktivitetar og legg berre til nye frå den originale tryggleikskopien.',
     choose_files: 'Vel originale JSON-filer',
     selected_files: 'Valde originale JSON-filer',
+    duplicate_files: 'Berre éi fil av kvar type blir brukt. Ikkje brukt: {files}',
     ignored_files: 'Ukjende filer hoppa over: {files}',
     need_devices: 'DeviceList.json er påkravd for import.',
     kind_devices: 'Einingar',
@@ -1653,7 +1654,7 @@ const nn: Catalog = {
     import_button: 'Importer original tryggleikskopi',
     confirm_title: 'Importere original tryggleikskopi?',
     confirm_replace:
-      'Dette erstatter Huben sine noverande einingar, aktivitetar og tilordna fjernkontrollplassar.',
+      'Dette erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben, også for Bluetooth-fjernkontrollar og nettfjernkontrollen. Home Assistant-einingar blir verande. Det kan ikkje angrast: last ned ein tryggleikskopi av huben først.',
     confirm_merge:
       'Dette held fram med eksisterande oppføringar og legg til nye einingar og aktivitetar frå dei originale filene.',
     done: 'Importerte {added_devices} einingar, {added_activities} aktivitetar og {remote_maps} fjernkontrolloppsett.',

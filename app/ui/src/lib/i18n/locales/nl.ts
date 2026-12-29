@@ -1647,11 +1647,12 @@ const nl: Catalog = {
     mode_replace: 'Vervangen',
     mode_merge: 'Samenvoegen',
     mode_replace_hint:
-      'Vervangt bestaande apparaten, activiteiten en toegewezen afstandsbedieningsslots door de originele back-up.',
+      'Vervangt de apparaten, activiteiten en toetsindelingen van de Hub door de originele back-up. Home Assistant-apparaten blijven.',
     mode_merge_hint:
       'Behoudt bestaande apparaten en activiteiten en voegt alleen nieuwe uit de originele back-up toe.',
     choose_files: 'Kies originele JSON-bestanden',
     selected_files: 'Geselecteerde originele JSON-bestanden',
+    duplicate_files: 'Van elke soort wordt één bestand gebruikt. Niet gebruikt: {files}',
     ignored_files: 'Niet-herkende bestanden overgeslagen: {files}',
     need_devices: 'DeviceList.json is vereist om te importeren.',
     kind_devices: 'Apparaten',
@@ -1662,7 +1663,7 @@ const nl: Catalog = {
     import_button: 'Originele back-up importeren',
     confirm_title: 'Originele back-up importeren?',
     confirm_replace:
-      'Dit vervangt de huidige apparaten, activiteiten en toegewezen afstandsbedieningsslots op de Hub.',
+      'Dit vervangt de apparaten, activiteiten en toetsindelingen van de Hub, ook die van Bluetooth-afstandsbedieningen en de webafstandsbediening. Home Assistant-apparaten blijven. Dit is niet ongedaan te maken: download eerst een back-up van de Hub.',
     confirm_merge:
       'Dit behoudt bestaande items en voegt nieuwe apparaten en activiteiten uit de originele bestanden toe.',
     done: '{added_devices} apparaten, {added_activities} activiteiten en {remote_maps} afstandsbedieningsindeling(en) geïmporteerd.',

@@ -6632,6 +6632,56 @@ paths:
         '200': {description: "{ok: true, bundle: {...}}"}
         '400': {description: Not an encrypted Harmony-NG backup}
         '422': {description: Wrong passphrase, or the file was changed}
+  /api/backup/import-stock:
+    post:
+      tags:
+        - Backup & Restore
+      summary: Import the JSON files of a stock Logitech Hub
+      description: |
+        Converts the stock files into devices, activities, remote maps and the time zone, which run at
+        once (docs/API.md 9.4). Admin role only; body up to 2 MB. replace removes the Hub's own
+        activities, devices and remote maps, but keeps the Home Assistant devices; merge keeps
+        everything and adds what is new, by name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: {type: string, enum: [replace, merge], default: replace}
+                device_list: {type: object, description: DeviceList.json}
+                activity_list: {type: object, description: "ActivityList.json; without it no activities and no remote maps"}
+                map_list: {type: object, description: MapList.json}
+                context: {type: object, description: "Context.json, for the time zone"}
+              required: [device_list]
+      responses:
+        '200':
+          description: Imported. warnings names what was left out or changed.
+          content:
+            application/json:
+              example:
+                ok: true
+                mode: merge
+                devices: 5
+                activities: 3
+                added_devices: 2
+                added_activities: 1
+                skipped_devices: 3
+                skipped_activities: 2
+                remote_maps: 2
+                timezone: Europe/Rome
+                dropped_commands: 1
+                warnings: []
+        '400':
+          description: A file is missing or not valid, or has no devices; nothing was changed
+        '409':
+          description: 'Another import or export is still running, or "catalog being applied" (docs/API.md 12.1)'
+        '413':
+          description: Body over 2 MB, devices or activities of 1 MB or more, or a remote map of 256 KB or more; nothing was changed
+        '500':
+          description: Out of memory, or a file could not be written
+
   /import:
     post:
       tags:

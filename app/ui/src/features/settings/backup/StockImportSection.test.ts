@@ -79,4 +79,19 @@ describe('StockImportSection', () => {
     expect(await screen.findByText('DeviceList.json is required to import.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import stock backup' })).toBeDisabled();
   });
+
+  it('names a second file of the same kind, which is not used', async () => {
+    render(StockImportSection, { http: mockHubHttp(async () => ({}), vi.fn()) });
+    const list = (name: string, count: number): File =>
+      new File([JSON.stringify({ DevicesWithFeatures: Array(count).fill({}) })], name);
+    await userEvent.upload(screen.getByLabelText('Choose stock JSON files'), [
+      list('DeviceList.json', 2),
+      list('OtherList.json', 1),
+    ]);
+
+    expect(
+      await screen.findByText('Only one file of each kind is used. Not used: OtherList.json'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('DeviceList.json')).toBeInTheDocument();
+  });
 });

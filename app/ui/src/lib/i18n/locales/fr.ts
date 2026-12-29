@@ -1658,11 +1658,12 @@ const fr: Catalog = {
     mode_replace: 'Remplacer',
     mode_merge: 'Fusionner',
     mode_replace_hint:
-      'Remplace les appareils, activités et emplacements de télécommande associés par la sauvegarde d’origine.',
+      'Remplace les appareils, les activités et les affectations de touches du Hub par la sauvegarde d’origine. Les appareils Home Assistant restent.',
     mode_merge_hint:
       'Conserve les appareils et activités existants et ajoute uniquement les nouveaux depuis la sauvegarde d’origine.',
     choose_files: 'Choisir les fichiers JSON d’origine',
     selected_files: 'Fichiers JSON d’origine sélectionnés',
+    duplicate_files: 'Un seul fichier de chaque type est utilisé. Non utilisés : {files}',
     ignored_files: 'Fichiers non reconnus ignorés : {files}',
     need_devices: 'DeviceList.json est requis pour importer.',
     kind_devices: 'Appareils',
@@ -1673,7 +1674,7 @@ const fr: Catalog = {
     import_button: 'Importer la sauvegarde d’origine',
     confirm_title: 'Importer la sauvegarde d’origine ?',
     confirm_replace:
-      'Cela remplace les appareils, activités et emplacements de télécommande actuels du Hub.',
+      'Cela remplace les appareils, les activités et les affectations de touches du Hub, y compris celles des télécommandes Bluetooth et de la télécommande web. Les appareils Home Assistant restent. C’est irréversible : téléchargez d’abord une sauvegarde du Hub.',
     confirm_merge:
       'Cela conserve les éléments existants et ajoute les nouveaux appareils et activités des fichiers d’origine.',
     done: '{added_devices} appareils, {added_activities} activités et {remote_maps} configuration(s) de télécommande importés.',

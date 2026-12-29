@@ -1616,11 +1616,12 @@ const en = {
     mode_replace: 'Replace',
     mode_merge: 'Merge',
     mode_replace_hint:
-      'Replaces existing devices, activities and mapped remote slots with the stock backup.',
+      'Replaces the devices, activities and remote maps of the Hub with the stock backup. Home Assistant devices stay.',
     mode_merge_hint:
       'Keeps existing devices and activities and adds only new ones from the stock backup.',
     choose_files: 'Choose stock JSON files',
     selected_files: 'Selected stock JSON files',
+    duplicate_files: 'Only one file of each kind is used. Not used: {files}',
     ignored_files: 'Unrecognized files skipped: {files}',
     need_devices: 'DeviceList.json is required to import.',
     kind_devices: 'Devices',
@@ -1630,7 +1631,8 @@ const en = {
     no_timezone: 'No time zone',
     import_button: 'Import stock backup',
     confirm_title: 'Import stock backup?',
-    confirm_replace: 'This replaces the Hub’s current devices, activities and mapped remote slots.',
+    confirm_replace:
+      'This replaces the Hub’s devices, activities and remote maps, also those of Bluetooth remotes and the web remote. Home Assistant devices stay. There is no undo: download a backup of the Hub first.',
     confirm_merge:
       'This keeps existing items and adds new devices and activities from the stock files.',
     done: 'Imported {added_devices} devices, {added_activities} activities and {remote_maps} remote map(s).',
