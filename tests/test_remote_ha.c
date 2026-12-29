@@ -20,6 +20,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include "cmd_control.h"
 #include "remote/remote_state.h"
 #include "remote/remote_config.h"
 #include "remote/remote_rf.h"
@@ -1017,6 +1018,8 @@ static void test_climate(void) {
 
 /* ---- a plugin's sliders and selects ---- */
 
+static const char *s_louvre_range = "0 90 15 °"; /* of the plugin device's slider without a state */
+
 /* A TV, a plugin device with its commands in the Hub's order, and a lamp of Home Assistant */
 static void push_plugin(void) {
     uint8_t p[25] = {0, 9, 40};
@@ -1043,7 +1046,7 @@ static void push_plugin(void) {
     hub_frame(RF_MSG_HA_DEVICE, p);
     hub_text(RF_HA_TEXT_GROUP, 2, 0, 0, "light");
     hub_text(RF_HA_TEXT_RANGE, 1, 1, 0, "16 30 0.5 °C");
-    hub_text(RF_HA_TEXT_RANGE, 1, 4, 0, "0 90 15 °");
+    hub_text(RF_HA_TEXT_RANGE, 1, 4, 0, s_louvre_range);
     hub_text(RF_HA_TEXT_OPTION, 1, 2, 0, "Auto");
     hub_text(RF_HA_TEXT_OPTION, 1, 2, 1, "Cool");
     memset(p, 0, sizeof(p));
@@ -1130,6 +1133,38 @@ static void must_draw(const char *text) {
     assert(!"not drawn");
 }
 
+/* Beside a slider stands the value the plugin gets (cmd_control_slider_value() on the Hub), wherever the
+ * finger is on the track */
+static void test_plugin_slider_values(void) {
+    static const cmd_control_t k_sliders[] = { /* some end between two steps, some have fractions */
+        { .min = 0, .max = 90, .step = 15 }, { .min = 0, .max = 100, .step = 7 }, { .min = 16, .max = 30, .step = 4 },
+        { .min = 5, .max = 35, .step = 0.1 }, { .min = 16, .max = 30, .step = 0.5 }, { .min = -20, .max = 5, .step = 0.3 },
+        { .min = 0, .max = 100, .step = 40 }, { .min = 0, .max = 8, .step = 0.25 },
+    };
+    for (size_t k = 0; k < sizeof(k_sliders) / sizeof(k_sliders[0]); k++) {
+        const cmd_control_t *slider = &k_sliders[k];
+        char range[64];
+        snprintf(range, sizeof(range), "%g %g %g h", slider->min, slider->max, slider->step);
+        s_louvre_range = range;
+        push_plugin();
+        int other = 0;
+        for (int at = 0; at <= RF_HA_SLIDER_SCALE; at++) {
+            char text[32];
+            double sent, exact = slider->min + at / (double)RF_HA_SLIDER_SCALE * (slider->max - slider->min);
+            if (at == RF_HA_SLIDER_SCALE) exact = slider->max;
+            assert(cmd_control_slider_value(slider, exact, &sent) && remote_ha_unit_text(1, 4, at, text, sizeof(text)));
+            double off = strtod(text, NULL) - sent;
+            if (off < 0.001 && off > -0.001) continue;
+            if (other++ == 0) printf("    drawn: %s at %d: \"%s\", sent %g\n", range, at, text, sent);
+        }
+        fflush(stdout);
+        assert(other == 0);
+    }
+    s_louvre_range = "0 90 15 °";
+    push_plugin();
+    puts("PASS: the value beside a slider is the one the plugin gets, at all 1001 places of 8 ranges");
+}
+
 static void test_plugin_page(void) {
     push_plugin();
     hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){0});
@@ -1147,10 +1182,15 @@ static void test_plugin_page(void) {
     must_draw("~21.5 °C");
     must_draw("Target Temp");
     must_draw("Fan Speed: ~50%");
+    assert(drawn("50%") < 0); /* only beside the name */
     assert(s_drawn_col[drawn("~21.5 °C")] == RGB_WHITE);
     render_whole_page();
     must_draw("Mode: ~Cool");
     must_draw("Power On");
+    /* a plain command keeps its state mark, here with a level */
+    hub_frame(RF_MSG_UI_STATE, (uint8_t[25]){g_config_version, 1, RF_UI_KIND_DEV_CMD, 1, 0, RF_UI_STATE_ON, 45});
+    render_whole_page();
+    must_draw("45%");
     hub_plugin_state(1, 393, 1, 500, 0);
     render_page();
     must_draw("21.5 °C");
@@ -2304,6 +2344,7 @@ int main(void) {
     test_own_order();
     test_plugin_tables();
     test_plugin_page();
+    test_plugin_slider_values();
 
     free(g_fb_mem);
     puts("PASS: test_remote_ha");

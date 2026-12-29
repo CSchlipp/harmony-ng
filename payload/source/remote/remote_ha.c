@@ -304,9 +304,9 @@ bool remote_ha_unit_text(int dev, int cmd_idx, int value, char *buf, size_t size
     remote_ha_range_t r;
     if (value < 0 || !slider_range(dev, cmd_idx, &r)) return false;
     double width = r.high - r.low, at = width * value / RF_HA_SLIDER_SCALE;
-    double on_step = nearest(at / r.step) * r.step;
-    /* the end of the range is a step too (cmd_control_slider_value() on the Hub) */
-    if (on_step > width || width - at < at - on_step) on_step = width;
+    /* as cmd_control_slider_value() on the Hub: half way goes up, and the end of the range is a step too */
+    double on_step = nearest(at / r.step + 1e-9) * r.step;
+    if (on_step > width || width - at <= at - on_step + r.step * 1e-9) on_step = width;
     remote_ha_range_text(&r, (int)nearest(on_step * RF_HA_SLIDER_SCALE / width), buf, size);
     return true;
 }
