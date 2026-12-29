@@ -700,7 +700,7 @@ The device needs `"stateSource": "plugin"`, and the plugin reports the fields th
 - `mode` and `fan_mode` are one of the `options` of their select.
 - **A state expires.** After 90 s without a report every device of the plugin is `unknown` and its controls are drawn without a state (`docs/API.md` 13.4, rule 3). So report at least every 30 s, also when nothing changed.
 - After a restart of the Hub the state is `unknown` until the first report. A plugin that keeps its last values in `HARMONY_PLUGIN_DATA` reports them at its start.
-- An [on-demand](#on-demand-lifecycle-on_demand-true) plugin exits after each command and cannot keep a state shown. Its controls work without a state, except one: a slider with a `range`, `step` and `unit` does nothing on a touchscreen remote, because "-" and "+" need the current value. Give such a plugin plain commands as well, such as `TempUp` and `TempDown` above.
+- An [on-demand](#on-demand-lifecycle-on_demand-true) plugin exits after each command and cannot keep a state shown. Its controls work without a state, except two kinds of slider that do nothing on a touchscreen remote then: one with a `unit` whose `stateField` is `level` (the default), because "-" and "+" need the current value, and one with the `stateField` `volume`. Give a slider with a `unit` the `stateField` `none`: it then has a track to drag. For the volume add plain commands, such as `VolumeUp` and `VolumeDown`.
 
 ##### A device that never confirms
 An infrared device tells nobody what it did. Its plugin may still report what it last sent, when it marks the entry with `"assumed": true`:
@@ -712,7 +712,7 @@ An infrared device tells nobody what it did. Its plugin may still report what it
 `power` stays `unknown`, because the activity engine is meant to rely on it: somebody may have used the device's own remote. The rules are in `docs/API.md` 13.4.
 
 ##### Where the controls appear
-- **Touchscreen remote:** the device page draws them like those of a Home Assistant device: a slider with a unit as "- 21.5 °C +", a percentage as a slider, a select as a list. The device stays at its place in the device list and does not depend on the Home Assistant bridge. An assumed value has a "~" in front of it. While the state is unknown, "-" and "+" send nothing: a slider with a unit needs regular reports.
+- **Touchscreen remote:** the device page draws them like those of a Home Assistant device: a slider with a unit as "- 21.5 °C +", or with a track when its `stateField` is `none`, a percentage with a track, a select as a list. The device stays at its place in the device list and does not depend on the Home Assistant bridge. An assumed value has a "~" in front of it. While the state is unknown, "-" and "+" send nothing, and neither does a slider with `volume`: these two need regular reports.
 - **Keys, screen buttons and activity steps** send a fixed value, chosen in the web app (`docs/API.md` 12.4, "Fixed values in bindings"). A held key sends it once. When an update of the plugin no longer allows a saved value, the binding keeps it, but a press sends nothing.
 - **Web app:** its fields for that value and its web remote take the number in the slider's unit or one of the options.
 - **On a remote with older firmware,** the device page shows plain buttons. It has no value to send, so a slider or a select does nothing there. Keep plain commands for what matters most, such as `TempUp` and `TempDown` above.
