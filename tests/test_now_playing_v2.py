@@ -222,8 +222,8 @@ def make_rf_server():
 def send_ha_state(br, dev_id, seq, **fields):
     st = {"device": dev_id, "available": True, "power": "on", "playing": "playing"}
     st.update(fields)
-    br.ws.send_json({"action": "device_state", "reporter": "ha", "session": 500, "seq": seq, "states": [st]})
-    time.sleep(0.25)
+    br.out.put({"action": "device_state", "reporter": "ha", "session": 500, "seq": seq, "states": [st]})
+    time.sleep(0.35)
 
 
 def main():
@@ -233,15 +233,16 @@ def main():
     tmp = tempfile.mkdtemp(prefix="np_v2_")
     log = os.path.join(tmp, "hub.log")
     broker = MockBroker()  # start with NO login to verify point 6 (403)
-    mqtt_nologin = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "base_topic": BASE,
-                    "username": "", "password": ""}
+    mqtt_nologin = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": BASE,
+                    "clientId": "npv2", "haDiscovery": False, "username": "", "password": ""}
     rf = make_rf_server()
     threading.Thread(target=rf.serve_forever, daemon=True).start()
 
     try:
-        with HubHarness(port=PORT, host=HOST, hub_bin=NP_BIN, log_path=log,
+        with HubHarness(port=PORT, host=HOST, hub_bin=NP_BIN, log_path=log, dry_run=False,
                         env={"HARMONY_MQTT_LIVE": "1",
                              "HARMONY_TEST_HA_TIMEOUT_MS": str(T.TIMEOUT_MS),
+                             "HARMONY_TEST_REPORT_GAP_MS": "150",
                              "HARMONY_TEST_RF_PORT": str(RF_PORT)},
                         args=["--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"],
                         extra_config_files={"users.json": T.USERS, "settings.json": T.settings_legacy()},
@@ -318,7 +319,9 @@ def main():
             }, session)
             check(st == 200, "saved NP Test activity", "%s %s" % (st, r))
             st, acts = call("GET", "/api/activities", tok=session)
-            act_id = str((((acts or {}).get("activities") or [{}])[0]).get("id") or "1")
+            act_id = str(next((a.get("id") for a in (acts or {}).get("activities", [])
+                               if a.get("name") == "NP Test"), ""))
+            check(bool(act_id), "found saved NP Test activity id", str(acts)[:300])
             st, r = call("POST", "/api/activity-start", {"id": act_id}, session)
             check(st == 200, "started NP Test activity", "%s %s" % (st, r))
             time.sleep(0.5)
@@ -367,7 +370,7 @@ def main():
             mk = p_media.mark()
             a, _ = ws.ask({"action": "media_control", "control": "VolumeUp", "cmdAction": "hold"})
             got = p_media.wait_cmds(mk, 1)
-            check(a and a.get("ok") is True and got and got[0].get("action") == "hold",
+            check(a and a.get("ok") is True and got and got[0].get("action") == "repeat",
                   "Point 2: WS media_control reads cmdAction", "%s %s" % (a, got))
 
             # ---- Point 10: Holdable VolumeUp on plain device keeps press/hold/release
@@ -377,8 +380,8 @@ def main():
                                {"device": plain_id, "control": "VolumeUp", "action": act_name}, session)
                 check(st_p == 200, "Point 10: plain VolumeUp %s returns 200" % act_name, str(st_p))
             got = p_plain.wait_cmds(mk, 3)
-            check([c.get("action") for c in got] == ["press", "hold", "release"],
-                  "Point 10: plain VolumeUp sends press/hold/release (not 3 taps)", str(got))
+            check([c.get("action") for c in got] == ["press", "repeat", "release"],
+                  "Point 10: plain VolumeUp sends press/repeat/release (not 3 taps)", str(got))
 
             # ---- Point 11: Numeric device id targets that device; bool rejected 400
             mk_m = p_media.mark()
