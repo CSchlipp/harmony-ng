@@ -159,9 +159,19 @@ describe('UpdatesScreen', () => {
       group('1 · Hub').getByText(/Development build: pull request #317, commit abc1234/),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Check' }));
-    expect(http.post).toHaveBeenCalledWith('/api/update-check', {});
+    expect(http.post).toHaveBeenCalledWith('/api/update-check', {}, expect.anything());
     expect(http.get).toHaveBeenCalledWith('/api/plugins/marketplace?refresh=1', expect.anything());
     await waitFor(() => expect(appSnackbar().current?.message).toBe('No update found.'));
+  });
+
+  it('says that the check failed when the Hub could not read its update source', async () => {
+    await setup(current('4.1.0', { last_check: 1_000 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await waitFor(() =>
+      expect(appSnackbar().current?.message).toBe(
+        'The Hub could not check for updates: The update source could not be read.',
+      ),
+    );
   });
 
   it('carries on a run kept over the reload once the state it plans from is read', async () => {

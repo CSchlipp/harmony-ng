@@ -1117,6 +1117,7 @@ const en = {
       'Opens over that page when the activity is started on this remote, and closes with the activity.',
     start_app_none: 'None',
     start_app_missing: '{app} (not on this remote)',
+    action_open_app: 'Open an app',
     numpad_device: 'Number keys go to',
     numpad_device_hint:
       "A key mapped here wins; the others send the device's command of the same name.",
@@ -2812,6 +2813,7 @@ const en = {
     check: 'Check',
     found: 'Version {version} is available.',
     check_failed: 'The Hub could not check for updates: {error}',
+    source_unread: 'The update source could not be read.',
     auto_check: 'Check for updates every day',
     auto_check_hint:
       'Once a day, and a few minutes after it starts, the Hub reads one small public file from its update source to see whether a new version is out. It sends nothing about itself and installs nothing on its own.',

@@ -88,7 +88,7 @@
   interface Props extends ScreenProps {
     http?: Pick<HubHttpClient, 'get' | 'post' | 'baseUrl'>;
     hub?: Pick<HubStore, 'rfStatus' | 'configChanged' | 'staleFiles' | 'markFresh'> &
-      Partial<Pick<HubStore, 'lastButton' | 'btStatus'>>;
+      Partial<Pick<HubStore, 'lastButton' | 'btStatus' | 'snapshot'>>;
     inventory?: Pick<InventoryStore, 'devices' | 'error' | 'follow'>;
     snackbar?: Pick<SnackbarService, 'show'>;
     loadRenderer?: typeof loadRemoteRenderer;
@@ -620,6 +620,7 @@
           {http}
           {loadRenderer}
           {apps}
+          opensApps={hub.snapshot?.hub.capabilities.includes('open_app_key') === true}
           bind:activityId
           button={hub.lastButton ?? null}
         >

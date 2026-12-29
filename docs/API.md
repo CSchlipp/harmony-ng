@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "global_sequences", "plugin_controls"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "global_sequences", "open_app_key", "plugin_controls"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -165,6 +165,7 @@ use it to decide whether an install or update fits.
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
     the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6),
     `global_sequences` (sequences over several devices and the `sequenceId` of a binding, 5.6),
+    `open_app_key` (a key bound to `open_app` opens an app on its remote, 7.6),
     `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
     `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
     `docs/PLUGINS.md`), `backup_secrets` (exports leave the
@@ -5123,6 +5124,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
 - **Remote Model Awareness**: Mappings apply to any paired remote in that slot: a Harmony touchscreen remote (Elite, Ultimate), Harmony Companion, or Harmony Smart Control.
 - **Which mapping a key uses**: the running activity's entry under `activities`. A key that activity does not map, or any key while nothing runs, uses the `"-1"` entry, then `"default"`, then the map's only activity when the map has exactly one. With several activities and neither `"-1"` nor `"default"`, the key is not sent. The "only activity" counts the non-empty entries in the map. A `"-1"` or `"default"` entry, or a key binding, that is not an object (`null` in a hand-edited map) binds nothing and ends the search. This also covers `activity_start` bindings: a Companion or Smart Control activity key bound in one activity's entry starts nothing from Off or from the other activities; put keys meant for every activity and for Off under `"-1"`. `PowerOffActivity` (Off) is looked up the same way on the remotes that send it (Companion, Smart Control, Smart Keyboard): see Off below; a touchscreen remote ends the activity itself. A key pressed while the remote browses a device uses that device's entry under `devices`, then the device command with the button's name.
 - **Sleep timer binding**: a key, or an entry of an activity's `screen_buttons` or `favorites`, bound as `{"action": "sleep_timer"}` opens the remote's Sleep Timer screen, where the user picks a duration or Cancel (4.4a); on a remote without that screen the press does nothing. `{"action": "sleep_timer", "minutes": 30}` starts the timer for the running activity directly on the press, `"minutes": 0` cancels it. A screen button or favourite bound this way has a `label` and an `icon` like the others, and no `deviceId` or `command`.
+- **Open an app**: a key, or its `longPress` or `doublePress`, bound as `{"action": "open_app", "app": "weather"}` (capability `open_app_key`) opens that app on the remote whose key it is, as the Apps screen does, with or without an activity running. `app` is the id of an app installed there (docs/REMOTE_PLUGINS.md). Another app that runs on the remote is closed first, unless that app takes the key (`keys` in its manifest, docs/REMOTE_PLUGINS.md): then the press is the app's. The same app comes to the front. A menu, Help, the Sleep Timer screen or the Apps picker open on the remote closes. With two such keys pressed quickly, the last one counts. On a remote without apps, or one the app is not installed on, the press does nothing. For `POST /api/activity-key` such a key is `unbound` (4.12): there is no remote to show the app on. It is an action of keys, not of a screen button or favourite.
 - **Event only**: a key, or its `longPress` or `doublePress`, bound as `{"action": "event_only"}` runs nothing: the Hub only sends the `button` event (10.13). On `longPress` or `doublePress` it makes the Hub tell the presses apart, so the events carry `pressType`. A press alone gives `press` and `release` without a `pressType`, as an unbound key does, but it keeps the key from the fallback entry's binding, and `PowerOffActivity` from ending the activity. For `POST /api/activity-key` such a press is `unbound` (4.12). A screen button or favourite sends no event for it.
 - **Screen remote options of an activity** (sent only to remotes whose software reports them):
   `numpadDisabled` (true: no number pad in this activity), `startPage` (the page the remote opens
@@ -5305,8 +5307,8 @@ Copies a remote slot's button mappings, its remote settings, or both, to another
   entry has `has_screen` false, a Companion or Smart Control, has none).
 - To a destination without a screen, the mappings lose what only a screen remote uses (each
   activity's `screen_buttons`, `favorites`, `favoritesEnabled`, `favoritesIconOnly`, `navKeys`, `deviceOrder`,
-  the gesture keys `SwipeUp`..`Tap` and `icon`, the `devices` pages and the top-level
-  `deviceOrder`), and no settings are copied.
+  `startApp`, the gesture keys `SwipeUp`..`Tap` and `icon`, every press bound to `open_app`, also in
+  `layers`, the `devices` pages and the top-level `deviceOrder`), and no settings are copied.
 - A source slot without a mapping file is copied as the empty mapping `{"activities":{},"devices":{}}`. The destination slot is marked as waiting for a push (`sync_pending`, 7.1).
 - **Response `413`**: the copy would be 262144 bytes or more. The copy for a destination without a screen is printed again, compact (a number written short in the source, such as `1e9`, can come out longer). Nothing is written.
 - **Response `200 OK`**:
@@ -6887,7 +6889,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "global_sequences", "plugin_controls"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "global_sequences", "open_app_key", "plugin_controls"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},

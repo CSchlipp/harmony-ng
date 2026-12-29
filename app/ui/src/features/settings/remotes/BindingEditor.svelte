@@ -40,6 +40,7 @@
   } from './button-map';
   import { hasOwnPress, type NoneAction } from './binding-source';
   import HoldBehaviorCard from './HoldBehaviorCard.svelte';
+  import { appOptions, type RemoteApp } from './remote-apps';
   import { effectiveHoldBehavior } from '../../devices/hold-behavior';
 
   /**
@@ -59,6 +60,8 @@
     activities: Activity[];
     sequences?: readonly GlobalSequence[];
     layerNames: string[];
+    /** The apps a key can open, null when the Hub does not say or its keys open none. */
+    apps?: readonly RemoteApp[] | null;
     /**
      * The device whose page the key is on: its keys are given that device's commands only; a
      * binding from elsewhere is shown as it is until it is changed.
@@ -87,6 +90,7 @@
     activities,
     sequences = [],
     layerNames,
+    apps = null,
     fixedDevice,
     anyDevice = false,
     inherited,
@@ -118,7 +122,7 @@
   const noneLabel = $derived.by(() => {
     if (stage === 'short' && pressDefault) return pressDefault;
     if (!overrides || !hasOwnPress(inherited)) return t('remotes.action_none');
-    const binding = summarizeBinding(inherited, { activities, devices, sequences });
+    const binding = summarizeBinding(inherited, { activities, devices, sequences, apps });
     return t('remote_map.action_nothing_override', { binding });
   });
   /** A device page's keys are given commands; another action stays in the list while it is set. */
@@ -140,6 +144,9 @@
             { value: 'sleep_timer', label: t('remotes.action_sleep_timer') },
             { value: 'layer_toggle', label: t('remotes.action_layer_toggle') },
           ]),
+      ...(!screenItem && (apps?.length || form.action === 'open_app')
+        ? [{ value: 'open_app', label: t('remote_map.action_open_app') }]
+        : []),
       ...(form.action === 'script'
         ? [{ value: 'script', label: t('remote_map.action_script') }]
         : []),
@@ -147,7 +154,11 @@
   );
 
   function formAt(of: RemoteKeyBinding, at: StageKey) {
-    const fields = formFor(of, at, devices, activities);
+    const read = formFor(of, at, devices, activities);
+    const fields = {
+      ...read,
+      app: read.action === 'open_app' ? read.app : (apps?.[0]?.id ?? ''),
+    };
     if (fixedDevice === null || stageTarget(of, at)?.command) return fields;
     const first = firstOffered(deviceById(devices, fixedDevice));
     return { ...fields, deviceId: fixedDevice, commandIndex: first < 0 ? '' : String(first) };
@@ -324,6 +335,12 @@
         min={0}
         max={SLEEP_TIMER_MAX_MINUTES}
         bind:value={form.sleepMinutes}
+      />
+    {:else if form.action === 'open_app'}
+      <SelectField
+        label={t('remote_map.start_app')}
+        bind:value={form.app}
+        options={appOptions(apps, form.app)}
       />
     {:else if form.action === 'layer_toggle'}
       <SelectField

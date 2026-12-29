@@ -1217,6 +1217,8 @@ static void lookup_hard_key_disambig_info_at(uint8_t slot, const char *button_na
     if (out_double_ms) *out_double_ms = dms;
 }
 
+static rf_open_app_cb_t s_open_app_cb;
+
 static int binding_has_explicit_short(const cJSON *b) {
     if (!b || !cJSON_IsObject(b)) return 0;
     const cJSON *ja = cJSON_GetObjectItemCaseSensitive(b, "action");
@@ -1390,6 +1392,7 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
     char seq_id_buf[64] = {0};
     char value_buf[RF_VALUE_MAX] = {0};
     char numpad_dev[64] = {0};
+    char app_buf[RF_PLUGIN_ID_MAX + 1] = {0};
     int sleep_minutes = -1;
     int layer_on = 0, layer_turned = 0;
 
@@ -1458,6 +1461,9 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
             snprintf(target_act_id_buf, sizeof(target_act_id_buf), "%s", dev_id_buf);
         }
         sleep_minutes = rf_sleep_binding_minutes(btn_cfg);
+        cJSON *j_app = cJSON_GetObjectItemCaseSensitive(btn_cfg, "app");
+        if (cJSON_IsString(j_app) && rf_plugin_id_valid(j_app->valuestring))
+            snprintf(app_buf, sizeof(app_buf), "%s", j_app->valuestring);
     }
     if (stage == KD_STAGE_SHORT && numpad_dev[0] && cmd_buf[0]) {
         snprintf(dev_id_buf, sizeof(dev_id_buf), "%s", numpad_dev);
@@ -1538,6 +1544,9 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
         } else {
             printf("[*] RF Dispatch: %s opens the Sleep Timer screen on remotes that have it\n", button_name);
         }
+    } else if (is_press && strcmp(act_type_buf, "open_app") == 0) {
+        /* on the remote whose key it is: a client's press (res) has no screen to show it on */
+        if (!res && app_buf[0] && s_open_app_cb) s_open_app_cb(slot, app_buf);
     } else if (layer_turned > 0 && res) {
         res->kind = RF_KEY_LAYER;
     } else if (layer_turned < 0 && res) {
@@ -1901,6 +1910,8 @@ emit_screen:
         api->switching = 1;
     }
 }
+
+void rf_keymap_on_open_app(rf_open_app_cb_t cb) { s_open_app_cb = cb; }
 
 static rf_long_press_cb_t s_long_press_cb;
 void rf_keymap_on_long_press(rf_long_press_cb_t cb) { s_long_press_cb = cb; }
