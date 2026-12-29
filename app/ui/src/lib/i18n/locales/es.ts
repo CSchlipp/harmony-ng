@@ -1613,7 +1613,8 @@ const es: Catalog = {
     problem_invalid: 'El Hub lo rechazaría: {section} no es válido.',
     restore_button: 'Restaurar',
     migration_title: 'La copia supera los límites del Hub',
-    migration_message: 'No se ha cambiado nada. ¿Recortar los elementos siguientes para ajustar y restaurar?',
+    migration_message:
+      'No se ha cambiado nada. ¿Recortar los elementos siguientes para ajustar y restaurar?',
     migration_item: '{name}: {actual} en la copia, límite {limit}',
     migration_confirm: 'Recortar y restaurar',
     confirm_title: '¿Restaurar {type}?',

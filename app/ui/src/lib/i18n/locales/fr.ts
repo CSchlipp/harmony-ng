@@ -1629,7 +1629,8 @@ const fr: Catalog = {
     problem_invalid: 'Le Hub le refuserait : {section} n’est pas valide.',
     restore_button: 'Restaurer',
     migration_title: 'La sauvegarde dépasse les limites du Hub',
-    migration_message: 'Rien n’a été modifié. Réduire les éléments ci-dessous pour les adapter et restaurer ?',
+    migration_message:
+      'Rien n’a été modifié. Réduire les éléments ci-dessous pour les adapter et restaurer ?',
     migration_item: '{name} : {actual} dans la sauvegarde, limite {limit}',
     migration_confirm: 'Réduire et restaurer',
     confirm_title: 'Restaurer : {type} ?',

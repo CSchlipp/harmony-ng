@@ -1610,7 +1610,8 @@ const it: Catalog = {
     problem_invalid: 'L’Hub lo rifiuterebbe: {section} non è valido.',
     restore_button: 'Ripristina',
     migration_title: 'Il backup supera i limiti dell’Hub',
-    migration_message: 'Non è stato modificato nulla. Ridurre gli elementi seguenti per adattarli e ripristinare?',
+    migration_message:
+      'Non è stato modificato nulla. Ridurre gli elementi seguenti per adattarli e ripristinare?',
     migration_item: '{name}: {actual} nel backup, limite {limit}',
     migration_confirm: 'Riduci e ripristina',
     confirm_title: 'Ripristinare {type}?',

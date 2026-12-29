@@ -1639,7 +1639,8 @@ const de: Catalog = {
     problem_invalid: 'Der Hub würde sie ablehnen: {section} ist ungültig.',
     restore_button: 'Wiederherstellen',
     migration_title: 'Sicherung überschreitet Hub-Limits',
-    migration_message: 'Es wurde nichts geändert. Die folgenden Einträge kürzen und wiederherstellen?',
+    migration_message:
+      'Es wurde nichts geändert. Die folgenden Einträge kürzen und wiederherstellen?',
     migration_item: '{name}: {actual} in der Sicherung, Limit {limit}',
     migration_confirm: 'Kürzen und wiederherstellen',
     confirm_title: '{type} wiederherstellen?',

@@ -661,6 +661,7 @@ static void *config_push_once(void *arg) {
         char dev_ids[RF_MAX_DEVICES][8];  /* deviceIds, matched to the device list in section 3a */
         int dev_id_count;
     } acts[RF_MAX_ACTIVITIES];
+    memset(acts, 0, sizeof(acts));
     int act_count = 0;
 
     FILE *fa = fopen("/data/harmony/config/activities.json", "r");

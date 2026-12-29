@@ -285,7 +285,7 @@
 #define RPKG_MAX_FILES                   160
 #endif
 #ifndef RPKG_MAX_UNPACKED
-#define RPKG_MAX_UNPACKED                (8 * 1024 * 1024)
+#define RPKG_MAX_UNPACKED                (8u * 1024u * 1024u)
 #endif
 #ifndef RPKG_MAX_DEPTH
 #define RPKG_MAX_DEPTH                   4
@@ -312,10 +312,10 @@
 #define RPKG_PLUGINS_MAX                 8
 #endif
 #ifndef RPLUGIN_DATA_RESERVE
-#define RPLUGIN_DATA_RESERVE             (4 * 1024 * 1024)
+#define RPLUGIN_DATA_RESERVE             (4u * 1024u * 1024u)
 #endif
 #ifndef RPLUGIN_TMP_RESERVE
-#define RPLUGIN_TMP_RESERVE              (2 * 1024 * 1024)
+#define RPLUGIN_TMP_RESERVE              (2u * 1024u * 1024u)
 #endif
 
 /* ============================================================================
@@ -488,7 +488,7 @@
 #define GIST_MANUAL_MAX                  10
 #endif
 #ifndef IR_TABLES_MAX_BYTES
-#define IR_TABLES_MAX_BYTES              (256 * 1024)
+#define IR_TABLES_MAX_BYTES              (256u * 1024u)
 #endif
 #ifndef IR_TABLES_MAX_BYTES_LARGE
 #define IR_TABLES_MAX_BYTES_LARGE        (2 * 1024 * 1024)

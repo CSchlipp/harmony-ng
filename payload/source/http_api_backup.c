@@ -1275,8 +1275,14 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             }
             if (refused) {
                 char msg[sizeof(g_import_refusal) + 64];
-                if (refused_large)
-                    snprintf(msg, sizeof(msg), "Import refused, nothing was changed: '%s' exceeds the Hub's size limit", refused);
+                if (refused_large) {
+                    if (refused_large == 2)
+                        snprintf(msg, sizeof(msg), "Import refused, nothing was changed: '%s' would take %zu KB or more, "
+                                 "more than the Hub can read back", refused, lim.remote_map_file_max / 1024);
+                    else
+                        snprintf(msg, sizeof(msg), "Import refused, nothing was changed: '%s' would take %zu MB or more, "
+                                 "more than the Hub can read back", refused, (lim.config_file_max_bytes + 999999) / 1000000);
+                }
                 else if (g_import_refusal[0])
                     snprintf(msg, sizeof(msg), "Import refused, nothing was changed: %s", g_import_refusal);
                 else

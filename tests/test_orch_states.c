@@ -55,8 +55,10 @@ int config_sync_input(const char *id, const char *set, char current[64]) { (void
 /* activity B has a device "box", A a device "tv" */
 int load_activity_inventory(struct activity_inventory *inv) {
     static const char *const ids[2][2] = {{"A", "tv"}, {"B", "box"}};
+    inv->items = calloc(2, sizeof(*inv->items));
     for (int i = 0; i < 2; i++) {
         snprintf(inv->items[i].id, sizeof(inv->items[i].id), "%s", ids[i][0]);
+        inv->items[i].device_ids = calloc(1, sizeof(*inv->items[i].device_ids));
         snprintf(inv->items[i].device_ids[0], sizeof(inv->items[i].device_ids[0]), "%s", ids[i][1]);
         inv->items[i].device_count = 1;
     }
