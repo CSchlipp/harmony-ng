@@ -56,7 +56,7 @@ The number is the section of API.md.
 | 1.2 Status | `test_status.py`, `test_boot_time.py`, `test_openapi.py` | asserted | |
 | 1.3 System information | `test_status.py`, `test_log_levels_api.py` | partly | memory, load and flash figures are not compared with a source |
 | 1.4 Disk space | `test_hub_route_checks.py` | partly | the figures |
-| 1.4a Limits | `test_harmony_limits.c`, `test_migration_limits.py`, `test_usb_boot.py` | partly | the figures of a storage over 1 GiB |
+| 1.4a Limits | `test_harmony_limits.c`, `test_migration_limits.py` | partly | the figures of a storage over 1 GiB |
 | 1.5 Network status, USB storage, kernel packages | `test_network_status_limit.py`, `test_usb_storage.py`, `test_kernel_packages.py` | asserted | |
 | 1.6 Background services | `test_bt_api_checks.py` | partly | turning the RF service off and on (`/api/services/rf-toggle`) |
 | 1.7 Logs | `test_log_levels_api.py`, `test_hub_log.c`, `test_init_log_cap.py` | asserted | |
