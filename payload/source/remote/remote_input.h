@@ -10,6 +10,8 @@ extern "C" {
 /* While a key that goes to the Hub is down, a hold frame follows the press after this long and
  * then at this rate (the stock remote's timing) */
 #define KEY_HOLD_INTERVAL_MS 300
+#define KEY_HOLD_FIRST_MS  350
+#define KEY_HOLD_REPEAT_MS 140
 
 extern uint16_t g_held_rf_code;
 extern pthread_mutex_t g_repeat_mutex;
