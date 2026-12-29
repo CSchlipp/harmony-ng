@@ -258,6 +258,13 @@ def main():
             admin_tok = r.get("token") if isinstance(r, dict) else None
             check(bool(session and admin_tok), "session and admin token", str(r))
 
+            # Trigger meta_load() for plugins installed after boot, then stop them so the
+            # 10 s watchdog never removes the fake Unix sockets.
+            for pid in (PID_MEDIA, PID_PLAIN):
+                call("POST", "/api/plugins/action", {"id": pid, "action": "enable"}, session)
+                st_sp, r_sp = call("POST", "/api/plugins/action", {"id": pid, "action": "stop"}, session)
+                check(st_sp == 200, "loaded and stopped plugin %s" % pid, "%s %s" % (st_sp, r_sp))
+
             # Capability check
             st, status = call("GET", "/api/status", tok=session)
             caps = (status or {}).get("capabilities", [])
@@ -324,9 +331,15 @@ def main():
             check(bool(act_id), "found saved NP Test activity id", str(acts)[:300])
             st, r = call("POST", "/api/activity-start", {"id": act_id}, session)
             check(st == 200, "started NP Test activity", "%s %s" % (st, r))
-            time.sleep(0.5)
+            # Wait for the FSM thread to publish the running activity.
+            end_act = time.time() + 5.0
+            while time.time() < end_act:
+                st_w, np_w = call("GET", "/api/media/now-playing", tok=session)
+                if st_w == 200 and (np_w or {}).get("activity") == act_id:
+                    break
+                time.sleep(0.1)
 
-            # Report media_source plugin state
+            # Report media_source plugin state and wait for device_state to ingest it.
             p_media.send_state(1, {
                 "device": media_id, "available": True, "power": "on",
                 "volume": 0.4, "muted": False,
@@ -336,10 +349,15 @@ def main():
                 "controls": ["Play", "Pause", "PlayPause", "Stop", "Next", "SeekTo",
                              "VolumeUp", "VolumeDown", "Mute"],
             })
-            time.sleep(0.35)
+            npj = None
+            end_np = time.time() + 3.0
+            while time.time() < end_np:
+                st, npj = call("GET", "/api/media/now-playing", tok=session)
+                if st == 200 and (npj or {}).get("device") == media_id:
+                    break
+                time.sleep(0.1)
 
             # ---- Point 5: GET /api/media/now-playing full contract format
-            st, npj = call("GET", "/api/media/now-playing", tok=session)
             state_obj = (npj or {}).get("state") or {}
             check(st == 200 and npj.get("ok") is True and npj.get("activity") == act_id
                   and npj.get("device") == media_id and isinstance(npj.get("position"), int)
