@@ -1245,7 +1245,23 @@ void *api_server_worker(void *arg) {
                             int touch_sens = (jts && jts->valueint >= 1 && jts->valueint <= 3) ? jts->valueint : 2;
                             int remote_mode = 0;
                             int btn_backlight = (jbb && jbb->valueint >= 0 && jbb->valueint <= 2) ? jbb->valueint : 2;
+                            char path[64];
+                            snprintf(path, sizeof(path), "/data/harmony/remote_slot%d_config.json", slot);
+
+                            /* Read existing config to compute diff for pending push banner if push fails */
+                            char old_cfg[4096] = {0};
+                            FILE *cur_f = fopen(path, "r");
+                            if (cur_f) {
+                                size_t cr = fread(old_cfg, 1, sizeof(old_cfg) - 1, cur_f);
+                                old_cfg[cr] = '\0';
+                                fclose(cur_f);
+                            }
+
+                            /* A client that does not know the key level leaves it out: the stored one stays */
+                            cJSON *old_root = jbbl ? NULL : cJSON_Parse(old_cfg);
+                            if (!jbbl) jbbl = cJSON_GetObjectItem(old_root, "btnBacklightLevel");
                             int btn_backlight_level = (jbbl && jbbl->valueint >= 1 && jbbl->valueint <= 5) ? jbbl->valueint : 5;
+                            cJSON_Delete(old_root);
                             int night_start = (jns && jns->valueint >= 0 && jns->valueint <= 23) ? jns->valueint : 22;
                             int night_end = (jne && jne->valueint >= 0 && jne->valueint <= 23) ? jne->valueint : 7;
                             int usbeth = (jue && (cJSON_IsTrue(jue) || (cJSON_IsNumber(jue) && jue->valueint != 0))) ? 1 : 0;
@@ -1327,18 +1343,6 @@ void *api_server_worker(void *arg) {
                             if (legacy_rc < 0) cJSON_AddBoolToObject(norm, "physicalNavEnabled", 1);
                             /* a request that names the switch decided it: false turns a kept one off */
                             if (!jpn) rf_nav_keep_legacy_switch(slot, norm);
-
-                            char path[64];
-                            snprintf(path, sizeof(path), "/data/harmony/remote_slot%d_config.json", slot);
-
-                            /* Read existing config to compute diff for pending push banner if push fails */
-                            char old_cfg[4096] = {0};
-                            FILE *cur_f = fopen(path, "r");
-                            if (cur_f) {
-                                size_t cr = fread(old_cfg, 1, sizeof(old_cfg) - 1, cur_f);
-                                old_cfg[cr] = '\0';
-                                fclose(cur_f);
-                            }
 
                             char *norm_str = cJSON_Print(norm);
                             if (norm_str) {

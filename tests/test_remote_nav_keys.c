@@ -171,6 +171,21 @@ int main(void) {
             if (n >= (ssize_t)sizeof(rf_frame_t) && b->msg_type == RF_MSG_REMOTE_CONFIG_BACKUP) got = b->payload[22];
         }
         CHECK(got == RF_NAV_KEYS_PER_ACTIVITY, "the settings backup reports mode 2");
+        /* payload[23] against a fixed number, so a wrong mask or shift in rf_proto.h fails here */
+        g_font_size = RF_FONT_LARGE;
+        g_numpad_enabled = false;
+        g_key_ack_enabled = true;
+        g_btn_backlight_level = 3;
+        send_remote_config_backup_rf();
+        got = -1;
+        while ((n = read(p[0], r, sizeof(r))) > 0) {
+            rf_frame_t *b = (rf_frame_t *)r;
+            if (n >= (ssize_t)sizeof(rf_frame_t) && b->msg_type == RF_MSG_REMOTE_CONFIG_BACKUP) got = b->payload[23];
+        }
+        CHECK(got == 0x3D, "the settings backup's payload[23]: Large, number pad off, Key ACK on, key level 3");
+        g_font_size = RF_FONT_NORMAL;
+        g_numpad_enabled = true;
+        g_key_ack_enabled = false;
         sp[23] = RF_NAV_KEYS_NONE;
         rf_build_frame(&f, 1, RF_MSG_SETTINGS_PUSH, seq++, RF_FLAG_ACK_REQ, sp, 25);
         handle_hub_frame_remote(&f);

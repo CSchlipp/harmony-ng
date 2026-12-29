@@ -4965,7 +4965,7 @@ every setting each time.
   - Values used for a setting that is left out (and, where a range is given, for a value outside
     it): `brightness` 2, `timeout` 10 (seconds; a given value is kept within 5 to 600),
     `touchEnabled` false, `capButtonsEnabled` true, `gyroEnabled` true,
-    `btnBacklight` 2 (0 to 2), `btnBacklightLevel` 5 (1 to 5), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
+    `btnBacklight` 2 (0 to 2), `btnBacklightLevel` 5 (1 to 5; left out, the stored level stays), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
     139, `navToggleMode` 1, `confirmActivity` false, `touchSensitivity` 2 (1 to 3), `usbEth` false.
   - More settings: `noScreen`, `debugLogging` (older name `powerDebug`), `language` (`en`, `de`,
     `fr`, `nl`, `es`, `it`, `he`, or the number 0 to 6), `theme` (`classic`, `dark`, `light`,

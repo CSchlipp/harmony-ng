@@ -82,7 +82,7 @@ static int settings_cat_h(int n) {
 #define SETTINGS_UPDATE_INFO_Y (SETTINGS_LIST_Y + 5)
 #define SETTINGS_UPDATE_INFO_H 36
 
-/* Five to seven whole rows. Leave one pixel between neighbours and a little
+/* Five to eight whole rows. Leave one pixel between neighbours and a little
  * more at the group boundaries. Theme has three pairs (choice, colours,
  * times). System groups pairing, logging and the clock above restart and reset. */
 #define SETTINGS_GROUP_GAP 6

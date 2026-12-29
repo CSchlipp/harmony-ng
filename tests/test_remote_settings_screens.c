@@ -393,6 +393,15 @@ int main(void) {
     }
     g_theme.glass_controls = original;
 
+    g_btn_backlight_level = 4;
+    g_settings_subview = SETTINGS_VIEW_DISPLAY;
+    __real_execute_settings_action(SETTINGS_DISPLAY_KEYS_LEVEL);
+    int after_4 = g_btn_backlight_level;
+    __real_execute_settings_action(SETTINGS_DISPLAY_KEYS_LEVEL);
+    if (after_4 != 5 || g_btn_backlight_level != 1) {
+        printf("[-] Key Backlight Level: taps from 4 gave %d and %d, not 5 and 1\n", after_4, g_btn_backlight_level);
+        s_fail = 1;
+    }
     s_pass_actions = true;
     snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "%s", "usb");
     for (int paired = 0; paired <= 1; paired++) {
