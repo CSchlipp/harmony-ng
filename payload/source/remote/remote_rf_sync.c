@@ -886,20 +886,24 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             if (ui_opts) {
                 g_numpad_enabled = (f->payload[24] & RF_SET_NUMPAD_DISABLED) == 0;
                 g_key_ack_enabled = (f->payload[24] & RF_SET_KEY_ACK_ENABLED) != 0;
+                int new_kbl = (f->payload[24] & RF_SET_KEY_BL_MASK) >> RF_SET_KEY_BL_SHIFT;
+                if (new_kbl >= 1 && new_kbl <= 5) g_btn_backlight_level = new_kbl;
             }
 
             if (g_no_screen_mode) {
                 set_backlight_level(0);
+                update_btn_backlight(false);
                 g_screen_on = false;
             } else if (g_screen_on) {
                 /* Keep screen state during silent background syncs; new brightness applies on wake. */
                 set_backlight_level(g_brightness_val);
+                update_btn_backlight(true);
             }
             save_settings_conf();
-            printf("[*] Settings push: bright=%d touch=%d cap=%d gyro=%d timeout=%d confirm=%d sens=%d bl=%d night=%02d-%02d no_screen=%d pwrdbg=%d lang=%d\n",
+            printf("[*] Settings push: bright=%d touch=%d cap=%d gyro=%d timeout=%d confirm=%d sens=%d bl=%d kbl=%d night=%02d-%02d no_screen=%d pwrdbg=%d lang=%d\n",
                    g_brightness_val, g_touch_enabled, g_cap_buttons_enabled, g_gyro_enabled, g_timeout_seconds,
                    g_confirm_activity, g_touch_sensitivity,
-                   g_btn_backlight_mode, g_night_start_hour, g_night_end_hour, g_no_screen_mode, g_power_debug, (int)g_language);
+                   g_btn_backlight_mode, g_btn_backlight_level, g_night_start_hour, g_night_end_hour, g_no_screen_mode, g_power_debug, (int)g_language);
             rf_frame_t ack;
             rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
             rf_send_frame(&ack);

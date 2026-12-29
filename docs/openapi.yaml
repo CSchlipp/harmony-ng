@@ -5101,6 +5101,7 @@ paths:
                 capButtonsEnabled: true
                 gyroEnabled: true
                 btnBacklight: 2
+                btnBacklightLevel: 5
                 nightStart: 22
                 nightEnd: 7
                 navToggleKey: 139
@@ -5147,6 +5148,7 @@ paths:
                 capButtonsEnabled: {type: boolean, default: true}
                 gyroEnabled: {type: boolean, default: true}
                 btnBacklight: {type: integer, default: 2, minimum: 0, maximum: 2}
+                btnBacklightLevel: {type: integer, default: 5, minimum: 1, maximum: 5}
                 nightStart: {type: integer, default: 22, minimum: 0, maximum: 23}
                 nightEnd: {type: integer, default: 7, minimum: 0, maximum: 23}
                 navToggleKey: {type: integer, default: 139}
@@ -5170,6 +5172,7 @@ paths:
               capButtonsEnabled: true
               gyroEnabled: true
               btnBacklight: 2
+              btnBacklightLevel: 5
               nightStart: 22
               nightEnd: 7
               navToggleKey: 139

@@ -256,10 +256,40 @@ int main(void) {
     int ok = 1;
     for (int i = 0; i < 5; i++) {
         memset(&f, 0, sizeof(f));
-        rf_build_settings_push_ex(&f, 1, 2, 10, 1, 1, 139, 1, 1, 2, 0, 2, 22, 7, 0, 0, 1, 0, 0, 0, 0, modes[i], 0, 1);
+        rf_build_settings_push_ex(&f, 1, 2, 10, 1, 1, 139, 1, 1, 2, 0, 2, 22, 7, 0, 0, 1, 0, 0, 0, 0, modes[i], 0, 1, 0);
         ok = ok && f.payload[23] == want[i];
     }
     CHECK(ok, "rf_build_settings_push_ex: payload[23] keeps 0..2, anything else is 0");
+
+    /* key backlight level round-trip & backward compatibility in payload[24] bits 4..6 */
+    {
+        int levels[] = {0, 1, 2, 3, 4, 5, 6, -1};
+        int want_kbl[] = {0, 1, 2, 3, 4, 5, 0, 0};
+        int kbl_ok = 1;
+        for (int i = 0; i < 8; i++) {
+            memset(&f, 0, sizeof(f));
+            rf_build_settings_push_ex(&f, 1, 2, 10, 1, 1, 139, 1, 1, 2, 0, 2, 22, 7, 0, 0, 1, 0, 0, 0, 0, 0, RF_FONT_LARGE, 0, levels[i]);
+            int got = (f.payload[24] & RF_SET_KEY_BL_MASK) >> RF_SET_KEY_BL_SHIFT;
+            kbl_ok = kbl_ok && (got == want_kbl[i]) && (f.payload[24] & RF_SET_UI_OPTS_VALID) &&
+                     ((f.payload[24] & RF_SET_FONT_MASK) == RF_FONT_LARGE) &&
+                     ((f.payload[24] & RF_SET_NUMPAD_DISABLED) != 0);
+        }
+        CHECK(kbl_ok, "rf_build_settings_push_ex: payload[24] RF_SET_KEY_BL_MASK keeps 1..5, else 0, without clobbering sibling bits");
+
+        /* backup from a remote with key backlight level 3, then older remote sending 0 */
+        uint8_t bk_kbl[25] = {0};
+        bk_kbl[0] = 2; bk_kbl[1] = 10; bk_kbl[2] = 1; bk_kbl[7] = 1; bk_kbl[9] = 2; bk_kbl[17] = 1;
+        bk_kbl[23] = (uint8_t)(3 << RF_SET_KEY_BL_SHIFT);
+        save_remote_config_backup(2, bk_kbl);
+        CHECK(file_has("/data/harmony/remote_slot2_config.json", "\"btnBacklightLevel\":3") &&
+              file_has("/data/harmony/remote_slot2_config.json", "\"btn_backlight_level\":3"),
+              "backup with key bl 3 saves btnBacklightLevel and btn_backlight_level");
+        bk_kbl[23] = 0;
+        save_remote_config_backup(2, bk_kbl);
+        CHECK(file_has("/data/harmony/remote_slot2_config.json", "\"btnBacklightLevel\":3") &&
+              file_has("/data/harmony/remote_slot2_config.json", "\"btn_backlight_level\":3"),
+              "backup with key bl 0 (older remote) keeps stored btnBacklightLevel and btn_backlight_level");
+    }
 
     /* the backup of an older remote with the switch on */
     uint8_t bk[25] = {0};

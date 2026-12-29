@@ -1649,7 +1649,7 @@ static void *config_push_once(void *arg) {
     for (int t = 0; t < num_targets; t++) {
         uint8_t target_slot = target_slots[t];
         int bright = 2, timeout = 10, touch = 1, gyro = 1, nav_key = 139, nav_mode = 1, confirm_act = 1, touch_sens = 2, remote_mode = 0;
-        int btn_backlight = 2, night_start = 22, night_end = 7, usbeth = 0, power_debug = 0;
+        int btn_backlight = 2, btn_backlight_level = 0, night_start = 22, night_end = 7, usbeth = 0, power_debug = 0;
         char spath[64];
         snprintf(spath, sizeof(spath), "/data/harmony/remote_slot%d_config.json", target_slot);
         FILE *sf = fopen(spath, "r");
@@ -1670,6 +1670,8 @@ static void *config_push_once(void *arg) {
                 cJSON *jts = cJSON_GetObjectItem(sroot, "touchSensitivity");
                 cJSON *jrm = cJSON_GetObjectItem(sroot, "remoteMode");
                 cJSON *jbb = cJSON_GetObjectItem(sroot, "btnBacklight");
+                cJSON *jbbl = cJSON_GetObjectItem(sroot, "btnBacklightLevel");
+                if (!jbbl) jbbl = cJSON_GetObjectItem(sroot, "btn_backlight_level");
                 cJSON *jns = cJSON_GetObjectItem(sroot, "nightStart");
                 cJSON *jne = cJSON_GetObjectItem(sroot, "nightEnd");
                 cJSON *jue = cJSON_GetObjectItem(sroot, "usbEth");
@@ -1691,6 +1693,7 @@ static void *config_push_once(void *arg) {
                 if (jts && jts->valueint >= 1 && jts->valueint <= 3) touch_sens = jts->valueint;
                 if (jrm && jrm->valueint >= 0) remote_mode = jrm->valueint;
                 if (jbb && jbb->valueint >= 0 && jbb->valueint <= 2) btn_backlight = jbb->valueint;
+                if (jbbl && jbbl->valueint >= 1 && jbbl->valueint <= 5) btn_backlight_level = jbbl->valueint;
                 if (jns && jns->valueint >= 0 && jns->valueint <= 23) night_start = jns->valueint;
                 if (jne && jne->valueint >= 0 && jne->valueint <= 23) night_end = jne->valueint;
                 if (jue) usbeth = cJSON_IsTrue(jue) || (cJSON_IsNumber(jue) && jue->valueint != 0) ? 1 : 0;
@@ -1740,7 +1743,7 @@ static void *config_push_once(void *arg) {
                 if (jka && (cJSON_IsTrue(jka) || (cJSON_IsNumber(jka) && jka->valueint != 0))) key_ack = 1;
                 if (target_slot >= 1 && target_slot <= MAX_PAIRED_REMOTES) g_slot_key_ack[target_slot - 1] = key_ack;
                 cJSON_Delete(sroot);
-                rf_build_settings_push_ex(&f, target_slot, bright, timeout, touch, gyro, nav_key, nav_mode, confirm_act, touch_sens, remote_mode, btn_backlight, night_start, night_end, usbeth, no_screen, cap_buttons, power_debug, language, theme, layout, physical_nav, font_size, numpad_enabled);
+                rf_build_settings_push_ex(&f, target_slot, bright, timeout, touch, gyro, nav_key, nav_mode, confirm_act, touch_sens, remote_mode, btn_backlight, night_start, night_end, usbeth, no_screen, cap_buttons, power_debug, language, theme, layout, physical_nav, font_size, numpad_enabled, btn_backlight_level);
                 push_queue_add(&queue[t], &f);
             }
         }

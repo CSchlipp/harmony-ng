@@ -710,9 +710,11 @@ Hub -> remote, 25 bytes, ACK'd; built by `rf_build_settings_push()` (`rf_sync.c`
 - `payload[24]`: Font Size (bits 0..1: `0` Normal, `1` Large, `2` Extra Large), Number Pad off
   (bit 2, `0x04` `RF_SET_NUMPAD_DISABLED`), Key Delivery ACK (bit 3, `0x08`
   `RF_SET_KEY_ACK_ENABLED`: `1` asks `RF_CAP_KEY_ACK` remotes to set `RF_FLAG_ACK_REQ` and retry
-  once on `RF_MSG_BUTTON_PRESS`), and `0x80` (`RF_SET_UI_OPTS_VALID`), which a Hub that sends the
-  byte always sets. From an older Hub the byte is `0`, and the remote keeps its own Font Size and
-  Number Pad. Remotes without `RF_CAP_ACT_UI_OPTS` ignore it.
+  once on `RF_MSG_BUTTON_PRESS`), Key Backlight Level (bits 4..6, `0x70` `RF_SET_KEY_BL_MASK`
+  shifted by `RF_SET_KEY_BL_SHIFT` = 4: `1..5` level, `0` unspecified/keep existing), and `0x80`
+  (`RF_SET_UI_OPTS_VALID`), which a Hub that sends the byte always sets. From an older Hub the
+  byte is `0`, and the remote keeps its own Font Size, Number Pad and Key Backlight Level.
+  Remotes without `RF_CAP_ACT_UI_OPTS` ignore it.
 
 #### `RF_MSG_REMOTE_CONFIG_BACKUP` (`0x19`)
 Remote -> Hub, 24 bytes (23 from older remotes), sent without the ACK request flag (the Hub ACKs it all the same, except
@@ -742,9 +744,11 @@ while the link is up, also one applied from a settings push, and when the Hub as
 - `payload[22]`: Navigation keys, as `payload[23]` of the push. A remote still at `1` (the former
   switch, kept from its own settings) makes the Hub give the default keys to every activity of a
   map that has none
-- `payload[23]`: Font Size and Number Pad off, as bits 0..2 of `payload[24]` of the push (no
-  `0x80`); the frame is 24 bytes from remotes that report `RF_CAP_ACT_UI_OPTS`, and the Hub
-  reads the byte only from those
+- `payload[23]`: Font Size, Number Pad off, Key Delivery ACK and Key Backlight Level, as bits 0..6
+  of `payload[24]` of the push (no `0x80`); bits 4..6 (`0x70`, `RF_SET_KEY_BL_MASK`) hold `1..5`
+  or `0` (unspecified/keep existing on the Hub). The frame is 24 bytes from remotes that report
+  `RF_CAP_ACT_UI_OPTS`, and the Hub reads the font/numpad bits only from those (and keeps any
+  stored Key Backlight Level when bits 4..6 are `0`).
 
 #### `RF_MSG_SYNC_REQUEST` (`0x17`)
 - Remote sends every 800ms while screen is active:

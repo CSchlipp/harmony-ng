@@ -308,6 +308,29 @@ int main(void) {
     CHECK(!remote_motion_wakes_screen(blank_ms + 60000), "not on the cradle");
     g_gyro_enabled = saved_gyro;
 
+    /* 8. Key backlight perceptual curve and max_brightness clamping */
+    {
+        char leds_node[400];
+        snprintf(leds_node, sizeof(leds_node), "%s/sysfs/leds", s_mock);
+        unlink(leds_node);
+        CHECK(symlink("/nonexistent/max_brightness", leds_node) == 0, "no max_brightness node");
+        CHECK(btn_backlight_raw(-1) == 0 && btn_backlight_raw(0) == 0 &&
+              btn_backlight_raw(1) == 10 && btn_backlight_raw(2) == 22 &&
+              btn_backlight_raw(3) == 40 && btn_backlight_raw(4) == 68 &&
+              btn_backlight_raw(5) == 99 && btn_backlight_raw(9) == 99,
+              "btn_backlight_raw curve matches {0, 10, 22, 40, 68, 99} and clamps out-of-range");
+        unlink(leds_node);
+        put_file("leds", "50\n");
+        CHECK(btn_backlight_raw(3) == 40 && btn_backlight_raw(4) == 50 && btn_backlight_raw(5) == 50,
+              "btn_backlight_raw clamps to max_brightness when smaller");
+        put_file("leds", "255\n");
+        CHECK(btn_backlight_raw(5) == 99, "btn_backlight_raw caps at curve max 99 when max_brightness is larger");
+        put_file("leds", "99\n");
+        CHECK(btn_backlight_raw(1) == 10 && btn_backlight_raw(5) == 99,
+              "btn_backlight_raw preserves full curve when max_brightness is 99");
+        unlink(leds_node);
+    }
+
     CHECK(s_system_calls >= 0, "no helper reached the host (system() wrapped)");
     if (s_fail) {
         printf("[-] test_remote_power_paths: FAILED\n");

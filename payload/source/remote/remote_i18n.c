@@ -164,6 +164,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Timeout", "Display-Timeout", "Delai d'extinction", "Scherm time-out", "Tiempo de espera", "Timeout schermo", "כיבוי המסך" },
     /* STR_BTN_BACKLIGHT */
     { "Key lights", "Tastenbeleuchtung", "Eclairage touches", "Knopverlichting", "Luz de botones", "Retroilluminazione tasti", "תאורת כפתורים" },
+    /* STR_BTN_BACKLIGHT_LEVEL */
+    { "Key light level", "Tastenhelligkeit", "Niveau touches", "Knophelderheid", "Nivel luz botones", "Liv. illum. tasti", "עוצמת תאורת כפתורים" },
     /* STR_NIGHT_START */
     { "Night starts", "Nacht beginnt", "Debut nuit", "Nacht begint", "Inicio noche", "Inizio notte", "תחילת הלילה" },
     /* STR_NIGHT_END */

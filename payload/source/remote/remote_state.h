@@ -42,6 +42,7 @@ extern "C" {
 #define FB_BLANK_SYSFS          "/sys/class/graphics/fb0/blank"
 #define BACKLIGHT_SYSFS         "/sys/class/backlight/ap3156_backlight/brightness"
 #define BTN_LED_SYSFS           "/sys/class/leds/tps6507x:white/brightness"
+#define BTN_LED_MAX_SYSFS       "/sys/class/leds/tps6507x:white/max_brightness"
 #define BTN_EVENT_DEV           "/dev/input/event0"
 #define GYRO_EVENT_DEV          "/dev/input/event1"
 #define TOUCH_EVENT_DEV         "/dev/input/event2"
@@ -401,6 +402,7 @@ extern int g_act_trigger_count;
 extern bool g_gyro_enabled;
 extern int g_deep_standby_min;
 extern int g_btn_backlight_mode;
+extern int g_btn_backlight_level;
 enum { BATTERY_DISPLAY_ICON, BATTERY_DISPLAY_PERCENT, BATTERY_DISPLAY_FILLED, BATTERY_DISPLAY_LEVEL, BATTERY_DISPLAY_COUNT };
 extern int g_battery_display;
 enum { CLOCK_FORMAT_24H, CLOCK_FORMAT_12H, CLOCK_FORMAT_COUNT };

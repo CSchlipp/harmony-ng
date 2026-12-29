@@ -246,7 +246,7 @@ static void check_settings_layout(void) {
     for (int page = SETTINGS_VIEW_CATEGORIES; page <= SETTINGS_VIEW_THEME_SCHEDULE; page++) {
         draw_page(page);
         int n = page == SETTINGS_VIEW_CATEGORIES ? 6 : get_settings_sub_count();
-        if (s_cards != n || n > 7) {
+        if (s_cards != n || n > 8) {
             printf("[-] %s: %d cards drawn for %d items\n", page_name(page), s_cards, n);
             tap_fail = 1;
             continue;
@@ -255,7 +255,7 @@ static void check_settings_layout(void) {
         for (int i = 0; i < n; i++) {
             int y = s_card[i].y, h = s_card[i].h;
             int min_gap = n == 2 ? 10 : 1;
-            int min_h = n > 6 ? 34 : 38;
+            int min_h = n > 7 ? 29 : (n > 6 ? 34 : 38);
             if (h < min_h || y < bottom + (i ? min_gap : 0) || y + h > FB_HEIGHT - 5) {
                 printf("[-] %s: cramped row %d at y=%d, height %d, previous bottom %d\n",
                        page_name(page), i, y, h, bottom);

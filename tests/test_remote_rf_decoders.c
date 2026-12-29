@@ -705,6 +705,20 @@ int main(void) {
     sp[24] = (uint8_t)(RF_SET_UI_OPTS_VALID | RF_SET_NUMPAD_DISABLED);
     hub(RF_MSG_SETTINGS_PUSH, RF_FLAG_ACK_REQ, sp, sizeof(sp));
     CHECK(g_font_size == RF_FONT_NORMAL && !g_numpad_enabled, "and Normal with the number pad off");
+    /* Key Backlight Level (bits 4..6): 0 or missing valid bit keeps stored level; 1..5 updates */
+    g_btn_backlight_level = 3;
+    sp[24] = 0;
+    hub(RF_MSG_SETTINGS_PUSH, RF_FLAG_ACK_REQ, sp, sizeof(sp));
+    CHECK(g_btn_backlight_level == 3, "byte 24 of 0 keeps Key Backlight Level");
+    sp[24] = RF_SET_UI_OPTS_VALID;
+    hub(RF_MSG_SETTINGS_PUSH, RF_FLAG_ACK_REQ, sp, sizeof(sp));
+    CHECK(g_btn_backlight_level == 3, "byte 24 with valid bit and key bl 0 keeps Key Backlight Level");
+    sp[24] = (uint8_t)(RF_SET_UI_OPTS_VALID | (2 << RF_SET_KEY_BL_SHIFT));
+    hub(RF_MSG_SETTINGS_PUSH, RF_FLAG_ACK_REQ, sp, sizeof(sp));
+    CHECK(g_btn_backlight_level == 2, "byte 24 with key bl 2 sets Key Backlight Level to 2");
+    sp[24] = (uint8_t)(RF_SET_UI_OPTS_VALID | (6 << RF_SET_KEY_BL_SHIFT));
+    hub(RF_MSG_SETTINGS_PUSH, RF_FLAG_ACK_REQ, sp, sizeof(sp));
+    CHECK(g_btn_backlight_level == 2, "byte 24 with out-of-range key bl 6 keeps Key Backlight Level");
     sp[24] = 0;
 
     /* The blob frames go to their receiver: a START by its kind (plugin packages to

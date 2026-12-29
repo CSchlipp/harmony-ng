@@ -47,7 +47,7 @@ static files_id_t s_now_id;
 static const struct { const char *key, *def; } k_settings[] = {
     { "brightness", "2" }, { "timeout", "10" }, { "touchEnabled", "1" }, { "touchSensitivity", "2" },
     { "gyroEnabled", "1" }, { "navToggleKey", "139" }, { "navToggleMode", "1" }, { "confirmActivity", "1" },
-    { "btnBacklight", "2" }, { "nightStart", "22" }, { "nightEnd", "7" }, { "usbEth", "0" },
+    { "btnBacklight", "2" }, { "btnBacklightLevel", "5" }, { "nightStart", "22" }, { "nightEnd", "7" }, { "usbEth", "0" },
     { "noScreen", "0" }, { "capButtonsEnabled", "1" }, { "powerDebug", "0" }, { "language", "en" },
     { "theme", "" }, { "layout", "" }, { "fontSize", "normal" }, { "numpadEnabled", "1" },
     { "keyAckEnabled", "0" },

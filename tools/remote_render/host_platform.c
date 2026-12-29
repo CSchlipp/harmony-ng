@@ -22,6 +22,7 @@ bool fb_can_animate(void) { return false; }
 bool frame_timing_enabled(void) { return false; }
 void frame_timing_record(const frame_timing_t *t) { (void)t; }
 void set_backlight_level(int level) { (void)level; }
+void update_btn_backlight(bool screen_on) { (void)screen_on; }
 void trigger_manual_suspend_to_ram(void) {}
 void remote_hardware_cleanup(void) {}
 void init_gyro_interrupt(void) {}

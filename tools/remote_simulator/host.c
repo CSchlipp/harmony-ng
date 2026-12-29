@@ -110,6 +110,7 @@ bool is_remote_docked(void) { return g_battery_info.charging; }
 bool remote_on_external_power(void) { return is_remote_docked(); }
 void expand_timezone(const char *in, char *out, size_t n) { snprintf(out,n,"%s",in); }
 void set_backlight_level(int n) {}
+void update_btn_backlight(bool screen_on) { (void)screen_on; }
 void trigger_manual_suspend_to_ram(void) {}
 void remote_hardware_cleanup(void) {}
 void init_gyro_interrupt(void) {}
