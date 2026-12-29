@@ -336,6 +336,7 @@ build_daemon() {
         payload/source/cmd_worker.c \
         payload/source/mfg_id.c \
         payload/source/mqtt_client.c \
+        payload/source/mqtt_tls.c \
         payload/source/sha256.c \
         payload/source/ota_verify.c \
         payload/source/tweetnacl.c \

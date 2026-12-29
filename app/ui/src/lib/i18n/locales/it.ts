@@ -3307,6 +3307,35 @@ const it: Catalog = {
     saved: 'Impostazioni MQTT salvate: l’Hub si riconnette.',
     save_failed: 'Non salvato: {error}',
     load_failed: 'L’Hub non ha inviato le impostazioni MQTT: {error}',
+    tls: 'Usa TLS',
+    tls_hint: 'Cifra la connessione. I broker usano la porta 8883 per questo.',
+    tls_check: 'Verifica del certificato',
+    check_verify: 'Autorità di certificazione attendibile',
+    check_ca: 'Il mio certificato',
+    check_insecure: 'Nessuna verifica (solo cifratura)',
+    check_insecure_hint:
+      'Un altro dispositivo della rete può fingersi il broker e leggere la password. Usalo solo per una breve prova.',
+    ca: 'Certificato (PEM)',
+    ca_hint:
+      'Il certificato dell’autorità che ha firmato quello del broker (spesso ca.crt), o quello del broker stesso. Deve indicare l’indirizzo del broker qui sopra.',
+    trust_hint_tls:
+      'Chiunque possa pubblicare sul broker controlla l’Hub: dai un account solo a persone e dispositivi fidati.',
+    error_ca: 'Incolla un certificato intero, da BEGIN CERTIFICATE a END CERTIFICATE.',
+    error_ca_key: 'Questo testo contiene una chiave privata: incolla solo il certificato.',
+    fail_unresolved: 'L’Hub non trova il nome del broker sulla rete.',
+    fail_refused: 'Nulla risponde su questa porta del broker: controlla la porta.',
+    fail_timeout: 'Il broker non risponde: controlla il suo indirizzo.',
+    fail_no_mqtt:
+      'Il broker non risponde in MQTT su questa porta. Una porta per TLS richiede «Usa TLS».',
+    fail_login: 'Il broker ha rifiutato il nome utente o la password.',
+    fail_not_tls: 'Il broker non parla TLS su questa porta: controlla la porta, di solito 8883.',
+    fail_tls_version: 'Il broker non accetta TLS 1.2, che l’Hub usa.',
+    fail_cert_untrusted:
+      'Il certificato del broker non è attendibile. Per un broker tuo, scegli «Il mio certificato».',
+    fail_cert_expired: 'Il certificato del broker è scaduto o non è ancora valido.',
+    fail_cert_name: 'Il certificato del broker è per un indirizzo diverso da quello qui sopra.',
+    fail_clock:
+      'L’orologio dell’Hub non è ancora impostato, quindi non può verificare il certificato. Riprova da solo.',
   },
   ha: {
     title: 'Home Assistant',

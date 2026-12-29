@@ -3289,6 +3289,35 @@ const nb: Catalog = {
     saved: 'MQTT-innstillingene er lagret: huben kobler til på nytt.',
     save_failed: 'Ikke lagret: {error}',
     load_failed: 'Huben sendte ikke MQTT-innstillingene sine: {error}',
+    tls: 'Bruk TLS',
+    tls_hint: 'Krypterer tilkoblingen. Meglere bruker port 8883 til dette.',
+    tls_check: 'Sertifikatsjekk',
+    check_verify: 'Klarert sertifiseringsinstans',
+    check_ca: 'Mitt eget sertifikat',
+    check_insecure: 'Ingen sjekk (bare kryptering)',
+    check_insecure_hint:
+      'En annen enhet på nettverket kan gi seg ut for å være megleren og lese passordet. Bruk dette bare til en kort test.',
+    ca: 'Sertifikat (PEM)',
+    ca_hint:
+      'Sertifikatet til instansen som signerte meglerens (ofte ca.crt), eller meglerens eget. Det må gjelde megleradressen over.',
+    trust_hint_tls:
+      'Alle som kan publisere til megleren, styrer huben: gi bare konto til personer og enheter du stoler på.',
+    error_ca: 'Lim inn et helt sertifikat, fra BEGIN CERTIFICATE til END CERTIFICATE.',
+    error_ca_key: 'Denne teksten inneholder en privat nøkkel: lim inn bare sertifikatet.',
+    fail_unresolved: 'Huben finner ikke navnet til megleren på nettverket.',
+    fail_refused: 'Ingenting svarer på denne porten hos megleren: sjekk porten.',
+    fail_timeout: 'Megleren svarer ikke: sjekk adressen.',
+    fail_no_mqtt:
+      'Megleren svarer ikke med MQTT på denne porten. En port for TLS trenger «Bruk TLS».',
+    fail_login: 'Megleren avviste brukernavnet eller passordet.',
+    fail_not_tls: 'Megleren bruker ikke TLS på denne porten: sjekk porten, som oftest 8883.',
+    fail_tls_version: 'Megleren godtar ikke TLS 1.2, som huben bruker.',
+    fail_cert_untrusted:
+      'Meglerens sertifikat er ikke klarert. Velg «Mitt eget sertifikat» for din egen megler.',
+    fail_cert_expired: 'Meglerens sertifikat er utløpt eller ikke gyldig ennå.',
+    fail_cert_name: 'Meglerens sertifikat gjelder en annen adresse enn den over.',
+    fail_clock:
+      'Klokken til huben er ikke stilt ennå, så den kan ikke sjekke sertifikatet. Den prøver igjen av seg selv.',
   },
   ha: {
     title: 'Home Assistant',

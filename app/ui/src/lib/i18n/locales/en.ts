@@ -3245,6 +3245,34 @@ const en = {
     saved: 'MQTT settings saved: the Hub connects again.',
     save_failed: 'Not saved: {error}',
     load_failed: 'The Hub did not send its MQTT settings: {error}',
+    tls: 'Use TLS',
+    tls_hint: 'Encrypts the connection. Brokers use port 8883 for it.',
+    tls_check: 'Certificate check',
+    check_verify: 'Trusted certificate authority',
+    check_ca: 'My own certificate',
+    check_insecure: 'No check (encryption only)',
+    check_insecure_hint:
+      'Another device on the network can pretend to be the broker and read the password. Use this for a short test only.',
+    ca: 'Certificate (PEM)',
+    ca_hint:
+      'The certificate of the authority that signed the broker’s one (often ca.crt), or the broker’s own. It must name the broker address above.',
+    trust_hint_tls:
+      'Anyone who can publish to the broker controls the Hub: give accounts only to people and devices you trust.',
+    error_ca: 'Paste a whole certificate, from BEGIN CERTIFICATE to END CERTIFICATE.',
+    error_ca_key: 'This text holds a private key: paste the certificate only.',
+    fail_unresolved: 'The Hub does not find the broker’s name on the network.',
+    fail_refused: 'Nothing answers on this port of the broker: check the port.',
+    fail_timeout: 'The broker does not answer: check its address.',
+    fail_no_mqtt: 'The broker does not answer MQTT on this port. A port for TLS needs “Use TLS”.',
+    fail_login: 'The broker refused the user name or the password.',
+    fail_not_tls: 'The broker does not speak TLS on this port: check the port, most often 8883.',
+    fail_tls_version: 'The broker does not accept TLS 1.2, which the Hub uses.',
+    fail_cert_untrusted:
+      'The broker’s certificate is not trusted. For a broker of your own, choose “My own certificate”.',
+    fail_cert_expired: 'The broker’s certificate has expired or is not valid yet.',
+    fail_cert_name: 'The broker’s certificate is for another address than the one above.',
+    fail_clock:
+      'The Hub’s clock is not set yet, so it cannot check the certificate. It tries again by itself.',
   },
   ha: {
     title: 'Home Assistant',

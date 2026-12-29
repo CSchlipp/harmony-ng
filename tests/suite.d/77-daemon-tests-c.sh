@@ -6,6 +6,8 @@ python3 "$SCRIPT_DIR/test_bt_reconnect_pidfile.py"
 # init.sh: one hub_btstack per Bluetooth adapter, each with its own restart backoff
 python3 "$SCRIPT_DIR/test_init_bt_instances.py"
 python3 "$SCRIPT_DIR/test_mqtt_v2.py"
+# MQTT over TLS (mqtt_tls.c, hub_fetch --tunnel), port 9761
+python3 "$SCRIPT_DIR/test_mqtt_tls.py"
 python3 "$SCRIPT_DIR/test_hub_led_settings.py"
 python3 "$SCRIPT_DIR/test_hub_led_scripts.py"
 python3 "$SCRIPT_DIR/test_rf_key_channel.py"

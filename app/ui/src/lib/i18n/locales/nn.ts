@@ -3294,6 +3294,35 @@ const nn: Catalog = {
     saved: 'MQTT-innstillingane er lagra: huben koplar til på nytt.',
     save_failed: 'Ikkje lagra: {error}',
     load_failed: 'Huben sende ikkje MQTT-innstillingane sine: {error}',
+    tls: 'Bruk TLS',
+    tls_hint: 'Krypterer tilkoplinga. Meklarar bruker port 8883 til dette.',
+    tls_check: 'Sertifikatsjekk',
+    check_verify: 'Klarert sertifiseringsinstans',
+    check_ca: 'Mitt eige sertifikat',
+    check_insecure: 'Ingen sjekk (berre kryptering)',
+    check_insecure_hint:
+      'Ei anna eining på nettverket kan gi seg ut for å vere meklaren og lese passordet. Bruk dette berre til ein kort test.',
+    ca: 'Sertifikat (PEM)',
+    ca_hint:
+      'Sertifikatet til instansen som signerte det til meklaren (ofte ca.crt), eller det til meklaren sjølv. Det må gjelde meklaradressa over.',
+    trust_hint_tls:
+      'Alle som kan publisere til meklaren, styrer huben: gi berre konto til personar og einingar du stoler på.',
+    error_ca: 'Lim inn eit heilt sertifikat, frå BEGIN CERTIFICATE til END CERTIFICATE.',
+    error_ca_key: 'Denne teksten inneheld ein privat nøkkel: lim inn berre sertifikatet.',
+    fail_unresolved: 'Huben finn ikkje namnet til meklaren på nettverket.',
+    fail_refused: 'Ingenting svarer på denne porten hos meklaren: sjekk porten.',
+    fail_timeout: 'Meklaren svarer ikkje: sjekk adressa.',
+    fail_no_mqtt:
+      'Meklaren svarer ikkje med MQTT på denne porten. Ein port for TLS treng «Bruk TLS».',
+    fail_login: 'Meklaren avviste brukarnamnet eller passordet.',
+    fail_not_tls: 'Meklaren bruker ikkje TLS på denne porten: sjekk porten, som oftast 8883.',
+    fail_tls_version: 'Meklaren godtek ikkje TLS 1.2, som huben bruker.',
+    fail_cert_untrusted:
+      'Sertifikatet til meklaren er ikkje klarert. Vel «Mitt eige sertifikat» for din eigen meklar.',
+    fail_cert_expired: 'Sertifikatet til meklaren er utgått eller ikkje gyldig enno.',
+    fail_cert_name: 'Sertifikatet til meklaren gjeld ei anna adresse enn den over.',
+    fail_clock:
+      'Klokka til huben er ikkje stilt enno, så ho kan ikkje sjekke sertifikatet. Huben prøver igjen av seg sjølv.',
   },
   ha: {
     title: 'Home Assistant',
