@@ -2271,6 +2271,9 @@ const fr: Catalog = {
     name: 'Nom de l’entrée',
     command: 'Commande',
     command_choose: 'Choisir une commande',
+    command_macro: '{name} (séquence)',
+    macro_hint:
+      'Une entrée atteinte par plusieurs commandes (InputTuner, puis InputFM) désigne une séquence de l’appareil : créez-la avec {button}.',
     add: 'Ajouter une entrée',
     remove: 'Retirer l’entrée {n}',
     too_many: '{max} entrées au plus.',
@@ -3976,8 +3979,6 @@ const fr: Catalog = {
     support: 'Aide',
     support_hint: 'Questions et signalements de bugs, sur GitHub',
     design_credit: 'Design basé sur Melodious',
-    legacy_ui: 'Ancienne interface web',
-    legacy_ui_hint: 'L’interface précédente du Hub, conservée le temps que cette app la remplace',
   },
   hold_ui: {
     section_title: 'Comportement d’appui long',

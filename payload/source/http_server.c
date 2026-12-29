@@ -46,7 +46,7 @@
 _Static_assert(WS_CRED_MAX >= HTTP_AUTH_CRED_MAX, "WS_CRED_MAX must hold a credential of HTTP_AUTH_CRED_MAX bytes");
 
 #define HTTP_REQ_BUF_SIZE 8192
-/* 64 slots: the new app alone has about 25 files, next to the legacy web UI, icons and plugin pages */
+/* 64 slots: the web app has about 25+ active files, next to icons and plugin pages */
 #define STATIC_CACHE_MAX_ENTRIES 64
 #define STATIC_CACHE_MAX_SIZE (384 * 1024)
 #define STATIC_CACHE_SMALL_FILE (64 * 1024)
@@ -81,8 +81,7 @@ static int static_cache_fits(size_t size) {
     return size > 0 && size <= cache_file_limit;
 }
 
-/* The new app (app/ui, roadmap 5.2) is served under /app/ and is the default: / is sent there.
- * The legacy web UI stays at /index.html, and at / on a Hub without the app */
+/* The web app (app/ui) is served under /app/ and is the default: / is sent there. */
 #define APP_PREFIX "/app/"
 #define APP_PAGE "/app/index.html"
 
@@ -338,9 +337,8 @@ static int serve_packed_icon(int client_fd, const char *req, const char *name, i
 /* Sends the browser to the new app's page, always at /app/: the app routes by #hash only, and the
  * browser keeps the #route over a redirect. permanent for /app without its slash or an address
  * with a folder below /app/ (the app's files are relative, "./assets/...", and from there they
- * would resolve to /assets/, the legacy web UI's folder, or to /app/a/b/assets/, which does not
- * exist). Not for /, so that a browser does not keep it: / opens the legacy web UI again once the
- * app is gone (an update to a version without it) or no longer the default. */
+ * would resolve to /assets/ or to /app/a/b/assets/, which does not exist). Not for /, so that a
+ * browser does not keep it if the app is temporarily absent. */
 static int send_app_redirect(int client_fd, int keep_alive, int permanent) {
     char header[320];
     int hlen = snprintf(header, sizeof(header),

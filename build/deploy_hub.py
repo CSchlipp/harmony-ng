@@ -859,7 +859,7 @@ class HubDeployer:
         return next((p for p in (self.bin_dir / "busybox", base / "tools" / "bin" / "busybox") if p.is_file()), None)
 
     def purge_obsolete_assets(self) -> None:
-        """Remove the Hub's web UI assets, the legacy UI's and the new app's, that the build being
+        """Remove the Hub's web UI assets, under /assets/ and /app/assets/, that the build being
         deployed no longer has."""
         for assets in ("assets", f"{APP_WWW}/assets"):
             remote_assets_res = self.run_ssh(
@@ -872,28 +872,33 @@ class HubDeployer:
                     else:
                         print(f"    [-] Purging obsolete asset: {assets}/{r_file}")
                         self.run_ssh(f"rm -f '/cache/www/{assets}/{r_file}' 2>/dev/null || true")
+        if (self.www_dir / APP_WWW).is_dir():
+            for legacy_page in ("index.html", "index.html.gz", "favicon.png", "favicon.png.gz"):
+                if not (self.www_dir / legacy_page).is_file():
+                    if self.dry_run:
+                        print(f"    -> Would purge obsolete legacy file (if present): {legacy_page}")
+                    else:
+                        self.run_ssh(f"rm -f '/cache/www/{legacy_page}' 2>/dev/null || true")
 
     def build_web(self) -> bool:
-        """In the source repository, build the web UI into payload/www before anything on the Hub
-        changes: a failed build stops the deploy with the Hub as it was, its services running. The
-        new app (www/app) only warns when it fails: a web UI deployed without the app removes the
-        Hub's (deploy_webui_files), and the Hub then serves the legacy web UI at / again. False when the web UI
-        build failed."""
-        if self.www_dir != self.repo_root / "payload" / "www" or not (self.repo_root / "android-app").is_dir():
+        """In the source repository, build the web app and remote renderer assets into payload/www
+        before anything on the Hub changes: a failed build stops the deploy with the Hub as it was,
+        its services running. False when the build failed."""
+        if self.www_dir != self.repo_root / "payload" / "www" or not (self.repo_root / "app" / "ui").is_dir():
             return True
         if self.dry_run:
             print("    [dry-run] would build web UI first; comparison below uses files currently in payload/www")
             return True
-        ui_src_dir = self.repo_root / "android-app"
         # One copy of the build steps for build_webui.py and this tool (same folder)
         sys.path.insert(0, str(self.script_dir))
         import build_webui
-        if not build_webui.build_ui(ui_src_dir, self.www_dir, self.repo_root):
-            print("[-] WebUI build failed. Nothing was changed on the Hub.", file=sys.stderr)
+        build_webui.clean_legacy_www(self.www_dir)
+        if not build_webui.build_remote_render_assets(self.www_dir, self.repo_root):
+            print("[-] Remote renderer asset build failed. Nothing was changed on the Hub.", file=sys.stderr)
             return False
         if not build_webui.build_app(self.www_dir, self.repo_root):
-            print("[!] The new app (app/ui) was not built (see above): the web UI is deployed without it, "
-                  "and the Hub's /app/ is removed.", file=sys.stderr)
+            print("[-] Web app (app/ui) build failed. Nothing was changed on the Hub.", file=sys.stderr)
+            return False
         return True
 
     def switch_to_kernel6(self, install_tool: pathlib.Path) -> bool:

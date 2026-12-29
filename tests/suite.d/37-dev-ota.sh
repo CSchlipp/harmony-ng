@@ -30,4 +30,3 @@ python3 "$SCRIPT_DIR/test_update_dev_api.py"
 python3 "$SCRIPT_DIR/test_dev_ota_workflow.py"
 # Legacy web UI: the channel options, the build picker (titles as text), the Hub's answer on a
 # development channel or build
-if command -v node >/dev/null 2>&1; then node "$SCRIPT_DIR/test_webui_dev_channel.mjs"; else echo "    (node not found, test_webui_dev_channel.mjs skipped)"; fi

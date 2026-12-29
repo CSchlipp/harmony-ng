@@ -2212,6 +2212,9 @@ const en = {
     name: 'Input name',
     command: 'Command',
     command_choose: 'Choose a command',
+    command_macro: '{name} (sequence)',
+    macro_hint:
+      'An input reached by several commands (InputTuner, then InputFM) names a sequence of the device: create it with {button}.',
     add: 'Add input',
     remove: 'Remove input {n}',
     too_many: 'At most {max} inputs.',
@@ -3864,8 +3867,6 @@ const en = {
     support: 'Support',
     support_hint: 'Questions and bug reports, on GitHub',
     design_credit: 'Design based on Melodious',
-    legacy_ui: 'Legacy web UI',
-    legacy_ui_hint: 'The Hub’s previous interface, kept while this app replaces it',
   },
   hold_ui: {
     section_title: 'Hold behavior',

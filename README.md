@@ -45,8 +45,7 @@ Setting up Harmony-NG takes just a few minutes. Pre-built release bundles contai
 | **Harmony Hub** | [**Harmony Hub Installation Guide**](docs/FIRST_INSTALL_HUB.md) | Standard Hub (`046D:C129`) + Micro-USB data cable (or over Wi-Fi when the PC never sees it on USB), or Pro 2400 (supported & tested; PoE/RJ45 Ethernet, rooted over LAN via `tools/root_hub_lan.py`; USB port is power-only), PC (Windows, macOS, or Linux); the command-line tools need Python 3.13 or newer, the installer app brings its own |
 | **Harmony Touchscreen Remotes** | [**Harmony Remote Installation Guide**](docs/FIRST_INSTALL_REMOTE.md) | Harmony Elite, 950, Ultimate or Pro 2400 Remote (Skin 116), Micro-USB cable, PC with Python 3.13 or newer *(tested on a Harmony Ultimate, 2013; Ultimate Home, Touch and Pro 2400 supported, untested on physical hardware)* |
 | **Harmony Companion & Smart Control** | [**RF Remotes Guide**](docs/REMOTE.md#harmony-companion--smart-control-screenless-remotes) | Harmony Companion or Smart Control remote; pairs directly over 2.4 GHz RF (no USB connection or rooting needed) |
-| **Android Companion App** | [Download APK from Releases](https://github.com/Harmony-NG/harmony-ng/releases) | Android phone or tablet (Android 6 or newer); still has the legacy web UI, and the web app also works in the phone's browser; with authentication on, the app keeps an access token, never your password ([details](docs/FIRST_INSTALL_HUB.md#5-accessing-the-web-app--android-app)) |
-| **Web App** | Pre-installed on Hub at `http://<hub-ip>:8089` ([tour](#-web-app)); the legacy web UI stays at `/index.html` | Chrome or Edge 111, Firefox 114, Safari or iOS 16.4, or newer |
+| **Web App** | Pre-installed on Hub at `http://<hub-ip>:8089` ([tour](#-web-app)) | Chrome or Edge 111, Firefox 114, Safari or iOS 16.4, or newer |
 | **Ethernet Setup** | [**Ethernet & Network Guide**](docs/ETHERNET_AND_NETWORK_SETUP.md) | OTG Micro-USB Ethernet adapter (Standard Hub). Pro 2400: onboard RJ45/PoE supported on stock kernel and Linux 6.18 (`CONFIG_NET_DSA_TAG_AR9331`) |
 | **Plugins & Marketplace** | [**Plugin Architecture & Guide**](docs/PLUGINS.md) | Community plugins (Android TV, Samsung TV, LG webOS, Sony Bravia, Roku ECP, PS5 Wake, Switch 2 Wake, Wake-on-LAN) via 1-click marketplace |
 
@@ -364,7 +363,6 @@ A busy controller can drop a keystroke. The Hub never queues typing for reconnec
 │   ├── remotes/            # Rust crate shared with the native apps (harmony-ng-apps)
 │   ├── installer/          # Graphical Hub installer (Tauri): the installer app of the release
 │   └── mcp/                # hng-mcp: local MCP server for AI agents
-├── android-app/            # Legacy web UI (at /index.html) & Android Capacitor project
 ├── build/                  # Cross-compilation toolchains, build, and deploy scripts
 │   ├── kernel6/            # Linux 6.18 LTS port: Device Tree, drivers, config, scripts
 │   │   ├── ar9330_logitech_harmony-hub.dts # Hub Device Tree source
@@ -485,9 +483,9 @@ bash build/build_bluez_tools.sh && bash build/build_e2fsprogs.sh
 bash build/build_kernel6.sh && bash build/build_rootfs6.sh
 
 # 5. The web app (app/ui, served at /app/, the Hub's default page) into payload/www/app and the
-#    legacy web UI (android-app/, served at /index.html) into payload/www, gzipped as the Hub
-#    serves them. The packages are installed when missing (npm ci; the web app needs
-#    Node ^22.22.2, ^24.15.0 or >=26). --app-only builds just the web app
+#    remote screen renderer assets into payload/www/assets, gzipped as the Hub serves them. The
+#    packages are installed when missing (npm ci; the web app needs Node ^22.22.2, ^24.15.0 or
+#    >=26). --app-only builds just the web app
 python3 build/build_webui.py
 ```
 
@@ -503,7 +501,7 @@ Deploy to Hub over SSH:
 ```bash
 python build/deploy_hub.py <HUB_IP>
 ```
-Options: `--webui-only`, `--reboot` (default is a hot restart), `--dry-run` / `-n` (reports what would change), `--no-backup`, `--stage-remote-ota`, `--dev-btstack` (installs `build/output/hub_btstack_dev`, the Bluetooth daemon with BTstack info logs; from a git checkout only), `--key <private key>`, `--user` and `--skip-kernel-check`. The deploy builds both the legacy web UI (`android-app/`, served at `/index.html`) and the web app (`app/ui/`, served at `/app/`); when the web app build fails, the deploy goes on without it and removes the Hub's `/app/`, so the Hub opens the legacy web UI.
+Options: `--webui-only`, `--reboot` (default is a hot restart), `--dry-run` / `-n` (reports what would change), `--no-backup`, `--stage-remote-ota`, `--dev-btstack` (installs `build/output/hub_btstack_dev`, the Bluetooth daemon with BTstack info logs; from a git checkout only), `--key <private key>`, `--user` and `--skip-kernel-check`. The deploy builds the remote renderer assets and the web app (`app/ui/`, served at `/app/`); if either fails, nothing is changed on the Hub.
 
 `deploy_hub.py` does not deploy to a Hub on the stock kernel: it offers to run `tools/install_kernel6.py` first. It compares the Hub's kernel and root file system with the local images (`--skip-kernel-check` skips that).
 
@@ -519,7 +517,7 @@ For changes to C code, CI also runs the C tests under sanitizers and a static an
 
 CI runs both test suites on Python 3.13 against mock hardware; neither needs a Hub or a remote.
 
-The web app and the legacy web UI come in eight languages; see [`docs/TRANSLATIONS.md`](docs/TRANSLATIONS.md) for how texts are translated and how to check them.
+The web app comes in eight languages; see [`docs/TRANSLATIONS.md`](docs/TRANSLATIONS.md) for how texts are translated and how to check them.
 
 ---
 
@@ -545,7 +543,7 @@ python tools/harmony_firmware.py extract-icons --out-dir data/remote_icons/extra
 # Use a firmware bundle you already have instead of downloading one:
 python tools/harmony_firmware.py extract-icons --firmware path/to/remote.hfw2 --archive build/icons.tar.gz
 ```
-Without `--firmware` the tool uses the newest remote `.hfw2` bundle in `firmware/` and downloads one only when there is none. `--android` also copies the PNGs into `android-app/public/assets/icons/`.
+Without `--firmware` the tool uses the newest remote `.hfw2` bundle in `firmware/` and downloads one only when there is none.
 
 ---
 

@@ -2246,6 +2246,9 @@ const it: Catalog = {
     name: 'Nome dell’ingresso',
     command: 'Comando',
     command_choose: 'Scegli un comando',
+    command_macro: '{name} (sequenza)',
+    macro_hint:
+      'Un ingresso che richiede più comandi (InputTuner, poi InputFM) indica una sequenza del dispositivo: creala con {button}.',
     add: 'Aggiungi ingresso',
     remove: 'Rimuovi l’ingresso {n}',
     too_many: 'Al massimo {max} ingressi.',
@@ -3940,8 +3943,6 @@ const it: Catalog = {
     support: 'Assistenza',
     support_hint: 'Domande e segnalazioni di bug, su GitHub',
     design_credit: 'Design basato su Melodious',
-    legacy_ui: 'Interfaccia web precedente',
-    legacy_ui_hint: 'L’interfaccia precedente dell’Hub, mantenuta finché questa app la sostituisce',
   },
   hold_ui: {
     section_title: 'Comportamento tenendo premuto',

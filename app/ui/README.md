@@ -83,9 +83,10 @@ of `docs/UI_DESIGN.md` section 16:
 - **first load, 250 KiB**: `index.html`, the scripts, preloads and stylesheets it loads, and the
   largest language (the chunk Vite names after `src/lib/i18n/locales/<code>.ts`), the most a
   browser fetches before the Remote tab works;
-- **whole app, 850 KiB**: every file in `dist/`, every translation included, what the Hub's update
-  package carries. The Hub keeps the app gzipped on its flash (`/cache/www/app`), so this is the
-  room it takes there. Memory is bounded apart: while the Hub serves the app, by `hub_daemon`'s
+- **whole app, 1,024 KiB (1 MiB)**: every file in `dist/`, every translation included, what the Hub's
+  update package carries. The Hub keeps the app gzipped on its flash (`/cache/www/app`), so this is
+  the room it takes there (raised from 850 KiB after retiring the legacy web UI and trimming unused
+  stock icons in #1121). Memory is bounded apart: while the Hub serves the app, by `hub_daemon`'s
   static cache (at most 256 KB on a 32 MB Hub, the rest streamed from flash); during an online
   update, `update.sh` holds the package in `/tmp`, where each file takes whole 4 KB pages (about
   1 MB for the 186 files of main), so there the number of files counts more than this sum.

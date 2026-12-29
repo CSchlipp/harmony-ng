@@ -3,7 +3,7 @@
  *
  * The shapes come from docs/API.md and docs/openapi.yaml (`x-websocket-messages`). Where those
  * documents abbreviate an object with `"...": "..."`, the fields were checked against the legacy
- * client in android-app/src/api/ (read-only reference) and only the fields a client reads are
+ * retired legacy client and only the fields a client reads are
  * declared here.
  */
 

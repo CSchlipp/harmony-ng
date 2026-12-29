@@ -48,7 +48,7 @@ const SMART_VARIANTS = [
 
 /**
  * The stock icons' names, categories and search words (from the legacy UI's
- * `android-app/src/icon-metadata.json`, without the GUID words). Loaded when the picker opens: they
+ * the retired legacy icon metadata, without the GUID words). Loaded when the picker opens: they
  * are not part of the first load.
  */
 export async function loadStockIcons(): Promise<StockIcons> {

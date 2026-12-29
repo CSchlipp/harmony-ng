@@ -690,6 +690,22 @@ describe('DeviceSettingsScreen', () => {
       expect(within(inputs()).queryByRole('button', { name: 'Add input' })).toBeNull();
       expect(within(inputs()).queryByRole('textbox')).toBeNull();
     });
+
+    it('marks sequence commands and shows the sequence hint', async () => {
+      setup('2001', undefined, (device) => ({
+        ...device,
+        commands: [...device.commands, { name: 'InputFM', transport: 'macro', isMacro: true }],
+      }));
+      expect(
+        await screen.findByText(
+          'An input reached by several commands (InputTuner, then InputFM) names a sequence of the device: create it with New sequence.',
+        ),
+      ).toBeVisible();
+      await userEvent.click(within(inputs()).getByRole('button', { name: 'Add input' }));
+      expect(
+        within(row(1)).getByRole('option', { name: 'InputFM (sequence)' }),
+      ).toBeInTheDocument();
+    });
   });
 
   it('deletes the device after asking, and goes back to the list', async () => {
