@@ -143,7 +143,8 @@ and from then on 300 s before the next one.
   (start with the screen off), `--pair` (start pairing), `--no-screen`. The supervisor passes none.
 - **Signals**: `SIGUSR1` wakes the screen, `SIGUSR2` blanks it and suspends at once (on battery).
 - **Trigger files** (checked in every round of the main loop, then deleted): `/tmp/trigger_wake`
-  wakes the screen, `/tmp/trigger_rf_pair` starts pairing, `/tmp/trigger_rf_unpair` unpairs.
+  wakes the screen, `/tmp/trigger_rf_pair` starts pairing, `/tmp/trigger_rf_unpair` unpairs
+  once the Hub confirms it.
   `/data/force_sync` makes the next start of `remote_ui` ask the Hub for a full config push.
 - **Hardware watchdog**: `remote_ui` opens `/dev/watchdog` and writes to it every 5 s, from the
   main loop and the power thread. The driver resets the remote after 10 s without a write and cannot
@@ -537,6 +538,7 @@ settings does not restore the schedule. The schedule itself uses no extra RF fie
   - Opens CC2544 pairing management: inspect remote address, paired Hub address, request pairing, or unpair. The confirmation prompt places Cancel under the original button and selects it for the OK key. Choose the separate erase action to unpair.
   - On a remote that is not paired, holding **`Exit`** and **`Menu`** for 3 s opens this page and starts the pairing, without the touchscreen.
   - `Remote RF: [ NO RADIO, error N ]`: the radio's device (`/dev/rfspi`) did not open in 3 s at the start of `remote_ui`, so the remote cannot pair; `N` is the Linux error number, also in the log.
+  - **Unpair**: the remote asks the Hub for up to 5 s and deletes the pairing only once the Hub has confirmed. Without an answer it stays paired and offers `Try again` and `Unpair anyway`, which asks once more: the Hub then still lists the remote until you unpair it there too. An unpair does not start during a config sync or an update.
 - **Debug log** enables verbose power and RF logging to `/tmp/power_debug.log`. The file lives in RAM until reboot. The Hub can set the option in a settings push. The remote omits it from its settings backup.
 - **`Clock`**: `24h` (default) or `12h`. With `12h` the status bar shows `9:30` or `11:59` (no leading zero and no AM/PM, so it fits the same slot as `00:00`), and Night starts / Night ends on the Theme page show `10 PM` / `7 AM`. A local key of the remote (`clock_format`, 0 or 1, in `/data/remote_settings.conf`): the Hub does not keep or push it, and the RF protocol is unchanged.
 - **Learn infrared** learns a code of another remote with the remote's IR receiver (Linux 6.18 remotes with `/data/ir/rx_format`, see below; elsewhere the row is muted and opens a notice). Press the key, then press it again: two presses with the same first frame are accepted. **Send** tries the code from the remote's emitter. **Save to Hub** puts it in the Hub's inbox (`GET /api/ir-learned`), and the web UI's Learn tab offers it for a command. Without a Hub link the code waits in `/data/ir/learned_pending.txt` and goes out when the Hub is back.
