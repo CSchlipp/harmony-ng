@@ -218,10 +218,11 @@ say `Next`. A catalog command therefore gets an optional field `control`:
   the held values in place of the entry's `null` ones, and `position` counts on from the held
   `elapsed` while the held state is `"playing"`, at most to `duration`.
 - **`GET /api/media/cover/<hash>`** (`user` role): section 6.
-- **WebSocket**: the action `media_control` with the fields of the REST body and `msgId`; `user`
-  role, as its REST twin. `media_watch`: section 5.
-- **MQTT**: the action `media_control` on `<base>/cmd`, with the rules of `ha_command` for a
-  `HomeAssistant` device.
+- **WebSocket**: the action `media_control` with the fields of the REST body (using `cmdAction` in
+  place of `action`, since `action` is `"media_control"`) and `msgId`; `user` role, as its REST
+  twin. `media_watch`: section 5.
+- **MQTT**: the action `media_control` on `<base>/cmd` (using `cmdAction` in place of `action`),
+  with the rules of `ha_command` for a `HomeAssistant` device.
 
 ### Hard keys
 

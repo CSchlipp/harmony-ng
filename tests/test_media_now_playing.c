@@ -32,7 +32,29 @@ static void test_routing(void) {
     CHECK(r.http_status == 200 && r.value == -1, "omitted Mute value normalized to -1");
 
     np_route_control(&p, MC_VOLUME_UP, 0, 0, "hold", &r);
-    CHECK(r.http_status == 200 && strcmp(r.action, "hold") == 0, "VolumeUp keeps hold action");
+    CHECK(r.http_status == 200 && r.kind == NP_ROUTE_PLUGIN_CONTROL && strcmp(r.action, "hold") == 0,
+          "VolumeUp keeps hold action");
+    np_route_control(&p, MC_VOLUME_UP, 0, 0, "press", &r);
+    CHECK(r.http_status == 200 && r.kind == NP_ROUTE_PLUGIN_CONTROL && strcmp(r.action, "press") == 0,
+          "VolumeUp keeps press action");
+    np_route_control(&p, MC_VOLUME_UP, 0, 0, "release", &r);
+    CHECK(r.http_status == 200 && r.kind == NP_ROUTE_PLUGIN_CONTROL && strcmp(r.action, "release") == 0,
+          "VolumeUp keeps release action");
+
+    /* Non-holdable control: press -> tap once, hold/release -> NP_ROUTE_NONE (no double fire) */
+    np_route_ctx_t pp = {
+        .state_source_plugin = 1, .plugin_is_media_source = 1,
+        .controls_known = 1, .controls_mask = MC_BIT(MC_PLAY_PAUSE)
+    };
+    np_route_control(&pp, MC_PLAY_PAUSE, 0, 0, "press", &r);
+    CHECK(r.http_status == 200 && r.kind == NP_ROUTE_PLUGIN_CONTROL && strcmp(r.action, "tap") == 0,
+          "PlayPause press maps to single tap");
+    np_route_control(&pp, MC_PLAY_PAUSE, 0, 0, "release", &r);
+    CHECK(r.http_status == 200 && r.kind == NP_ROUTE_NONE,
+          "PlayPause release is no-op (NP_ROUTE_NONE)");
+    np_route_control(&pp, MC_PLAY_PAUSE, 0, 0, "hold", &r);
+    CHECK(r.http_status == 200 && r.kind == NP_ROUTE_NONE,
+          "PlayPause hold is no-op (NP_ROUTE_NONE)");
 
     /* Home Assistant device */
     np_route_ctx_t ha = {
@@ -44,6 +66,10 @@ static void test_routing(void) {
     CHECK(r.http_status == 200 && r.kind == NP_ROUTE_HA_CONTROL && r.value == -1, "HA Mute toggle OK");
     np_route_control(&ha, MC_SEEK_TO, 1, 10, "tap", &r);
     CHECK(r.http_status == 404, "HA SeekTo without duration returns 404");
+    ha.has_duration = 1;
+    ha.duration = 0;
+    np_route_control(&ha, MC_SEEK_TO, 1, 10, "tap", &r);
+    CHECK(r.http_status == 404, "HA SeekTo with duration=0 returns 404");
 
     /* Plain command device */
     np_route_ctx_t plain = { .plain_has_cmd = 1 };
@@ -82,9 +108,10 @@ static void test_watch(void) {
 static void test_hold_and_wait_key(void) {
     np_hold_t h;
     np_hold_clear(&h);
-    np_hold_save(&h, "sp", 1, "Track", "Artist", "Album", "Spotify", 1, 42, 1000, 1, 200,
+    np_hold_save(&h, "sp", 1, "Track", "Artist", "Album", "Spotify", 1, 42, 1000, 1700000000000LL, 1, 200,
                  1, 1, 1, 2, 1, MC_BIT(MC_PAUSE), "0123456789abcdef");
-    CHECK(h.active == 1 && strcmp(h.title, "Track") == 0, "held session saved");
+    CHECK(h.active == 1 && strcmp(h.title, "Track") == 0 && h.elapsed_wall_ms == 1700000000000LL,
+          "held session saved with elapsed_wall_ms");
 
     /* Null report while unwatched preserves hold */
     CHECK(np_hold_on_report(&h, "sp", 1, 0, 0, 2000) == 0 && h.active == 1, "null while unwatched keeps hold");
@@ -95,7 +122,7 @@ static void test_hold_and_wait_key(void) {
     CHECK(np_hold_tick(&h, 10000) == 1 && h.active == 0, "hold expires at 5 s without non-null report");
 
     /* Idle ends hold immediately */
-    np_hold_save(&h, "sp", 1, "Track", "Artist", "Album", "Spotify", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "");
+    np_hold_save(&h, "sp", 1, "Track", "Artist", "Album", "Spotify", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "");
     CHECK(np_hold_on_report(&h, "sp", 1, 3 /* idle */, 0, 12000) == 1 && h.active == 0, "idle ends hold");
 
     /* Waiting key (3 s window) */

@@ -13,15 +13,37 @@
  */
 #include "media_control.h"
 #include "cJSON.h"
+#include "ha_command.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#define MEDIA_KEY_UNBOUND 0
+#define MEDIA_KEY_SENT    1
+#define MEDIA_KEY_DROPPED 2
+
 #if HARMONY_NOW_PLAYING_V2
+
+typedef struct {
+    int origin;                 /* HA_ORIGIN_* */
+    int route;                  /* HA_ORIGIN_API, HA_ORIGIN_MQTT, HA_ORIGIN_LEGACY */
+    int mqtt_login;             /* route == HA_ORIGIN_MQTT and broker has login */
+    int slot;                   /* HA_ORIGIN_REMOTE slot (1..), else 0 */
+    const char *button;         /* HA_ORIGIN_REMOTE / _BT_REMOTE key name */
+    const char *request_id;     /* text "id" */
+    int action_from_cmd_action; /* 1 for WS/MQTT (read "cmdAction"), 0 for REST/internal (read "action") */
+    int wait;                   /* HA_WAIT_NONE, HA_WAIT_REST, HA_WAIT_CALLBACK */
+    ha_done_fn done;            /* HA_WAIT_CALLBACK */
+    void *done_arg;
+    int waiting;                /* out: 1 when HA_WAIT_CALLBACK was armed */
+    char resolved_device[64];   /* out: target device id */
+    char resolved_control[32];  /* out: control name */
+} media_control_ctx_t;
 
 int http_api_media_handle(int client_fd, const char *method, const char *clean_path,
                           const char *query, const char *body, const char *req);
+int http_api_media_control_exec_ctx(const cJSON *params, media_control_ctx_t *mctx, cJSON **out_resp);
 int http_api_media_control_exec(const cJSON *params, cJSON **out_resp);
 void http_api_media_ws_watch(int fd, int active, const char *device);
 void http_api_media_ws_close(int fd);
@@ -29,13 +51,20 @@ void http_api_media_on_key_press(void);
 void http_api_media_on_activity_change(int running, int disabled);
 void http_api_media_tick(void);
 
-/* Attempt to route an unbound remote activity key (e.g. Play, Pause, Stop, SkipForward,
- * SkipBackward, FastForward, Rewind, VolumeUp, VolumeDown, Mute) to the running activity's
- * selected media device. Returns 1 if dispatched immediately (sets *out_device and *out_control),
- * 0 if not applicable or queued while awaiting a held device's fresh report. */
+/* Attempt to route an unbound remote activity key (Play, Pause, Stop, SkipForward, SkipBackward,
+ * FastForward, Rewind, VolumeUp, VolumeDown, VolumeMute, Mute) to the running activity's selected
+ * media device. Returns MEDIA_KEY_SENT (sets *out_device and *out_control), MEDIA_KEY_DROPPED
+ * (superseded or activity ended while waiting), or MEDIA_KEY_UNBOUND. */
+int http_api_media_try_unbound_key_ex(const char *button, const char *action_str,
+                                      int origin, int mqtt_login, int slot, int wait_for_hold,
+                                      char *out_device, size_t dev_sz,
+                                      const char **out_control);
 int http_api_media_try_unbound_key(const char *button, const char *action_str,
                                    char *out_device, size_t dev_sz,
                                    const char **out_control);
+
+/* Append unbound media-control keys for the running activity to GET /api/activity-keys. */
+void http_api_media_augment_activity_keys(cJSON *res, const char *activity, int detail);
 
 #else /* HARMONY_NOW_PLAYING_V2 == 0 */
 
@@ -57,11 +86,22 @@ static inline void http_api_media_on_activity_change(int running, int disabled) 
     (void)running; (void)disabled;
 }
 static inline void http_api_media_tick(void) {}
+static inline int http_api_media_try_unbound_key_ex(const char *button, const char *action_str,
+                                                    int origin, int mqtt_login, int slot, int wait_for_hold,
+                                                    char *out_device, size_t dev_sz,
+                                                    const char **out_control) {
+    (void)button; (void)action_str; (void)origin; (void)mqtt_login; (void)slot; (void)wait_for_hold;
+    (void)out_device; (void)dev_sz; (void)out_control;
+    return MEDIA_KEY_UNBOUND;
+}
 static inline int http_api_media_try_unbound_key(const char *button, const char *action_str,
                                                  char *out_device, size_t dev_sz,
                                                  const char **out_control) {
     (void)button; (void)action_str; (void)out_device; (void)dev_sz; (void)out_control;
-    return 0;
+    return MEDIA_KEY_UNBOUND;
+}
+static inline void http_api_media_augment_activity_keys(cJSON *res, const char *activity, int detail) {
+    (void)res; (void)activity; (void)detail;
 }
 
 #endif /* HARMONY_NOW_PLAYING_V2 */

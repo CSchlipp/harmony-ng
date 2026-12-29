@@ -16,3 +16,5 @@ build_test -Wall -Wextra -O1 -g -DHARMONY_NOW_PLAYING_V2=1 -I"$REPO_ROOT/payload
 python3 "$SCRIPT_DIR/test_device_state_hub.py"
 # Reports (13.4): the three ways in, their answers, admin only, size limits
 python3 "$SCRIPT_DIR/test_device_state_reports.py"
+# Now Playing v2 end-to-end with -DHARMONY_NOW_PLAYING_V2=1 (REST, WebSocket, MQTT, plugin, HA, keys)
+python3 "$SCRIPT_DIR/test_now_playing_v2.py"

@@ -444,6 +444,10 @@ typedef struct deferred {
     unsigned int origin_gen; /* WebSocket client generation (ws_client_gen) when it asked */
     cJSON *req;
     cJSON *reply;
+#if HARMONY_NOW_PLAYING_V2
+    char media_device[64];
+    char media_control[32];
+#endif
     struct deferred *next;
 } deferred_t;
 static pthread_mutex_t g_deferred_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -512,6 +516,23 @@ static void ha_send_done(void *arg, int code, const char *error) {
                                                           code == 504 ? "Home Assistant did not answer" : error);
     deferred_push(d);
 }
+
+#if HARMONY_NOW_PLAYING_V2
+static void ha_media_done(void *arg, int code, const char *error) {
+    deferred_t *d = (deferred_t *)arg;
+    const char *action = json_str(d->req, "action", NULL, NULL);
+    if (code == 200) {
+        cJSON *r = ack(d->req, action, 1, 200, NULL);
+        if (r && d->media_device[0]) cJSON_AddStringToObject(r, "device", d->media_device);
+        if (r && d->media_control[0]) cJSON_AddStringToObject(r, "control", d->media_control);
+        d->reply = r;
+    } else {
+        d->reply = ack(d->req, action, 0, code, code == 503 ? HW_ERR_HA_NO_BRIDGE_TEXT :
+                                                code == 504 ? "Home Assistant did not answer" : error);
+    }
+    deferred_push(d);
+}
+#endif
 
 /* ------------------------------------------------------------------------------------------ */
 /* Activity keys and favorites (docs/API.md 4.12, 4.13): hub_rf looks the key up as the slot's    */
@@ -665,6 +686,45 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
     }
     if (!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(res, "ok"))) {
         const char *reason = json_str(res, "reason", NULL, NULL);
+#if HARMONY_NOW_PLAYING_V2
+        http_api_media_on_key_press();
+        if (!is_fav && reason && strcmp(reason, "unbound") == 0) {
+            char mdev[64] = {0};
+            const char *mctl = NULL;
+            int mqtt = (origin == HUB_CMD_ORIGIN_MQTT);
+            int mres = http_api_media_try_unbound_key_ex(name, ka,
+                                                         mqtt ? HA_ORIGIN_MQTT : HA_ORIGIN_API,
+                                                         mqtt && hub_mqtt_broker_has_login(),
+                                                         slot,
+                                                         origin == HUB_CMD_ORIGIN_NONE,
+                                                         mdev, sizeof(mdev), &mctl);
+            if (mres == MEDIA_KEY_SENT) {
+                cJSON *kr = ack(req, action, 1, 200, NULL);
+                if (kr) {
+                    cJSON_AddNumberToObject(kr, "slot", slot);
+                    cJSON_AddStringToObject(kr, "button", name);
+                    cJSON_AddStringToObject(kr, "kind", "media_control");
+                    cJSON_AddStringToObject(kr, "deviceId", mdev);
+                    if (mctl) cJSON_AddStringToObject(kr, "command", mctl);
+                }
+                if (strcmp(ka, "hold") != 0) {
+                    http_api_remotes_button_event(slot, name, ka, "activity_key", mdev, mctl);
+                }
+                cJSON_Delete(res);
+                return kr;
+            }
+            if (mres == MEDIA_KEY_DROPPED) {
+                cJSON *kr = ack(req, action, 1, 200, NULL);
+                if (kr) {
+                    cJSON_AddNumberToObject(kr, "slot", slot);
+                    cJSON_AddStringToObject(kr, "button", name);
+                    cJSON_AddStringToObject(kr, "kind", "none");
+                }
+                cJSON_Delete(res);
+                return kr;
+            }
+        }
+#endif
         const char *text = NULL;
         int code = key_reason_code(reason, &text);
         cJSON *r = key_refusal(req, action, code, reason ? reason : "bad_request", text);
@@ -675,25 +735,6 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
     const char *kind = json_str(res, "kind", NULL, NULL);
 #if HARMONY_NOW_PLAYING_V2
     http_api_media_on_key_press();
-    if (!is_fav && (!kind || strcmp(kind, "none") == 0 || strcmp(kind, "unbound") == 0)) {
-        char mdev[64] = {0};
-        const char *mctl = NULL;
-        if (http_api_media_try_unbound_key(name, ka, mdev, sizeof(mdev), &mctl)) {
-            cJSON *kr = ack(req, action, 1, 200, NULL);
-            if (kr) {
-                cJSON_AddNumberToObject(kr, "slot", slot);
-                cJSON_AddStringToObject(kr, "button", name);
-                cJSON_AddStringToObject(kr, "kind", "media_control");
-                cJSON_AddStringToObject(kr, "deviceId", mdev);
-                if (mctl) cJSON_AddStringToObject(kr, "command", mctl);
-            }
-            if (strcmp(ka, "hold") != 0) {
-                http_api_remotes_button_event(slot, name, ka, "activity_key", mdev, mctl);
-            }
-            cJSON_Delete(res);
-            return kr;
-        }
-    }
 #endif
     cJSON *keyrep = cJSON_CreateObject();
     if (keyrep) {
@@ -846,6 +887,9 @@ int hub_cmd_key_list(int slot, int favorites, const char *activity, int detail, 
         }
     }
     if (code == 200) {
+#if HARMONY_NOW_PLAYING_V2
+        if (!favorites) http_api_media_augment_activity_keys(res, activity, detail);
+#endif
         *out = res;
         return 200;
     }
@@ -1373,8 +1417,45 @@ static cJSON *execute(const cJSON *req, int role, int origin) {
         return activity_key_run(req, action, role, origin);
 #if HARMONY_NOW_PLAYING_V2
     if (strcmp(action, "media_control") == 0) {
+        int mqtt = (origin == HUB_CMD_ORIGIN_MQTT);
+        int is_live = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(req, "live"));
+        media_control_ctx_t mctx;
+        memset(&mctx, 0, sizeof(mctx));
+        mctx.origin = mqtt ? HA_ORIGIN_MQTT : HA_ORIGIN_API;
+        mctx.route = mctx.origin;
+        mctx.mqtt_login = mqtt && hub_mqtt_broker_has_login();
+        mctx.request_id = json_str(req, "id", NULL, NULL);
+        mctx.action_from_cmd_action = 1;
+        deferred_t *d = NULL;
+        if (!is_live && (origin >= 0 || mqtt)) {
+            d = (deferred_t *)calloc(1, sizeof(*d));
+            if (d) {
+                d->origin = origin;
+                d->origin_gen = origin_gen_of(origin);
+                d->req = cJSON_Duplicate(req, 1);
+                if (!d->req) {
+                    free(d);
+                    d = NULL;
+                }
+            }
+        }
+        if (d) {
+            mctx.wait = HA_WAIT_CALLBACK;
+            mctx.done = ha_media_done;
+            mctx.done_arg = d;
+        }
         cJSON *body = NULL;
-        int code = http_api_media_control_exec(req, &body);
+        int code = http_api_media_control_exec_ctx(req, &mctx, &body);
+        if (mctx.waiting && d) {
+            snprintf(d->media_device, sizeof(d->media_device), "%s", mctx.resolved_device);
+            snprintf(d->media_control, sizeof(d->media_control), "%s", mctx.resolved_control);
+            cJSON_Delete(body);
+            return NULL; /* ha_media_done replies */
+        }
+        if (d) {
+            cJSON_Delete(d->req);
+            free(d);
+        }
         cJSON *r = ack_with(req, action, code, body);
         cJSON_Delete(body);
         return r;

@@ -25,7 +25,9 @@ void np_route_control(const np_route_ctx_t *ctx, int control, int has_value, int
         out->error = "invalid action";
         return;
     }
-    if (!media_control_holdable(control) && strcmp(act, "tap") != 0) {
+    int holdable = media_control_holdable(control);
+    int no_op_action = !holdable && (strcmp(act, "hold") == 0 || strcmp(act, "release") == 0);
+    if (!holdable && strcmp(act, "press") == 0) {
         act = "tap";
     }
     out->action = act;
@@ -48,7 +50,7 @@ void np_route_control(const np_route_ctx_t *ctx, int control, int has_value, int
             out->error = "SeekTo value must be >= 0";
             return;
         }
-        if (ctx->has_duration && norm_val > ctx->duration) norm_val = ctx->duration;
+        if (ctx->has_duration && ctx->duration > 0 && norm_val > ctx->duration) norm_val = ctx->duration;
     } else if (control == MC_SET_VOLUME) {
         if (norm_val < 0 || norm_val > 100) {
             out->http_status = 400;
@@ -84,6 +86,12 @@ void np_route_control(const np_route_ctx_t *ctx, int control, int has_value, int
     }
 
     /* Route by stateSource */
+    if (no_op_action) {
+        /* Non-holdable controls fire once on press/tap; hold/release send nothing (no double fire). */
+        out->http_status = 200;
+        out->kind = NP_ROUTE_NONE;
+        return;
+    }
     if (ctx->state_source_plugin && ctx->plugin_is_media_source) {
         out->http_status = 200;
         out->kind = NP_ROUTE_PLUGIN_CONTROL;
@@ -100,7 +108,7 @@ void np_route_control(const np_route_ctx_t *ctx, int control, int has_value, int
             out->error = "Home Assistant Mute switch only supports toggle";
             return;
         }
-        if (control == MC_SEEK_TO && !ctx->has_duration) {
+        if (control == MC_SEEK_TO && (!ctx->has_duration || ctx->duration <= 0)) {
             out->http_status = 404;
             out->error = "SeekTo requires a known duration";
             return;
@@ -138,7 +146,7 @@ static void copy_str(char *dst, size_t sz, const char *src) {
 
 void np_hold_save(np_hold_t *h, const char *device, int playing,
                   const char *title, const char *artist, const char *album, const char *app,
-                  int has_elapsed, int elapsed, long long elapsed_ms,
+                  int has_elapsed, int elapsed, long long elapsed_ms, long long elapsed_wall_ms,
                   int has_duration, int duration,
                   int has_shuffle, int shuffle,
                   int has_repeat, int repeat,
@@ -156,6 +164,7 @@ void np_hold_save(np_hold_t *h, const char *device, int playing,
     h->has_elapsed = has_elapsed;
     h->elapsed = elapsed;
     h->elapsed_ms = elapsed_ms;
+    h->elapsed_wall_ms = elapsed_wall_ms;
     h->has_duration = has_duration;
     h->duration = duration;
     h->has_shuffle = has_shuffle;

@@ -26,11 +26,25 @@
 #include <unistd.h>
 
 static pthread_mutex_t g_media_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_wait_cond = PTHREAD_COND_INITIALIZER;
 static int g_media_inited;
 static np_watch_t g_watch;
 static np_hold_t g_hold;
 static np_wait_key_t g_wait_key;
+static char g_wait_button[64];
+static int g_wait_is_blocking;
+static unsigned g_wait_resolved_seq;
+static np_key_status_t g_wait_resolved_status;
+static char g_wait_resolved_dev[64];
+static int g_wait_resolved_ctl = -1;
+static int g_wait_resolved_has_val;
+static int g_wait_resolved_val;
 static char g_last_activity[64];
+static char g_last_media_dev[64];
+static char g_last_watch_devs[512];
+static char g_last_seek_dev[64];
+static long long g_last_seek_ms;
+static int g_last_seek_pos;
 
 static long long media_mono_ms(void) {
     struct timespec ts;
@@ -43,6 +57,20 @@ static void media_ensure_init_locked(void) {
         np_watch_init(&g_watch);
         np_hold_clear(&g_hold);
         np_wait_key_cancel(&g_wait_key);
+        g_wait_button[0] = '\0';
+        g_wait_is_blocking = 0;
+        g_wait_resolved_seq = 0;
+        g_wait_resolved_status = NP_KEY_IDLE;
+        g_wait_resolved_dev[0] = '\0';
+        g_wait_resolved_ctl = -1;
+        g_wait_resolved_has_val = 0;
+        g_wait_resolved_val = 0;
+        g_last_activity[0] = '\0';
+        g_last_media_dev[0] = '\0';
+        g_last_watch_devs[0] = '\0';
+        g_last_seek_dev[0] = '\0';
+        g_last_seek_ms = 0;
+        g_last_seek_pos = 0;
         g_media_inited = 1;
     }
 }
@@ -51,7 +79,7 @@ static void id_to_buf(const cJSON *jid, char *out, size_t sz) {
     out[0] = '\0';
     if (!jid || sz == 0) return;
     if (cJSON_IsString(jid) && jid->valuestring) snprintf(out, sz, "%s", jid->valuestring);
-    else if (cJSON_IsNumber(jid)) snprintf(out, sz, "%ld", (long)jid->valuedouble);
+    else if (cJSON_IsNumber(jid)) snprintf(out, sz, "%lld", (long long)jid->valuedouble);
 }
 
 static const char *playing_name(int p) {
@@ -74,6 +102,62 @@ static int action_code(const char *a) {
     if (strcmp(a, "hold") == 0) return HW_BTN_ACTION_REPEAT;
     if (strcmp(a, "release") == 0) return HW_BTN_ACTION_RELEASE;
     return HW_BTN_ACTION_TAP;
+}
+
+static void json_set_if_null(cJSON *obj, const char *key, cJSON *val) {
+    if (!obj || !val) {
+        cJSON_Delete(val);
+        return;
+    }
+    const cJSON *cur = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (!cur || cJSON_IsNull(cur)) {
+        if (cur) cJSON_ReplaceItemInObjectCaseSensitive(obj, key, val);
+        else cJSON_AddItemToObject(obj, key, val);
+    } else {
+        cJSON_Delete(val);
+    }
+}
+
+static void overlay_hold_on_state(cJSON *state, const np_hold_t *h) {
+    if (!state || !h || !h->active) return;
+    const char *pn = playing_name(h->playing);
+    if (pn) json_set_if_null(state, "playing", cJSON_CreateString(pn));
+    if (h->title[0]) json_set_if_null(state, "title", cJSON_CreateString(h->title));
+    if (h->artist[0]) json_set_if_null(state, "artist", cJSON_CreateString(h->artist));
+    if (h->album[0]) json_set_if_null(state, "album", cJSON_CreateString(h->album));
+    if (h->app[0]) json_set_if_null(state, "app", cJSON_CreateString(h->app));
+    if (h->has_elapsed) json_set_if_null(state, "elapsed", cJSON_CreateNumber((double)h->elapsed));
+    if (h->has_elapsed && h->elapsed_wall_ms > 0) {
+        json_set_if_null(state, "elapsedAt", cJSON_CreateNumber((double)h->elapsed_wall_ms));
+    }
+    if (h->has_duration) json_set_if_null(state, "duration", cJSON_CreateNumber((double)h->duration));
+    if (h->has_shuffle) json_set_if_null(state, "shuffle", cJSON_CreateBool(h->shuffle));
+    const char *rn = h->has_repeat ? repeat_name(h->repeat) : NULL;
+    if (rn) json_set_if_null(state, "repeat", cJSON_CreateString(rn));
+    if (h->cover_hash[0]) json_set_if_null(state, "coverHash", cJSON_CreateString(h->cover_hash));
+    if (h->has_controls) {
+        const cJSON *cur = cJSON_GetObjectItemCaseSensitive(state, "controls");
+        if (!cur || cJSON_IsNull(cur)) {
+            cJSON *ca = cJSON_CreateArray();
+            for (int c = 0; ca && c < MC_COUNT; c++) {
+                if (h->controls & MC_BIT(c)) cJSON_AddItemToArray(ca, cJSON_CreateString(media_control_name(c)));
+            }
+            json_set_if_null(state, "controls", ca);
+        }
+    }
+}
+
+static int calc_position(int playing, int has_elapsed, int elapsed, long long elapsed_mono_ms,
+                         int has_duration, int duration, long long now_ms) {
+    int pos = elapsed;
+    if (!has_elapsed) return 0;
+    if (playing == 1 && elapsed_mono_ms > 0 && now_ms > elapsed_mono_ms) {
+        long long delta = (now_ms - elapsed_mono_ms) / 1000LL;
+        if (delta > 0) pos += (int)delta;
+    }
+    if (pos < 0) pos = 0;
+    if (has_duration && duration >= 0 && pos > duration) pos = duration;
+    return pos;
 }
 
 /* Read the active activity's mediaDevice and deviceIds (up to max_ids).
@@ -124,84 +208,6 @@ static void build_hold_overlay_locked(ds_np_hold_t *out) {
     out->has_title = g_hold.title[0] ? 1 : 0;
 }
 
-static cJSON *session_json_from_view(const char *device, const ds_media_view_t *v) {
-    cJSON *s = cJSON_CreateObject();
-    if (!s) return NULL;
-    cJSON_AddStringToObject(s, "device", device);
-    const char *pn = playing_name(v->playing);
-    if (pn) cJSON_AddStringToObject(s, "playing", pn);
-    else cJSON_AddNullToObject(s, "playing");
-    if (v->title[0]) cJSON_AddStringToObject(s, "title", v->title);
-    else cJSON_AddNullToObject(s, "title");
-    if (v->artist[0]) cJSON_AddStringToObject(s, "artist", v->artist);
-    else cJSON_AddNullToObject(s, "artist");
-    if (v->album[0]) cJSON_AddStringToObject(s, "album", v->album);
-    else cJSON_AddNullToObject(s, "album");
-    if (v->app[0]) cJSON_AddStringToObject(s, "app", v->app);
-    else cJSON_AddNullToObject(s, "app");
-    if (v->has_elapsed) cJSON_AddNumberToObject(s, "elapsed", (double)v->elapsed);
-    else cJSON_AddNullToObject(s, "elapsed");
-    if (v->has_elapsed && v->elapsed_wall_ms > 0) cJSON_AddNumberToObject(s, "elapsedAt", (double)v->elapsed_wall_ms);
-    else cJSON_AddNullToObject(s, "elapsedAt");
-    if (v->has_duration) cJSON_AddNumberToObject(s, "duration", (double)v->duration);
-    else cJSON_AddNullToObject(s, "duration");
-    if (v->has_shuffle) cJSON_AddBoolToObject(s, "shuffle", v->shuffle);
-    else cJSON_AddNullToObject(s, "shuffle");
-    const char *rn = v->has_repeat ? repeat_name(v->repeat) : NULL;
-    if (rn) cJSON_AddStringToObject(s, "repeat", rn);
-    else cJSON_AddNullToObject(s, "repeat");
-    if (v->cover_hash[0]) cJSON_AddStringToObject(s, "coverHash", v->cover_hash);
-    else cJSON_AddNullToObject(s, "coverHash");
-    if (v->controls_known) {
-        cJSON *ca = cJSON_AddArrayToObject(s, "controls");
-        for (int c = 0; ca && c < MC_COUNT; c++) {
-            if (v->controls_mask & MC_BIT(c)) cJSON_AddItemToArray(ca, cJSON_CreateString(media_control_name(c)));
-        }
-    } else {
-        cJSON_AddNullToObject(s, "controls");
-    }
-    return s;
-}
-
-static cJSON *session_json_from_hold(const np_hold_t *h) {
-    cJSON *s = cJSON_CreateObject();
-    if (!s) return NULL;
-    cJSON_AddStringToObject(s, "device", h->device);
-    cJSON_AddBoolToObject(s, "held", 1);
-    const char *pn = playing_name(h->playing);
-    if (pn) cJSON_AddStringToObject(s, "playing", pn);
-    else cJSON_AddNullToObject(s, "playing");
-    if (h->title[0]) cJSON_AddStringToObject(s, "title", h->title);
-    else cJSON_AddNullToObject(s, "title");
-    if (h->artist[0]) cJSON_AddStringToObject(s, "artist", h->artist);
-    else cJSON_AddNullToObject(s, "artist");
-    if (h->album[0]) cJSON_AddStringToObject(s, "album", h->album);
-    else cJSON_AddNullToObject(s, "album");
-    if (h->app[0]) cJSON_AddStringToObject(s, "app", h->app);
-    else cJSON_AddNullToObject(s, "app");
-    if (h->has_elapsed) cJSON_AddNumberToObject(s, "elapsed", (double)h->elapsed);
-    else cJSON_AddNullToObject(s, "elapsed");
-    cJSON_AddNullToObject(s, "elapsedAt");
-    if (h->has_duration) cJSON_AddNumberToObject(s, "duration", (double)h->duration);
-    else cJSON_AddNullToObject(s, "duration");
-    if (h->has_shuffle) cJSON_AddBoolToObject(s, "shuffle", h->shuffle);
-    else cJSON_AddNullToObject(s, "shuffle");
-    const char *rn = h->has_repeat ? repeat_name(h->repeat) : NULL;
-    if (rn) cJSON_AddStringToObject(s, "repeat", rn);
-    else cJSON_AddNullToObject(s, "repeat");
-    if (h->cover_hash[0]) cJSON_AddStringToObject(s, "coverHash", h->cover_hash);
-    else cJSON_AddNullToObject(s, "coverHash");
-    if (h->has_controls) {
-        cJSON *ca = cJSON_AddArrayToObject(s, "controls");
-        for (int c = 0; ca && c < MC_COUNT; c++) {
-            if (h->controls & MC_BIT(c)) cJSON_AddItemToArray(ca, cJSON_CreateString(media_control_name(c)));
-        }
-    } else {
-        cJSON_AddNullToObject(s, "controls");
-    }
-    return s;
-}
-
 static cJSON *json_err_obj(const char *msg) {
     cJSON *o = cJSON_CreateObject();
     if (!o) return NULL;
@@ -225,40 +231,84 @@ static int find_plain_cmd(const cJSON *dev, const char *ctl_name, char *out_name
     return 0;
 }
 
+static int device_belongs_to_plugin(const cJSON *dlist, const char *dev_id, const char *plugin_id) {
+    const cJSON *di = NULL;
+    cJSON_ArrayForEach(di, dlist) {
+        char did[64];
+        id_to_buf(cJSON_GetObjectItemCaseSensitive(di, "id"), did, sizeof(did));
+        if (strcmp(did, dev_id) != 0) continue;
+        char pid[64] = {0};
+        if (plugin_mgr_device_plugin_id(di, pid, sizeof(pid)) && strcmp(pid, plugin_id) == 0) return 1;
+        return 0;
+    }
+    return 0;
+}
+
 static void send_watch_datagrams(int active, const char *const *devs, int n_devs) {
     char plugins[16][64];
     int np = plugin_mgr_get_media_sources(plugins, 16);
     if (np <= 0) return;
 
-    cJSON *msg = cJSON_CreateObject();
-    if (!msg) return;
-    cJSON_AddStringToObject(msg, "type", "media_watch");
-    cJSON_AddBoolToObject(msg, "active", active ? 1 : 0);
-    cJSON *arr = cJSON_AddArrayToObject(msg, "devices");
-    for (int i = 0; arr && i < n_devs; i++) {
-        cJSON_AddItemToArray(arr, cJSON_CreateString(devs[i]));
-    }
-    char *json = cJSON_PrintUnformatted(msg);
-    cJSON_Delete(msg);
-    if (!json) return;
-    size_t len = strlen(json);
+    cfg_snap_t *dsnap = NULL;
+    const cJSON *droot = config_store_devices_acquire(&dsnap);
+    const cJSON *dlist = droot ? cJSON_GetObjectItemCaseSensitive(droot, "devices") : NULL;
+    long ts = (long)time(NULL);
 
     for (int i = 0; i < np; i++) {
         if (!plugin_mgr_is_safe_id(plugins[i])) continue;
+        cJSON *msg = cJSON_CreateObject();
+        if (!msg) continue;
+        cJSON_AddStringToObject(msg, "type", "media_watch");
+        cJSON_AddStringToObject(msg, "plugin_id", plugins[i]);
+        cJSON *arr = cJSON_CreateArray();
+        int mine = 0;
+        if (active && arr && dlist) {
+            for (int j = 0; j < n_devs; j++) {
+                if (device_belongs_to_plugin(dlist, devs[j], plugins[i])) {
+                    cJSON_AddItemToArray(arr, cJSON_CreateString(devs[j]));
+                    mine++;
+                }
+            }
+        }
+        cJSON_AddBoolToObject(msg, "active", (active && mine > 0) ? 1 : 0);
+        cJSON_AddItemToObject(msg, "devices", arr);
+        cJSON_AddNumberToObject(msg, "ts", (double)ts);
+        char *json = cJSON_PrintUnformatted(msg);
+        cJSON_Delete(msg);
+        if (!json) continue;
         int s = socket(AF_UNIX, SOCK_DGRAM, 0);
-        if (s < 0) continue;
-        struct sockaddr_un sun;
-        memset(&sun, 0, sizeof(sun));
-        sun.sun_family = AF_UNIX;
-        snprintf(sun.sun_path, sizeof(sun.sun_path), HARMONY_PLUGINS_RUN_DIR "/%s.sock", plugins[i]);
-        (void)sendto(s, json, len, MSG_DONTWAIT | MSG_NOSIGNAL, (struct sockaddr *)&sun, sizeof(sun));
-        close(s);
+        if (s >= 0) {
+            struct sockaddr_un sun;
+            memset(&sun, 0, sizeof(sun));
+            sun.sun_family = AF_UNIX;
+            snprintf(sun.sun_path, sizeof(sun.sun_path), HARMONY_PLUGINS_RUN_DIR "/%s.sock", plugins[i]);
+            (void)sendto(s, json, strlen(json), MSG_DONTWAIT | MSG_NOSIGNAL,
+                         (struct sockaddr *)&sun, sizeof(sun));
+            close(s);
+        }
+        free(json);
     }
-    free(json);
+    config_store_release(&dsnap);
 }
 
-int http_api_media_control_exec(const cJSON *params, cJSON **out_resp) {
+static void init_default_mctx(media_control_ctx_t *mctx) {
+    memset(mctx, 0, sizeof(*mctx));
+    mctx->origin = HA_ORIGIN_API;
+    mctx->route = HA_ORIGIN_API;
+    mctx->wait = HA_WAIT_NONE;
+}
+
+int http_api_media_control_exec_ctx(const cJSON *params, media_control_ctx_t *mctx, cJSON **out_resp) {
+    media_control_ctx_t def;
+    if (!mctx) {
+        init_default_mctx(&def);
+        mctx = &def;
+    }
+    mctx->waiting = 0;
+    mctx->resolved_device[0] = '\0';
+    mctx->resolved_control[0] = '\0';
     *out_resp = NULL;
+
     if (!cJSON_IsObject(params)) {
         *out_resp = json_err_obj("JSON object required");
         return 400;
@@ -279,13 +329,35 @@ int http_api_media_control_exec(const cJSON *params, cJSON **out_resp) {
         has_value = 1;
         value = jv->valueint;
     }
-    const char *act_str = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "action"));
-    const char *dev_in = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "device"));
-    char target[64] = {0};
+    /* Fix 2: WS/MQTT put the action name ("media_control") in "action" and the press action in "cmdAction". */
+    const char *act_key = mctx->action_from_cmd_action ? "cmdAction" : "action";
+    const cJSON *jact = cJSON_GetObjectItemCaseSensitive(params, act_key);
+    const char *act_str = NULL;
+    if (jact && !cJSON_IsNull(jact)) {
+        if (!cJSON_IsString(jact)) {
+            *out_resp = json_err_obj("invalid action");
+            return 400;
+        }
+        act_str = jact->valuestring;
+    }
 
-    if (dev_in && dev_in[0]) {
-        snprintf(target, sizeof(target), "%s", dev_in);
-    } else {
+    /* Fix 11: accept string or integer device id; reject bool/float/object/array with 400. */
+    char target[64] = {0};
+    const cJSON *jdev = cJSON_GetObjectItemCaseSensitive(params, "device");
+    if (jdev && !cJSON_IsNull(jdev)) {
+        if (cJSON_IsString(jdev)) {
+            if (jdev->valuestring && jdev->valuestring[0]) {
+                snprintf(target, sizeof(target), "%s", jdev->valuestring);
+            }
+        } else if (cJSON_IsNumber(jdev) && jdev->valuedouble == (double)(long long)jdev->valuedouble) {
+            snprintf(target, sizeof(target), "%lld", (long long)jdev->valuedouble);
+        } else {
+            *out_resp = json_err_obj("device must be a string or integer id");
+            return 400;
+        }
+    }
+
+    if (!target[0]) {
         char aid[64], mdev[64], dids[32][64];
         const char *dptrs[32];
         int nd = 0;
@@ -362,36 +434,52 @@ int http_api_media_control_exec(const cJSON *params, cJSON **out_resp) {
         return rr.http_status;
     }
 
-    int rc = -1;
+    snprintf(mctx->resolved_device, sizeof(mctx->resolved_device), "%s", target);
+    snprintf(mctx->resolved_control, sizeof(mctx->resolved_control), "%s", ctl_name);
+
+    int is_live = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "live"));
+    int btn_act = action_code(rr.action);
+
+    if (rr.kind == NP_ROUTE_NONE) {
+        /* Fix 9: hold/release on non-holdable control sends nothing (no double fire). */
+        config_store_release(&dsnap);
+        cJSON *ok = cJSON_CreateObject();
+        if (ok) {
+            cJSON_AddBoolToObject(ok, "ok", 1);
+            cJSON_AddStringToObject(ok, "device", target);
+            cJSON_AddStringToObject(ok, "control", ctl_name);
+        }
+        *out_resp = ok;
+        return 200;
+    }
+
     if (rr.kind == NP_ROUTE_PLUGIN_CONTROL) {
-        rc = hw_plugin_media_control_send(plugin_id, target, dev_name, ctl_name,
-                                          action_code(rr.action), rr.value, dev_obj);
+        int rc = hw_plugin_media_control_send(plugin_id, target, dev_name, ctl_name,
+                                              btn_act, rr.value, dev_obj);
+        config_store_release(&dsnap);
+        if (rc != 0) {
+            *out_resp = json_err_obj("failed to send media control");
+            return 503;
+        }
     } else if (rr.kind == NP_ROUTE_HA_CONTROL && ha_cmd_obj) {
-        ha_cmd_t hcmd;
-        memset(&hcmd, 0, sizeof(hcmd));
-        snprintf(hcmd.device, sizeof(hcmd.device), "%s", target);
-        snprintf(hcmd.device_key, sizeof(hcmd.device_key), "%s", ha_key_of(dev_obj) ? ha_key_of(dev_obj) : "");
-        snprintf(hcmd.device_name, sizeof(hcmd.device_name), "%s", dev_name);
+        /* Fix 6 & 7: copy identifiers, release snapshot, then send through hw_action.c so all
+         * 12.1 gates (auth on, MQTT broker login, port 8088) and 12.4 result waiting apply. */
+        char ha_cmd_id[64] = {0};
+        char ha_cmd_name[64] = {0};
+        const char *cid = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(ha_cmd_obj, "id"));
         const char *cn = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(ha_cmd_obj, "name"));
-        const char *ck = ha_key_of(ha_cmd_obj);
-        const char *kd = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(ha_cmd_obj, "kind"));
-        const char *cl = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(ha_cmd_obj, "class"));
-        snprintf(hcmd.command, sizeof(hcmd.command), "%s", cn ? cn : ctl_name);
-        snprintf(hcmd.command_key, sizeof(hcmd.command_key), "%s", ck ? ck : "");
-        snprintf(hcmd.kind, sizeof(hcmd.kind), "%s", kd ? kd : "button");
-        ha_command_class(cl, hcmd.command, hcmd.cls, sizeof(hcmd.cls));
+        if (cid) snprintf(ha_cmd_id, sizeof(ha_cmd_id), "%s", cid);
+        if (cn) snprintf(ha_cmd_name, sizeof(ha_cmd_name), "%s", cn);
+
+        cJSON *ha_val = NULL;
         if (ctl == MC_SET_VOLUME) {
-            hcmd.has_value = 1;
-            hcmd.num = (double)rr.value / 100.0;
+            ha_val = cJSON_CreateNumber((double)rr.value / 100.0);
         } else if (ctl == MC_SEEK_TO && mv.has_duration && mv.duration > 0) {
-            hcmd.has_value = 1;
-            hcmd.num = (double)rr.value / (double)mv.duration;
+            ha_val = cJSON_CreateNumber((double)rr.value / (double)mv.duration);
         } else if (ctl == MC_SHUFFLE) {
-            hcmd.has_value = 1;
             int on = (rr.value == 1) ? 1 : (rr.value == 0) ? 0 : !(mv.has_shuffle && mv.shuffle);
-            snprintf(hcmd.str, sizeof(hcmd.str), "%s", on ? "on" : "off");
+            ha_val = cJSON_CreateString(on ? "on" : "off");
         } else if (ctl == MC_REPEAT) {
-            hcmd.has_value = 1;
             const char *rv = "one";
             if (rr.value == 0) rv = "off";
             else if (rr.value == 1) rv = "one";
@@ -399,18 +487,96 @@ int http_api_media_control_exec(const cJSON *params, cJSON **out_resp) {
             else if (mv.repeat == 1) rv = "one";
             else if (mv.repeat == 2) rv = "all";
             else if (mv.repeat == 3) rv = "off";
-            snprintf(hcmd.str, sizeof(hcmd.str), "%s", rv);
+            ha_val = cJSON_CreateString(rv);
         }
-        rc = ha_command_send(&hcmd, action_code(rr.action));
-    } else if (rr.kind == NP_ROUTE_PLAIN_CMD) {
-        rc = hw_device_command_send(target, plain_cmd);
-    }
-    config_store_release(&dsnap);
+        config_store_release(&dsnap);
 
-    if (rc != 0) {
+        ha_send_ctx_t hctx;
+        ha_ctx_init(&hctx, mctx->origin);
+        hctx.route = mctx->route;
+        hctx.mqtt_login = mctx->mqtt_login;
+        hctx.slot = mctx->slot;
+        hctx.button = mctx->button;
+        hctx.request_id = mctx->request_id;
+        hctx.value = ha_val;
+        if (!is_live && btn_act == HW_BTN_ACTION_TAP) {
+            hctx.wait = mctx->wait;
+            hctx.done = mctx->done;
+            hctx.done_arg = mctx->done_arg;
+        } else {
+            hctx.wait = HA_WAIT_NONE;
+        }
+        ha_send_ctx_t *hprev = ha_ctx_push(&hctx);
+        g_live_remote_key = is_live;
+        int rc = is_live
+            ? hw_device_command_send_ref(target, 1,
+                                         ha_cmd_id[0] ? ha_cmd_id : NULL,
+                                         ha_cmd_name[0] ? ha_cmd_name : NULL,
+                                         NULL, NULL, btn_act, HW_VALUE_NONE)
+            : hw_device_command_send_api_ref(target, 1,
+                                             ha_cmd_id[0] ? ha_cmd_id : NULL,
+                                             ha_cmd_name[0] ? ha_cmd_name : NULL,
+                                             NULL, NULL, btn_act, HW_VALUE_NONE);
+        g_live_remote_key = 0;
+        ha_ctx_pop(hprev);
+        cJSON_Delete(ha_val);
+
+        if (rc == 0 && hctx.waiting) {
+            if (hctx.wait == HA_WAIT_CALLBACK) {
+                mctx->waiting = 1;
+                return 200;
+            }
+            if (hctx.wait == HA_WAIT_REST) {
+                char err[160];
+                err[0] = '\0';
+                int ha_code = ha_command_wait(hctx.waiter, err, sizeof(err));
+                if (ha_code != 200) {
+                    const char *msg = ha_code == 504 ? "Home Assistant did not answer"
+                                    : ha_code == 503 ? HW_ERR_HA_NO_BRIDGE_TEXT
+                                    : err[0] ? err : "Home Assistant refused the command";
+                    *out_resp = json_err_obj(msg);
+                    return ha_code;
+                }
+            }
+        } else if (rc != 0) {
+            const char *ha_text = NULL;
+            int ha_code = hw_send_result_http(rc, &ha_text);
+            if (ha_text) {
+                *out_resp = json_err_obj(ha_text);
+                return ha_code;
+            }
+            if (rc == HW_ERR_VALUE_RANGE) {
+                *out_resp = json_err_obj("value out of range");
+                return 400;
+            }
+            *out_resp = json_err_obj("failed to send media control");
+            return 503;
+        }
+    } else if (rr.kind == NP_ROUTE_PLAIN_CMD) {
+        /* Fix 10: preserve press/hold/release action for held volume keys. */
+        config_store_release(&dsnap);
+        ha_send_ctx_t hctx;
+        ha_ctx_init(&hctx, mctx->origin);
+        hctx.route = mctx->route;
+        hctx.mqtt_login = mctx->mqtt_login;
+        hctx.slot = mctx->slot;
+        hctx.button = mctx->button;
+        hctx.request_id = mctx->request_id;
+        ha_send_ctx_t *hprev = ha_ctx_push(&hctx);
+        g_live_remote_key = is_live;
+        int rc = hw_device_command_send_action(target, 1, plain_cmd, btn_act);
+        g_live_remote_key = 0;
+        ha_ctx_pop(hprev);
+        if (rc != 0) {
+            *out_resp = json_err_obj("failed to send media control");
+            return 503;
+        }
+    } else {
+        config_store_release(&dsnap);
         *out_resp = json_err_obj("failed to send media control");
         return 503;
     }
+
     cJSON *ok = cJSON_CreateObject();
     if (ok) {
         cJSON_AddBoolToObject(ok, "ok", 1);
@@ -421,15 +587,26 @@ int http_api_media_control_exec(const cJSON *params, cJSON **out_resp) {
     return 200;
 }
 
+int http_api_media_control_exec(const cJSON *params, cJSON **out_resp) {
+    media_control_ctx_t mctx;
+    init_default_mctx(&mctx);
+    return http_api_media_control_exec_ctx(params, &mctx, out_resp);
+}
+
 int http_api_media_handle(int client_fd, const char *method, const char *clean_path,
                           const char *query, const char *body, const char *req) {
     (void)query;
     (void)req;
 
     if (strcmp(clean_path, "/api/media/now-playing") == 0 && strcmp(method, "GET") == 0) {
+        /* Fix 5: {"ok": true, "activity": ..., "device": ..., "position": ..., "state": ...}
+         * with full device_state entry, plus "held": true only when held. */
         char aid[64], mdev[64], dids[32][64];
         const char *dptrs[32];
         int nd = 0;
+        int running = read_active_activity(aid, sizeof(aid), mdev, sizeof(mdev), dids, dptrs, 32, &nd);
+        long long now = media_mono_ms();
+
         cJSON *resp = cJSON_CreateObject();
         if (!resp) {
             send_json_error(client_fd, 500, "out of memory");
@@ -437,8 +614,11 @@ int http_api_media_handle(int client_fd, const char *method, const char *clean_p
             return 1;
         }
         cJSON_AddBoolToObject(resp, "ok", 1);
-        if (read_active_activity(aid, sizeof(aid), mdev, sizeof(mdev), dids, dptrs, 32, &nd) &&
-            strcmp(mdev, "none") != 0) {
+        if (running && aid[0]) cJSON_AddStringToObject(resp, "activity", aid);
+        else cJSON_AddNullToObject(resp, "activity");
+
+        int selected = 0;
+        if (running && strcmp(mdev, "none") != 0) {
             ds_np_hold_t ov;
             np_hold_t hold_copy;
             pthread_mutex_lock(&g_media_lock);
@@ -449,22 +629,42 @@ int http_api_media_handle(int client_fd, const char *method, const char *clean_p
 
             ds_np_sel_t sel;
             if (device_state_select_now_playing(mdev, dptrs, nd, &ov, &sel)) {
-                cJSON *sess = NULL;
-                if (sel.from_hold && hold_copy.active && strcmp(hold_copy.device, sel.device) == 0) {
-                    sess = session_json_from_hold(&hold_copy);
-                } else {
-                    ds_media_view_t mv;
-                    if (device_state_get_media_view(sel.device, &mv)) {
-                        sess = session_json_from_view(sel.device, &mv);
+                cJSON *arr = device_state_entries(sel.device);
+                cJSON *entry = (arr && cJSON_GetArraySize(arr) > 0) ? cJSON_DetachItemFromArray(arr, 0) : NULL;
+                cJSON_Delete(arr);
+                if (entry) {
+                    selected = 1;
+                    cJSON_AddStringToObject(resp, "device", sel.device);
+                    int is_held = sel.from_hold && hold_copy.active && strcmp(hold_copy.device, sel.device) == 0;
+                    if (is_held) {
+                        overlay_hold_on_state(entry, &hold_copy);
+                        cJSON_AddBoolToObject(resp, "held", 1);
+                        if (hold_copy.has_elapsed) {
+                            int pos = calc_position(hold_copy.playing, 1, hold_copy.elapsed,
+                                                    hold_copy.elapsed_ms, hold_copy.has_duration,
+                                                    hold_copy.duration, now);
+                            cJSON_AddNumberToObject(resp, "position", (double)pos);
+                        } else {
+                            cJSON_AddNullToObject(resp, "position");
+                        }
+                    } else {
+                        ds_media_view_t mv;
+                        if (device_state_get_media_view(sel.device, &mv) && mv.has_elapsed) {
+                            int pos = calc_position(mv.playing, 1, mv.elapsed, mv.elapsed_mono_ms,
+                                                    mv.has_duration, mv.duration, now);
+                            cJSON_AddNumberToObject(resp, "position", (double)pos);
+                        } else {
+                            cJSON_AddNullToObject(resp, "position");
+                        }
                     }
+                    cJSON_AddItemToObject(resp, "state", entry);
                 }
-                if (sess) cJSON_AddItemToObject(resp, "session", sess);
-                else cJSON_AddNullToObject(resp, "session");
-            } else {
-                cJSON_AddNullToObject(resp, "session");
             }
-        } else {
-            cJSON_AddNullToObject(resp, "session");
+        }
+        if (!selected) {
+            cJSON_AddNullToObject(resp, "device");
+            cJSON_AddNullToObject(resp, "position");
+            cJSON_AddNullToObject(resp, "state");
         }
         send_cjson_resp(client_fd, 200, resp);
         cJSON_Delete(resp);
@@ -474,8 +674,26 @@ int http_api_media_handle(int client_fd, const char *method, const char *clean_p
 
     if (strcmp(clean_path, "/api/media/control") == 0 && strcmp(method, "POST") == 0) {
         cJSON *params = (body && body[0]) ? cJSON_Parse(body) : NULL;
+        media_control_ctx_t mctx;
+        init_default_mctx(&mctx);
+        mctx.wait = HA_WAIT_REST;
+        char cip[64] = {0};
+        get_client_ip(client_fd, cip, sizeof(cip));
+        int loopback = strcmp(cip, "127.0.0.1") == 0 || strcmp(cip, "::1") == 0 ||
+                       strcmp(cip, "::ffff:127.0.0.1") == 0;
+        if (loopback && cJSON_IsObject(params)) {
+            const char *orig = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "origin"));
+            if (orig && orig[0]) {
+                mctx.origin = ha_origin_from_name(orig);
+                if (mctx.origin == HA_ORIGIN_REMOTE || mctx.origin == HA_ORIGIN_BT_REMOTE) {
+                    mctx.wait = HA_WAIT_NONE;
+                }
+            }
+            const cJSON *jslot = cJSON_GetObjectItemCaseSensitive(params, "slot");
+            if (cJSON_IsNumber(jslot) && jslot->valueint > 0) mctx.slot = jslot->valueint;
+        }
         cJSON *resp = NULL;
-        int code = http_api_media_control_exec(params, &resp);
+        int code = http_api_media_control_exec_ctx(params, &mctx, &resp);
         cJSON_Delete(params);
         if (resp) send_cjson_resp(client_fd, code, resp);
         else send_json_error(client_fd, code, "error");
@@ -550,33 +768,146 @@ void http_api_media_on_activity_change(int running, int disabled) {
     np_watch_set_activity(&g_watch, running, disabled);
     np_hold_clear(&g_hold);
     np_wait_key_cancel(&g_wait_key);
+    g_wait_button[0] = '\0';
+    g_wait_is_blocking = 0;
+    pthread_cond_broadcast(&g_wait_cond);
     pthread_mutex_unlock(&g_media_lock);
 }
 
-static int button_to_control(const char *btn) {
-    if (!btn) return -1;
-    if (strcmp(btn, "Play") == 0) return MC_PLAY;
-    if (strcmp(btn, "Pause") == 0) return MC_PAUSE;
-    if (strcmp(btn, "Stop") == 0) return MC_STOP;
-    if (strcmp(btn, "SkipForward") == 0) return MC_NEXT;
-    if (strcmp(btn, "SkipBackward") == 0) return MC_PREVIOUS;
-    if (strcmp(btn, "VolumeUp") == 0) return MC_VOLUME_UP;
-    if (strcmp(btn, "VolumeDown") == 0) return MC_VOLUME_DOWN;
-    if (strcmp(btn, "Mute") == 0) return MC_MUTE;
-    return -1;
+static int is_media_hard_key(const char *btn) {
+    static const char *const keys[] = {
+        "Play", "Pause", "Stop", "SkipForward", "SkipBackward",
+        "FastForward", "Rewind", "VolumeUp", "VolumeDown", "VolumeMute", "Mute", NULL
+    };
+    if (!btn) return 0;
+    for (int i = 0; keys[i]; i++) {
+        if (strcmp(btn, keys[i]) == 0) return 1;
+    }
+    return 0;
 }
 
-int http_api_media_try_unbound_key(const char *button, const char *action_str,
-                                   char *out_device, size_t dev_sz,
-                                   const char **out_control) {
-    int ctl = button_to_control(button);
-    if (ctl < 0) return 0;
+/* Fix 4: full hard-key mapping including Play->PlayPause, Pause->PlayPause, FastForward/Rewind
+ * SeekTo ±10 s (with 3 s seek memory), and VolumeMute alias for Mute. */
+static int resolve_unbound_key(const char *btn, const char *dev_id,
+                               int playing, uint32_t controls_mask,
+                               int has_elapsed, int elapsed, long long elapsed_mono_ms,
+                               int has_duration, int duration, long long now_ms,
+                               int *out_ctl, int *out_has_val, int *out_val) {
+    if (!btn || !out_ctl || !out_has_val || !out_val) return 0;
+    *out_has_val = 0;
+    *out_val = -1;
+
+    if (strcmp(btn, "Play") == 0) {
+        if (controls_mask & MC_BIT(MC_PLAY)) { *out_ctl = MC_PLAY; return 1; }
+        if (playing == 2 && (controls_mask & MC_BIT(MC_PLAY_PAUSE))) { *out_ctl = MC_PLAY_PAUSE; return 1; }
+        return 0;
+    }
+    if (strcmp(btn, "Pause") == 0) {
+        if (controls_mask & MC_BIT(MC_PAUSE)) { *out_ctl = MC_PAUSE; return 1; }
+        if (playing == 1 && (controls_mask & MC_BIT(MC_PLAY_PAUSE))) { *out_ctl = MC_PLAY_PAUSE; return 1; }
+        return 0;
+    }
+    if (strcmp(btn, "Stop") == 0) {
+        if (controls_mask & MC_BIT(MC_STOP)) { *out_ctl = MC_STOP; return 1; }
+        return 0;
+    }
+    if (strcmp(btn, "SkipForward") == 0) {
+        if (controls_mask & MC_BIT(MC_NEXT)) { *out_ctl = MC_NEXT; return 1; }
+        return 0;
+    }
+    if (strcmp(btn, "SkipBackward") == 0) {
+        if (controls_mask & MC_BIT(MC_PREVIOUS)) { *out_ctl = MC_PREVIOUS; return 1; }
+        return 0;
+    }
+    if (strcmp(btn, "FastForward") == 0 || strcmp(btn, "Rewind") == 0) {
+        if (!(controls_mask & MC_BIT(MC_SEEK_TO)) || !has_elapsed) return 0;
+        if (has_duration && duration <= 0) return 0;
+        int base = calc_position(playing, 1, elapsed, elapsed_mono_ms, has_duration, duration, now_ms);
+        pthread_mutex_lock(&g_media_lock);
+        if (dev_id && strcmp(g_last_seek_dev, dev_id) == 0 && (now_ms - g_last_seek_ms) <= 3000LL) {
+            base = g_last_seek_pos;
+        }
+        pthread_mutex_unlock(&g_media_lock);
+        int delta = (strcmp(btn, "FastForward") == 0) ? 10 : -10;
+        int next = base + delta;
+        if (next < 0) next = 0;
+        if (has_duration && duration > 0 && next > duration) next = duration;
+        *out_ctl = MC_SEEK_TO;
+        *out_has_val = 1;
+        *out_val = next;
+        return 1;
+    }
+    if (strcmp(btn, "VolumeUp") == 0) {
+        if (controls_mask & MC_BIT(MC_VOLUME_UP)) { *out_ctl = MC_VOLUME_UP; return 1; }
+        return 0;
+    }
+    if (strcmp(btn, "VolumeDown") == 0) {
+        if (controls_mask & MC_BIT(MC_VOLUME_DOWN)) { *out_ctl = MC_VOLUME_DOWN; return 1; }
+        return 0;
+    }
+    if (strcmp(btn, "VolumeMute") == 0 || strcmp(btn, "Mute") == 0) {
+        if (controls_mask & MC_BIT(MC_MUTE)) { *out_ctl = MC_MUTE; return 1; }
+        return 0;
+    }
+    return 0;
+}
+
+static int dispatch_media_key(const char *dev_id, const char *button, const char *action_str,
+                              int ctl, int has_val, int val,
+                              int origin, int mqtt_login, int slot, long long now_ms,
+                              char *out_device, size_t dev_sz, const char **out_control) {
+    const char *cname = media_control_name(ctl);
+    const char *eff_act = (action_str && action_str[0]) ? action_str : "tap";
+    if (!media_control_holdable(ctl) && (strcmp(eff_act, "hold") == 0 || strcmp(eff_act, "release") == 0)) {
+        return MEDIA_KEY_UNBOUND;
+    }
+    cJSON *p = cJSON_CreateObject();
+    if (!p) return MEDIA_KEY_UNBOUND;
+    cJSON_AddStringToObject(p, "device", dev_id);
+    cJSON_AddStringToObject(p, "control", cname);
+    if (has_val) cJSON_AddNumberToObject(p, "value", (double)val);
+    cJSON_AddStringToObject(p, "action", eff_act);
+
+    media_control_ctx_t mctx;
+    init_default_mctx(&mctx);
+    mctx.origin = origin;
+    mctx.route = (origin == HA_ORIGIN_MQTT) ? HA_ORIGIN_MQTT : HA_ORIGIN_API;
+    mctx.mqtt_login = mqtt_login;
+    mctx.slot = slot;
+    mctx.button = button;
+    mctx.action_from_cmd_action = 0;
+    mctx.wait = HA_WAIT_NONE;
+
+    cJSON *resp = NULL;
+    int code = http_api_media_control_exec_ctx(p, &mctx, &resp);
+    cJSON_Delete(p);
+    cJSON_Delete(resp);
+    if (code == 200) {
+        if (ctl == MC_SEEK_TO && has_val) {
+            pthread_mutex_lock(&g_media_lock);
+            snprintf(g_last_seek_dev, sizeof(g_last_seek_dev), "%s", dev_id);
+            g_last_seek_ms = now_ms;
+            g_last_seek_pos = val;
+            pthread_mutex_unlock(&g_media_lock);
+        }
+        if (out_device && dev_sz) snprintf(out_device, dev_sz, "%s", dev_id);
+        if (out_control) *out_control = cname;
+        return MEDIA_KEY_SENT;
+    }
+    return MEDIA_KEY_UNBOUND;
+}
+
+int http_api_media_try_unbound_key_ex(const char *button, const char *action_str,
+                                      int origin, int mqtt_login, int slot, int wait_for_hold,
+                                      char *out_device, size_t dev_sz,
+                                      const char **out_control) {
+    if (!is_media_hard_key(button)) return MEDIA_KEY_UNBOUND;
     char aid[64], mdev[64], dids[32][64];
     const char *dptrs[32];
     int nd = 0;
     if (!read_active_activity(aid, sizeof(aid), mdev, sizeof(mdev), dids, dptrs, 32, &nd) ||
         strcmp(mdev, "none") == 0) {
-        return 0;
+        return MEDIA_KEY_UNBOUND;
     }
     ds_np_hold_t ov;
     long long now = media_mono_ms();
@@ -586,35 +917,166 @@ int http_api_media_try_unbound_key(const char *button, const char *action_str,
     pthread_mutex_unlock(&g_media_lock);
 
     ds_np_sel_t sel;
-    if (!device_state_select_now_playing(mdev, dptrs, nd, &ov, &sel)) return 0;
+    if (!device_state_select_now_playing(mdev, dptrs, nd, &ov, &sel)) return MEDIA_KEY_UNBOUND;
 
     ds_media_view_t mv;
-    if (!device_state_get_media_view(sel.device, &mv)) return 0;
-    if (sel.from_hold && !mv.controls_known) {
-        /* Held session awaiting fresh report: queue non-blockingly for up to 3 s (Section 5). */
-        pthread_mutex_lock(&g_media_lock);
-        np_wait_key_set(&g_wait_key, ctl, sel.device, now);
-        pthread_mutex_unlock(&g_media_lock);
-        return 0;
-    }
-    if (!mv.controls_known || !(mv.controls_mask & MC_BIT(ctl))) return 0;
+    if (!device_state_get_media_view(sel.device, &mv)) return MEDIA_KEY_UNBOUND;
 
-    const char *cname = media_control_name(ctl);
-    cJSON *p = cJSON_CreateObject();
-    if (!p) return 0;
-    cJSON_AddStringToObject(p, "device", sel.device);
-    cJSON_AddStringToObject(p, "control", cname);
-    if (action_str && action_str[0]) cJSON_AddStringToObject(p, "action", action_str);
-    cJSON *resp = NULL;
-    int code = http_api_media_control_exec(p, &resp);
-    cJSON_Delete(p);
-    cJSON_Delete(resp);
-    if (code == 200) {
-        if (out_device && dev_sz) snprintf(out_device, dev_sz, "%s", sel.device);
-        if (out_control) *out_control = cname;
-        return 1;
+    if (sel.from_hold && (mv.playing == 0 || !mv.controls_known)) {
+        /* Held session awaiting fresh report (Section 5, up to 3 s). */
+        pthread_mutex_lock(&g_media_lock);
+        unsigned my_seq = np_wait_key_set(&g_wait_key, -1, sel.device, now);
+        snprintf(g_wait_button, sizeof(g_wait_button), "%s", button);
+        g_wait_is_blocking = wait_for_hold ? 1 : 0;
+        pthread_cond_broadcast(&g_wait_cond);
+        if (!wait_for_hold) {
+            pthread_mutex_unlock(&g_media_lock);
+            return MEDIA_KEY_UNBOUND;
+        }
+        long long deadline = now + NP_KEY_WAIT_MS;
+        np_key_status_t final_st = NP_KEY_UNBOUND;
+        int rctl = -1, rhas = 0, rval = 0;
+        char rdev[64] = {0};
+        for (;;) {
+            if (g_wait_resolved_seq == my_seq) {
+                final_st = g_wait_resolved_status;
+                rctl = g_wait_resolved_ctl;
+                rhas = g_wait_resolved_has_val;
+                rval = g_wait_resolved_val;
+                snprintf(rdev, sizeof(rdev), "%s", g_wait_resolved_dev);
+                break;
+            }
+            if (g_wait_key.pending && g_wait_key.seq != my_seq) {
+                final_st = NP_KEY_DROPPED;
+                break;
+            }
+            if (!g_wait_key.pending) {
+                final_st = NP_KEY_DROPPED;
+                break;
+            }
+            long long cur_ms = media_mono_ms();
+            if (cur_ms >= deadline) {
+                np_wait_key_cancel(&g_wait_key);
+                g_wait_is_blocking = 0;
+                final_st = NP_KEY_UNBOUND;
+                break;
+            }
+            long long rem = deadline - cur_ms;
+            if (rem > 250) rem = 250;
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_sec += (time_t)(rem / 1000LL);
+            ts.tv_nsec += (long)((rem % 1000LL) * 1000000LL);
+            if (ts.tv_nsec >= 1000000000L) {
+                ts.tv_sec += 1;
+                ts.tv_nsec -= 1000000000L;
+            }
+            (void)pthread_cond_timedwait(&g_wait_cond, &g_media_lock, &ts);
+        }
+        if (g_wait_resolved_seq == my_seq) g_wait_is_blocking = 0;
+        pthread_mutex_unlock(&g_media_lock);
+
+        if (final_st == NP_KEY_DROPPED) return MEDIA_KEY_DROPPED;
+        if (final_st == NP_KEY_SEND && rctl >= 0 && rdev[0]) {
+            return dispatch_media_key(rdev, button, action_str, rctl, rhas, rval,
+                                      origin, mqtt_login, slot, media_mono_ms(),
+                                      out_device, dev_sz, out_control);
+        }
+        return MEDIA_KEY_UNBOUND;
     }
-    return 0;
+
+    if (!mv.controls_known) return MEDIA_KEY_UNBOUND;
+    int ctl = -1, has_val = 0, val = -1;
+    if (!resolve_unbound_key(button, sel.device, mv.playing, mv.controls_mask,
+                             mv.has_elapsed, mv.elapsed, mv.elapsed_mono_ms,
+                             mv.has_duration, mv.duration, now,
+                             &ctl, &has_val, &val)) {
+        return MEDIA_KEY_UNBOUND;
+    }
+    return dispatch_media_key(sel.device, button, action_str, ctl, has_val, val,
+                              origin, mqtt_login, slot, now,
+                              out_device, dev_sz, out_control);
+}
+
+int http_api_media_try_unbound_key(const char *button, const char *action_str,
+                                   char *out_device, size_t dev_sz,
+                                   const char **out_control) {
+    return http_api_media_try_unbound_key_ex(button, action_str, HA_ORIGIN_API, 0, 0, 0,
+                                             out_device, dev_sz, out_control);
+}
+
+void http_api_media_augment_activity_keys(cJSON *res, const char *activity, int detail) {
+    if (!cJSON_IsObject(res)) return;
+    char aid[64], mdev[64], dids[32][64];
+    const char *dptrs[32];
+    int nd = 0;
+    if (!read_active_activity(aid, sizeof(aid), mdev, sizeof(mdev), dids, dptrs, 32, &nd) ||
+        strcmp(mdev, "none") == 0) {
+        return;
+    }
+    if (activity && activity[0] && strcmp(activity, aid) != 0) return;
+
+    ds_np_hold_t ov;
+    np_hold_t hold_copy;
+    pthread_mutex_lock(&g_media_lock);
+    media_ensure_init_locked();
+    build_hold_overlay_locked(&ov);
+    hold_copy = g_hold;
+    pthread_mutex_unlock(&g_media_lock);
+
+    ds_np_sel_t sel;
+    if (!device_state_select_now_playing(mdev, dptrs, nd, &ov, &sel)) return;
+
+    ds_media_view_t mv;
+    if (!device_state_get_media_view(sel.device, &mv)) return;
+    int is_held = sel.from_hold && hold_copy.active && strcmp(hold_copy.device, sel.device) == 0;
+    int playing = is_held ? hold_copy.playing : mv.playing;
+    int controls_known = mv.controls_known ? 1 : (is_held && hold_copy.has_controls);
+    uint32_t mask = mv.controls_known ? mv.controls_mask : (is_held ? hold_copy.controls : 0);
+    int has_elapsed = mv.has_elapsed ? 1 : (is_held && hold_copy.has_elapsed);
+    int elapsed = mv.has_elapsed ? mv.elapsed : hold_copy.elapsed;
+    long long ems = mv.has_elapsed ? mv.elapsed_mono_ms : hold_copy.elapsed_ms;
+    int has_dur = mv.has_duration ? 1 : (is_held && hold_copy.has_duration);
+    int dur = mv.has_duration ? mv.duration : hold_copy.duration;
+    if (!controls_known) return;
+
+    cJSON *keys = cJSON_GetObjectItemCaseSensitive(res, "keys");
+    if (!cJSON_IsArray(keys)) keys = cJSON_AddArrayToObject(res, "keys");
+    cJSON *bindings = detail ? cJSON_GetObjectItemCaseSensitive(res, "bindings") : NULL;
+    if (detail && !cJSON_IsObject(bindings)) bindings = cJSON_AddObjectToObject(res, "bindings");
+
+    static const char *const candidates[] = {
+        "Play", "Pause", "Stop", "SkipForward", "SkipBackward",
+        "FastForward", "Rewind", "VolumeUp", "VolumeDown", "VolumeMute", NULL
+    };
+    long long now = media_mono_ms();
+    for (int i = 0; candidates[i]; i++) {
+        const char *k = candidates[i];
+        int exists = 0;
+        const cJSON *ki = NULL;
+        cJSON_ArrayForEach(ki, keys) {
+            if (cJSON_IsString(ki) && ki->valuestring && strcmp(ki->valuestring, k) == 0) {
+                exists = 1;
+                break;
+            }
+        }
+        if (exists) continue;
+        int ctl = -1, has_val = 0, val = -1;
+        if (!resolve_unbound_key(k, sel.device, playing, mask, has_elapsed, elapsed, ems,
+                                 has_dur, dur, now, &ctl, &has_val, &val)) {
+            continue;
+        }
+        cJSON_AddItemToArray(keys, cJSON_CreateString(k));
+        if (detail && bindings) {
+            cJSON *b = cJSON_CreateObject();
+            if (b) {
+                cJSON_AddStringToObject(b, "kind", "media_control");
+                cJSON_AddStringToObject(b, "deviceId", sel.device);
+                cJSON_AddStringToObject(b, "command", media_control_name(ctl));
+                cJSON_AddItemToObject(bindings, k, b);
+            }
+        }
+    }
 }
 
 void http_api_media_tick(void) {
@@ -626,16 +1088,24 @@ void http_api_media_tick(void) {
     long long now = media_mono_ms();
 
     int send_watch = 0, watch_active = 0;
-    int fire_ctl = -1;
-    char fire_dev[64] = {0};
+    int fire_ctl = -1, fire_has_val = 0, fire_val = -1;
+    char fire_dev[64] = {0}, fire_btn[64] = {0};
 
     pthread_mutex_lock(&g_media_lock);
     media_ensure_init_locked();
     if (strcmp(aid, g_last_activity) != 0) {
         snprintf(g_last_activity, sizeof(g_last_activity), "%s", aid);
+        snprintf(g_last_media_dev, sizeof(g_last_media_dev), "%s", mdev);
         np_watch_set_activity(&g_watch, running, disabled);
         np_hold_clear(&g_hold);
         np_wait_key_cancel(&g_wait_key);
+        g_wait_button[0] = '\0';
+        g_wait_is_blocking = 0;
+        pthread_cond_broadcast(&g_wait_cond);
+    } else if (strcmp(mdev, g_last_media_dev) != 0) {
+        /* Point 13: mediaDevice changed on the running activity. */
+        snprintf(g_last_media_dev, sizeof(g_last_media_dev), "%s", mdev);
+        np_watch_set_activity(&g_watch, running, disabled);
     }
     int prev_active = g_watch.active;
     send_watch = np_watch_tick(&g_watch, now, &watch_active);
@@ -661,7 +1131,7 @@ void http_api_media_tick(void) {
                 if (mv.playing == 1 || mv.playing == 2) {
                     np_hold_save(&g_hold, sel.device, mv.playing,
                                  mv.title, mv.artist, mv.album, mv.app,
-                                 mv.has_elapsed, mv.elapsed, mv.elapsed_mono_ms,
+                                 mv.has_elapsed, mv.elapsed, mv.elapsed_mono_ms, mv.elapsed_wall_ms,
                                  mv.has_duration, mv.duration,
                                  mv.has_shuffle, mv.shuffle,
                                  mv.has_repeat, mv.repeat,
@@ -692,62 +1162,94 @@ void http_api_media_tick(void) {
     pthread_mutex_lock(&g_media_lock);
     if (g_wait_key.pending) {
         char wdev[64];
+        char wbtn[64];
+        unsigned wseq = g_wait_key.seq;
+        long long wdeadline = g_wait_key.deadline_ms;
+        int wblocking = g_wait_is_blocking;
         snprintf(wdev, sizeof(wdev), "%s", g_wait_key.device);
+        snprintf(wbtn, sizeof(wbtn), "%s", g_wait_button);
         pthread_mutex_unlock(&g_media_lock);
 
         ds_media_view_t mv;
-        int got = device_state_get_media_view(wdev, &mv) && mv.playing != 0;
+        int got = device_state_get_media_view(wdev, &mv) && mv.playing != 0 && mv.controls_known;
+        int rctl = -1, rhas = 0, rval = -1;
+        int resolved = got && resolve_unbound_key(wbtn, wdev, mv.playing, mv.controls_mask,
+                                                  mv.has_elapsed, mv.elapsed, mv.elapsed_mono_ms,
+                                                  mv.has_duration, mv.duration, now,
+                                                  &rctl, &rhas, &rval);
 
         pthread_mutex_lock(&g_media_lock);
-        int out_c = -1;
-        np_key_status_t st = np_wait_key_check(&g_wait_key, got, mv.controls_known, mv.controls_mask, now, &out_c);
-        if (st == NP_KEY_SEND && out_c >= 0) {
-            fire_ctl = out_c;
-            snprintf(fire_dev, sizeof(fire_dev), "%s", wdev);
+        if (g_wait_key.pending && g_wait_key.seq == wseq) {
+            if (got) {
+                np_wait_key_cancel(&g_wait_key);
+                g_wait_resolved_seq = wseq;
+                g_wait_resolved_status = resolved ? NP_KEY_SEND : NP_KEY_UNBOUND;
+                snprintf(g_wait_resolved_dev, sizeof(g_wait_resolved_dev), "%s", wdev);
+                g_wait_resolved_ctl = rctl;
+                g_wait_resolved_has_val = rhas;
+                g_wait_resolved_val = rval;
+                pthread_cond_broadcast(&g_wait_cond);
+                if (resolved && !wblocking) {
+                    fire_ctl = rctl;
+                    fire_has_val = rhas;
+                    fire_val = rval;
+                    snprintf(fire_dev, sizeof(fire_dev), "%s", wdev);
+                    snprintf(fire_btn, sizeof(fire_btn), "%s", wbtn);
+                }
+            } else if (now >= wdeadline) {
+                np_wait_key_cancel(&g_wait_key);
+                g_wait_resolved_seq = wseq;
+                g_wait_resolved_status = NP_KEY_UNBOUND;
+                pthread_cond_broadcast(&g_wait_cond);
+            }
         }
     }
     pthread_mutex_unlock(&g_media_lock);
 
-    if (send_watch) {
-        char ws_devs[NP_MAX_WS_WATCHERS][64];
-        int nws = 0;
-        pthread_mutex_lock(&g_media_lock);
-        for (int i = 0; i < NP_MAX_WS_WATCHERS && nws < NP_MAX_WS_WATCHERS; i++) {
-            if (g_watch.ws[i].fd >= 0 && g_watch.ws[i].device[0]) {
-                snprintf(ws_devs[nws++], 64, "%s", g_watch.ws[i].device);
-            }
+    char ws_devs[NP_MAX_WS_WATCHERS][64];
+    int nws = 0;
+    pthread_mutex_lock(&g_media_lock);
+    for (int i = 0; i < NP_MAX_WS_WATCHERS && nws < NP_MAX_WS_WATCHERS; i++) {
+        if (g_watch.ws[i].fd >= 0 && g_watch.ws[i].device[0]) {
+            snprintf(ws_devs[nws++], 64, "%s", g_watch.ws[i].device);
         }
-        pthread_mutex_unlock(&g_media_lock);
+    }
+    pthread_mutex_unlock(&g_media_lock);
 
-        const char *watch_devs[32 + NP_MAX_WS_WATCHERS];
-        int nw = 0;
-        if (running && !disabled) {
-            if (mdev[0]) {
-                watch_devs[nw++] = mdev;
-            } else {
-                for (int i = 0; i < nd && nw < 32; i++) watch_devs[nw++] = dptrs[i];
-            }
+    const char *watch_devs[32 + NP_MAX_WS_WATCHERS];
+    int nw = 0;
+    if (running && !disabled) {
+        if (mdev[0]) {
+            watch_devs[nw++] = mdev;
+        } else {
+            for (int i = 0; i < nd && nw < 32; i++) watch_devs[nw++] = dptrs[i];
         }
-        for (int i = 0; i < nws && nw < 32 + NP_MAX_WS_WATCHERS; i++) {
-            int dup = 0;
-            for (int j = 0; j < nw; j++) {
-                if (strcmp(watch_devs[j], ws_devs[i]) == 0) { dup = 1; break; }
-            }
-            if (!dup) watch_devs[nw++] = ws_devs[i];
+    }
+    for (int i = 0; i < nws && nw < 32 + NP_MAX_WS_WATCHERS; i++) {
+        int dup = 0;
+        for (int j = 0; j < nw; j++) {
+            if (strcmp(watch_devs[j], ws_devs[i]) == 0) { dup = 1; break; }
         }
+        if (!dup) watch_devs[nw++] = ws_devs[i];
+    }
+
+    char cur_key[512];
+    size_t off = (size_t)snprintf(cur_key, sizeof(cur_key), "%d:", watch_active);
+    for (int i = 0; i < nw && off + 2 < sizeof(cur_key); i++) {
+        off += (size_t)snprintf(cur_key + off, sizeof(cur_key) - off, "%s,", watch_devs[i]);
+    }
+    pthread_mutex_lock(&g_media_lock);
+    if (watch_active && strcmp(cur_key, g_last_watch_devs) != 0) send_watch = 1;
+    if (send_watch) snprintf(g_last_watch_devs, sizeof(g_last_watch_devs), "%s", cur_key);
+    pthread_mutex_unlock(&g_media_lock);
+
+    if (send_watch) {
         send_watch_datagrams(watch_active, watch_devs, nw);
     }
 
     if (fire_ctl >= 0 && fire_dev[0]) {
-        cJSON *p = cJSON_CreateObject();
-        if (p) {
-            cJSON_AddStringToObject(p, "device", fire_dev);
-            cJSON_AddStringToObject(p, "control", media_control_name(fire_ctl));
-            cJSON *resp = NULL;
-            (void)http_api_media_control_exec(p, &resp);
-            cJSON_Delete(resp);
-            cJSON_Delete(p);
-        }
+        (void)dispatch_media_key(fire_dev, fire_btn, "tap", fire_ctl, fire_has_val, fire_val,
+                                 HA_ORIGIN_REMOTE, 0, 0, now, NULL, 0, NULL);
     }
 }
 

@@ -23,7 +23,7 @@ extern "C" {
 #define NP_MAX_SLOTS 16
 #define NP_MAX_WS_WATCHERS 16
 #define NP_WATCH_KEY_MS 30000LL
-#define NP_WATCH_WS_TTL_MS 120000LL
+#define NP_WATCH_WS_TTL_MS 90000LL
 #define NP_WATCH_TAIL_MS 30000LL
 #define NP_WATCH_REPEAT_MS 60000LL
 #define NP_HOLD_RESUME_MS 5000LL
@@ -75,6 +75,7 @@ typedef struct {
     int has_elapsed;
     int elapsed;
     long long elapsed_ms;
+    long long elapsed_wall_ms;
     int has_duration;
     int duration;
     int has_shuffle;
@@ -89,7 +90,7 @@ typedef struct {
 void np_hold_clear(np_hold_t *h);
 void np_hold_save(np_hold_t *h, const char *device, int playing,
                   const char *title, const char *artist, const char *album, const char *app,
-                  int has_elapsed, int elapsed, long long elapsed_ms,
+                  int has_elapsed, int elapsed, long long elapsed_ms, long long elapsed_wall_ms,
                   int has_duration, int duration,
                   int has_shuffle, int shuffle,
                   int has_repeat, int repeat,
