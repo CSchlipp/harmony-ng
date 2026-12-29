@@ -706,12 +706,12 @@ const fr: Catalog = {
     no_base_commands: 'Ajoutez une commande à l’appareil avant de créer une séquence.',
     protocol_label: 'Protocole',
     protocol_raw: 'Code brut',
-    protocol_keycode: 'Keycode',
+    protocol_keycode: 'Code de touche',
     code_ir: 'Code infrarouge',
     code_bluetooth: 'Code HID Bluetooth',
-    code_plugin: 'Keycode du plugin',
+    code_plugin: 'Code de touche du plugin',
     code_hint_raw: 'Pronto hex (0000 006D …) ou durées apprises (F…P…S…).',
-    code_hint_keycode: 'Un keycode Harmony : G:<protocole>:…',
+    code_hint_keycode: 'Un code de touche Harmony : G:<protocole>:…',
     code_hint_bluetooth: 'Par exemple HID:07:0028 (Entrée) ou HID:0C:0223 (Accueil).',
     code_hint_plugin: 'PLUGIN:<plugin>:<action>, ou l’action seule.',
     repeats_label: 'Répétitions',
@@ -730,7 +730,7 @@ const fr: Catalog = {
     name_required: 'Saisissez un nom de commande.',
     code_required: 'Saisissez le code de la commande.',
     code_not_raw: 'Ce n’est pas un code brut : utilisez du Pronto hex ou des durées apprises.',
-    code_not_keycode: 'Un keycode commence par G: et son protocole.',
+    code_not_keycode: 'Un code de touche commence par G: et son protocole.',
     code_not_bluetooth: 'Ce n’est pas un code Bluetooth : utilisez HID:, G:HID ou PS3:.',
     code_not_plugin:
       'Ce code appartient à un autre transport : utilisez PLUGIN: ou l’action seule.',
@@ -880,11 +880,11 @@ const fr: Catalog = {
     learn_code: 'Code appris',
     learn_format: 'Format',
     learn_format_auto: 'Automatique',
-    learn_format_keycode: 'Keycode Harmony',
+    learn_format_keycode: 'Code de touche Harmony',
     learn_format_nec: 'Code NEC (32 bits)',
     learn_format_raw: 'Durées brutes',
     learn_format_hex: 'NEC en hexadécimal',
-    learn_format_compact: 'Keycode Harmony',
+    learn_format_compact: 'Code de touche Harmony',
     learn_format_not_nec: 'Ce n’est pas un code NEC : choisissez Automatique ou Durées brutes.',
     learn_first: 'Apprenez d’abord un code.',
     learn_none:
@@ -896,17 +896,17 @@ const fr: Catalog = {
     paste_tab: 'Coller un code',
     paste_code: 'Code',
     paste_hint:
-      'Pronto hex, un code brut Harmony (F…P…S…), un keycode G:, ou des durées en microsecondes (9000 -4500 …).',
+      'Pronto hex, un code brut Harmony (F…P…S…), un code de touche G:, ou des durées en microsecondes (9000 -4500 …).',
     paste_required: 'Collez d’abord un code.',
     paste_unreadable:
-      'Le Hub ne peut pas envoyer ceci : collez du Pronto hex, un code brut, un keycode G: ou des durées.',
+      'Le Hub ne peut pas envoyer ceci : collez du Pronto hex, un code brut, un code de touche G: ou des durées.',
     paste_sent_as: 'Envoyé comme',
     paste_what: 'Que coller',
     paste_one: 'Un code',
     paste_list: 'Une liste de commandes',
     paste_list_text: 'Commandes, une par ligne',
     paste_list_hint:
-      'Sur chaque ligne un nom, puis son code : Pronto hex, hexadécimal NEC ou Samsung (0x20DF10EF), un code brut, un keycode G:, des durées ou du Base64 Broadlink. Les lignes d’un fichier CSV irdb conviennent aussi.',
+      'Sur chaque ligne un nom, puis son code : Pronto hex, hexadécimal NEC ou Samsung (0x20DF10EF), un code brut, un code de touche G:, des durées ou du Base64 Broadlink. Les lignes d’un fichier CSV irdb conviennent aussi.',
     paste_list_preview: 'Aperçu',
     paste_list_commands: 'Commandes de la liste collée',
     paste_line: 'Ligne {line}',
@@ -961,7 +961,7 @@ const fr: Catalog = {
     community_other_files: 'Autres fichiers',
     community_commands: 'Commandes de {file}',
     community_empty: '{file} n’a aucune commande que l’app sait lire.',
-    community_kind_keycode: 'Keycode Harmony',
+    community_kind_keycode: 'Code de touche Harmony',
     community_kind_raw: 'Durées brutes',
     community_kind_pronto: 'Pronto hex',
     community_kind_broadlink: 'Broadlink, 38 kHz',
@@ -1153,7 +1153,7 @@ const fr: Catalog = {
       "La télécommande de cet emplacement n'a pas encore d'écran des gestes : mettez d'abord son logiciel à jour.",
     keyboard: 'Clavier',
     keyboard_hint:
-      "Les touches de frappe du clavier : chacune s'assigne comme les touches du dessus.",
+      'Les touches de frappe du clavier : chacune s’affecte comme les touches du dessus.',
     source_here: 'Réglé ici',
     source_default: 'Hérité',
     source_name: 'Même nom',
@@ -1809,7 +1809,7 @@ const fr: Catalog = {
     update_usb:
       'Antérieure à 2.4.0 : installez une mise à jour par USB, les suivantes passent ensuite par RF.',
     update_same_build:
-      'La télécommande indique {version}. La RF ne transmet que trois champs de version : un build de développement installée par USB s’affiche aussi en {version}, et cette mise à jour peut réinstaller la même build.',
+      'La télécommande indique {version}. La RF ne transmet que trois champs de version : un build de développement installé par USB s’affiche aussi en {version}, et cette mise à jour peut réinstaller le même build.',
     update_title: 'Mettre à jour {name} ?',
     update_message:
       'Gardez la télécommande près du Hub avec plus de 40 % de batterie. Elle est inutilisable jusqu’à l’installation, quelques minutes.',
@@ -2137,7 +2137,7 @@ const fr: Catalog = {
     script_text: 'Ligne {line} : un texte a 240 octets au plus.',
     script_chars: 'Ligne {line} : le Hub ne sait pas taper ces caractères : {chars}',
     script_too_long: '{max} octets au plus, comme le Hub l’enregistre.',
-    gap: 'Pause entre les étapes (ms)',
+    gap: 'Attente entre les étapes (ms)',
     gap_range: 'De 0 à {max} ms.',
     run: 'Lancer',
     stop: 'Arrêter',
@@ -2348,7 +2348,7 @@ const fr: Catalog = {
     power_on_steps: 'Allumer',
     power_off_steps: 'Éteindre',
     step_command_required: 'Choisissez une commande pour chaque étape de commande.',
-    timing: 'Délais et répétitions',
+    timing: 'Attentes et répétitions',
     timing_help:
       'Attentes avant les commandes envoyées par les activités, les automatisations et l’API. Une touche pressée sur une télécommande part sans elles.',
     inter_device: 'Après un autre appareil (ms)',
@@ -3820,9 +3820,9 @@ const fr: Catalog = {
     commands: 'Commandes à envoyer',
     select_all: 'Tout cocher',
     clear: 'Effacer',
-    gap: 'Pause entre les commandes (ms)',
-    gap_less: 'Pause plus courte',
-    gap_more: 'Pause plus longue',
+    gap: 'Attente entre les commandes (ms)',
+    gap_less: 'Attente plus courte',
+    gap_more: 'Attente plus longue',
     gap_hint: 'De 0 à 10 s',
     start: {
       one: 'Envoyer {count} commande',
@@ -3844,7 +3844,7 @@ const fr: Catalog = {
     send_all: 'Tout envoyer',
     send_all_title: 'Tout envoyer : {device}',
     send_all_intro:
-      "Envoie chaque commande de l'appareil dans son ordre, avec une pause, pour trouver celles auxquelles il répond. Ses séquences sont laissées de côté. Fermer ce panneau arrête l'envoi.",
+      "Envoie chaque commande de l'appareil dans son ordre, avec une attente, pour trouver celles auxquelles il répond. Ses séquences sont laissées de côté. Fermer ce panneau arrête l'envoi.",
     capture_intro:
       "Allume le récepteur infrarouge du Hub et liste chaque appui qu'il voit. Tenez la télécommande à 5 à 8 cm au-dessus du Hub. Si cet écran l'a allumé, quitter l'écran l'éteint.",
     capture_unsupported:
@@ -3907,7 +3907,7 @@ const fr: Catalog = {
     backup: 'Télécharger une sauvegarde complète',
     devices: 'Appareils à combiner',
     order_note:
-      'Cochez de 2 à {max} appareils. Le premier coché sert de base : ses délais et réglages sont conservés. Chaque appareil garde ses commandes d’allumage et ses entrées.',
+      'Cochez de 2 à {max} appareils. Le premier coché sert de base : ses attentes et réglages sont conservés. Chaque appareil garde ses commandes d’allumage et ses entrées.',
     name: 'Nom du nouvel appareil',
     name_long: 'Le nom est trop long.',
     refused: 'Le Hub a refusé : {error}. Rien n’a été modifié.',

@@ -333,7 +333,7 @@ Keep your remote mappings and layers saved while using the keyboard.
    disconnected. Connect it before typing.
 2. Open **Bluetooth remote**, put the BLE keyboard into pairing mode, choose
    **Scan for remotes**, select the keyboard and pair it.
-3. Under **Key mapping**, choose an activity, then what the **Bluetooth keyboard types on**.
+3. Under **Button map**, choose an activity, then what the **Bluetooth keyboard types on**.
    Repeat for each activity and choose **Save mappings**. The choices survive restart.
    Choosing **Off** for every target and saving restores normal button mapping.
 4. Start an activity, focus a search field and type. The host controls layout and

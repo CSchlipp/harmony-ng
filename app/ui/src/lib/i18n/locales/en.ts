@@ -1048,7 +1048,7 @@ const en = {
     copy_drops_changes:
       "The Hub replaces this slot's stored button map with the other slot's. The unsaved changes on this page are lost.",
     copy_from: 'Copy from',
-    copy_mappings: 'Key mappings',
+    copy_mappings: 'Button map',
     copy_settings: 'Remote settings',
     copy_settings_detail: 'Brightness, timeout, theme and the other settings of that remote.',
     copy_screenless:
@@ -1057,7 +1057,7 @@ const en = {
     copy_submit: 'Copy',
     copied: 'Slot {from} copied to slot {to}.',
     copied_without_settings:
-      'Key mappings of slot {from} copied to slot {to}; slot {from} has no stored settings.',
+      'Button map of slot {from} copied to slot {to}; slot {from} has no stored settings.',
     copy_empty: 'Nothing copied. The source has no mapped key this remote can use.',
     copy_failed: 'The Hub did not copy the slot: {error}',
     copy_web: 'Web remote · {activity}',
@@ -1618,7 +1618,7 @@ const en = {
     network: 'Ethernet',
     wifi: 'Wi-Fi',
     bluetooth: 'Bluetooth devices',
-    bt_remote_map: 'Bluetooth remote map',
+    bt_remote_map: 'Button map of the Bluetooth remote',
     remote_slot_map: 'Button map of remote {slot}',
     rf_slot_map: 'Radio slots of the remotes',
     ui_remote_layout: 'Web remote layouts',
@@ -2984,7 +2984,7 @@ const en = {
     zram_use: '{used} of {total} used ({percent})',
     ir_outputs: 'IR outputs',
     ir_outputs_intro:
-      'Pulse an individual emitter to trace its cable (visible on a phone camera) and see which devices use it.',
+      'Pulse a single blaster to trace its cable (visible on a phone camera) and see which devices use it.',
     ir_output_unused: 'No devices assigned',
     ir_output_device_commands: '{name} ({commands})',
     ir_pulse: 'Pulse',
@@ -3569,7 +3569,7 @@ const en = {
     unpair_message: 'The Hub forgets this remote until it is paired again. Its button map stays.',
     unpaired: 'Remote unpaired: the Hub has forgotten it.',
     failed: 'Bluetooth remote: {error}',
-    mapping: 'Key mapping',
+    mapping: 'Button map',
     load_failed: 'The button map could not be read: {error}',
     context: 'Activity',
     context_default: 'No activity (default)',
@@ -3789,7 +3789,7 @@ const en = {
     backup: 'Download a full backup',
     devices: 'Devices to combine',
     order_note:
-      'Tick 2 to {max} devices. The first one ticked leads: its delays and settings stay. Each device keeps its own power commands and inputs.',
+      'Tick 2 to {max} devices. The first one ticked leads: its waits and settings stay. Each device keeps its own power commands and inputs.',
     name: 'Name of the new device',
     name_long: 'The name is too long.',
     refused: 'The Hub refused: {error}. Nothing was changed.',
@@ -3797,7 +3797,7 @@ const en = {
     combine: 'Combine',
     preview_title: 'What will change',
     new_device: '{commands} commands · {transports}',
-    moves: 'Activities: {activities} · Other devices: {devices} · Remote maps and layouts: {maps}',
+    moves: 'Activities: {activities} · Other devices: {devices} · Button maps and layouts: {maps}',
     renamed: '“{from}” becomes “{to}”',
     confirm_title: { one: 'Combine {count} device?', other: 'Combine {count} devices?' },
     confirm_message:

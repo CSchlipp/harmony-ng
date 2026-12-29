@@ -944,7 +944,7 @@ describe('RemoteButtonsScreen', () => {
     const { http, posts } = setup({ rfStatus: { ...rfStatusFixture, slots } });
     const sheet = await copySheet();
     await userEvent.click(sheet.getByRole('switch', { name: /Remote settings/ }));
-    await userEvent.click(sheet.getByRole('switch', { name: /Key mappings/ }));
+    await userEvent.click(sheet.getByRole('switch', { name: /Button map/ }));
     await userEvent.click(sheet.getByRole('button', { name: 'Copy' }));
     expect(http.get).not.toHaveBeenCalledWith('/api/rf-mapping?slot=2');
     expect(posts[0]?.body).toEqual({
