@@ -187,7 +187,7 @@
 
   {#if result}
     <Banner
-      tone="success"
+      tone="info"
       message={t('stock_import.done', {
         added_devices: result.added_devices,
         added_activities: result.added_activities,
