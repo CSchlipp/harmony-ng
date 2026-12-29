@@ -151,7 +151,7 @@ def switches():
 
         body = {"sources": ["1", "2"], "name": "Living room"}
         st, r = hub.http_post("/api/devices/combine", body)
-        check(st == 400 and "activity Full: startSequence: too many steps (limit 64)" == r.get("error"),
+        check(st == 400 and "activity Full: startSequence: more than 64 steps" == r.get("error"),
               "an input step over 64 steps: 400", "%s %s" % (st, r))
         for key, held in (("startSequence", "PowerOn"), ("stopSequence", "PowerOff")):
             act = {"id": "23", "name": "Full", "deviceIds": ["1", "2"], "startSequence": [], "stopSequence": []}
@@ -159,7 +159,7 @@ def switches():
             st, r = hub.http_post("/api/activity-save", act)
             check(st == 200, "saved", "%s %s" % (st, r))
             st, r = hub.http_post("/api/devices/combine", dict(body, preview=True))
-            check(st == 400 and "activity Full: %s: too many steps (limit 64)" % key == r.get("error"),
+            check(st == 400 and "activity Full: %s: more than 64 steps" % key == r.get("error"),
                   "%s: the box's power beside a kept step over 64 steps: 400" % key, "%s %s" % (st, r))
         st, r = hub.http_post("/api/activity-delete", {"id": "23"})
         check(st == 200, "that activity deleted", "%s %s" % (st, r))
