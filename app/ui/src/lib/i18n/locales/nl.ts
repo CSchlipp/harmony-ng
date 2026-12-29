@@ -1132,6 +1132,7 @@ const nl: Catalog = {
       'Opent over die pagina als de activiteit op deze afstandsbediening wordt gestart, en sluit met de activiteit.',
     start_app_none: 'Geen',
     start_app_missing: '{app} (niet op deze afstandsbediening)',
+    action_open_app: 'App openen',
     numpad_device: 'Cijfertoetsen gaan naar',
     numpad_device_hint:
       'Een hier toegewezen toets gaat voor; de andere sturen het gelijknamige commando van het apparaat.',
@@ -2887,6 +2888,7 @@ const nl: Catalog = {
     check: 'Controleren',
     found: 'Versie {version} is beschikbaar.',
     check_failed: 'De Hub kon niet naar updates zoeken: {error}',
+    source_unread: 'De updatebron kon niet worden gelezen.',
     auto_check: 'Elke dag naar updates zoeken',
     auto_check_hint:
       'Eén keer per dag, en een paar minuten na het opstarten, leest de Hub één klein openbaar bestand van zijn updatebron om te zien of er een nieuwe versie is. Hij stuurt niets over zichzelf en installeert niets uit zichzelf.',

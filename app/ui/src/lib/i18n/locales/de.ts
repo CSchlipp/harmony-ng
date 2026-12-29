@@ -1147,6 +1147,7 @@ const de: Catalog = {
       'Öffnet sich über dieser Seite, wenn die Aktivität auf dieser Fernbedienung gestartet wird, und schließt sich mit der Aktivität.',
     start_app_none: 'Keine',
     start_app_missing: '{app} (nicht auf dieser Fernbedienung)',
+    action_open_app: 'App öffnen',
     numpad_device: 'Zifferntasten gehen an',
     numpad_device_hint:
       'Eine hier belegte Taste hat Vorrang; die anderen senden den gleichnamigen Befehl des Geräts.',
@@ -2908,6 +2909,7 @@ const de: Catalog = {
     check: 'Prüfen',
     found: 'Version {version} ist verfügbar.',
     check_failed: 'Der Hub konnte nicht nach Updates suchen: {error}',
+    source_unread: 'Die Update-Quelle konnte nicht gelesen werden.',
     auto_check: 'Täglich nach Updates suchen',
     auto_check_hint:
       'Einmal am Tag und einige Minuten nach dem Start liest der Hub eine kleine öffentliche Datei von seiner Update-Quelle, um zu sehen, ob eine neue Version erschienen ist. Er sendet nichts über sich und installiert nichts von selbst.',

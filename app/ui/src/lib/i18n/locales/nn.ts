@@ -1131,6 +1131,7 @@ const nn: Catalog = {
       'Opnast over den sida når aktiviteten blir starta på denne fjernkontrollen, og blir lukka saman med aktiviteten.',
     start_app_none: 'Ingen',
     start_app_missing: '{app} (ikkje på denne fjernkontrollen)',
+    action_open_app: 'Opne ein app',
     numpad_device: 'Taltastane går til',
     numpad_device_hint:
       'Ein tast som er tilordna her, vinn; dei andre sender kommandoen til eininga med same namn.',
@@ -2852,6 +2853,7 @@ const nn: Catalog = {
     check: 'Sjå etter',
     found: 'Versjon {version} er tilgjengeleg.',
     check_failed: 'Huben kunne ikkje sjå etter oppdateringar: {error}',
+    source_unread: 'Kunne ikkje lese oppdateringskjelda.',
     auto_check: 'Sjå etter oppdateringar kvar dag',
     auto_check_hint:
       'Éin gong om dagen, og nokre minutt etter oppstart, les huben éi lita offentleg fil frå oppdateringskjelda si for å sjå om ein ny versjon er ute. Han sender ingenting om seg sjølv og installerer ingenting på eiga hand.',
