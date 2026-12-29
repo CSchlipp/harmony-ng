@@ -8,6 +8,8 @@
 #include "rf_config_push.h"
 #include "rf_plugin.h"
 #include "rf_blob.h"
+#include "cmd_control.h"
+#include "plugin_command.h"
 #include "remote_stock_icons.h"
 #include "custom_icon_registry.h"
 #include "cJSON.h"
@@ -674,6 +676,23 @@ void rf_ha_after_push(uint8_t slot, const uint16_t *synced, int synced_count) {
 
 /* ---- RF_MSG_HA_VALUE ---- */
 
+/* A slider's thousandths as the number hub_daemon takes: 0 to 1 for a Home Assistant device
+ * (docs/API.md 12.4), for a plugin's the nearest step in the slider's own unit */
+static bool slider_value_text(const cJSON *cmd, bool is_ha, unsigned thousandths, char *out, size_t size) {
+    const double part = thousandths / (double)RF_HA_SLIDER_SCALE;
+    if (is_ha) {
+        snprintf(out, size, "%g", part);
+        return true;
+    }
+    cmd_control_t control;
+    double value;
+    if (cmd_control_read(cmd, &control) != NULL || control.kind != CMD_CONTROL_SLIDER) return false;
+    const double exact = thousandths == RF_HA_SLIDER_SCALE ? control.max : control.min + part * (control.max - control.min);
+    if (!cmd_control_slider_value(&control, exact, &value)) return false;
+    snprintf(out, size, "%.10g", value);
+    return true;
+}
+
 uint8_t rf_ha_value(uint8_t slot, const uint8_t *payload) {
     char dev_id[5] = {0};
     char prefix[18] = {0};
@@ -684,6 +703,8 @@ uint8_t rf_ha_value(uint8_t slot, const uint8_t *payload) {
     memcpy(prefix, &payload[8], 17);
 
     char cmd_name[64] = {0}, cmd_id[32] = {0}, value_txt[RF_VALUE_MAX] = {0};
+    char plugin_id[64] = {0}; /* of a Combined device's command: another transport can have one of the same name */
+    bool is_ha = true;
     uint8_t status = RF_HA_VALUE_NO_COMMAND;
     rf_ha_page_t pg;
     if ((kind == RF_HA_KIND_SLIDER || kind == RF_HA_KIND_SELECT) && rf_ha_page_open(slot, dev_id, &pg)) {
@@ -698,11 +719,12 @@ uint8_t rf_ha_value(uint8_t slot, const uint8_t *payload) {
             jn->valuestring[0]) {
             snprintf(cmd_name, sizeof(cmd_name), "%s", jn->valuestring);
             if (cJSON_IsString(jc)) snprintf(cmd_id, sizeof(cmd_id), "%s", jc->valuestring);
+            is_ha = pg.it.is_ha;
+            if (!is_ha && device_is_combined(pg.it.dev))
+                device_command_plugin_id(pg.it.dev, e.cmd, plugin_id, sizeof(plugin_id));
             status = RF_HA_VALUE_OUT_OF_RANGE;
             if (kind == RF_HA_KIND_SLIDER && value <= RF_HA_SLIDER_SCALE) {
-                /* docs/API.md 12.4: a slider's value is a number from 0 to 1 */
-                snprintf(value_txt, sizeof(value_txt), "%g", value / (double)RF_HA_SLIDER_SCALE);
-                status = RF_HA_VALUE_SENT;
+                if (slider_value_text(e.cmd, is_ha, value, value_txt, sizeof(value_txt))) status = RF_HA_VALUE_SENT;
             } else if (kind == RF_HA_KIND_SELECT && value < RF_HA_OPTIONS_MAX) {
                 const cJSON *opt = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(e.cmd, "options"), (int)value);
                 char *txt = cJSON_IsString(opt) ? cJSON_PrintUnformatted(opt) : NULL;
@@ -716,7 +738,7 @@ uint8_t rf_ha_value(uint8_t slot, const uint8_t *payload) {
         rf_ha_page_close();
     }
 
-    if (status == RF_HA_VALUE_SENT && rf_ha_bridge_state() != 1) {
+    if (status == RF_HA_VALUE_SENT && is_ha && rf_ha_bridge_state() != 1) {
         status = RF_HA_VALUE_NO_BRIDGE;
         if (rf_ha_bridge_state() < 0) sender_start(); /* read for the next frame */
         else rf_ha_heard(slot); /* it missed that the bridge went away */
@@ -727,6 +749,7 @@ uint8_t rf_ha_value(uint8_t slot, const uint8_t *payload) {
         return status;
     }
     RF_LOG(LOG_LEVEL_DEV, "[*] HA value: slot=%d dev=%s cmd=%s value=%s\n", slot, dev_id, cmd_name, value_txt);
-    enqueue_remote_device_cmd_slot(slot, dev_id, cmd_name, cmd_id[0] ? cmd_id : NULL, NULL, NULL, value_txt);
+    enqueue_remote_device_cmd_slot(slot, dev_id, cmd_name, cmd_id[0] ? cmd_id : NULL,
+                                   plugin_id[0] ? "plugin" : NULL, plugin_id[0] ? plugin_id : NULL, value_txt);
     return RF_HA_VALUE_SENT;
 }

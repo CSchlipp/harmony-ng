@@ -84,6 +84,7 @@ static void *radio_worker(void *arg) {
 /* what rf_ha_value() hands to hub_daemon */
 static int s_cmds;
 static char s_dev[64], s_cmd[64], s_cmd_id[64], s_value[RF_VALUE_MAX];
+static char s_tr[16], s_plug[64];
 /* a remote plugin's transfer (rf_plugin.c) */
 static volatile int s_plugin_transfer;
 bool __wrap_rf_plugin_busy(void) { return s_plugin_transfer; }
@@ -93,8 +94,10 @@ bool __wrap_rf_blob_busy(void) { return s_blob_transfer; }
 
 void __wrap_enqueue_remote_device_cmd_slot(uint8_t slot, const char *dev_id, const char *cmd, const char *cmd_id,
                                            const char *tr, const char *plug, const char *value) {
-    (void)slot; (void)tr; (void)plug;
+    (void)slot;
     s_cmds++;
+    snprintf(s_tr, sizeof(s_tr), "%s", tr ? tr : "");
+    snprintf(s_plug, sizeof(s_plug), "%s", plug ? plug : "");
     snprintf(s_dev, sizeof(s_dev), "%s", dev_id ? dev_id : "");
     snprintf(s_cmd, sizeof(s_cmd), "%s", cmd ? cmd : "");
     snprintf(s_cmd_id, sizeof(s_cmd_id), "%s", cmd_id ? cmd_id : "");
@@ -313,6 +316,20 @@ static void write_plugin_devices(void) {
     write_file("/data/harmony/config/devices.json", devs);
 }
 
+/* The remote's thousandths for each half degree of the AC's slider: the plugin gets that half degree */
+static int every_half_degree_arrives(void) {
+    for (int i = 0; i <= 28; i++) {
+        char want[16];
+        snprintf(want, sizeof(want), "%g", 16 + i * 0.5);
+        const unsigned thousandths = (unsigned)(i * 1000.0 / 28 + 0.5);
+        if (value_frame("2", 1, RF_HA_KIND_SLIDER, thousandths, "Temperature") == RF_HA_VALUE_SENT && s_cmds == 1 &&
+            strcmp(s_dev, "2") == 0 && strcmp(s_cmd, "Temperature") == 0 && strcmp(s_value, want) == 0) continue;
+        printf("    %u thousandths: \"%s\", not %s\n", thousandths, s_value, want);
+        return 0;
+    }
+    return 1;
+}
+
 static void push_again(void) {
     g_config_version = 7; /* it is in some frames */
     run_push();
@@ -432,9 +449,23 @@ static void test_plugin_pages(void) {
           "plugin: the options of its selects");
 
     /* the page the remote holds, and a manifest that changes without a change of devices.json */
-    rf_ha_bridge_set(1);
+    rf_ha_bridge_set(0);
+    CHECK(value_frame("3", 1, RF_HA_KIND_SLIDER, 500, "Brightness") == RF_HA_VALUE_NO_BRIDGE && s_cmds == 0,
+          "plugin: without the bridge the lamp takes no value");
     CHECK(value_frame("2", 2, RF_HA_KIND_SELECT, 1, "Mode") == RF_HA_VALUE_SENT && strcmp(s_cmd_id, "m") == 0 &&
-          strcmp(s_value, "\"Cool\"") == 0, "plugin: an option is found on the page the remote holds");
+          strcmp(s_value, "\"Cool\"") == 0, "plugin: ... a select of a plugin does, by the text of the option");
+    CHECK(every_half_degree_arrives(), "plugin: a slider's thousandths become its own unit, on the nearest step");
+    CHECK(value_frame("2", 1, RF_HA_KIND_SLIDER, 1001, "Temperature") == RF_HA_VALUE_OUT_OF_RANGE && s_cmds == 0,
+          "plugin: more than the whole range is refused");
+    CHECK(value_frame("2", 4, RF_HA_KIND_SLIDER, 256, "Fan") == RF_HA_VALUE_SENT && strcmp(s_value, "26") == 0 &&
+          value_frame("2", 4, RF_HA_KIND_SLIDER, 1000, "Fan") == RF_HA_VALUE_SENT && strcmp(s_value, "100") == 0,
+          "plugin: a percentage goes as 0 to 100");
+    CHECK(s_tr[0] == '\0' && s_plug[0] == '\0', "plugin: its own device names no transport");
+    CHECK(value_frame("5", 1, RF_HA_KIND_SELECT, 0, "Mode") == RF_HA_VALUE_SENT && strcmp(s_value, "\"Auto\"") == 0 &&
+          strcmp(s_tr, "plugin") == 0 && strcmp(s_plug, "ac") == 0,
+          "plugin: a Combined device's select names its plugin, not the infrared command of that name");
+    CHECK(value_frame("5", 0, RF_HA_KIND_SELECT, 0, "Mode") == RF_HA_VALUE_NO_COMMAND && s_cmds == 0,
+          "plugin: ... which takes no value");
     CHECK(value_frame("1", 0, RF_HA_KIND_SLIDER, 5, "Play") == RF_HA_VALUE_NO_COMMAND && s_cmds == 0,
           "plugin: a device without a page takes no value");
     write_file(AC_MANIFEST_FILE, AC_MANIFEST("\"Cool\", \"Auto\", \"Dry\""));
