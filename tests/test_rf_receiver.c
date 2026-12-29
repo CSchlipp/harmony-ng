@@ -37,9 +37,13 @@ bool rf_keymap_volume_device(uint8_t slot, const char *act_id, char *out, size_t
     snprintf(out, out_len, "%s", s_vol_dev[slot]);
     return true;
 }
-static const char *s_reported = "";   /* the device whose stateSource is ha or plugin */
+static const char *s_reported = " 1 7 8 30 "; /* the devices whose stateSource is ha or plugin */
 static const char *s_act_devs = "";   /* the running activity's devices: " 4 7 " */
-bool rf_device_reports_state(const char *dev_id) { return strcmp(dev_id, s_reported) == 0; }
+bool rf_device_reports_state(const char *dev_id) {
+    char id[80];
+    snprintf(id, sizeof(id), " %s ", dev_id);
+    return strstr(s_reported, id) != NULL;
+}
 bool rf_activity_has_device(const char *act_id, const char *dev_id) {
     char id[80];
     snprintf(id, sizeof(id), " %s ", dev_id);
@@ -257,14 +261,25 @@ int main(void) {
           "the activity's only device that reports a volume is shown, one outside of it does not count (%d frames)", n);
     state("[{\"device\":\"1\",\"input\":\"HDMI1\",\"volume\":0.06,\"muted\":false},{\"device\":\"7\",\"muted\":false}]");
     CHECK(poll_sent() == 1 && s_sent[0].payload[3] == 6 && (flags(0) & RF_RCV_SAME_TEXTS), "a device that reports no volume does not count");
+    state("[]");
+    CHECK(poll_sent() == 1 && flags(0) == 0, "it is off: nothing to show");
     state("[{\"device\":\"1\",\"volume\":0.06},{\"device\":\"7\",\"volumeText\":\"-34 dB\"}]");
-    CHECK(poll_sent() == 1 && flags(0) == 0, "two of them report a volume: nothing to show");
+    CHECK(poll_sent() == 0, "two of them report a volume: still nothing");
+    state("[{\"device\":\"7\",\"volumeText\":\"-34 dB\"}]");
+    CHECK(poll_sent() == 0, "one of the two is off: the other one's volume does not stand in for it");
+    s_act_devs = " 4 7 ";
+    CHECK(poll_sent() == 1 && s_sent[0].payload[4] == '7' && memcmp(&s_sent[0].payload[8], "-34 dB", 7) == 0, "it left the activity: the other one is shown");
+    s_act_devs = " 4 1 7 ";
+    s_reported = " 1 30 ";
+    state("[{\"device\":\"1\",\"volume\":0.06}]");
+    CHECK(poll_sent() == 1 && s_sent[0].payload[4] == '1', "the other one's state is no longer reported: it does not count");
+    s_reported = " 1 4 30 ";
+    CHECK(poll_sent() == 1 && flags(0) == 0, "VolumeUp's own device gets a state source and reports no volume yet: nothing to show");
     state("[{\"device\":\"4\",\"volume\":0.2},{\"device\":\"1\",\"volume\":0.06}]");
     CHECK(poll_sent() == 1 && s_sent[0].payload[4] == '4' && s_sent[0].payload[3] == 20, "the device VolumeUp reaches comes first");
-    s_reported = "4";
     state("[{\"device\":\"1\",\"volume\":0.06}]");
     CHECK(poll_sent() == 1 && flags(0) == 0, "its state is reported and it is off: no other device takes its place");
-    s_reported = "";
+    s_reported = " 1 30 ";
     CHECK(poll_sent() == 1 && s_sent[0].payload[4] == '1', "no longer reported: the other device is shown");
     s_vol_dev[2] = NULL;
     CHECK(poll_sent() == 1 && flags(0) == 0, "VolumeUp sends no device command: nothing to show");

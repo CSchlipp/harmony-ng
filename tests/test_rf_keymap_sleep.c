@@ -5,14 +5,18 @@
  * command still sends that command, and a screen button bound to a device command is left to
  * get_remote_screen_button().
  *
- * The map and the current activity are private files: fopen() is wrapped
- * (-Wl,--wrap=fopen) and redirected for the paths rf_keymap.c reads. No key channel listens on
+ * Also what rf_receiver.c asks about the devices: the one VolumeUp reaches, whether its state is
+ * reported, and which devices the activity has, also after hub_daemon saved the files again.
+ *
+ * The map, the current activity and the configuration are private files: fopen() and stat() are
+ * wrapped (-Wl,--wrap=fopen,--wrap=stat) and redirected for the paths rf_keymap.c reads. No key channel listens on
  * the test's socket path, so requests go out over http_post_local(), which the test records.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <stdbool.h>
 
 #include "rf_keymap.h"
@@ -50,6 +54,13 @@ static char s_sleep_body[128];
 static int s_sleep_posts;
 static int s_cmd_posts;   /* device commands (/api/ir-send); key events are not counted */
 
+int __real_stat(const char *path, struct stat *st);
+int __wrap_stat(const char *path, struct stat *st) {
+    if (path && strcmp(path, "/data/harmony/config/devices.json") == 0) path = s_devs_path;
+    if (path && strcmp(path, "/data/harmony/config/activities.json") == 0) path = s_acts_path;
+    return __real_stat(path, st);
+}
+
 int http_post_local(int port, const char *path, const char *body) {
     (void)port;
     if (path && strcmp(path, "/api/sleep-timer") == 0) {
@@ -85,6 +96,14 @@ static void expect(int ok, const char *what) {
     printf("[%s] %s (sleep posts=%d body=%s, command sends=%d)\n", ok ? "+" : "-", what,
            s_sleep_posts, s_sleep_body, s_cmd_posts);
     if (!ok) failures++;
+}
+
+/* As hub_daemon saves: a new file renamed over the old one */
+static void save_file(const char *path, const char *text) {
+    char tmp[160];
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
+    write_file(tmp, text);
+    if (rename(tmp, path) != 0) { perror(path); exit(1); }
 }
 
 static void use_map(const char *map) {
@@ -199,18 +218,25 @@ int main(void) {
 
     /* and what decides when another device of the activity takes its place */
     expect(!rf_device_reports_state("4") && !rf_activity_has_device("10", "4"), "no configuration: no reported state, no devices");
-    write_file(s_devs_path, "{\"devices\":[{\"id\":\"4\"},{\"id\":\"1\",\"stateSource\":\"plugin\"},{\"id\":\"30\",\"stateSource\":\"ha\"},"
-                            "{\"id\":\"7\",\"stateSource\":\"bt_link\"},{\"id\":\"8\",\"stateSource\":\"probe\"},{\"id\":\"9\",\"stateSource\":5}]}");
+    write_file(s_devs_path, "{\"devices\":[{\"id\":\"4\"},{\"id\":\"1\",\"stateSource\":\"plugin\",\"plugin\":\"soundbar\"},{\"id\":\"30\",\"stateSource\":\"ha\"},"
+                            "{\"id\":\"7\",\"stateSource\":\"bt_link\"},{\"id\":\"8\",\"stateSource\":\"probe\"},{\"id\":\"9\",\"stateSource\":5},"
+                            "{\"id\":\"5\",\"stateSource\":\"plugin\"}]}");
     write_file(s_acts_path, "{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"4\",1]},{\"id\":11,\"deviceIds\":[\"30\"]},{\"id\":\"12\"}]}");
-    rf_keymap_invalidate_devices_cache();
-    rf_keymap_invalidate_activities_cache();
     expect(rf_device_reports_state("1") && rf_device_reports_state("30"), "stateSource plugin and ha: reported");
     expect(!rf_device_reports_state("4") && !rf_device_reports_state("7") && !rf_device_reports_state("8") &&
            !rf_device_reports_state("9") && !rf_device_reports_state("3"), "none, bt_link, probe, not a text, an unknown device: not reported");
+    expect(!rf_device_reports_state("5"), "stateSource plugin without a plugin: not reported, as in hub_daemon");
     expect(rf_activity_has_device("10", "4") && rf_activity_has_device("10", "1") && rf_activity_has_device("11", "30"),
            "the activity's devices, ids as text or number");
     expect(!rf_activity_has_device("10", "30") && !rf_activity_has_device("12", "4") && !rf_activity_has_device("13", "4"),
            "another activity's device, an activity without devices, an unknown one: no");
+
+    save_file(s_devs_path, "{\"devices\":[{\"id\":\"4\",\"stateSource\":\"ha\"},{\"id\":\"1\"}]}");
+    save_file(s_acts_path, "{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"4\",\"30\"]}]}");
+    expect(rf_device_reports_state("4") && !rf_device_reports_state("1"), "the devices saved again: read again");
+    expect(rf_activity_has_device("10", "30") && !rf_activity_has_device("10", "1"), "the activities saved again: read again, without a push");
+    unlink(s_acts_path);
+    expect(rf_activity_has_device("10", "30"), "the file is gone: the last one read stays");
 
     unlink(s_devs_path);
     unlink(s_acts_path);

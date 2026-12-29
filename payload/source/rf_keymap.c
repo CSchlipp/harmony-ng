@@ -350,59 +350,47 @@ void rf_keymap_invalidate_map(uint8_t slot) {
     pthread_mutex_unlock(&g_map_lock);
 }
 
-/* The caller holds rf_devices_cache_lock(). hub_daemon saves the devices (a Home Assistant
- * catalog, an edit) without telling hub_rf: a new file (saved by rename) reloads the list, as
- * get_remote_map_unlocked() does for the maps. */
-cJSON *rf_get_devices_cache(void) {
-    static struct stat s_devs_st;
+/* A configuration file as last parsed. hub_daemon saves the devices and the activities (a Home
+ * Assistant catalog, an edit) without telling hub_rf: a new file (saved by rename) reloads the
+ * tree, as get_remote_map_unlocked() does for the maps. The caller holds the cache's lock. */
+static cJSON *config_cache(const char *path, cJSON **cache, struct stat *read_st) {
     struct stat st;
-    if (g_rf_devices_cache && stat("/data/harmony/config/devices.json", &st) == 0 &&
-        (st.st_ino != s_devs_st.st_ino || st.st_mtime != s_devs_st.st_mtime ||
-         st.st_mtim.tv_nsec != s_devs_st.st_mtim.tv_nsec || st.st_size != s_devs_st.st_size)) {
-        cJSON_Delete(g_rf_devices_cache);
-        g_rf_devices_cache = NULL;
+    if (*cache && stat(path, &st) == 0 &&
+        (st.st_ino != read_st->st_ino || st.st_mtime != read_st->st_mtime ||
+         st.st_mtim.tv_nsec != read_st->st_mtim.tv_nsec || st.st_size != read_st->st_size)) {
+        cJSON_Delete(*cache);
+        *cache = NULL;
     }
-    if (!g_rf_devices_cache) {
-        FILE *fd = fopen("/data/harmony/config/devices.json", "r");
-        if (fd) {
-            if (fstat(fileno(fd), &s_devs_st) != 0) memset(&s_devs_st, 0, sizeof(s_devs_st));
-            fseek(fd, 0, SEEK_END);
-            long sz = ftell(fd);
-            fseek(fd, 0, SEEK_SET);
-            char *buf = (sz > 0 && sz < 2000000) ? malloc(sz + 1) : NULL;
-            if (buf) {
-                size_t n = fread(buf, 1, sz, fd);
-                buf[n] = '\0';
-                g_rf_devices_cache = cJSON_Parse(buf);
-                free(buf);
-            }
-            fclose(fd);
-        }
-    }
-    return g_rf_devices_cache;
-}
-
-/* The caller holds rf_activities_cache_lock() */
-cJSON *rf_get_activities_cache(void) {
-    if (!g_rf_activities_cache) {
-        FILE *f = fopen("/data/harmony/config/activities.json", "r");
+    if (!*cache) {
+        FILE *f = fopen(path, "r");
         if (f) {
+            if (fstat(fileno(f), read_st) != 0) memset(read_st, 0, sizeof(*read_st));
             fseek(f, 0, SEEK_END);
             long sz = ftell(f);
             fseek(f, 0, SEEK_SET);
-            if (sz > 0 && sz < 2000000) {
-                char *buf = malloc(sz + 1);
-                if (buf) {
-                    size_t n = fread(buf, 1, sz, f);
-                    buf[n] = '\0';
-                    g_rf_activities_cache = cJSON_Parse(buf);
-                    free(buf);
-                }
+            char *buf = (sz > 0 && sz < 2000000) ? malloc(sz + 1) : NULL;
+            if (buf) {
+                size_t n = fread(buf, 1, sz, f);
+                buf[n] = '\0';
+                *cache = cJSON_Parse(buf);
+                free(buf);
             }
             fclose(f);
         }
     }
-    return g_rf_activities_cache;
+    return *cache;
+}
+
+/* The caller holds rf_devices_cache_lock() */
+cJSON *rf_get_devices_cache(void) {
+    static struct stat s_st;
+    return config_cache("/data/harmony/config/devices.json", &g_rf_devices_cache, &s_st);
+}
+
+/* The caller holds rf_activities_cache_lock() */
+cJSON *rf_get_activities_cache(void) {
+    static struct stat s_st;
+    return config_cache("/data/harmony/config/activities.json", &g_rf_activities_cache, &s_st);
 }
 
 void get_current_activity(char *out, size_t outlen) {
@@ -972,7 +960,9 @@ bool rf_device_reports_state(const char *dev_id) {
         const char *id = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "id"));
         if (!id || strcmp(id, dev_id) != 0) continue;
         const char *src = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "stateSource"));
-        reports = src && (strcmp(src, "ha") == 0 || strcmp(src, "plugin") == 0);
+        const char *plugin = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "plugin"));
+        /* as hub_daemon takes it (device_state_source()): "plugin" needs the device's plugin */
+        reports = src && (strcmp(src, "ha") == 0 || (strcmp(src, "plugin") == 0 && plugin && plugin[0]));
         break;
     }
     pthread_mutex_unlock(&g_rf_devices_lock);
