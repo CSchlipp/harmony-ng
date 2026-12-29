@@ -588,7 +588,7 @@ void load_activities(void) {
     if (acts && cJSON_IsArray(acts)) {
         cJSON *item = NULL;
         cJSON_ArrayForEach(item, acts) {
-            if (g_activity_count >= MAX_ACTIVITIES - 1) break;
+            if (g_activity_count >= MAX_ACTIVITIES) break;
             cJSON *j_name = cJSON_GetObjectItem(item, "name");
             cJSON *j_id = cJSON_GetObjectItem(item, "id");
             cJSON *j_type = cJSON_GetObjectItem(item, "type");

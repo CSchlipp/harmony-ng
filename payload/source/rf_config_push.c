@@ -668,7 +668,7 @@ static void *config_push_once(void *arg) {
         fseek(fa, 0, SEEK_END);
         long sz = ftell(fa);
         fseek(fa, 0, SEEK_SET);
-        if (sz > 0 && sz < 1000000) {
+        if (sz > 0 && (size_t)sz < harmony_effective_config_max()) {
             char *buf = malloc(sz + 1);
             if (buf) {
                 size_t n = fread(buf, 1, sz, fa);
@@ -680,7 +680,11 @@ static void *config_push_once(void *arg) {
                     if (acts_arr && cJSON_IsArray(acts_arr)) {
                         cJSON *act_obj = NULL;
                         cJSON_ArrayForEach(act_obj, acts_arr) {
-                            if (act_count >= RF_MAX_ACTIVITIES) break;
+                            if (act_count >= RF_MAX_ACTIVITIES) {
+                                fprintf(stderr, "[!] RF push: more than %d activities; only the first %d are synced to RF remotes\n",
+                                        RF_MAX_ACTIVITIES, RF_MAX_ACTIVITIES);
+                                break;
+                            }
 
                             cJSON *j_name = cJSON_GetObjectItem(act_obj, "name");
                             cJSON *j_id = cJSON_GetObjectItem(act_obj, "id");
@@ -763,12 +767,24 @@ static void *config_push_once(void *arg) {
     for (int i = 0; i < act_count; i++) page_of[i] = acts[i].page;
     int act_page_count = act_pages(page_of, act_count, act_page_names, act_page_masks);
 
+    int act_lims[MAX_PAIRED_REMOTES];
+    for (int t = 0; t < num_targets; t++) {
+        uint8_t ts = target_slots[t];
+        uint8_t rmax = (ts >= 1 && ts <= MAX_PAIRED_REMOTES) ? g_remote_versions[ts - 1].max_activities : 0;
+        act_lims[t] = (rmax > 0 && rmax < act_count) ? rmax : act_count;
+        if (rmax > 0 && rmax < act_count) {
+            printf("[-] RF push: slot %u supports %u activities (Hub has %d); sending first %u\n",
+                   ts, rmax, act_count, rmax);
+        }
+    }
+
     for (int t = 0; t < num_targets; t++) {
         uint8_t target_slot = target_slots[t];
-        for (int i = 0; i < act_count; i++) {
+        int slot_acts = act_lims[t];
+        for (int i = 0; i < slot_acts; i++) {
             uint8_t payload[26] = {0};
             payload[0] = (uint8_t)i;
-            payload[1] = (uint8_t)act_count;
+            payload[1] = (uint8_t)slot_acts;
             payload[2] = acts[i].icon_type;
             size_t name_room;
             if (strlen(acts[i].id) <= 2 || strcmp(acts[i].id, "-1") == 0) {
@@ -787,9 +803,11 @@ static void *config_push_once(void *arg) {
             queue_name_tail(&queue[t], target_slot, 0, i, acts[i].name, name_room);
         }
         if (!(g_remote_versions[target_slot - 1].caps9 & RF_CAP9_ACT_PAGES)) continue;
+        uint32_t act_mask_lim = (slot_acts >= 32) ? 0xFFFFFFFFu : ((1u << slot_acts) - 1u);
         for (int i = 0; i < act_page_count; i++) {
+            uint32_t mask = act_page_masks[i] & act_mask_lim;
             uint8_t payload[25] = { (uint8_t)i, (uint8_t)act_page_count };
-            for (int b = 0; b < 4; b++) payload[2 + b] = (uint8_t)(act_page_masks[i] >> (8 * b));
+            for (int b = 0; b < 4; b++) payload[2 + b] = (uint8_t)(mask >> (8 * b));
             strncpy((char *)&payload[6], act_page_names[i], RF_ACT_PAGE_NAME_SIZE - 1);
             rf_build_frame(&f, target_slot, RF_MSG_ACT_PAGE, ++g_tx_seq, RF_FLAG_ACK_REQ, payload, 25);
             push_queue_add(&queue[t], &f);
@@ -822,7 +840,7 @@ static void *config_push_once(void *arg) {
         fseek(fd, 0, SEEK_END);
         long sz = ftell(fd);
         fseek(fd, 0, SEEK_SET);
-        if (sz > 0 && sz < 1000000) {
+        if (sz > 0 && (size_t)sz < harmony_effective_config_max()) {
             char *buf = malloc(sz + 1);
             if (buf) {
                 size_t n = fread(buf, 1, sz, fd);
@@ -950,7 +968,8 @@ static void *config_push_once(void *arg) {
         cJSON *map = get_remote_map_unlocked(target_slot);
         cJSON *map_acts = map ? cJSON_GetObjectItemCaseSensitive(map, "activities") : NULL;
         if (!cJSON_IsObject(map_acts)) map_acts = map; /* an older map: activities at the top level */
-        for (int i = 0; i < act_count; i++) {
+        int slot_acts = act_lims[t];
+        for (int i = 0; i < slot_acts; i++) {
             const cJSON *aobj = map_acts ? cJSON_GetObjectItemCaseSensitive(map_acts, acts[i].id) : NULL;
             int seq[RF_MAX_DEVICES];
             int seq_n = activity_device_order(
@@ -969,7 +988,7 @@ static void *config_push_once(void *arg) {
             int first_n = total_n > 22 ? 22 : total_n;
             uint8_t payload[25] = {0};
             payload[0] = (uint8_t)i;
-            payload[1] = (uint8_t)act_count;
+            payload[1] = (uint8_t)slot_acts;
             payload[2] = (uint8_t)first_n;
             if (first_n > 0) memcpy(&payload[3], dev_idxs, (size_t)first_n);
             rf_build_frame(&f, target_slot, RF_MSG_ACT_DEVICES_CHUNK, ++g_tx_seq, RF_FLAG_ACK_REQ, payload, 25);
@@ -979,7 +998,7 @@ static void *config_push_once(void *arg) {
                 if (rem > 22) rem = 22;
                 memset(payload, 0, sizeof(payload));
                 payload[0] = (uint8_t)i;
-                payload[1] = (uint8_t)act_count;
+                payload[1] = (uint8_t)slot_acts;
                 payload[2] = (uint8_t)(0x80 | rem);
                 memcpy(&payload[3], &dev_idxs[22], (size_t)rem);
                 rf_build_frame(&f, target_slot, RF_MSG_ACT_DEVICES_CHUNK, ++g_tx_seq, RF_FLAG_ACK_REQ, payload, 25);
@@ -1103,9 +1122,10 @@ static void *config_push_once(void *arg) {
                 int help_keys = (scaps & RF_CAP_HELP_KEY) != 0;
                 int sleep_menu = (scaps & RF_CAP_SLEEP_TIMER) != 0;
                 const char *act_ids[RF_MAX_ACTIVITIES];
-                for (int a = 0; a < act_count && a < RF_MAX_ACTIVITIES; a++) act_ids[a] = acts[a].id;
+                int slot_acts = act_lims[t];
+                for (int a = 0; a < slot_acts && a < RF_MAX_ACTIVITIES; a++) act_ids[a] = acts[a].id;
                 n = rf_build_button_list_opts(map, entries, RF_BUTTON_LIST_MAX, help_keys, sleep_menu,
-                                              act_ui_opts, act_ids, act_count);
+                                              act_ui_opts, act_ids, slot_acts);
                 pthread_mutex_unlock(&g_map_lock);
             }
             for (int i = 0; i < n; i++) {
@@ -1155,7 +1175,8 @@ static void *config_push_once(void *arg) {
                 const char *ctxs[1 + RF_MAX_ACTIVITIES];
                 int nctx = 0;
                 ctxs[nctx++] = "-1";
-                for (int a = 0; a < act_count && nctx < 1 + RF_MAX_ACTIVITIES; a++) ctxs[nctx++] = acts[a].id;
+                int slot_acts = act_lims[t];
+                for (int a = 0; a < slot_acts && nctx < 1 + RF_MAX_ACTIVITIES; a++) ctxs[nctx++] = acts[a].id;
 
                 if (act_ui_opts) {
                     for (int ci = 0; ci < nctx; ci++) {
@@ -1315,12 +1336,12 @@ static void *config_push_once(void *arg) {
         uint8_t warm_count; /* this activity's Warmup steps in warm_steps[] */
         uint8_t warm_first; /* index of the first of them */
     };
-    struct rf_step_send act_steps[64];
+    struct rf_step_send act_steps[RF_STEP_LIST_MAX];
     memset(act_steps, 0, sizeof(act_steps)); /* the warm fields stay 0 outside the warmup code */
     int total_step_count = 0;
     /* Warmup steps apart: only some remotes get them, and those get them only in the room the
-       other steps leave of the remote's 64 (MAX_RF_STEPS) */
-    struct rf_step_send warm_steps[64];
+       other steps leave of the remote's RF_STEP_LIST_MAX (MAX_RF_STEPS) */
+    struct rf_step_send warm_steps[RF_STEP_LIST_MAX];
     int warm_total = 0;
 
     FILE *fsteps = fopen("/data/harmony/config/activities.json", "r");
@@ -1328,7 +1349,7 @@ static void *config_push_once(void *arg) {
         fseek(fsteps, 0, SEEK_END);
         long sz = ftell(fsteps);
         fseek(fsteps, 0, SEEK_SET);
-        if (sz > 0 && sz < 1000000) {
+        if (sz > 0 && (size_t)sz < harmony_effective_config_max()) {
             char *buf = malloc(sz + 1);
             if (buf) {
                 size_t n = fread(buf, 1, sz, fsteps);
@@ -1782,7 +1803,7 @@ static void *config_push_once(void *arg) {
         uint16_t had_ids[128]; /* the ones that arrived */
         int had_count = 0;
 
-        for (int i = 0; i < act_count; i++) {
+        for (int i = 0; i < act_lims[t]; i++) {
             if ((acts[i].icon_id & 0x8000) && acts[i].icon_name[0]) {
                 bool already = false;
                 for (int p = 0; p < synced_count; p++) {

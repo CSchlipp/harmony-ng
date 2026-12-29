@@ -110,6 +110,7 @@ CFLAGS="-Wall -Os -flto -s -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc
 # The commit the Hub reports (/api/status and the OTA status said "dev" for every release)
 GIT_COMMIT=$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)
 CFLAGS="$CFLAGS -DHARMONY_COMMIT=\"$GIT_COMMIT\""
+[ -n "${LIMITS_OVERRIDE:-}" ] && CFLAGS="$CFLAGS -DHARMONY_LIMITS_OVERRIDE=\"$LIMITS_OVERRIDE\""
 [ "$HOST_BUILD" = 1 ] && [ -n "${EXTRA_CFLAGS:-}" ] && CFLAGS="$CFLAGS $EXTRA_CFLAGS"
 # Binaries newer than this stamp were built by this run (see "Copying binaries" below)
 BUILD_STAMP="$OUT/.build_stamp"
@@ -235,8 +236,11 @@ build_bearssl() {
 build_fetch() {
     build_bearssl
     echo "[-] Building hub_fetch..."
+    FETCH_EXTRA=""
+    [ -n "${LIMITS_OVERRIDE:-}" ] && FETCH_EXTRA="$FETCH_EXTRA -DHARMONY_LIMITS_OVERRIDE=\"$LIMITS_OVERRIDE\""
+    [ "$HOST_BUILD" = 1 ] && [ -n "${EXTRA_CFLAGS:-}" ] && FETCH_EXTRA="$FETCH_EXTRA $EXTRA_CFLAGS"
     "$CC" -Wall -Os -s -DNDEBUG -DHUB_BUILD_DATE_UTC=$(date -u +%Y%m%d) -ffunction-sections -fdata-sections \
-        -Wl,--gc-sections $NOPIE -Ipayload/source -I"$BEARSSL_DIR/inc" -o "$BIN/hub_fetch" \
+        -Wl,--gc-sections $NOPIE $FETCH_EXTRA -Ipayload/source -I"$BEARSSL_DIR/inc" -o "$BIN/hub_fetch" \
         payload/source/hub_fetch.c payload/source/backup_seal.c payload/source/tls_client.c payload/source/http_client.c \
         -L"$LIB" -l:"$BEARSSL_SONAME"
     check_needed "$BIN/hub_fetch" "$BEARSSL_SONAME $LIBC_SO "
@@ -328,6 +332,7 @@ build_daemon() {
         payload/source/bt_adapters.c \
         payload/source/hub_events.c \
         payload/source/hub_info.c \
+        payload/source/harmony_limits.c \
         payload/source/hub_mdns.c \
         payload/source/hub_ssdp.c \
         payload/source/hbus_config.c \
@@ -364,9 +369,9 @@ build_daemon() {
 build_btstack() {
     echo "[-] Building hub_btstack..."
     if [ "$HOST_BUILD" = 1 ]; then
-        CC="$CC" STRIP="$STRIP" HOST_OUT="$OUT" sh "$SCRIPT_DIR/build_btstack.sh" host
+        CC="$CC" STRIP="$STRIP" HOST_OUT="$OUT" EXTRA_CFLAGS="${EXTRA_CFLAGS:-}" LIMITS_OVERRIDE="${LIMITS_OVERRIDE:-}" sh "$SCRIPT_DIR/build_btstack.sh" host
     else
-        sh "$SCRIPT_DIR/build_btstack.sh"
+        LIMITS_OVERRIDE="${LIMITS_OVERRIDE:-}" sh "$SCRIPT_DIR/build_btstack.sh"
     fi
 }
 
@@ -376,7 +381,7 @@ build_sync() {
 
 build_rf() {
     echo "[-] Building hub_rf..."
-    RF_SRCS="payload/source/rf_state.c payload/source/rf_spi.c payload/source/rf_keymap.c payload/source/rf_ota.c payload/source/rf_sync.c payload/source/rf_pairing.c payload/source/rf_config_push.c payload/source/rf_button_list.c payload/source/rf_push_queue.c payload/source/rf_pending.c payload/source/rf_help.c payload/source/rf_sleep.c payload/source/rf_receiver.c payload/source/rf_cmdstate.c payload/source/rf_step_state.c payload/source/rf_fix.c payload/source/rf_ha.c payload/source/rf_ha_page.c payload/source/rf_ir_push.c payload/source/rf_blob.c payload/source/rf_plugin.c payload/source/ir_tables.c payload/source/ir_tables_builtin.c payload/source/rf_api.c payload/source/rf_main.c payload/source/remote_stock_icons.c payload/source/custom_icon_registry.c payload/source/icon_pack.c payload/source/timezone_db.c payload/source/sha256.c payload/source/ota_verify.c payload/source/tweetnacl.c"
+    RF_SRCS="payload/source/rf_state.c payload/source/rf_spi.c payload/source/rf_keymap.c payload/source/rf_ota.c payload/source/rf_sync.c payload/source/rf_pairing.c payload/source/rf_config_push.c payload/source/rf_button_list.c payload/source/rf_push_queue.c payload/source/rf_pending.c payload/source/rf_help.c payload/source/rf_sleep.c payload/source/rf_receiver.c payload/source/rf_cmdstate.c payload/source/rf_step_state.c payload/source/rf_fix.c payload/source/rf_ha.c payload/source/rf_ha_page.c payload/source/rf_ir_push.c payload/source/rf_blob.c payload/source/rf_plugin.c payload/source/ir_tables.c payload/source/ir_tables_builtin.c payload/source/rf_api.c payload/source/rf_main.c payload/source/harmony_limits.c payload/source/remote_stock_icons.c payload/source/custom_icon_registry.c payload/source/icon_pack.c payload/source/timezone_db.c payload/source/sha256.c payload/source/ota_verify.c payload/source/tweetnacl.c"
     "$CC" $CFLAGS $OTA_KEY_CFLAGS -Ipayload/source -o "$BIN/hub_rf" $RF_SRCS payload/source/cJSON.c payload/source/uclibc_static_locks.c $COMPAT_SRC -lpthread -lm
 }
 

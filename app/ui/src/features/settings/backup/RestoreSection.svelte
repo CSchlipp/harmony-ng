@@ -258,6 +258,34 @@
   {#if touchesNetwork}<p class="problem">{t('backup.network_warning')}</p>{/if}
 </Dialog>
 
+{#if job.phase.phase === 'over-limit'}
+  <Dialog
+    open
+    destructive
+    title={t('backup.migration_title')}
+    message={t('backup.migration_message')}
+    confirmLabel={t('backup.migration_confirm')}
+    cancelLabel={t('actions.cancel')}
+    onconfirm={() => void job.trimAndRestore(http)}
+    oncancel={() => job.reset()}
+  >
+    <ul class="limits-list">
+      {#each job.phase.overLimits as issue (issue.key)}
+        <li>
+          {t('backup.migration_item', {
+            name: partLabel(issue.key),
+            actual: issue.actual,
+            limit: issue.limit,
+          })}
+        </li>
+      {/each}
+    </ul>
+    {#each job.phase.warnings as warning (warning)}
+      <p class="note">{warning}</p>
+    {/each}
+  </Dialog>
+{/if}
+
 <style>
   .form {
     display: flex;
@@ -291,6 +319,12 @@
   .label {
     color: var(--text-variant);
     font-size: var(--size-label);
+  }
+
+  .limits-list {
+    margin: var(--space-2) 0;
+    padding-left: var(--space-4);
+    font-size: var(--size-body);
   }
 
   textarea {

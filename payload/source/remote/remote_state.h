@@ -146,11 +146,12 @@ typedef struct {
     uint8_t page;         /* its page of the list, 0.. without a gap: a page of the Hub, else 0 Watch, 1 Music */
 } activity_item_t;
 
+#undef MAX_ACTIVITIES
 #define MAX_ACTIVITIES    RF_MAX_ACTIVITIES
 #define MAX_RF_ACTIVITIES RF_MAX_ACTIVITIES
 #define MAX_RF_DEVICES    RF_MAX_DEVICES
 #define MAX_RF_BUTTONS    RF_BUTTON_LIST_MAX   /* rf_proto.h: the most a push can carry */
-#define MAX_RF_STEPS      64
+#define MAX_RF_STEPS      RF_STEP_LIST_MAX
 /* PwrOff, the Hub's start/stop and Help keys (RF_BUTTON_TRIGGERS_MAX, 15), then its Sleep Timer keys */
 #define MAX_ACT_TRIGGERS  (1 + 15 + RF_SLEEP_TRIGGERS_MAX)
 #define MAX_CONFIRM_KEYS  RF_CONFIRM_KEYS_MAX /* rf_proto.h: the Hub sends no more */
@@ -500,7 +501,7 @@ uint64_t get_wall_ms(void);
  * and its size limit: past it the file is renamed to <path>.1 (replacing the older one) and a new
  * one is started, so the two never hold more than twice the limit */
 #define REMOTE_UI_LOG "/tmp/remote_ui.log"
-#define REMOTE_UI_LOG_MAX (512L * 1024L)
+/* REMOTE_UI_LOG_MAX lives in harmony_limits.h. */
 /* Rotates path as above when stdout is that file and it is past max_bytes; true when rotated */
 bool remote_log_rotate(const char *path, long max_bytes);
 extern volatile uint64_t g_suspended_ms;

@@ -64,6 +64,37 @@ describe('RestoreJob', () => {
     expect(http.get).not.toHaveBeenCalled();
   });
 
+  it('opens over-limit migration state on 409 over_limits and retries with truncate', async () => {
+    let call = 0;
+    const overLimits = [{ key: 'activities', actual: 35, limit: 32, action: 'reject' }];
+    const http = mockHubHttp<Get, Post>(
+      async () => bundleFixture(),
+      async () => {
+        call++;
+        if (call === 1) {
+          throw new HubError('http', 'Import refused: backup exceeds limits', {
+            status: 409,
+            data: { ok: false, over_limits: overLimits, warnings: ['clamped'] },
+          });
+        }
+        return { ok: true, message: 'Restored successfully' };
+      },
+    );
+    const client = Object.assign(http, { baseUrl: '' }) as HubHttpClient & typeof http;
+    const job = new RestoreJob();
+    await job.restore(client, 'bundle', bundleFixture(), false);
+
+    expect(job.phase).toEqual({
+      phase: 'over-limit',
+      message: 'Import refused: backup exceeds limits',
+      overLimits,
+      warnings: ['clamped'],
+    });
+    await job.trimAndRestore(client);
+    expect(http.post.mock.calls[1]?.[0]).toBe('/import?on_limit=truncate');
+    expect(job.phase).toMatchObject({ phase: 'done' });
+  });
+
   it('says what the Hub has after a failed write, which may be partial', async () => {
     const stored = { ...bundleFixture(), settings: { hub_name: 'Before' } };
     const http = hub(

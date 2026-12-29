@@ -130,15 +130,17 @@ export function backupFileText(value: unknown): string {
   return typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`;
 }
 
-/** Applies a checked backup; refused with 400 or 413 and nothing changed when a section is not valid. */
+/** Applies a checked backup; refused with 400/409/413 and nothing changed unless `onLimit` is `'truncate'`. */
 export function importBackup(
   http: BackupHttp,
   target: BackupTarget,
   payload: unknown,
   restoreNetwork: boolean,
+  onLimit?: 'reject' | 'truncate',
 ): Promise<ImportResponse> {
+  const path = onLimit === 'truncate' ? '/import?on_limit=truncate' : '/import';
   return http.post<ImportResponse>(
-    '/import',
+    path,
     { target, payload, restore_network: restoreNetwork },
     { timeoutMs: BACKUP_TIMEOUT_MS },
   );
@@ -310,13 +312,45 @@ function slotTable(value: unknown): string | null {
   return valid ? pipes.join(' ') : null;
 }
 
-// The Hub refuses Bluetooth link keys that are not base64 or reach 200000 bytes.
-function validKeys(value: unknown): boolean {
+export interface BackupLimitIssue {
+  key: string;
+  actual: number;
+  limit: number;
+  action: string;
+  detail?: string;
+}
+
+export interface BackupFitResponse {
+  ok: boolean;
+  dry_run: boolean;
+  fit: boolean;
+  refused?: string;
+  error?: string;
+  over_limits: BackupLimitIssue[];
+  warnings: string[];
+}
+
+/** Pre-flight dry-run check against the target Hub's active limits (`POST /import?dry_run=1`). */
+export function checkBackupFit(
+  http: BackupHttp,
+  target: BackupTarget,
+  payload: unknown,
+  restoreNetwork = false,
+): Promise<BackupFitResponse> {
+  return http.post<BackupFitResponse>(
+    '/import?dry_run=1',
+    { target, payload, restore_network: restoreNetwork },
+    { timeoutMs: BACKUP_TIMEOUT_MS },
+  );
+}
+
+// The Hub refuses Bluetooth link keys that are not base64 or reach bt_keys_max bytes (200 KB default).
+function validKeys(value: unknown, maxBytes = 200_000): boolean {
   if (typeof value !== 'string') return false;
   const base64 = value.replace(/\s/g, '');
   return (
     base64 === '' ||
-    (/^[A-Za-z0-9+/]+={0,2}$/.test(base64) && Math.floor((base64.length * 3) / 4) < 200_000)
+    (/^[A-Za-z0-9+/]+={0,2}$/.test(base64) && Math.floor((base64.length * 3) / 4) < maxBytes)
   );
 }
 

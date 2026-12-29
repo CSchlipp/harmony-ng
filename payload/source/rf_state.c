@@ -483,6 +483,7 @@ void rf_slot_forget(uint8_t slot) {
     v->caps9 = 0;
     v->plugin_api = 0;
     v->theme_api = 0;
+    v->max_activities = 0;
     v->libc = RF_LIBC_NONE;
     v->shared_refused = 0;
     v->last_report_ms = 0;
@@ -1422,6 +1423,10 @@ int rf_state_version_json(int slot, char *buf, size_t len) {
         size_t el = strlen(extra);
         snprintf(extra + el, sizeof(extra) - el, ",\"theme_api\":%u", (unsigned)v->theme_api);
     }
+    if (v->max_activities) {
+        size_t el = strlen(extra);
+        snprintf(extra + el, sizeof(extra) - el, ",\"max_activities\":%u", (unsigned)v->max_activities);
+    }
     char sent[56] = "";
     if (v->ota_sent[0]) snprintf(sent, sizeof(sent), ",\"ota_sent\":\"%s\"", v->ota_sent);
     if (p->rf_addr[0] || p->rf_addr[1] || p->rf_addr[2] || p->rf_addr[3]) {
@@ -1531,6 +1536,7 @@ void rf_state_load_version_file(int slot) {
             cJSON *jcaps9 = cJSON_GetObjectItem(vroot, "caps9");
             cJSON *jplugin_api = cJSON_GetObjectItem(vroot, "plugin_api");
             cJSON *jtheme_api = cJSON_GetObjectItem(vroot, "theme_api");
+            cJSON *jmax_acts = cJSON_GetObjectItem(vroot, "max_activities");
             cJSON *jid = cJSON_GetObjectItem(vroot, "remote_id");
             cJSON *jskin = cJSON_GetObjectItem(vroot, "skin");
             cJSON *jaddr = cJSON_GetObjectItem(vroot, "rf_address");
@@ -1542,6 +1548,7 @@ void rf_state_load_version_file(int slot) {
             if (cJSON_IsNumber(jcaps9) && jcaps9->valueint >= 0 && jcaps9->valueint < 256) v->caps9 = (uint8_t)jcaps9->valueint;
             if (cJSON_IsNumber(jplugin_api) && jplugin_api->valueint >= 0 && jplugin_api->valueint < 256) v->plugin_api = (uint8_t)jplugin_api->valueint;
             if (cJSON_IsNumber(jtheme_api) && jtheme_api->valueint >= 0 && jtheme_api->valueint < 256) v->theme_api = (uint8_t)jtheme_api->valueint;
+            if (cJSON_IsNumber(jmax_acts) && jmax_acts->valueint > 0 && jmax_acts->valueint < 256) v->max_activities = (uint8_t)jmax_acts->valueint;
             if (jv && cJSON_IsString(jv) && jv->valuestring) snprintf(v->sw_version, sizeof(v->sw_version), "%s", jv->valuestring);
             if (jcv && cJSON_IsNumber(jcv)) v->config_version = (uint8_t)jcv->valueint;
             if (jid && cJSON_IsString(jid) && jid->valuestring) snprintf(v->remote_id, sizeof(v->remote_id), "%s", jid->valuestring);

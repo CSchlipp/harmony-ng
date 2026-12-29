@@ -68,7 +68,7 @@ int main(void) {
         }
     }
     printf("[+] test_remote_config_limits: 3 x 200 command names kept through the push, a save and a load\n");
-    /* Activities: pushing more than RF_MAX_ACTIVITIES caps cleanly at RF_MAX_ACTIVITIES (24)
+    /* Activities: pushing more than RF_MAX_ACTIVITIES caps cleanly at RF_MAX_ACTIVITIES (32)
        and keeps every activity through save, load, and build_activity_list(). */
     g_rf_activity_count = 0;
     memset(g_rf_activities, 0, sizeof(g_rf_activities));

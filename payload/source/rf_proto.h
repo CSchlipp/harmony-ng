@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include "harmony_limits.h"
 
 #define RF_REPORT_ID 0x20
 #define RF_FRAME_SIZE 32
@@ -21,12 +22,9 @@
 #define RF_MSG_ACTIVITY_LIST_CHUNK 0x0B  /* One activity entry (ACK'd) */
 #define RF_MSG_DEVICE_LIST_CHUNK   0x0C  /* One device entry (ACK'd) */
 #define RF_MSG_BUTTON_LIST_CHUNK   0x0D  /* One button entry (ACK'd) */
-#define RF_BUTTON_LIST_MAX         255   /* button entries per push: the entry index is one byte */
-#define RF_MAX_ACTIVITIES          24    /* max activities synced to RF remotes (matches Hub MAX_ACTIVITIES) */
+/* RF_BUTTON_LIST_MAX, RF_MAX_ACTIVITIES, RF_MAX_DEVICES, RF_LEGACY_MAX_DEVICES and
+ * RF_CONFIRM_KEYS_MAX live in harmony_limits.h (override via -D or HARMONY_LIMITS_OVERRIDE). */
 #define RF_SLEEP_TRIGGERS_MAX      RF_MAX_ACTIVITIES /* Sleep Timer hard-key entries a push carries after the start/stop and Help keys: a key of the fallback layout takes one per activity */
-#define RF_MAX_DEVICES             32    /* max devices synced to RF remotes (RF_CAP_ACT_UI_OPTS) */
-#define RF_LEGACY_MAX_DEVICES      16    /* to a remote without RF_CAP_ACT_UI_OPTS */
-#define RF_CONFIRM_KEYS_MAX        64    /* RF_MSG_CONFIRM_KEY entries a remote keeps (MAX_CONFIRM_KEYS): the Hub sends no more */
 #define RF_MSG_SETTINGS_PUSH       0x0E  /* Remote display settings (ACK'd) */
 #define RF_MSG_CONFIG_END          0x0F  /* Start/end config push (ACK'd) */
 #define RF_MSG_TIME_SYNC           0x10  /* Time & Timezone sync (epoch + tz) */
@@ -551,8 +549,7 @@ static inline int rf_plugin_id_valid(const char *id) {
  * (ACK'd, counted as a config chunk). payload[0] = page, payload[1] = pages, payload[2..5] = its
  * activities, LE, bit n for activity n of RF_MSG_ACTIVITY_LIST_CHUNK, payload[6..24] = its name in UTF-8. */
 #define RF_MSG_ACT_PAGE                0x4D
-#define RF_ACT_PAGES_MAX               4
-#define RF_ACT_PAGE_NAME_SIZE          20    /* with its end */
+/* RF_ACT_PAGES_MAX and RF_ACT_PAGE_NAME_SIZE live in harmony_limits.h. */
 
 /* Hub -> Remote: the app that opens when the remote started an activity ("startApp" of the activity in
  * the remote map), one frame per activity that names one, only to a remote that reports RF_CAP9_ACT_APPS

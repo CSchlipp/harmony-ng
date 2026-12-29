@@ -395,13 +395,11 @@ class UsbBootApi(unittest.TestCase):
                 st, _ = hub.http_post("/api/usb-boot", {"action": "off"})
                 self.assertEqual(st, 409)
                 self.assertFalse((t / "calls").exists())
-                # icon limits above the flash defaults only with the data on a stick
+                # icon limits above the flash defaults only when total /data storage > 1 GiB
                 st, _ = hub.http_post("/api/settings", {"custom_icon_max_count": 200})
                 self.assertEqual(st, 400)
 
                 cmdline.write_text("console=none harmony.usb=main\n")
-                st, _ = hub.http_post("/api/settings", {"custom_icon_max_count": 200})
-                self.assertEqual(st, 200, "a stick system has the room")
                 st, r = hub.http_get("/api/usb-boot")
                 self.assertEqual((r["running"], r["default"]), ("main", "main"))
                 self.assertEqual(r["systems"], [{"name": "main", "size_kb": 9760}, {"name": "test", "size_kb": 9700}])

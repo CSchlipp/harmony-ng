@@ -1,4 +1,5 @@
 #include "bt_instance.h"
+#include "../harmony_limits.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -229,7 +230,7 @@ static bti_file_sig_t s_bti_dev_sig;
 
 static void bti_hosts_reload(void) {
     s_bti_nhosts = 0;
-    cJSON *root = bti_read_json(BT_INSTANCE_DEVICES_FILE, 1000000);
+    cJSON *root = bti_read_json(BT_INSTANCE_DEVICES_FILE, harmony_effective_config_max());
     const cJSON *devs = root ? cJSON_GetObjectItemCaseSensitive(root, "devices") : NULL;
     const cJSON *dev = NULL;
     cJSON_ArrayForEach(dev, devs) {
@@ -275,7 +276,7 @@ bool bt_instance_owns_ble_remote(void) {
         s_bti_map_checked = now;
         if (bti_file_changed(BT_INSTANCE_MAP_FILE, &s_bti_map_sig)) {
             s_bti_map_adapter[0] = 0;
-            cJSON *root = bti_read_json(BT_INSTANCE_MAP_FILE, 1000000);
+            cJSON *root = bti_read_json(BT_INSTANCE_MAP_FILE, harmony_effective_map_max());
             const cJSON *rem = root ? cJSON_GetObjectItemCaseSensitive(root, "remote") : NULL;
             const cJSON *ja = rem ? cJSON_GetObjectItemCaseSensitive(rem, "btAdapter") : NULL;
             if (cJSON_IsString(ja) && bt_adapter_id_valid(ja->valuestring))

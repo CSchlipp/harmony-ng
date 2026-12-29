@@ -2364,8 +2364,11 @@ int config_sequence_problem(const cJSON *steps, const char *seq, char *why, size
     if (why_len) why[0] = '\0';
     if (!cJSON_IsArray(steps)) return 0;
     if (step_lists_each((cJSON *)steps, seq, list_problem, &k) != 0) return -1;
-    if (!k.ifs || k.steps <= MAX_ACTIVITY_STEPS) return 0;
-    snprintf(why, why_len, "%s: more than %d steps with those of every branch", seq, MAX_ACTIVITY_STEPS);
+    if (k.steps <= MAX_ACTIVITY_STEPS) return 0;
+    if (k.ifs)
+        snprintf(why, why_len, "%s: more than %d steps with those of every branch", seq, MAX_ACTIVITY_STEPS);
+    else
+        snprintf(why, why_len, "%s: more than %d steps", seq, MAX_ACTIVITY_STEPS);
     return -1;
 }
 

@@ -56,7 +56,7 @@
   </div>
 {:else if phase.phase === 'sign-in'}
   <div class="report"><p class="line" role="status">{t('backup.sign_in_to_check')}</p></div>
-{:else if phase.phase !== 'idle'}
+{:else if phase.phase !== 'idle' && phase.phase !== 'over-limit'}
   <div class="report" aria-live="polite">
     {#if phase.phase === 'refused'}
       <Banner tone="error" message={t('backup.refused')} />

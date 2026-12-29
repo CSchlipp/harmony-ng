@@ -574,14 +574,16 @@ Returns global hub settings from `/data/harmony/config/settings.json`.
     "icon_archive_keep": false
   }
   ```
-  - `custom_icon_max_bytes` (default `16384`, bounds `4096..262144`), `custom_icon_max_count`
+  - `custom_icon_max_bytes` (default `16384`, bounds `4096..16384`), `custom_icon_max_count`
     (default `128`, bounds `16..2048`), `custom_icon_max_total_bytes` (default `524288`, bounds
-    `131072..67108864`): custom icon upload limits (3.11 / `/api/custom-icons`). Values above the
-    internal flash defaults require the data on a USB stick (a stick system, `harmony.usb=` in the
-    kernel arguments, or the old data-on-stick mode until it is converted); otherwise
-    `POST /api/settings` refuses them with `400`, and uploads fall back to the flash defaults on a
-    flash boot. RF remotes still enforce `RF_ICON_MAX_BYTES = 16384` (16 KB) per icon,
-    so larger icons only display in the web UI.
+    `131072..67108864`): custom icon upload limits (3.11 / `/api/custom-icons`). Individual custom
+    icons are hard-capped at `16384` bytes (`RF_ICON_MAX_BYTES`) everywhere because larger icons
+    cannot be displayed on remote screens; `POST /api/settings` refuses values above `16384` with
+    `400`, and legacy configs above `16384` are clamped at runtime. Count and total values above the
+    internal flash defaults require total `/data` storage `> 1 GiB` (USB stick or Linux host);
+    otherwise `POST /api/settings` refuses them with `400`, and runtime limits fall back to the
+    flash defaults. See also `GET /api/limits` for all active limits, hard ceilings, and warnings,
+    and `POST /import?dry_run=1` / `?on_limit=reject|truncate` for high-to-low capability migration.
   - `update_repo_default`: the official stable branch of the Hub's platform: `ota4` on a v4 Hub,
     `ota4-time64` on a v4-time64 Hub (uClibc-ng 1.0.59, which refuses the `ota4` manifests). A
     client that reads the update source itself reads this branch (and `ota-beta` or

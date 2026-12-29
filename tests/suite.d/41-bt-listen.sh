@@ -15,7 +15,7 @@ build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefi
 # lookup following devices.json across a save
 build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
     -o "$BUILD_DIR/test_bt_identity" "$SCRIPT_DIR/test_bt_identity.c" \
-    "$REPO_ROOT/payload/source/cJSON.c" -lm \
+    "$REPO_ROOT/payload/source/harmony_limits.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
     && "$BUILD_DIR/test_bt_identity"
 # the BLE remote: one press, its holds and one release per key, from the HIDS client or the
 # notification listener; holds for a remote that sends no repeats; the Homatics BIG's keys
