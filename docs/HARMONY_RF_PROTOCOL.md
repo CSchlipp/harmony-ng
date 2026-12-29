@@ -1437,6 +1437,26 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   message is the app's id, a NUL and the JSON text of one gateway request, answer or event (at most
   4 KB).
 
+### 5.4 Hub and remote of different versions
+
+The Hub and the remotes are updated apart, so either side can be the older one. There is no protocol
+version number: a remote reports its software version and its capabilities in `RF_MSG_VERSION_REPORT`,
+new fields go into bytes that were `0`, and both sides drop a message type they do not know.
+
+- **Newer Hub, older remote.** The Hub sends only what the remote's capabilities say it takes, so
+  what the remote lacks is left out of the push (activity pages, icons, Home Assistant devices). The
+  remote is offered the Hub's image (`ota_available`), or shown as one that needs USB first
+  (`needs_usb`, `needs_kernel6`).
+- **Older Hub, newer remote** (a remote updated over USB, or used with another Hub before). The Hub
+  ignores the capability bits it does not know and drops the remote's newer requests without an ACK.
+  The remote is not told the Hub's version, so there the Hub only seems silent: the Sleep Timer
+  says "Hub is not answering", a Home Assistant value goes back to the one before, and the list of single
+  fixes gives way to the older Help. The Hub offers no update, as its own image is older. The web
+  app compares `sw_version` with the Hub's version and tells the user to update the Hub.
+
+Pairing, the version report and the RF update do not depend on a capability of the other side, with
+the two exceptions above that need USB once.
+
 ## 6. Reverse Engineering Reference Mapping
 
 Source traces from disassembly of stock binaries (`hal_hub` and `hal_remote`):

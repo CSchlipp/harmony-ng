@@ -1814,6 +1814,9 @@ const de: Catalog = {
     update_available_version: 'Aktualisierung verfügbar: {version}',
     update_usb:
       'Älter als 2.4.0: Einmal per USB aktualisieren, danach kommen die Aktualisierungen per RF.',
+    newer_than_hub: 'Neuer als der Hub: {version}',
+    newer_than_hub_hint:
+      'Einige Funktionen dieser Fernbedienung gehen möglicherweise nicht: Aktualisieren Sie den Hub auf {version} oder neuer.',
     update_same_build:
       'Die Fernbedienung meldet {version}. RF überträgt nur drei Versionsfelder, daher erscheint auch ein per USB installierter Entwicklungs-Build als {version}: Diese Aktualisierung installiert womöglich denselben Build erneut.',
     update_title: '{name} aktualisieren?',
