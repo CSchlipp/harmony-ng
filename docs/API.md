@@ -4588,7 +4588,7 @@ With more:
 | BLE remote scan, pair, unpair, its status (6.6) | `ble_remote` |
 | `POST /api/bt-classic-input` (6.2b) | `pair`: `hid_host`; `forget`: every instance |
 | a device's `adv` command (BLE advertising) | the device's `btAdapter`, else `adv` |
-| `pair_host_off`, `reload_map`, `stop_reconnect`, `disconnect_host` / `connect_host` without an address, `host_forget` | every instance |
+| `pair_host_off`, `reload_map`, `reload_settings`, `stop_reconnect`, `disconnect_host` / `connect_host` without an address, `host_forget` | every instance |
 
 Plugins keep sending `adv`, `adv_listen` and `bt_page` to `/tmp/hub_btstack.sock` (PLUGINS.md):
 the `default` instance hands each one it does not have the role for to the instance that has it
@@ -4673,14 +4673,18 @@ Hub-wide Classic Bluetooth settings stored in `/data/harmony/bt_settings.json` (
 **POST `/api/bt/settings`** (admin):
 
 - **Request Body**: `{"disable_sniff": true}` (`disable_sniff` must be a boolean; `400` otherwise).
-- **Response `200 OK`**: `{"ok": true, "disable_sniff": true}`.
+- **Response `200 OK`**: `{"ok": true, "disable_sniff": true, "applied": true}`. `applied` is `false`
+  when the setting is saved but a running adapter did not take it: that adapter keeps the old
+  policy, also for new connections, until it restarts (Settings, Bluetooth, Restart). With
+  Bluetooth off it is `true`: the file is read at the next start.
 - **Errors**: `400` when the body is not a JSON object or `disable_sniff` is not a boolean;
   `403` for a user account; `500` when `bt_settings.json` could not be saved.
 
 Saving notifies every running `hub_btstack` instance (`reload_settings`) to update its default
 link policy immediately, request exit from sniff mode on connected Classic hosts when disabling,
 and apply the new link policy to connected hosts (handling controller rejection gracefully so it
-applies on the next reconnect).
+applies on the next reconnect). The setting is for hosts: a Classic remote used as an input of the
+Hub may always use Sniff mode, which saves its battery.
 
 ---
 
@@ -5842,8 +5846,9 @@ Exports complete hub configuration bundle or individual configuration elements.
   - `bundle` (Full JSON snapshot of devices, activities, settings, MQTT, network, mappings, keys:
     one object with `version` (1), `timestamp`, one member per target below whose file exists,
     under the target's name (`devices`, `activities`, `settings` and `mqtt` are always there, empty
-    when the file is missing), `hub_id` when the Hub has that file and `ha_icons` (the icons chosen
-    for the Home Assistant levels, 12.6) when there are some. The passwords and keys are
+    when the file is missing), `hub_id` when the Hub has that file, `ha_icons` (the icons chosen
+    for the Home Assistant levels, 12.6) when there are some and `bt_settings` (6.11) once it was
+    saved. The passwords and keys are
     left out unless the request asks for them ("Secrets" below); with them it also has `wifi`,
     `auth`, `users`, `bt_host_profiles` (what each Bluetooth host paired the Hub as, text) when
     they exist, and `btstack_keys`, the Bluetooth link keys as base64. The header `X-Checksum-CRC32` carries the CRC32 of the body)
@@ -5974,9 +5979,10 @@ file, give the device another id in the file (and in the sections that name it),
   refuse refuses the import (`400`, `"Import refused, nothing was changed: device 3: inputs[1]
   \"X\": command \"Nope\" is not a command of the device"`); a valid list is stored in its checked
   form; `activities` an object with an `activities` array, and `settings`, `mqtt`, `bluetooth`,
-  `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map`, `ui_remote_layout`, `users` and `ha_icons` JSON objects
+  `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map`, `ui_remote_layout`, `users`, `ha_icons` and `bt_settings` JSON objects
   (sent as objects, or as strings that parse completely). `rf_slot_map` must be text with six
-  different numbers from 1 to 6 (written as `a b c d e f`). A `users` section that turns
+  different numbers from 1 to 6 (written as `a b c d e f`). `bt_settings` must pass the check of
+  `POST /api/bt/settings` (6.11); only its known fields are stored, and the running adapters apply it. A `users` section that turns
   authentication on (`auth_enabled` true or missing) must hold an admin account with a password or
   hash, or nobody could sign in: the `{"users": []}` that `GET /export/users` answered on a Hub
   without accounts before the capability `backup_secrets` is refused (it now also has

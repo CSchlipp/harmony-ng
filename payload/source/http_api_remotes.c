@@ -1430,13 +1430,19 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         }
         bt_inst_id_t ids[BT_ADAPTERS_MAX];
         int n_inst = bt_route_instances(ids);
+        /* one that is not reached keeps the old policy until it restarts; with Bluetooth off
+         * nothing runs, and the file is read at its start */
+        int applied = 1;
         for (int i = 0; i < n_inst; i++) {
-            hub_send_btstack_cmd_live_to(ids[i], "reload_settings");
+            if (hub_send_btstack_cmd_live_to(ids[i], "reload_settings") != 0) applied = 0;
         }
-        printf("[*] Bluetooth settings saved: disable_sniff=%s\n", s.disable_sniff ? "true" : "false");
+        if (access(config_store_path("bt_disabled.conf"), F_OK) == 0) applied = 1;
+        printf("[*] Bluetooth settings saved: disable_sniff=%s%s\n", s.disable_sniff ? "true" : "false",
+               applied ? "" : " (not applied: hub_btstack did not answer)");
         cJSON *st = cJSON_CreateObject();
         cJSON_AddBoolToObject(st, "ok", 1);
         cJSON_AddBoolToObject(st, "disable_sniff", s.disable_sniff);
+        cJSON_AddBoolToObject(st, "applied", applied);
         send_cjson_resp(client_fd, 200, st);
         cJSON_Delete(st);
         close(client_fd);

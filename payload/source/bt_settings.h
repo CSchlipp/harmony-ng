@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "atomic_file.h"
 #include "cJSON.h"
@@ -45,6 +46,23 @@ static inline uint16_t bt_settings_link_policy(const bt_settings_t *s) {
     return (uint16_t)(BT_LINK_POLICY_ROLE_SWITCH | BT_LINK_POLICY_SNIFF_MODE);
 }
 
+/* The settings of a parsed file, defaults for fields it leaves out. 0, or -1 when it is not an
+ * object or a field has the wrong type (defaults applied). */
+static inline int bt_settings_from_json(const cJSON *root, bt_settings_t *out) {
+    bt_settings_defaults(out);
+    if (!cJSON_IsObject(root)) return -1;
+    const cJSON *ds = cJSON_GetObjectItemCaseSensitive(root, "disable_sniff");
+    if (!ds) return 0;
+    if (!cJSON_IsBool(ds)) return -1;
+    out->disable_sniff = cJSON_IsTrue(ds);
+    return 0;
+}
+
+/* The text of the file */
+static inline const char *bt_settings_text(const bt_settings_t *s) {
+    return s->disable_sniff ? "{\"disable_sniff\": true}\n" : "{\"disable_sniff\": false}\n";
+}
+
 /*
  * Loads bt_settings.json into *out (initialized to defaults first).
  * Returns:
@@ -68,17 +86,7 @@ static inline int bt_settings_load(const char *path, bt_settings_t *out) {
     buf[n] = '\0';
 
     cJSON *root = cJSON_Parse(buf);
-    if (!cJSON_IsObject(root)) {
-        cJSON_Delete(root);
-        return -1;
-    }
-
-    int rc = 0;
-    const cJSON *ds = cJSON_GetObjectItemCaseSensitive(root, "disable_sniff");
-    if (ds) {
-        if (cJSON_IsBool(ds)) out->disable_sniff = cJSON_IsTrue(ds);
-        else rc = -1;
-    }
+    int rc = bt_settings_from_json(root, out);
     cJSON_Delete(root);
     return rc;
 }
@@ -86,11 +94,8 @@ static inline int bt_settings_load(const char *path, bt_settings_t *out) {
 /* Atomically saves *in as {"disable_sniff": true|false}\n. Returns 0 on success, -1 on error. */
 static inline int bt_settings_save(const char *path, const bt_settings_t *in) {
     if (!path || !in) return -1;
-    char buf[64];
-    int n = snprintf(buf, sizeof(buf), "{\"disable_sniff\": %s}\n",
-                     in->disable_sniff ? "true" : "false");
-    if (n <= 0 || (size_t)n >= sizeof(buf)) return -1;
-    return atomic_file_write(path, buf, (size_t)n);
+    const char *text = bt_settings_text(in);
+    return atomic_file_write(path, text, strlen(text));
 }
 
 #ifdef __cplusplus

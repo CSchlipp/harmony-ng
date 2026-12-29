@@ -1677,6 +1677,7 @@ const de: Catalog = {
     users: 'Benutzer',
     hub_id: 'Hub-ID',
     bt_host_profiles: 'Bluetooth-Hostprofile',
+    bt_settings: 'Bluetooth-Optionen',
     ha_icons: 'Home-Assistant-Symbole',
     btstack_keys: 'Bluetooth-Verbindungsschlüssel',
   },
@@ -3659,6 +3660,8 @@ const de: Catalog = {
     disable_sniff_hint:
       'Verringert die Verzögerung beim ersten Tastendruck auf Geräten wie NVIDIA SHIELD; kann den Stromverbrauch im Leerlauf bei Akkugeräten leicht erhöhen.',
     disable_sniff_saved: 'Einstellung für Bluetooth-Sniff-Modus gespeichert.',
+    disable_sniff_pending:
+      'Gespeichert, aber Bluetooth hat nicht geantwortet: Die Einstellung gilt nach dem Neustart von Bluetooth.',
   },
   b25: {
     typing: 'Ziel der BLE-Tastatur',

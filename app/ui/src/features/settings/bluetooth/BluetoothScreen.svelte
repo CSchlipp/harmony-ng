@@ -24,6 +24,7 @@
     stopBtPairing,
     type BluetoothHttp,
   } from '../../../lib/services/bluetooth';
+  import { hubUnreachable } from '../../../lib/services/http';
   import { getHub, type HubStore } from '../../../lib/services/hub.svelte';
   import type { InventoryStore } from '../../../lib/services/inventory.svelte';
   import type { BtHost, BtPage, BtPairingRequest, BtStatus } from '../../../lib/services/types';
@@ -61,6 +62,8 @@
   let status = $state.raw<BtStatus | null>(null);
   let disableSniff = $state<boolean | null>(null);
   let savingSettings = $state(false);
+  /** The Hub answered whether it has the setting: an older one (404) keeps the switch hidden. */
+  let settingsKnown = false;
   let forgetting = $state<BtHost | null>(null);
   let reads = 0;
 
@@ -94,6 +97,7 @@
   /** Reads the status; only Refresh says when that fails, the connection banner covers the rest. */
   async function refresh(report = false): Promise<void> {
     const read = ++reads;
+    if (!settingsKnown) void loadSettings();
     try {
       const next = await getBtStatus(http);
       if (read === reads) show(next);
@@ -177,10 +181,11 @@
   async function loadSettings(): Promise<void> {
     try {
       const next = await getBtSettings(http);
+      settingsKnown = true;
       if (typeof next?.disable_sniff === 'boolean') disableSniff = next.disable_sniff;
-    } catch {
-      // an older Hub without the route: leave the option hidden
-      disableSniff = null;
+    } catch (error) {
+      // no answer is not an older Hub: the next read of the page asks again
+      settingsKnown = !hubUnreachable(error);
     }
   }
 
@@ -191,7 +196,9 @@
     try {
       const saved = await saveBtSettings(http, { disable_sniff: next });
       disableSniff = typeof saved?.disable_sniff === 'boolean' ? saved.disable_sniff : next;
-      snackbar.show(t('bt.disable_sniff_saved'));
+      snackbar.show(
+        t(saved?.applied === false ? 'bt.disable_sniff_pending' : 'bt.disable_sniff_saved'),
+      );
     } catch (error) {
       disableSniff = previous;
       fail(error);
@@ -200,10 +207,7 @@
     }
   }
 
-  onMount(() => {
-    void refresh();
-    void loadSettings();
-  });
+  onMount(() => void refresh());
 </script>
 
 <BtServiceBanner {http} {snackbar} running={status?.running} />

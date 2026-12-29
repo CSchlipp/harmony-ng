@@ -1626,6 +1626,7 @@ const en = {
     users: 'Users',
     hub_id: 'Hub id',
     bt_host_profiles: 'Bluetooth host profiles',
+    bt_settings: 'Bluetooth options',
     ha_icons: 'Home Assistant icons',
     btstack_keys: 'Bluetooth link keys',
   },
@@ -3535,6 +3536,8 @@ const en = {
     disable_sniff_hint:
       'Reduces first-key wake lag on hosts such as NVIDIA SHIELD; may slightly increase idle power on battery-powered devices.',
     disable_sniff_saved: 'Bluetooth Sniff mode setting saved.',
+    disable_sniff_pending:
+      'Saved, but Bluetooth did not answer: the setting applies when Bluetooth restarts.',
   },
   b25: {
     typing: 'Bluetooth keyboard types on',

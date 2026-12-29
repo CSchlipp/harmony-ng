@@ -1273,6 +1273,7 @@
     "backup_part.users",
     "backup_part.hub_id",
     "backup_part.bt_host_profiles",
+    "backup_part.bt_settings",
     "backup_part.ha_icons",
     "backup_part.btstack_keys",
     "network.status",
@@ -3246,7 +3247,8 @@
     "bt.options",
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
-    "bt.disable_sniff_saved"
+    "bt.disable_sniff_saved",
+    "bt.disable_sniff_pending"
   ],
   "es": [
     "b25.typing",
@@ -4523,6 +4525,7 @@
     "backup_part.users",
     "backup_part.hub_id",
     "backup_part.bt_host_profiles",
+    "backup_part.bt_settings",
     "backup_part.ha_icons",
     "backup_part.btstack_keys",
     "network.status",
@@ -6496,7 +6499,8 @@
     "bt.options",
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
-    "bt.disable_sniff_saved"
+    "bt.disable_sniff_saved",
+    "bt.disable_sniff_pending"
   ],
   "fr": [
     "b25.typing",
@@ -7774,6 +7778,7 @@
     "backup_part.users",
     "backup_part.hub_id",
     "backup_part.bt_host_profiles",
+    "backup_part.bt_settings",
     "backup_part.ha_icons",
     "backup_part.btstack_keys",
     "network.status",
@@ -9773,7 +9778,8 @@
     "bt.options",
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
-    "bt.disable_sniff_saved"
+    "bt.disable_sniff_saved",
+    "bt.disable_sniff_pending"
   ],
   "it": [
     "b25.typing",
@@ -11050,6 +11056,7 @@
     "backup_part.users",
     "backup_part.hub_id",
     "backup_part.bt_host_profiles",
+    "backup_part.bt_settings",
     "backup_part.ha_icons",
     "backup_part.btstack_keys",
     "network.status",
@@ -13023,7 +13030,8 @@
     "bt.options",
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
-    "bt.disable_sniff_saved"
+    "bt.disable_sniff_saved",
+    "bt.disable_sniff_pending"
   ],
   "nl": [
     "b25.typing",
@@ -14301,6 +14309,7 @@
     "backup_part.users",
     "backup_part.hub_id",
     "backup_part.bt_host_profiles",
+    "backup_part.bt_settings",
     "backup_part.ha_icons",
     "backup_part.btstack_keys",
     "network.status",
@@ -16274,7 +16283,8 @@
     "bt.options",
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
-    "bt.disable_sniff_saved"
+    "bt.disable_sniff_saved",
+    "bt.disable_sniff_pending"
   ],
   "nb": [
     "b25.typing",
@@ -17451,6 +17461,7 @@
     "backup_part.users",
     "backup_part.hub_id",
     "backup_part.bt_host_profiles",
+    "backup_part.bt_settings",
     "backup_part.ha_icons",
     "backup_part.btstack_keys",
     "rf.service_off",
@@ -19620,7 +19631,8 @@
     "bt.options",
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
-    "bt.disable_sniff_saved"
+    "bt.disable_sniff_saved",
+    "bt.disable_sniff_pending"
   ],
   "nn": [
     "b25.typing",
@@ -20797,6 +20809,7 @@
     "backup_part.users",
     "backup_part.hub_id",
     "backup_part.bt_host_profiles",
+    "backup_part.bt_settings",
     "backup_part.ha_icons",
     "backup_part.btstack_keys",
     "rf.service_off",
@@ -22966,6 +22979,7 @@
     "bt.options",
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
-    "bt.disable_sniff_saved"
+    "bt.disable_sniff_saved",
+    "bt.disable_sniff_pending"
   ]
 }

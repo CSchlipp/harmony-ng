@@ -76,5 +76,11 @@ build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefi
     "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
     "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
     && "$BUILD_DIR/test_bt_settings"
-# Hub-wide Classic Bluetooth settings API: GET/POST /api/bt/settings, validation, admin auth
+# The link policy of the Classic links (bt_link_policy.c): what is sent when the setting or a link changes
+build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
+    -o "$BUILD_DIR/test_bt_link_policy" "$SCRIPT_DIR/test_bt_link_policy.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
+    && "$BUILD_DIR/test_bt_link_policy"
+# Hub-wide Classic Bluetooth settings API: GET/POST /api/bt/settings, validation, backup, admin auth
 python3 "$SCRIPT_DIR/test_bt_settings_api.py"

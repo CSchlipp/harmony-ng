@@ -1668,6 +1668,7 @@ const fr: Catalog = {
     users: 'Utilisateurs',
     hub_id: 'Identifiant du Hub',
     bt_host_profiles: 'Profils d’hôtes Bluetooth',
+    bt_settings: 'Options Bluetooth',
     ha_icons: 'Icônes Home Assistant',
     btstack_keys: 'Clés de liaison Bluetooth',
   },
@@ -3646,6 +3647,8 @@ const fr: Catalog = {
     disable_sniff_hint:
       'Réduit la latence de réveil de la première touche sur des hôtes comme NVIDIA SHIELD ; peut augmenter légèrement la consommation au repos sur les appareils sur batterie.',
     disable_sniff_saved: 'Paramètre du mode Sniff Bluetooth enregistré.',
+    disable_sniff_pending:
+      'Enregistré, mais le Bluetooth n’a pas répondu : le réglage s’appliquera au redémarrage du Bluetooth.',
   },
   b25: {
     typing: 'Le clavier Bluetooth écrit sur',

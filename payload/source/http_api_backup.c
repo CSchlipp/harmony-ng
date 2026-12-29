@@ -10,6 +10,7 @@
 #include "resource_cache.h"
 #include "bt_common.h"
 #include "bt_route.h"
+#include "bt_settings.h"
 #include "hub_cmd.h"
 #include "cJSON.h"
 #include "rf_slot_table.h"
@@ -172,6 +173,16 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
     } else if (strcmp(key, "users") == 0 && cJSON_IsObject(obj) && http_auth_accounts_lock_out(obj)) {
         snprintf(g_import_refusal, sizeof(g_import_refusal),
                  "'users' turns authentication on without an admin account that can sign in");
+    } else if (strcmp(key, "bt_settings") == 0) {
+        /* the check of POST /api/bt/settings, stored in the Hub's own form: a wrong value or a file
+         * over the readers' limit would read as "Sniff mode on" */
+        bt_settings_t bt;
+        if (obj && bt_settings_from_json(obj, &bt) == 0) out->text = strdup(bt_settings_text(&bt));
+        else snprintf(g_import_refusal, sizeof(g_import_refusal), "'bt_settings': disable_sniff must be a boolean");
+        if (out->text) {
+            out->len = strlen(out->text);
+            rc = 1;
+        }
     } else if (obj && cJSON_IsObject(obj) && strcmp(key, "mqtt") == 0) {
         cJSON *tree = parsed ? parsed : cJSON_Duplicate(obj, 1);
         cJSON *stored = config_store_get_mqtt_json();

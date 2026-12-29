@@ -32,7 +32,7 @@
 
 #include "bt_cmd.h"
 #include "bt_instance.h"
-#include "../bt_settings.h"
+#include "bt_link_policy.h"
 
 /* bt_cmd_forward of the default instance (bt_cmd.h): bt_page to the instance with the page role,
  * adv and adv_listen to the one with adv. Only the default one forwards, and only to another:
@@ -247,105 +247,6 @@ static void iac_send_if_pending(void) {
     log_msg("Classic GAP: answering limited (LIAC) and general (GIAC) inquiries");
 }
 
-/* Hub-wide Classic Bluetooth settings (disable sniff mode, docs/API.md 6.11).
- * Per-host masks index g_hosts[0..MAX_HOST_CONNS-1]. */
-static bt_settings_t s_bt_settings;
-static uint8_t s_lp_pending_mask = 0;         /* bit i: write link policy for g_hosts[i] */
-static uint8_t s_exit_sniff_pending_mask = 0; /* bit i: exit sniff mode for g_hosts[i] */
-static uint8_t s_host_sniff_mask = 0;         /* bit i: g_hosts[i] is currently in sniff mode */
-
-static uint16_t current_link_policy(void) {
-    return bt_settings_link_policy(&s_bt_settings);
-}
-
-static void load_bt_settings_log(const char *when) {
-    int rc = bt_settings_load(BT_SETTINGS_FILE, &s_bt_settings);
-    char msg[160];
-    if (rc < 0) {
-        snprintf(msg, sizeof(msg), "Classic GAP: invalid %s (%s), using defaults (sniff enabled, policy 0x%04x)",
-                 BT_SETTINGS_FILE, when, current_link_policy());
-    } else {
-        snprintf(msg, sizeof(msg), "Classic GAP: %s: disable_sniff=%s (link policy 0x%04x)",
-                 when, s_bt_settings.disable_sniff ? "true" : "false", current_link_policy());
-    }
-    log_msg(msg);
-}
-
-static int host_idx_for_handle(hci_con_handle_t handle) {
-    if (handle == HCI_CON_HANDLE_INVALID) return -1;
-    for (int i = 0; i < MAX_HOST_CONNS; i++) {
-        if (g_hosts[i].acl_handle == handle) return i;
-    }
-    return -1;
-}
-
-static void clear_host_lp_masks(int idx) {
-    if (idx < 0 || idx >= MAX_HOST_CONNS) return;
-    uint8_t bit = (uint8_t)(1u << idx);
-    s_lp_pending_mask &= (uint8_t)~bit;
-    s_exit_sniff_pending_mask &= (uint8_t)~bit;
-    s_host_sniff_mask &= (uint8_t)~bit;
-}
-
-static void queue_link_policy_for_connected_hosts(bool exit_sniff_if_disabled) {
-    for (int i = 0; i < MAX_HOST_CONNS; i++) {
-        if (!g_hosts[i].connected || g_hosts[i].acl_handle == HCI_CON_HANDLE_INVALID) continue;
-        uint8_t bit = (uint8_t)(1u << i);
-        s_lp_pending_mask |= bit;
-        if (exit_sniff_if_disabled && s_bt_settings.disable_sniff && (s_host_sniff_mask & bit)) {
-            s_exit_sniff_pending_mask |= bit;
-        }
-    }
-}
-
-static void link_policy_send_if_pending(void) {
-    if (!g_hci_inited || hci_get_state() != HCI_STATE_WORKING) return;
-    if (!hci_can_send_command_packet_now()) return;
-
-    /* Exit sniff before clearing the sniff policy bit: controllers may reject
-     * Write_Link_Policy_Settings with COMMAND_DISALLOWED while a link is in sniff. */
-    if (s_exit_sniff_pending_mask && s_bt_settings.disable_sniff) {
-        for (int i = 0; i < MAX_HOST_CONNS; i++) {
-            uint8_t bit = (uint8_t)(1u << i);
-            if (!(s_exit_sniff_pending_mask & bit)) continue;
-            s_exit_sniff_pending_mask &= (uint8_t)~bit;
-            if (!g_hosts[i].connected || g_hosts[i].acl_handle == HCI_CON_HANDLE_INVALID) continue;
-            if (!(s_host_sniff_mask & bit)) continue;
-            uint8_t rc = gap_sniff_mode_exit(g_hosts[i].acl_handle);
-            char msg[160];
-            snprintf(msg, sizeof(msg), "Classic GAP: exit sniff mode for %s handle=0x%04x (rc=0x%02x)",
-                     bd_addr_to_str(g_hosts[i].addr), g_hosts[i].acl_handle, rc);
-            log_msg(msg);
-            return;
-        }
-    }
-
-    if (s_lp_pending_mask) {
-        for (int i = 0; i < MAX_HOST_CONNS; i++) {
-            uint8_t bit = (uint8_t)(1u << i);
-            if (!(s_lp_pending_mask & bit)) continue;
-            s_lp_pending_mask &= (uint8_t)~bit;
-            if (!g_hosts[i].connected || g_hosts[i].acl_handle == HCI_CON_HANDLE_INVALID) continue;
-            uint16_t policy = current_link_policy();
-            uint8_t rc = hci_send_cmd(&hci_write_link_policy_settings, g_hosts[i].acl_handle, policy);
-            char msg[160];
-            snprintf(msg, sizeof(msg), "Classic GAP: write link policy 0x%04x for %s handle=0x%04x (rc=0x%02x)",
-                     policy, bd_addr_to_str(g_hosts[i].addr), g_hosts[i].acl_handle, rc);
-            log_msg(msg);
-            return;
-        }
-    }
-}
-
-static void reload_bt_settings(void) {
-    load_bt_settings_log("reload");
-    if (!g_hci_inited || hci_get_state() != HCI_STATE_WORKING) return;
-    gap_set_default_link_policy_settings(current_link_policy());
-    if (!s_bt_settings.disable_sniff) s_exit_sniff_pending_mask = 0;
-    queue_link_policy_for_connected_hosts(true);
-    link_policy_send_if_pending();
-}
-
 #include "bt_remote.h"
 #include "bt_listen.h"
 
@@ -356,7 +257,7 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
 
     /* the IAC write and per-host link policy writes wait for a free command slot */
     iac_send_if_pending();
-    link_policy_send_if_pending();
+    bt_link_policy_send_if_pending();
 
     uint8_t event = hci_event_packet_get_type(packet);
     switch (event) {
@@ -372,10 +273,6 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                     log_msg(amsg);
                 }
                 s_iac_pending = true;
-                s_lp_pending_mask = 0;
-                s_exit_sniff_pending_mask = 0;
-                s_host_sniff_mask = 0;
-                load_bt_settings_log("hci_working");
 
                 // Classic GAP configuration: the served records' name and class (keyboard +
                 // pointing device with every page), set again on a controller that (re)started
@@ -384,7 +281,7 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                 gap_identity(s_sdp_profile == BT_PROFILE_PS3 ? PS3_REMOTE_NAME
                                                              : (s_sdp_name[0] ? s_sdp_name : g_host_name),
                              s_sdp_profile == BT_PROFILE_PS3 ? PS3_REMOTE_COD : bt_pages_cod(s_sdp_pages ? s_sdp_pages : BT_PAGES_ALL));
-                gap_set_default_link_policy_settings(current_link_policy());
+                bt_link_policy_controller_started();
                 gap_set_allow_role_switch(true);
                 gap_ssp_set_enable(1);
                 gap_ssp_set_io_capability(SSP_IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
@@ -616,24 +513,9 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
         }
 
         case HCI_EVENT_MODE_CHANGE: {
-            if (size < 8) break;
-            uint8_t status = hci_event_mode_change_get_status(packet);
-            hci_con_handle_t handle = hci_event_mode_change_get_handle(packet);
-            uint8_t mode = hci_event_mode_change_get_mode(packet);
-            int idx = host_idx_for_handle(handle);
-            if (idx < 0 || status != ERROR_CODE_SUCCESS) break;
-            uint8_t bit = (uint8_t)(1u << idx);
-            bool was_sniff = (s_host_sniff_mask & bit) != 0;
-            if (mode == ACL_CONNECTION_MODE_SNIFF) {
-                s_host_sniff_mask |= bit;
-            } else {
-                s_host_sniff_mask &= (uint8_t)~bit;
-                if (was_sniff && s_bt_settings.disable_sniff && g_hosts[idx].connected) {
-                    /* Ensure link policy without sniff is applied once the link is active. */
-                    s_lp_pending_mask |= bit;
-                    link_policy_send_if_pending();
-                }
-            }
+            if (size < 8 || hci_event_mode_change_get_status(packet) != ERROR_CODE_SUCCESS) break;
+            bt_link_policy_mode_changed(hci_event_mode_change_get_handle(packet),
+                                        hci_event_mode_change_get_mode(packet) == ACL_CONNECTION_MODE_SNIFF);
             break;
         }
 
@@ -684,7 +566,7 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                 bool host_cleared = false;
                 for (int i = 0; i < MAX_HOST_CONNS; i++) {
                     if (disconn_handle != HCI_CON_HANDLE_INVALID && g_hosts[i].acl_handle == disconn_handle) {
-                        clear_host_lp_masks(i);
+                        bt_link_policy_host_closed(i);
                         bt_pin_link_dropped(g_hosts[i].addr, disconn_reason);
                         host_link_acl_dropped(&g_hosts[i], disconn_reason);
                         g_hosts[i].connected = false;
@@ -806,7 +688,11 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                     bd_addr_t conn_addr;
                     hid_subevent_connection_opened_get_bd_addr(packet, conn_addr);
                     /* the Classic HID input (bt_classic_input.c) is not a host */
-                    if (bt_classic_input_on_opened(status, cid, conn_addr)) break;
+                    if (bt_classic_input_on_opened(status, cid, conn_addr)) {
+                        if (status == ERROR_CODE_SUCCESS)
+                            bt_link_policy_input_opened(hid_subevent_connection_opened_get_con_handle(packet));
+                        break;
+                    }
 
                     /* this host's attempt is over: outside pairing mode every host sees the
                      * keyboard with every page again, when this host's own were served for it */
@@ -867,20 +753,12 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                         host_mode_save(conn_addr, paired_profile, h->paired_pages, h->pages);
                     }
                     if (h) {
-                        int hidx = (int)(h - g_hosts);
                         h->connected = true;
                         h->hid_cid = cid;
                         h->manual_disconnect = false;
                         host_link_up(h);
                         h->acl_handle = hid_subevent_connection_opened_get_con_handle(packet);
-                        if (hidx >= 0 && hidx < MAX_HOST_CONNS && h->acl_handle != HCI_CON_HANDLE_INVALID) {
-                            uint8_t bit = (uint8_t)(1u << hidx);
-                            s_lp_pending_mask |= bit;
-                            if (s_bt_settings.disable_sniff && (s_host_sniff_mask & bit)) {
-                                s_exit_sniff_pending_mask |= bit;
-                            }
-                            link_policy_send_if_pending();
-                        }
+                        bt_link_policy_host_opened((int)(h - g_hosts));
                     }
                     /* Keep the active link on the chosen target, as everywhere else: a second host
                      * connecting must not take over keys meant for the activity's host */
@@ -958,7 +836,7 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                     bool matched = false;
                     for (int i = 0; i < MAX_HOST_CONNS; i++) {
                         if (cid != 0 && g_hosts[i].hid_cid == cid) {
-                            clear_host_lp_masks(i);
+                            bt_link_policy_host_closed(i);
                             host_link_hid_closed(&g_hosts[i]);
                             g_hosts[i].connected = false;
                             g_hosts[i].hid_cid = 0;
@@ -1232,8 +1110,8 @@ int main(int argc, const char *argv[]) {
     log_msg("dev build: BTstack info logs on (crash addresses: hub_btstack_dev.debug)");
 #endif
     bt_hosts_load_before_restart(); /* before the status writes below update the file */
-    load_bt_settings_log("startup");
-    bt_cmd_reload_settings = reload_bt_settings;
+    bt_link_policy_load("startup");
+    bt_cmd_reload_settings = bt_link_policy_reload;
     update_status("starting");
     update_bthid_status();
 

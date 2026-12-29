@@ -1644,6 +1644,7 @@ const nb: Catalog = {
     users: 'Brukere',
     hub_id: 'Hub-ID',
     bt_host_profiles: 'Bluetooth-vertsprofiler',
+    bt_settings: 'Bluetooth-alternativer',
     ha_icons: 'Home Assistant-ikoner',
     btstack_keys: 'Bluetooth-koblingsnøkler',
   },
@@ -3582,6 +3583,8 @@ const nb: Catalog = {
     disable_sniff_hint:
       'Reduserer forsinkelse på første tastetrykk på enheter som NVIDIA SHIELD; kan øke strømforbruket i hvilemodus noe på batteridrevne enheter.',
     disable_sniff_saved: 'Innstilling for Bluetooth Sniff-modus lagret.',
+    disable_sniff_pending:
+      'Lagret, men Bluetooth svarte ikke: innstillingen gjelder når Bluetooth starter på nytt.',
   },
   b25: {
     typing: 'Mål for BLE-tastatur',

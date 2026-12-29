@@ -1657,6 +1657,7 @@ const nl: Catalog = {
     users: 'Gebruikers',
     hub_id: 'Hub-id',
     bt_host_profiles: 'Bluetooth-hostprofielen',
+    bt_settings: 'Bluetooth-opties',
     ha_icons: 'Home Assistant-pictogrammen',
     btstack_keys: 'Bluetooth-koppelingssleutels',
   },
@@ -3630,6 +3631,8 @@ const nl: Catalog = {
     disable_sniff_hint:
       'Vermindert vertraging bij de eerste toetsaanslag op apparaten zoals NVIDIA SHIELD; kan het stand-byverbruik op apparaten op batterij iets verhogen.',
     disable_sniff_saved: 'Instelling voor Bluetooth Sniff-modus opgeslagen.',
+    disable_sniff_pending:
+      'Opgeslagen, maar Bluetooth antwoordde niet: de instelling geldt zodra Bluetooth opnieuw start.',
   },
   b25: {
     typing: 'Doel voor BLE-toetsenbord',
