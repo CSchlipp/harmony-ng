@@ -5,7 +5,18 @@
 # file system (build/build_rootfs6.sh takes the same files): big-endian, 32 bit, uClibc-ng, 64-bit
 # time. Only the tests of MIPS_TESTS run, as their line in tests/suite.d says: a Python test on
 # payload/bin (HARMONY_TEST_BIN_DIR, tests/hub_harness.py), a C test built with the Hub's compiler
-# and the optimisation of the Hub's programs. Another list: SUITE_# Each test is here for something a build for the CI machine cannot show:
+# and the optimisation of the Hub's programs. Another list:
+# SUITE_MIPS_TESTS="test_icon_pack test_config_unreadable.py".
+#
+# What cannot run here:
+# - a test that needs a build of its own (-D options, HARMONY_TEST_* settings, /api/test routes):
+#   these are the programs of a release;
+# - a C test with --wrap on open, stat, statvfs or fopen: uClibc-ng has them as open64, stat64...;
+# - socket timeouts: QEMU 8.2 refuses SO_RCVTIMEO and SO_SNDTIMEO with 64-bit time;
+# - the amount of memory (sysinfo): QEMU gives a wrong number;
+# - speed and the real hardware: QEMU says nothing about them.
+#
+# Each test is here for something a build for the CI machine cannot show:
 MIPS_LIST=(
     # hub_daemon: threads, sockets, files and signals of uClibc-ng
     test_hub_clean_stop.py      # start, stop on SIGTERM, start again with what was saved
