@@ -4940,8 +4940,8 @@ Returns brightness, display timeout, tilt gyro, touch sensitivity, night mode, a
 
 #### `POST /api/rf/remote-config?slot={1..6}`
 Saves remote preferences and transmits push packet to the remote over RF. The body replaces the
-whole stored configuration: a setting left out is not kept, it is set to its default (below). Send
-every setting each time.
+whole stored configuration: a setting left out is not kept, it is set to its default (below); only
+`btnBacklightLevel` keeps its stored value. Send every setting each time.
 - **Request Body**:
   ```json
   {

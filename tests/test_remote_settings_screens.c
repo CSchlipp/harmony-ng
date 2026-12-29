@@ -71,6 +71,14 @@ void __wrap_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule
     __real_ui_row(x, y, w, h, focus, press, rule);
 }
 
+/* ---- the key lights a tap writes ---- */
+static int s_light_updates;
+void __real_update_btn_backlight(bool screen_on);
+void __wrap_update_btn_backlight(bool screen_on) {
+    s_light_updates++;
+    __real_update_btn_backlight(screen_on);
+}
+
 static int s_action = -2;
 static bool s_pass_actions;
 void __real_execute_settings_action(int idx);
@@ -395,11 +403,16 @@ int main(void) {
 
     g_btn_backlight_level = 4;
     g_settings_subview = SETTINGS_VIEW_DISPLAY;
+    s_light_updates = 0;
     __real_execute_settings_action(SETTINGS_DISPLAY_KEYS_LEVEL);
     int after_4 = g_btn_backlight_level;
     __real_execute_settings_action(SETTINGS_DISPLAY_KEYS_LEVEL);
     if (after_4 != 5 || g_btn_backlight_level != 1) {
         printf("[-] Key Backlight Level: taps from 4 gave %d and %d, not 5 and 1\n", after_4, g_btn_backlight_level);
+        s_fail = 1;
+    }
+    if (s_light_updates != 2) {
+        printf("[-] Key Backlight Level: two taps set the key lights %d times\n", s_light_updates);
         s_fail = 1;
     }
     s_pass_actions = true;

@@ -361,7 +361,7 @@ impl Api for Fake {
                 json!({"ok":true,"source":"daemon","logs":"line1 ok\nAuthorization: Bearer SECRET123\npassword=SECRET456\ntoken=SECRET789\nline5 ok"})
             }
             "/api/rf/remote-config?slot=1" => {
-                json!({"slot":1,"model":"elite","has_screen":true,"supports_ota":true,"in_sync":true,"brightness":2,"timeout":60,"gyroEnabled":true,"touchEnabled":true,"theme":"dark","layout":"grid","fontSize":"large","numpadEnabled":true,"keyAckEnabled":true,"longPressMs":500,"doublePressMs":280,"navKeysActive":true,"physicalNavEnabled":true})
+                json!({"slot":1,"model":"elite","has_screen":true,"supports_ota":true,"in_sync":true,"brightness":2,"timeout":60,"gyroEnabled":true,"touchEnabled":true,"theme":"dark","layout":"grid","fontSize":"large","numpadEnabled":true,"keyAckEnabled":true,"longPressMs":500,"doublePressMs":280,"btnBacklight":1,"btnBacklightLevel":3,"navKeysActive":true,"physicalNavEnabled":true})
             }
             "/api/rf/remote-direct-buttons?slot=1" => {
                 json!({"page1":["8"],"page2":[],"buttons":{}})
@@ -1402,6 +1402,8 @@ fn gap_closure_reads_controls_admin_and_redaction() {
         assert_eq!(merged["brightness"], 3);
         assert_eq!(merged["timeout"], 60);
         assert_eq!(merged["gyroEnabled"], true);
+        assert_eq!(merged["btnBacklight"], 1);
+        assert_eq!(merged["btnBacklightLevel"], 3);
         // Neither the old switch nor the Hub's read-only navKeysActive is sent back
         assert!(merged.get("physicalNavEnabled").is_none());
         assert!(merged.get("navKeysActive").is_none());
