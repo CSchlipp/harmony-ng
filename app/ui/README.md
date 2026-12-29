@@ -153,9 +153,7 @@ shell starts the Hub connection.
 ## On the Hub
 
 The Hub serves this app at `/app/`, its default web UI: `/` is redirected there (`302`, which
-the browser does not keep) when the Hub has the app, and opens the legacy web UI otherwise. The
-legacy web UI stays at `/index.html`; Settings > App > About links to it, and its header links
-back to the app. `build/build_webui.py`, `build/deploy_hub.py`, the release and the development builds
+the browser does not keep), and so is `/index.html`, the address of the old web UI. `build/build_webui.py`, `build/deploy_hub.py`, the release and the development builds
 build it into `payload/www/app` (gzipped), and the Hub installs it in `/cache/www/app`, whole: a
 web UI without it removes the Hub's. `/app`, and an address with a folder below `/app/`, are
 redirected to `/app/` because every asset URL is relative (`base: './'`); an address under

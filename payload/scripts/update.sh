@@ -2470,9 +2470,6 @@ do_apply() {
             [ -f "${f}.gz" ] && rm -f "$f" 2>/dev/null || true
           done
           rm -f /cache/www/assets/*.png.gz /cache/www/*.png.gz 2>/dev/null || true
-          # Prune legacy root UI pages when the new app replaces them
-          [ -d "$TMPDIR/pkg/www/app" ] && [ ! -f "$TMPDIR/pkg/www/index.html" ] && [ ! -f "$TMPDIR/pkg/www/index.html.gz" ] && \
-            rm -f /cache/www/index.html /cache/www/index.html.gz /cache/www/favicon.png /cache/www/favicon.png.gz 2>/dev/null || true
           echo "[+] WebUI bundle updated in /cache/www (raw files pruned, .gz preserved)."
         else
           echo "[-] WebUI bundle could not be copied to /cache/www (flash full?)."
@@ -2686,9 +2683,6 @@ do_apply() {
           grep -qxF "$_wf" "$TMPDIR/www.names" || rm -f "/cache/www/$_wf" 2>/dev/null
         done
         grep -q '^app/' "$TMPDIR/www.names" || rm -rf /cache/www/app 2>/dev/null || true
-        if grep -q '^app/' "$TMPDIR/www.names" && ! grep -qE '^index\.html(\.gz)?$' "$TMPDIR/www.names"; then
-          rm -f /cache/www/index.html /cache/www/index.html.gz /cache/www/favicon.png /cache/www/favicon.png.gz 2>/dev/null || true
-        fi
         echo "[+] WebUI bundle updated in /cache/www."
       else
         rm -rf "$TMPDIR" 2>/dev/null

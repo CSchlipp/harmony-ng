@@ -28,5 +28,3 @@ python3 "$SCRIPT_DIR/test_update_dev_api.py"
 # .github/workflows/dev-ota.yml keeps its security model (read as YAML: PyYAML, which the firmware
 # suite's CI job installs)
 python3 "$SCRIPT_DIR/test_dev_ota_workflow.py"
-# Legacy web UI: the channel options, the build picker (titles as text), the Hub's answer on a
-# development channel or build

@@ -381,13 +381,14 @@ static const char *cache_header(const char *rel_path) {
 
 static int serve_static_file(int client_fd, const char *req, const char *path, int keep_alive) {
     if (strstr(path, "..")) return 0;
-    /* An address with no file name opens a page: the new app's under /app/ (and for /, when the
-     * Hub has it), else the legacy one. The app's page is not replaced by the legacy one when it
-     * is missing (a Hub without it). */
+    /* An address with no file name opens a page: the app's under /app/, and for / and /index.html (the
+     * old web UI's address, in bookmarks) when the Hub has the app. Without the app the root page
+     * is served as it is; it never stands in for the app's own page. */
     int app_page = strncmp(path, APP_PREFIX, strlen(APP_PREFIX)) == 0 && !strchr(path, '.');
     if (strcmp(path, "/app") == 0 || (app_page && strchr(path + strlen(APP_PREFIX), '/')))
         return send_app_redirect(client_fd, keep_alive, 1);
-    if (strcmp(path, "/") == 0 && app_installed()) return send_app_redirect(client_fd, keep_alive, 0);
+    if ((strcmp(path, "/") == 0 || strcmp(path, "/index.html") == 0) && app_installed())
+        return send_app_redirect(client_fd, keep_alive, 0);
 
     char rel_path[256];
     if (app_page) {

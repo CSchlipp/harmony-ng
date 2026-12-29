@@ -504,7 +504,7 @@ A list of groups; each row has an icon tile, a title, one line of status and a c
 | Backup | "Last backup 3 days ago" | download, restore, rolling backups |
 | System | "Uptime 4 d · 2 MB free" | status, storage, services, logs, reboot |
 | Hubs | "Living room" | known Hubs, discover, switch (wrapped apps and multi-Hub users) |
-| App | theme, language | theme (system, dark, light, Signature, then the Hub's app theme plugins and one theme imported from a file, docs/PLUGINS.md), language, phone home screen, control layout, about (version, licences, support, legacy web UI); haptics once the native shell offers them |
+| App | theme, language | theme (system, dark, light, Signature, then the Hub's app theme plugins and one theme imported from a file, docs/PLUGINS.md), language, phone home screen, control layout, about (version, licences, support); haptics once the native shell offers them |
 
 **The remotes' page** ("Edit remotes", `#/settings/remotes/<slot>/buttons/<activity>`): one tab per
 paired remote, the Bluetooth remote's included, which keeps the activity. Each has a remote icon, so
@@ -773,9 +773,8 @@ need USB or SSH and exist only in the desktop app.
    Python scripts into the Rust library one at a time, each tested on a Hub and a remote before
    its script is retired.
 
-The new app is the Hub's default web UI: `/` is redirected to `/app/`. The legacy web UI stays
-at `/index.html` (and at `/` on a Hub without the app) until the new app has every function it
-has, then it is retired.
+The new app is the Hub's default web UI: `/` is redirected to `/app/`, and so
+is `/index.html`, the address of the old web UI, which is retired.
 
 ## 18. Do and don't
 

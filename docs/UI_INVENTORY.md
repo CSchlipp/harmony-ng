@@ -3,9 +3,8 @@
 > **Archived:** All non-Capacitor rows are implemented in `app/ui/`, and the legacy web UI & Capacitor Android app (`android-app/`) have been removed (Capacitor/native mobile work moved to `harmony-ng-tauri`).
 
 What the retired legacy web UI (`android-app/`) did, screen by screen, and whether the retired v3 UI had it.
-It is the parity checklist of roadmap phase 5 (discussion #314): the new app is the default
-page of the Hub (#700), and the legacy UI stays at `/index.html` until the new app has every
-function listed here (task 5.10); then both old UIs are retired.
+It was the parity checklist of roadmap phase 5 (discussion #314): the new app has every function
+listed here but the native (Capacitor) ones, and both old UIs are retired (task 5.10).
 
 ## How to use this list
 
@@ -17,11 +16,8 @@ function listed here (task 5.10); then both old UIs are retired.
   for example `☑ #412`. A row with several parts (such as 14.01) is ticked once the new app has
   every part; until then each PR that brings a part names it in the cell, for example
   `☐ media keys: #412`.
-- **Keep the list true until task 5.10**: a PR that adds, changes or removes a function of the
-  legacy UI changes its row (or adds one) in the same PR. The UI Inventory check of CI fails a PR
-  that changes `android-app/src/` or `android-app/index.html` and not this file. When a PR changes
-  no function (a fix, a refactor), its author says so in the PR; a maintainer sets the label
-  `no-inventory-change` and re-runs the check.
+- **The list is closed**: the legacy UI is gone, so no row changes with it anymore, and CI no
+  longer checks this file.
 - **The retired v3 UI**: ✅ has every part of the row, 🟡 has part of it (the cell says what is
   missing), ❌ does not have it. The retired v3 UI gets no more changes; the column says what can be
   carried over from it.

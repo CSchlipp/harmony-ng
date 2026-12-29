@@ -705,6 +705,11 @@ describe('DeviceSettingsScreen', () => {
       expect(
         within(row(1)).getByRole('option', { name: 'InputFM (sequence)' }),
       ).toBeInTheDocument();
+      // a normal command has no mark
+      const marked = within(row(1))
+        .getAllByRole('option')
+        .filter((option) => option.textContent?.includes('(sequence)'));
+      expect(marked).toHaveLength(1);
     });
   });
 

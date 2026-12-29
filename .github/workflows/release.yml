@@ -118,8 +118,8 @@ jobs:
             if [ -n "$INPUT_VERSION" ]; then
               TARGET_VER="$INPUT_VERSION"
             else
-              # --next only prints: --bump would write the files and raise versionCode, and the
-              # --version below raises it again (the repository then had +2, the APK +1)
+              # --next only prints: --bump would write the files, which the --version
+              # below does
               TARGET_VER=$(python scripts/bump_version.py --next "$INPUT_BUMP")
             fi
             # "v4.0.0" typed in the dispatch form: the tag, release and VERSION get one "v" only

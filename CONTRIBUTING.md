@@ -21,8 +21,8 @@ brand or model needs goes in [harmony-ng-plugins](https://github.com/Harmony-NG/
 When a template or plugin cannot do what a device needs, core gets the smallest generic hook that
 lets it, and Hubs that do not use it work as before. Open an issue first that says what the device
 needs and proposes the hook. The Hub's radios and standard inputs (IR, RF, the Bluetooth stack, HID
-keyboards and remotes) are core. The web app and the legacy web UI have no screen for one brand or
-model either. The rules and an example are in
+keyboards and remotes) are core. The web app has no screen for one brand or model
+either. The rules and an example are in
 [`docs/PLUGINS.md`](docs/PLUGINS.md#where-a-change-belongs-core-template-or-plugin).
 
 ## Pull requests

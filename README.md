@@ -110,7 +110,7 @@ The Hub serves the app itself at `http://<YOUR_HUB_IP>:8089`: no account and no 
 
 System, dark, light and signature themes; English, German, French, Dutch, Spanish, Italian and Norwegian (Bokmål and Nynorsk).
 
-**Legacy web UI**: still at `http://<YOUR_HUB_IP>:8089/index.html` until the new app replaces it fully ([parity report](docs/PARITY_REPORT.md)). Each links to the other: **Settings**, **App**, **About** in the app, **New app** in the header of the legacy web UI. The Android companion app still uses the legacy web UI; its successor is on the [roadmap](docs/ROADMAP.md#phase-5-one-app).
+The old web UI and its Capacitor Android app are gone: `/index.html` opens the web app. Native apps are developed in [harmony-ng-tauri](https://github.com/Harmony-NG/harmony-ng-tauri).
 
 ---
 
@@ -120,8 +120,6 @@ System, dark, light and signature themes; English, German, French, Dutch, Spanis
                       +-----------------------------------+
                       |              Clients              |
                       |  - Web app (Svelte 5, TypeScript) |
-                      |  - Legacy web UI (/index.html)    |
-                      |  - Android companion (Capacitor)  |
                       |  - Home Assistant, scripts        |
                       +-----------------+-----------------+
                                         | HTTP REST & WebSockets
@@ -139,7 +137,7 @@ System, dark, light and signature themes; English, German, French, Dutch, Spanis
 |                                                                               |
 |  [hub_daemon] (Lean Native C Micro-Daemon & Master select() Loop)             |
 |   ├── Non-blocking select() event loop, supervised by init.sh                 |
-|   ├── Static web server: web app (/app/), legacy web UI (/index.html)         |
+|   ├── Static web server: web app (/app/)                                      |
 |   ├── REST JSON API (/api/status, /api/inventory, /api/activities)            |
 |   ├── WebSocket Server (/ws - live status & bidirectional button streaming)  |
 |   ├── Activity Orchestrator (interlocks, start/stop step queues, delays)      |
@@ -172,7 +170,7 @@ The table below details every major functional component for both the **Harmony 
 | :--- | :--- | :--- |
 | **Cloud Dependency** | **100% Mandatory**: Requires Logitech AWS cloud servers for account authentication, provisioning, configuration sync, and unbricking. Bricked once servers go offline. | **No Cloud**: Fully autonomous local operation. No account, no cloud service and no telemetry. The Hub contacts an NTP server and, for updates, plugins and code databases, GitHub. |
 | **Kernel & Base OS** | **End-of-Life Linux 2.6.31 (2011)**: Ancient vendor kernel without Device Tree, monolithic Lua 5.1 runtime consuming 12–16 MB RAM and 15–30% CPU, guarded by aggressive watchdog (`/usr/bin/watchdog`). | **Modern Linux 6.18 LTS Kernel**: Custom AR9330 port with an own device tree on the upstream AR9331 description, kernel futexes, SquashFS XZ rootfs + writable overlay, single ~10 MB storage partition, and a daemon supervisor loop in `init.sh`. |
-| **Web & App Interface** | **Cloud-Mediated Mobile App**: iOS/Android app routes all initial discovery and setups through remote AWS endpoints. Local WebUI was completely removed in v4.x. | **Local Web App & Android App**: Svelte 5 app served directly from Hub flash (gzip-compressed) at `/app/`, the default page of the Hub: four tabs (Remote, Activities, Devices, Settings), phone to desktop layouts, dark and light themes, eight languages and live updates over WebSocket. The legacy web UI stays at `/index.html`, and the Capacitor Android companion app still uses it. Optional sign-in with user accounts (admin/operator roles) and access tokens. See [Web App](#-web-app). |
+| **Web & App Interface** | **Cloud-Mediated Mobile App**: iOS/Android app routes all initial discovery and setups through remote AWS endpoints. Local WebUI was completely removed in v4.x. | **Local Web App**: Svelte 5 app served directly from Hub flash (gzip-compressed) at `/app/`, the default page of the Hub: four tabs (Remote, Activities, Devices, Settings), phone to desktop layouts, dark and light themes, eight languages and live updates over WebSocket. Optional sign-in with user accounts (admin/operator roles) and access tokens. See [Web App](#-web-app). |
 | **Networking & Wi-Fi** | **Wi-Fi 2.4 GHz Only (WPA2)**: Restricted to 802.11b/g/n wireless. Micro-USB port locked to device gadget mode (USB serial / HID). No Ethernet support. | **Dual Network (Wi-Fi + Ethernet) & WPA3**: WPA3-Personal (SAE) + WPA2 via upstream mac80211 and `wpa_supplicant 2.11`. Supports optional **USB Wi-Fi 5 (802.11ac / 5 GHz)** adapters (fixed list), with a return to the built-in radio when unplugged. Ethernet over a USB adapter on the Standard Hub (Device Tree EHCI USB host mode). Pro 2400 onboard Ethernet (`eth1`, PoE): supported on stock kernel and Linux 6.18 (`CONFIG_NET_DSA_TAG_AR9331`). Link-state failover and unified static IP handover. See [Ethernet & Network Setup Guide](docs/ETHERNET_AND_NETWORK_SETUP.md). |
 | **Ethernet Subsystem** | **Zero / Unsupported**: No Ethernet hardware on standard Hub; Pro 2400 locked to factory network configuration. | **Native In-Tree USB Host & Ethernet**: High-Speed (480 Mbps) USB 2.0 host controller probed natively via Device Tree on Linux 6.18 (retiring legacy `/dev/mem` `register_ehci` hacks). Upstream kernel drivers (Realtek RTL8152/8153, ASIX, CDC-Ethernet), no `eth_fix` needed. |
 | **IR Transmission** | **HAL Subsystem**: Closed-source `hal` binary driving proprietary I2S kernel driver, restricted to fixed cloud database code sets. | **Own I2S IR Engine**: Own kernel driver (`harmony_i2s.c`) and userspace engine (`ir_i2s.c` / `ir_encoder.c`). Supports raw Pronto hex, Harmony raw timings, NEC family, Sony, RC5, RC5x, Sharp, Samsung, Toshiba, GoVideo, Roku, Saitek, Cambridge, and Sky 28 Bit keycodes across Port 1, Port 2, or front blaster. Hardware learning receiver with one-shot and continuous capture modes. |
@@ -373,7 +371,7 @@ A busy controller can drop a keystroke. The Hub never queues typing for reconnec
 │   ├── build_kernel6.sh    # Kernel 6.18 MIPS cross-compilation builder
 │   ├── build_rootfs6.sh    # SquashFS XZ root filesystem builder
 │   ├── build_btstack.sh    # MIPS32 BTstack cross-compilation script
-│   ├── build_webui.py      # Builds the web app and the legacy web UI (Vite), gzip compressed
+│   ├── build_webui.py      # Builds the web app and the remote renderer (Vite), gzip compressed
 │   ├── compile_all.sh      # Master build script for Hub and remote binaries
 │   └── deploy_hub.py       # Hub deployment script (cross-platform Python)
 ├── CONTRIBUTING.md         # Rules for issues and pull requests
