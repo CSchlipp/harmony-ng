@@ -5,6 +5,7 @@
 #include "rf_state.h"
 #include "rf_spi.h"
 #include "rf_keymap.h"
+#include "rf_pending.h"
 #include "rf_config_push.h"
 #include "rf_plugin.h"
 #include "rf_blob.h"
@@ -617,6 +618,7 @@ void rf_ha_tick(void) {
     else for (int i = 0; i < MAX_PAIRED_REMOTES; i++) due = due || s_slot[i].try_now;
     pthread_mutex_unlock(&s_lock);
     if (due && !radio_taken(false)) sender_start();
+    if (other_manifest) rf_pending_manifest_changed();
 }
 
 int rf_ha_bridge_set(int connected) {

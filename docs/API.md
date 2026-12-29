@@ -4807,6 +4807,9 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
     `sync_pending` with it. That is not so for anything else a push carries (icons, plugins, Home
     Assistant pages): the end of a complete push clears `sync_pending`, also when such a change was
     saved while it ran.
+  - Other sliders or selects of a plugin device, after an update of the plugin, are a change of the
+    device while a paired remote draws them (`RF_CAP_PLUGIN_CONTROLS`), and set `sync_pending` by
+    themselves: `devices.json` does not change then.
   - The list can be empty while `sync_pending` is `true`: something was saved that changes nothing
     on a remote (a device's IP address), or `/api/sync` asked for a push. Both fields are left out
     while the Hub does not know what the remotes have: after the update to the first version with
