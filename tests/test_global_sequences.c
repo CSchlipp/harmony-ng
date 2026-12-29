@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <assert.h>
+#include <glob.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -109,8 +110,10 @@ int __wrap_hw_device_command_send_ref(const char *dev_id, int is_fav, const char
                                       const char *cmd_name, const char *transport, const char *plugin,
                                       int btn_action, double value) {
     (void)is_fav; (void)cmd_id; (void)transport; (void)plugin; (void)value;
-    record_ev(dev_id, cmd_name, btn_action == HW_BTN_ACTION_TAP ? "tap" : "other");
-    return 0;
+    record_ev(dev_id, cmd_name, btn_action == HW_BTN_ACTION_TAP ? "tap"
+                              : btn_action == HW_BTN_ACTION_PRESS ? "press"
+                              : btn_action == HW_BTN_ACTION_RELEASE ? "release" : "hold");
+    return cmd_name && strcmp(cmd_name, "Broken") == 0 ? -1 : 0;
 }
 
 static void test_validation(void) {
@@ -178,6 +181,137 @@ static void test_validation(void) {
     cJSON_Delete(ok);
 }
 
+static char *read_text(const char *path) {
+    FILE *f = fopen(path, "r");
+    assert(f != NULL);
+    char *buf = calloc(1, 65536);
+    assert(buf && fread(buf, 1, 65535, f) > 0);
+    fclose(f);
+    return buf;
+}
+
+static void run_steps(const char *steps, const char *id) {
+    char body[600], err[192] = {0};
+    snprintf(body, sizeof(body), "{\"id\":\"%s\",\"name\":\"Run\",\"steps\":[%s]}", id, steps);
+    cJSON *s = cJSON_Parse(body);
+    assert(s && sequence_store_save(s, s_devs, NULL, 0, NULL, err, sizeof(err)) == 0);
+    cJSON_Delete(s);
+    assert(sequence_store_run(id, err, sizeof(err)) == 0);
+}
+
+static int is_ev(int i, const char *dev, const char *cmd, const char *action) {
+    return i < s_ev_count && strcmp(s_events[i].dev, dev) == 0 && strcmp(s_events[i].cmd, cmd) == 0 &&
+           strcmp(s_events[i].action, action) == 0;
+}
+
+/* The hold of a step reaches the runner with its limit, and is always let go */
+static void test_run_hold_and_stop(const char *dir) {
+    static const char HELD[] = "{\"type\":\"command\",\"deviceId\":\"tv\",\"command\":\"Mute\",\"holdMs\":200},"
+                               "{\"type\":\"command\",\"deviceId\":\"amp\",\"command\":\"VolDown\"}";
+    char path[256], err[192];
+    snprintf(path, sizeof(path), "%s/run.json", dir);
+    sequence_store_set_path(path);
+
+    s_ev_count = 0;
+    run_steps(HELD, "held");
+    hw_macro_tick();
+    usleep(100 * 1000);
+    hw_macro_tick();
+    assert(is_ev(0, "tv", "Mute", "press"));
+    for (int i = 1; i < s_ev_count; i++) assert(is_ev(i, "tv", "Mute", "hold")); /* still down after 100 ms */
+    usleep(150 * 1000);
+    for (int i = 0; i < 4; i++) hw_macro_tick();
+    assert(is_ev(s_ev_count - 2, "tv", "Mute", "release") && is_ev(s_ev_count - 1, "amp", "VolDown", "tap"));
+    assert(hw_macro_active_count() == 0);
+
+    /* started again during the hold: the first press is released */
+    run_steps(HELD, "held");
+    hw_macro_tick();
+    s_ev_count = 0;
+    assert(sequence_store_run("held", err, sizeof(err)) == 0);
+    assert(s_ev_count == 1 && is_ev(0, "tv", "Mute", "release") && hw_macro_active_count() == 1);
+    /* cancelled during the hold */
+    hw_macro_tick();
+    s_ev_count = 0;
+    hw_macro_cancel_all();
+    assert(s_ev_count == 1 && is_ev(0, "tv", "Mute", "release") && hw_macro_active_count() == 0);
+    /* a device of a later step goes: the sequence stops; another device's removal does not matter */
+    assert(sequence_store_run("held", err, sizeof(err)) == 0);
+    hw_macro_tick();
+    s_ev_count = 0;
+    hw_macro_cancel_device("other");
+    assert(s_ev_count == 0 && hw_macro_active_count() == 1);
+    hw_macro_cancel_device("amp");
+    assert(s_ev_count == 1 && is_ev(0, "tv", "Mute", "release") && hw_macro_active_count() == 0);
+
+    /* the limits of a hold, in a save and in a file written by hand */
+    cJSON *s = cJSON_Parse("{\"name\":\"H\",\"steps\":[{\"type\":\"command\",\"deviceId\":\"tv\",\"command\":\"Mute\",\"holdMs\":10001}]}");
+    assert(sequence_store_validate(s, s_devs, NULL, err, sizeof(err)) != 0 && strstr(err, "holdMs"));
+    hw_macro_step_t st[2];
+    assert(sequence_store_parse_steps(s, st, 2) == 1 && st[0].hold_ms == 10000);
+    cJSON_Delete(s);
+
+    /* "Stop if this step fails", and without it the next step still goes out */
+    s_ev_count = 0;
+    run_steps("{\"type\":\"command\",\"deviceId\":\"tv\",\"command\":\"Broken\",\"stopOnError\":true},"
+              "{\"type\":\"command\",\"deviceId\":\"amp\",\"command\":\"VolDown\"}", "stops");
+    for (int i = 0; i < 4; i++) hw_macro_tick();
+    assert(s_ev_count == 1 && is_ev(0, "tv", "Broken", "tap") && hw_macro_active_count() == 0);
+    s_ev_count = 0;
+    run_steps("{\"type\":\"command\",\"deviceId\":\"tv\",\"command\":\"Broken\"},"
+              "{\"type\":\"command\",\"deviceId\":\"amp\",\"command\":\"VolDown\"}", "goes_on");
+    for (int i = 0; i < 4; i++) hw_macro_tick();
+    assert(s_ev_count == 2 && is_ev(1, "amp", "VolDown", "tap"));
+}
+
+/* A file that cannot be read is never replaced: a damaged one is kept aside, any other refuses the save */
+static void test_unreadable_file(const char *dir) {
+    static const char CUT[] = "{\"version\":1,\"sequences\":[{\"id\":\"seq_1\",\"name\":\"Mov";
+    char path[256], err[192] = {0};
+    snprintf(path, sizeof(path), "%s/cut.json", dir);
+    FILE *f = fopen(path, "w");
+    assert(f != NULL);
+    fputs(CUT, f);
+    fclose(f);
+    sequence_store_set_path(path);
+    cJSON *s = cJSON_Parse("{\"name\":\"New\",\"steps\":[{\"type\":\"delay\",\"delay\":0}]}");
+    assert(sequence_store_save(s, s_devs, NULL, 0, NULL, err, sizeof(err)) == 0);
+    char pattern[300];
+    snprintf(pattern, sizeof(pattern), "%s.corrupt-*", path);
+    glob_t g;
+    assert(glob(pattern, 0, NULL, &g) == 0 && g.gl_pathc == 1);
+    char *kept = read_text(g.gl_pathv[0]);
+    assert(strcmp(kept, CUT) == 0);
+    free(kept);
+    globfree(&g);
+
+    snprintf(path, sizeof(path), "%s/folder.json", dir); /* opens, but no read works */
+    assert(mkdir(path, 0755) == 0);
+    sequence_store_set_path(path);
+    assert(sequence_store_save(s, s_devs, NULL, 0, NULL, err, sizeof(err)) == -3 && strstr(err, "could not be read"));
+    assert(sequence_store_list_copy() == NULL);
+    cJSON_Delete(s);
+}
+
+static void test_backup_shape(void) {
+    static const struct { const char *json; int ok; } cases[] = {
+        { "{\"sequences\":[]}", 1 },
+        { "{\"sequences\":[{\"id\":\"a\",\"name\":\"A\",\"steps\":[{\"type\":\"delay\",\"delay\":5}]}]}", 1 },
+        { "{\"sequences\":[{\"name\":\"A\",\"steps\":[{\"type\":\"delay\",\"delay\":5}]}]}", 0 },
+        { "{\"sequences\":[{\"id\":\"a\",\"name\":\"A\",\"steps\":[{\"type\":\"delay\",\"delay\":5}]},"
+          "{\"id\":\"a\",\"name\":\"B\",\"steps\":[{\"type\":\"delay\",\"delay\":5}]}]}", 0 },
+        { "{\"sequences\":[{\"id\":\"a\",\"name\":\"A\"}]}", 0 },
+        { "{\"sequences\":[{\"id\":\"a\",\"name\":\"A\",\"steps\":[]}]}", 0 },
+        { "{\"sequences\":[{\"id\":\"a\",\"name\":\"A\",\"steps\":[{\"type\":\"command\",\"deviceId\":\"tv\"}]}]}", 0 },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        char err[192] = {0};
+        cJSON *j = cJSON_Parse(cases[i].json);
+        assert(j && sequence_store_backup_shape_ok(j, err, sizeof(err)) == cases[i].ok);
+        cJSON_Delete(j);
+    }
+}
+
 static void test_store_crud_and_limit(const char *dir) {
     char path[256];
     snprintf(path, sizeof(path), "%s/sequences.json", dir);
@@ -223,14 +357,28 @@ static void test_store_crud_and_limit(const char *dir) {
     assert(sequence_store_save(s65, s_devs, id, sizeof(id), NULL, err, sizeof(err)) == -2);
     cJSON_Delete(s65);
 
-    /* Clean map refs removes dangling sequenceId bindings */
+    /* Clean map refs removes dangling sequenceId bindings: the button that did nothing else goes, one
+     * with another binding stays, and a map without "activities" is cleaned too */
     char mpath[256];
     snprintf(mpath, sizeof(mpath), "%s/remote_slot1_map.json", dir);
     FILE *mf = fopen(mpath, "w");
     assert(mf != NULL);
-    fputs("{\"activities\":{\"1\":{\"Red\":{\"action\":\"sequence\",\"type\":\"sequence\",\"sequenceId\":\"seq_1\"},\"screen_buttons\":[{\"label\":\"M\",\"action\":\"sequence\",\"sequenceId\":\"seq_1\"}]}}}", mf);
+    fputs("{\"activities\":{\"1\":{\"Red\":{\"action\":\"sequence\",\"type\":\"sequence\",\"sequenceId\":\"seq_1\"},\"screen_buttons\":[{\"label\":\"M\",\"action\":\"sequence\",\"sequenceId\":\"seq_1\"},"
+          "{\"label\":\"N\",\"command\":\"Mute\",\"deviceId\":\"tv\",\"longPress\":{\"action\":\"sequence\",\"sequenceId\":\"seq_1\"}}]}}}", mf);
     fclose(mf);
-    assert(sequence_store_clean_map_refs("seq_1", dir) == 2);
+    snprintf(mpath, sizeof(mpath), "%s/remote_slot2_map.json", dir);
+    mf = fopen(mpath, "w");
+    assert(mf != NULL);
+    fputs("{\"1\":{\"Red\":{\"action\":\"sequence\",\"sequenceId\":\"seq_1\"},\"Blue\":{\"action\":\"sequence\",\"sequenceId\":\"seq_2\"}}}", mf);
+    fclose(mf);
+    assert(sequence_store_clean_map_refs("seq_1", dir) == 4);
+    char *left = read_text(mpath);
+    assert(!strstr(left, "seq_1") && strstr(left, "seq_2"));
+    free(left);
+    snprintf(mpath, sizeof(mpath), "%s/remote_slot1_map.json", dir);
+    left = read_text(mpath);
+    assert(!strstr(left, "seq_1") && !strstr(left, "\"M\"") && strstr(left, "\"N\"") && !strstr(left, "longPress"));
+    free(left);
 
     /* Delete seq_1 */
     int found = 0;
@@ -242,6 +390,7 @@ int main(void) {
     s_devs = cJSON_Parse(
         "{\"devices\":["
         "  {\"id\":\"tv\",\"name\":\"TV\",\"commands\":["
+        "    {\"id\":\"t3\",\"name\":\"Broken\",\"raw\":\"0000 006d 0022 0002\"},"
         "    {\"id\":\"t1\",\"name\":\"Mute\",\"raw\":\"0000 006d 0022 0002\"},"
         "    {\"id\":\"t2\",\"name\":\"MyMacro\",\"transport\":\"macro\",\"macroSteps\":[{\"type\":\"command\",\"command\":\"Mute\"}]}"
         "  ]},"
@@ -257,6 +406,9 @@ int main(void) {
 
     test_validation();
     test_store_crud_and_limit(dir);
+    test_run_hold_and_stop(dir);
+    test_unreadable_file(dir);
+    test_backup_shape();
 
     /* Clean up temp dir */
     char cmd[300];

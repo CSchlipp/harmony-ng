@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "plugin_controls"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "global_sequences", "plugin_controls"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -164,6 +164,7 @@ use it to decide whether an install or update fits.
     `device_state_audio` (`volumeText`, `soundMode` and `signal` on `device_state` entries, 13.4 and 13.5),
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
     the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6),
+    `global_sequences` (sequences over several devices and the `sequenceId` of a binding, 5.6),
     `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
     `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
     `docs/PLUGINS.md`), `backup_secrets` (exports leave the
@@ -1742,6 +1743,7 @@ scanned: the web remote drops buttons of a device that no longer exists by itsel
     "users": [
       {"type": "activity", "id": "10", "name": "Watch TV", "fields": ["startSequence", "stopSequence"]},
       {"type": "device", "id": "5", "name": "Receiver", "field": "btTriggerDeviceId"},
+      {"type": "sequence", "id": "seq_1", "name": "Movie night"},
       {"type": "remote_map", "slot": 1, "count": 2, "keys": ["activities/10/VolumeUp", "activities/10/VolumeDown"],
        "groups": [{"type": "activity", "id": "10", "name": "Watch TV", "count": 2}]},
       {"type": "bt_remote_map", "count": 1, "keys": ["activities/10/OK"],
@@ -2189,7 +2191,7 @@ them at it, and deletes them, in one request. Admin only.
   command name the source did not have stays as it is. The sources' own pages in the maps
   (`devices/<id>`) become one page of the new device: the first source's key wins, the others
   add the keys it does not have. Of the layouts `device_<id>` and `web_device_<id>`, the first
-  source's become the new device's.
+  source's become the new device's. The steps of the global sequences (5.6) move as well.
 - **Links** (3.12): the new device is linked to every device a source was linked to. Links between
   the sources go.
 - **Refused** with `400` and an `error`, nothing changed: fewer than 2 or more than 8 sources, one
@@ -2221,9 +2223,9 @@ them at it, and deletes them, in one request. Admin only.
    "transports": ["ir", "bt"], "commands": [{"id": "c_1", "name": "PowerOn", "transport": "ir"}]},
    "renamed": [{"deviceId": "3", "from": "PowerOn", "to": "PowerOn (Soundbar)"}],
    "inputs": [{"deviceId": "3", "from": "HDMI 1", "to": "HDMI 1 (Soundbar)"}], "inputSteps": 1,
-   "powerSteps": 1, "activities": 2, "devices": 1, "maps": [{"file": "remote_slot1_map.json", "changes": 4}]}
+   "powerSteps": 1, "activities": 2, "devices": 1, "sequences": 1, "maps": [{"file": "remote_slot1_map.json", "changes": 4}]}
   ```
-  `activities` and `devices`: how many of them changed; `maps`: the files that changed. With
+  `activities`, `devices` and `sequences`: how many of them changed; `maps`: the files that changed. With
   `preview`, `"preview": true` as well. `device` holds no connection secrets.
 
 ### 3.12 Linked Devices
@@ -3510,13 +3512,14 @@ a script) sends what the remote sends without copying the key map's rules. Capab
   answered here when it is handed to the bridge; the WebSocket and MQTT actions (10.7f) wait for
   its result. Off (`PowerOffActivity`) and Help with no activity running are `no_activity`.
 - **Response `200 OK`** (what the key resolved to; `kind` `command`, `activity_start`,
-  `activity_stop`, `help`, `sleep_timer`, `layer`, or `none` for a `hold` or `release` that
+  `activity_stop`, `help`, `sleep_timer`, `layer`, `sequence` (5.6), or `none` for a `hold` or `release` that
   sends nothing (no key held, a late `hold`, a `release` more than 10 s late, a press that sent
   no command) and for a layer toggle during an activity switch):
   ```json
   {"ok": true, "slot": 1, "button": "VolumeUp", "kind": "command", "deviceId": "4", "command": "VolumeUp"}
   {"ok": true, "slot": 1, "button": "Red", "kind": "activity_start", "activity": "2"}
   {"ok": true, "slot": 1, "button": "Yellow", "kind": "sleep_timer", "minutes": 30}
+  {"ok": true, "slot": 1, "button": "Blue", "kind": "sequence", "sequenceId": "seq_1"}
   ```
 - **Errors** `{"ok": false, "reason": "...", "error": "..."}`, `reason` for programs, `error` for
   people:
@@ -3932,34 +3935,6 @@ in `payload/source/hub_key_channel.h`.
 - **Error `400`**: `{"ok": false, "error": "Missing command parameter"}` without `button` and
   `command`.
 
-### 5.4 Global Multi-Device Sequences (`/api/sequences`)
-Reusable multi-device command chains stored atomically in `/data/harmony/sequences.json` (max 64
-sequences, max 32 steps each, no nesting of macros or sequences). Backups include this file as
-section `sequences`, and deleting a device referenced by any sequence returns `409` naming the
-sequence in `users`. Remote button-map bindings (hard keys, display keys, favorites, long/double
-press) can reference a sequence via `"sequenceId": "<id>"` (optional `"action": "sequence"`) with
-no RF protocol change; `hub_rf` forwards `sequenceId` over the local key channel and `hub_daemon`
-runs it through `hw_macro`.
-
-- **`GET /api/sequences`** (optional `?id=<id>`, user role allowed):
-  Returns `{"ok": true, "version": 1, "sequences": [...]}` or `{"ok": true, "sequence": {...}}`
-  (`404` if `?id=` is not found).
-- **`POST /api/sequences`** (admin only):
-  Creates or updates a sequence. Body: `{"id"?: string, "name": string, "steps": [...]}` where each
-  step is either `{"type": "delay", "delay": 0..60000}` or
-  `{"type": "command", "deviceId": string, "command": string, "commandId"?: string, "transport"?: string, "plugin"?: string, "holdMs"?: 0..10000, "stopOnError"?: bool}`.
-  Returns `{"ok": true, "id": "...", "sequence": {...}}`, `400` on validation errors (including
-  nested macros or missing device/command), or `409` when 64 sequences already exist.
-- **`DELETE /api/sequences?id=<id>`** or **`POST /api/sequences/delete`** (admin only):
-  Deletes a sequence and cleans dangling `sequenceId` references from remote key maps.
-  Returns `{"ok": true, "id": "...", "removedBindings": N}` or `404`.
-- **`POST /api/sequences/run`** (user role allowed):
-  Body: `{"id": "<id>"}`. Starts the sequence asynchronously via `hw_macro_start_global()`.
-  Returns `{"ok": true, "id": "..."}`, `404` if not found, `400` if empty/invalid, or `409` if
-  the macro runner queue is full.
-
----
-
 ### 5.4 Raw Infrared
 #### `POST /api/ir-raw`
 Sends a raw infrared frame given as carrier and microsecond timings (what an IR receiver or
@@ -4017,6 +3992,43 @@ Behaviour:
 - Every change of the state (on, off, `ir_capture_error` set or cleared) is pushed as an
   `ir_capture` event (10.13c) to WebSocket clients, and the retained MQTT `<base>/hub` is
   published again with it, whoever made the change (REST, WebSocket, MQTT).
+
+### 5.6 Global Multi-Device Sequences (`/api/sequences`)
+Reusable multi-device command chains stored atomically in `/data/harmony/sequences.json` (max 64
+sequences, max 32 steps each, 256 KB for the file, no nesting of macros or sequences). Backups include this file as
+section `sequences`, and deleting a device referenced by any sequence returns `409` naming the
+sequence in `users`. Remote button-map bindings (hard keys, display keys, favorites, long/double
+press) can reference a sequence via `"sequenceId": "<id>"` (optional `"action": "sequence"`) with
+no RF protocol change; `hub_rf` forwards `sequenceId` over the local key channel and `hub_daemon`
+runs it through `hw_macro`. Capability `global_sequences`.
+
+A sequence runs with the origin of whoever started it: over MQTT without a broker login its Home
+Assistant steps are refused as the command itself is (12.1), and from a remote's key they carry that
+remote's origin and slot (12.4). A held key starts it once. It goes on when the activity is turned
+off, as a device's own sequence does. A file that cannot be read as a list of sequences is kept beside
+it as `sequences.json.corrupt-<time>`, and the Hub starts with an empty list.
+
+- **`GET /api/sequences`** (optional `?id=<id>`, user role allowed):
+  Returns `{"ok": true, "version": 1, "sequences": [...]}` or `{"ok": true, "sequence": {...}}`
+  (`404` if `?id=` is not found).
+- **`POST /api/sequences`** (admin only):
+  Creates or updates a sequence. Body: `{"id"?: string, "name": string, "steps": [...]}` where each
+  step is either `{"type": "delay", "delay": 0..60000}` or
+  `{"type": "command", "deviceId": string, "command": string, "commandId"?: string, "transport"?: string, "plugin"?: string, "holdMs"?: 0..10000, "stopOnError"?: bool}`.
+  Returns `{"ok": true, "id": "...", "sequence": {...}}`, `400` on validation errors (including
+  nested macros or missing device/command), or `409` when 64 sequences already
+  exist, when the file would grow past 256 KB, or while the remote maps are being changed (try again).
+- **`DELETE /api/sequences?id=<id>`** or **`POST /api/sequences/delete`** (admin only):
+  Deletes a sequence and its `sequenceId` references in the remote key maps. A screen button or
+  favorite that did nothing else goes with it.
+  Returns `{"ok": true, "id": "...", "removedBindings": N}` or `404`.
+- **`POST /api/sequences/run`** (user role allowed):
+  Body: `{"id": "<id>"}`. A Hub process on loopback can add `origin` (`remote`, `bt_remote`),
+  `slot` and `button`, as for `POST /api/ir-send` (5.1). Starts the sequence asynchronously via `hw_macro_start_global()`.
+  Returns `{"ok": true, "id": "..."}`, `404` if not found, `400` if empty/invalid, or `409` if
+  the macro runner queue is full.
+
+---
 
 ### 5.2b Infrared from a Screen Remote ("RF remote")
 A Harmony Elite or Ultimate running Harmony-NG on Linux 6.18 can send IR from its own emitter
@@ -5843,7 +5855,7 @@ Exports complete hub configuration bundle or individual configuration elements.
   - `bundle` (Full JSON snapshot of devices, activities, settings, MQTT, network, mappings, keys:
     one object with `version` (1), `timestamp`, one member per target below whose file exists,
     under the target's name (`devices`, `activities`, `settings` and `mqtt` are always there, empty
-    when the file is missing), `hub_id` when the Hub has that file and `ha_icons` (the icons chosen
+    when the file is missing), `sequences` (the global sequences, 5.6) when there are some, `hub_id` when the Hub has that file and `ha_icons` (the icons chosen
     for the Home Assistant levels, 12.6) when there are some. The passwords and keys are
     left out unless the request asks for them ("Secrets" below); with them it also has `wifi`,
     `auth`, `users`, `bt_host_profiles` (what each Bluetooth host paired the Hub as, text) when
@@ -5970,7 +5982,8 @@ file, give the device another id in the file (and in the sections that name it),
 - Restored `settings` and `mqtt`, alone or in a bundle, apply at once, as after their own saves (1.9,
   8.1): no restart is needed, and the Hub connects to the MQTT broker again.
 - Every section is checked before anything is written: `devices` must be an object with a `devices`
-  array, and the `inputs` of a device the import writes (not one it leaves out, such as a device of
+  array, `sequences` one with a `sequences` array (each with its own `id`, a `name` and 1 to 32 steps, 5.6),
+  and the `inputs` of a device the import writes (not one it leaves out, such as a device of
   type `HomeAssistant` without `ha.key`, 12.3) must follow the rules of a save (3.2): one that a save would
   refuse refuses the import (`400`, `"Import refused, nothing was changed: device 3: inputs[1]
   \"X\": command \"Nope\" is not a command of the device"`); a valid list is stored in its checked
@@ -6874,7 +6887,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "plugin_controls"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "global_sequences", "plugin_controls"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},

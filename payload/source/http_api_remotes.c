@@ -2236,7 +2236,10 @@ static void key_channel_handle(const char *msg) {
     /* Global sequence binding (zero RF protocol change: resolved from sequences.json here) */
     if (seq_id[0] && starts) {
         char seq_err[160] = {0};
-        if (sequence_store_run(seq_id, seq_err, sizeof(seq_err)) != 0) {
+        ha_send_ctx_t *hprev = ha_ctx_push(&hctx);
+        int src = sequence_store_run(seq_id, seq_err, sizeof(seq_err));
+        ha_ctx_pop(hprev);
+        if (src != 0) {
             printf("[!] Key channel: #%u %s: sequence '%s' not run: %s\n", seq, button, seq_id, seq_err);
         }
     }

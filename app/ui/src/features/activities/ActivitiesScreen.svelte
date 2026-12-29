@@ -322,7 +322,7 @@
       onturnoff={turnOff}
     />
 
-    {#if canEdit}
+    {#if canEdit && hub.snapshot?.hub.capabilities.includes('global_sequences')}
       <section>
         <SectionLabel id="sequences-link-label" label={t('sequences.title')} />
         <ListGroup labelledby="sequences-link-label">

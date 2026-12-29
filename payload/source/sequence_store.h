@@ -27,7 +27,11 @@ void sequence_store_set_change_listener(void (*fn)(void));
 /* Drop the in-memory cache so the next read reloads from disk. */
 void sequence_store_invalidate_cache(void);
 
-/* Load sequences from disk if not cached. Returns 0 on success (missing file = empty list). */
+/* The file was rewritten by the Hub itself (a combine): read again, and the listener told. */
+void sequence_store_file_replaced(void);
+
+/* Load sequences from disk if not cached. Returns 0 on success (missing file = empty list; a damaged
+ * one is kept as sequences.json.corrupt-<time>), -1 when the file cannot be read. */
 int sequence_store_init(void);
 
 /* Deep copy of the full {"version":1,"sequences":[...]} document. Caller frees with cJSON_Delete. */
@@ -47,8 +51,8 @@ int sequence_store_validate(const cJSON *seq_in, const cJSON *devices_root,
  * Returns:
  *   0 = saved (assigned/kept id written to out_id if provided, canonical object to *out_saved if non-NULL)
  *  -1 = validation error (message in err_buf)
- *  -2 = sequence limit reached (SEQUENCE_MAX_COUNT)
- *  -3 = I/O or memory error */
+ *  -2 = no room: SEQUENCE_MAX_COUNT sequences, or a file of SEQUENCE_FILE_MAX_BYTES
+ *  -3 = I/O or memory error, or a file that cannot be read now (nothing is saved over it) */
 int sequence_store_save(const cJSON *seq_in, const cJSON *devices_root,
                         char *out_id, size_t out_id_sz,
                         cJSON **out_saved, char *err_buf, size_t err_sz);

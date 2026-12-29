@@ -332,6 +332,8 @@ export interface BtKeyBinding {
   by?: number;
   /** The layer a `layer_toggle` turns over; none for the activity's own. */
   layer?: string;
+  /** The global sequence a `sequence` key runs (docs/API.md 5.6). */
+  sequenceId?: string;
   /** The command a `layer_toggle` sends when its layer comes on, and when it goes off. */
   on?: BtKeyBinding;
   off?: BtKeyBinding;
@@ -1078,6 +1080,7 @@ export type StateProbe = { host: string; port: number } | { url: string };
 export type DeviceUser =
   | { type: 'activity'; id: string; name?: string; fields?: string[] }
   | { type: 'device'; id: string; name?: string; field?: string }
+  | { type: 'sequence'; id: string; name?: string }
   | {
       type: 'remote_map' | 'bt_remote_map';
       slot?: number;

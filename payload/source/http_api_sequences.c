@@ -3,6 +3,9 @@
 #include "sequence_store.h"
 #include "config_store.h"
 #include "http_util.h"
+#include "ha_command.h"
+#include "http_api_devices.h" /* remote_maps_lock */
+#include "utf8_cut.h"
 #include "bt_route.h"
 #include "cJSON.h"
 
@@ -79,6 +82,12 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
             return 1;
         }
 
+        /* a combine (3.11) moves the sequences to the new device under this lock */
+        if (remote_maps_lock() != 0) {
+            cJSON_Delete(in);
+            send_seq_error(client_fd, 409, "the remote maps are being changed: try again");
+            return 1;
+        }
         cfg_snap_t *snap = NULL;
         const cJSON *devices_root = config_store_devices_acquire(&snap);
         char saved_id[SEQUENCE_ID_MAX] = {0};
@@ -87,6 +96,7 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
         int rc = sequence_store_save(in, devices_root, saved_id, sizeof(saved_id),
                                      &saved, err, sizeof(err));
         config_store_release(&snap);
+        remote_maps_unlock();
         cJSON_Delete(in);
 
         if (rc != 0) {
@@ -115,7 +125,14 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
             return 1;
         }
         int found = 0;
-        if (sequence_store_delete(id, &found) != 0) {
+        if (remote_maps_lock() != 0) {
+            send_seq_error(client_fd, 409, "the remote maps are being changed: try again");
+            return 1;
+        }
+        int drc = sequence_store_delete(id, &found);
+        int removed_refs = drc == 0 && found ? sequence_store_clean_map_refs(id, HARMONY_DIR) : 0;
+        remote_maps_unlock();
+        if (drc != 0) {
             send_seq_error(client_fd, 500, "failed to delete sequence");
             return 1;
         }
@@ -123,7 +140,6 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
             send_seq_error(client_fd, 404, "sequence not found");
             return 1;
         }
-        int removed_refs = sequence_store_clean_map_refs(id, HARMONY_DIR);
         if (removed_refs > 0) {
             notify_rf_push_config();
             bt_route_send_all("reload_map");
@@ -144,6 +160,20 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
         const char *id = in ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(in, "id")) : NULL;
         char seq_id[SEQUENCE_ID_MAX] = {0};
         if (id && id[0]) snprintf(seq_id, sizeof(seq_id), "%s", id);
+        /* a remote's key or button that hub_rf or hub_btstack runs over this route: its Home Assistant
+         * steps keep the origin (12.4), which only a Hub process on loopback names, as for /api/ir-send */
+        ha_send_ctx_t hctx;
+        char button[64] = "", peer[64] = "";
+        const char *jorig = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(in, "origin"));
+        int local = jorig && get_client_ip(client_fd, peer, sizeof(peer)) == 0 &&
+                    (strcmp(peer, "127.0.0.1") == 0 || strcmp(peer, "::1") == 0);
+        ha_ctx_init(&hctx, local ? ha_origin_from_name(jorig) : HA_ORIGIN_API);
+        if (local) {
+            const cJSON *jslot = cJSON_GetObjectItemCaseSensitive(in, "slot");
+            if (hctx.origin == HA_ORIGIN_REMOTE && cJSON_IsNumber(jslot) && jslot->valueint > 0) hctx.slot = jslot->valueint;
+            utf8_copy(button, sizeof(button), cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(in, "button")));
+            hctx.button = button;
+        }
         cJSON_Delete(in);
         if (!seq_id[0]) {
             send_seq_error(client_fd, 400, "missing sequence id");
@@ -151,7 +181,9 @@ int http_api_sequences_handle(int client_fd, const char *method, const char *cle
         }
 
         char err[160] = {0};
+        ha_send_ctx_t *hprev = ha_ctx_push(&hctx);
         int rc = sequence_store_run(seq_id, err, sizeof(err));
+        ha_ctx_pop(hprev);
         if (rc != 0) {
             int code = (rc == -1) ? 404 : (rc == -2) ? 400 : 409;
             send_seq_error(client_fd, code, err[0] ? err : "failed to run sequence");

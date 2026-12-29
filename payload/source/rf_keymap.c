@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "json_number.h"
 #include "rf_keymap.h"
+#include "utf8_cut.h"
 #include "rf_button_list.h"
 #include "hub_key_channel.h"
 #include "hub_log.h"
@@ -240,31 +241,43 @@ static void held_drop(uint8_t slot, const char *button) {
 
 static const char *json_esc(char *out, size_t n, const char *in);
 
-static void post_sequence_run(const char *seq_id, const char *from) {
+static void post_sequence_run(uint8_t slot, const char *seq_id, const char *button) {
     if (!seq_id || !seq_id[0]) return;
-    char e_id[160], body[200];
-    snprintf(body, sizeof(body), "{\"id\":\"%s\"}", json_esc(e_id, sizeof(e_id), seq_id));
-    printf("[*] RF Dispatch: sequence '%s' (%s)\n", seq_id, from ? from : "key");
+    char e_id[160], e_btn[200], body[480];
+    snprintf(body, sizeof(body), "{\"id\":\"%s\",\"origin\":\"remote\",\"slot\":%d,\"button\":\"%s\"}",
+             json_esc(e_id, sizeof(e_id), seq_id), slot, json_esc(e_btn, sizeof(e_btn), button));
+    printf("[*] RF Dispatch: sequence '%s' (%s)\n", seq_id, button);
     http_post_local(DAEMON_PORT, "/api/sequences/run", body);
 }
 
+typedef struct {
+    uint8_t slot;
+    char seq_id[64];
+    char button[64];
+} seq_run_t;
+
 static void *sequence_run_post_worker(void *arg) {
-    char *seq_id = (char *)arg;
-    post_sequence_run(seq_id, "screen button");
-    free(seq_id);
+    seq_run_t *r = arg;
+    post_sequence_run(r->slot, r->seq_id, r->button);
+    free(r);
     return NULL;
 }
 
-static void post_sequence_run_async(const char *seq_id) {
+static void post_sequence_run_async(uint8_t slot, const char *seq_id, const char *button) {
     if (!seq_id || !seq_id[0]) return;
-    char *dup = strdup(seq_id);
+    seq_run_t *r = calloc(1, sizeof(*r));
     pthread_t th;
-    if (dup && rf_create_thread(&th, 64 * 1024, sequence_run_post_worker, dup) == 0) {
-        pthread_detach(th);
-    } else {
-        free(dup);
-        post_sequence_run(seq_id, "screen button");
+    if (r) {
+        r->slot = slot;
+        snprintf(r->seq_id, sizeof(r->seq_id), "%s", seq_id);
+        utf8_copy(r->button, sizeof(r->button), button);
+        if (rf_create_thread(&th, 64 * 1024, sequence_run_post_worker, r) == 0) {
+            pthread_detach(th);
+            return;
+        }
+        free(r);
     }
+    post_sequence_run(slot, seq_id, button);
 }
 
 /* Asks hub_daemon to start the sleep timer for the running activity (minutes 1..240), or to
@@ -761,7 +774,7 @@ bool get_remote_favorite_button(uint8_t slot, const char *act_or_dev, int btn_id
 static bool rf_keymap_list_button_action(uint8_t slot, const char *act_or_dev, const char *list_key, int btn_idx) {
     if (!act_or_dev || !list_key) return false;
     char action[32] = {0};
-    char seq_id[64] = {0};
+    char seq_id[64] = {0}, label[64] = {0};
     int minutes = -1;
     pthread_mutex_lock(&g_map_lock);
     cJSON *map = get_remote_map_unlocked(slot);
@@ -774,11 +787,12 @@ static bool rf_keymap_list_button_action(uint8_t slot, const char *act_or_dev, c
         if (cJSON_IsString(ja)) snprintf(action, sizeof(action), "%s", ja->valuestring);
         cJSON *js = cJSON_GetObjectItemCaseSensitive(item, "sequenceId");
         if (cJSON_IsString(js)) snprintf(seq_id, sizeof(seq_id), "%s", js->valuestring);
+        utf8_copy(label, sizeof(label), cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "label")));
         minutes = rf_sleep_binding_minutes(item);
     }
     pthread_mutex_unlock(&g_map_lock);
     if ((strcmp(action, "sequence") == 0 || !action[0]) && seq_id[0]) {
-        post_sequence_run_async(seq_id);
+        post_sequence_run_async(slot, seq_id, label[0] ? label : seq_id);
         return true;
     }
     if (strcmp(action, "sleep_timer") != 0) return false;
@@ -1488,7 +1502,7 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
         } else if (out_seq_id && out_seq_len) {
             snprintf(out_seq_id, out_seq_len, "%s", seq_id_buf);
         } else {
-            post_sequence_run(seq_id_buf, button_name);
+            post_sequence_run(slot, seq_id_buf, button_name);
         }
     } else if (is_press && (strcmp(act_type_buf, "activity_start") == 0 || strcmp(act_type_buf, "change_activity") == 0) && target_act_id_buf[0]) {
         if (res) {
@@ -1677,7 +1691,7 @@ static void dispatch_hard_stage(uint8_t slot, const char *button_name, const cha
                           mapped_tr, mapped_plug, mapped_value, mapped_seq, ts_ms, btn_event, press_type, -1) == 0) return;
 
     if (mapped_seq[0]) {
-        post_sequence_run(mapped_seq, button_name);
+        post_sequence_run(slot, mapped_seq, button_name);
     }
 
     char body[1024];
@@ -1730,7 +1744,7 @@ static void dispatch_screen_stage(uint8_t slot, const char *act_or_dev, int btn_
 
     char dev_id_buf[64] = {0}, cmd_buf[64] = {0}, cmd_id_buf[32] = {0}, tr_buf[16] = {0}, plug_buf[64] = {0};
     char value_buf[RF_VALUE_MAX] = {0};
-    char act_type_buf[32] = {0}, target_act_id_buf[64] = {0}, seq_id_buf[64] = {0};
+    char act_type_buf[32] = {0}, target_act_id_buf[64] = {0}, seq_id_buf[64] = {0}, label_buf[64] = {0};
     int sleep_minutes = -1;
     int sends = 0, layer_turned = 0;
 
@@ -1807,6 +1821,7 @@ static void dispatch_screen_stage(uint8_t slot, const char *act_or_dev, int btn_
             if (cJSON_IsString(jtr)) snprintf(tr_buf, sizeof(tr_buf), "%s", jtr->valuestring);
             if (cJSON_IsString(jplug)) snprintf(plug_buf, sizeof(plug_buf), "%s", jplug->valuestring);
             if (cJSON_IsString(jseq)) snprintf(seq_id_buf, sizeof(seq_id_buf), "%s", jseq->valuestring);
+            utf8_copy(label_buf, sizeof(label_buf), cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "label")));
             if (cJSON_IsString(jtact)) snprintf(target_act_id_buf, sizeof(target_act_id_buf), "%s", jtact->valuestring);
             else if (dev_id_buf[0]) snprintf(target_act_id_buf, sizeof(target_act_id_buf), "%s", dev_id_buf);
             rf_binding_value(b, value_buf, sizeof(value_buf));
@@ -1851,9 +1866,12 @@ emit_screen:
         if (api) {
             api->kind = RF_KEY_SEQUENCE;
             snprintf(api->sequence_id, sizeof(api->sequence_id), "%s", seq_id_buf);
-        } else if (send_key_event_ex(slot, held_key, action, NULL, NULL, NULL, NULL, NULL, NULL,
-                                     seq_id_buf, ts_ms, 0, NULL, btn_idx) != 0) {
-            post_sequence_run(seq_id_buf, held_key);
+        } else {
+            /* once per press and named as the button: a tap, as no release follows */
+            const char *name = label_buf[0] ? label_buf : seq_id_buf;
+            if (send_key_event_ex(slot, name, "tap", NULL, NULL, NULL, NULL, NULL, NULL,
+                                  seq_id_buf, ts_ms, 1, NULL, btn_idx) != 0)
+                post_sequence_run(slot, seq_id_buf, name);
         }
     } else if (is_press && (strcmp(act_type_buf, "activity_start") == 0 || strcmp(act_type_buf, "change_activity") == 0) && target_act_id_buf[0]) {
         if (api) {

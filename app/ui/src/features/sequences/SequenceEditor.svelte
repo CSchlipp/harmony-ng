@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import Banner from '../../lib/components/Banner.svelte';
   import Button from '../../lib/components/Button.svelte';
+  import Dialog from '../../lib/components/Dialog.svelte';
   import SectionLabel from '../../lib/components/SectionLabel.svelte';
   import SelectField from '../../lib/components/SelectField.svelte';
   import Sheet from '../../lib/components/Sheet.svelte';
@@ -49,23 +50,30 @@
     snackbar = appSnackbar(),
   }: Props = $props();
 
-  const deviceOptions = $derived(
-    devices.map((device) => ({
-      value: String(device.id),
-      label: device.name,
-    })),
-  );
+  /** A device or command the Hub no longer has stays visible, so that the user sees what was there. */
+  function deviceOptionsFor(devId: string) {
+    const options = devices.map((device) => ({ value: String(device.id), label: device.name }));
+    return devId === '' || options.some(({ value }) => value === devId)
+      ? options
+      : [{ value: devId, label: t('b25.missing', { id: devId }) }, ...options];
+  }
 
   function targetsFor(devId: string) {
     const dev = devices.find((d) => String(d.id) === String(devId));
     return dev ? sequenceTargets(deviceCommands(dev).map(({ command }) => command)) : [];
   }
 
-  function commandOptionsFor(devId: string) {
-    return targetsFor(devId).map((target, index) => ({
+  const GONE = 'gone';
+
+  function commandOptionsFor(step: GlobalSequenceStep) {
+    const options = targetsFor(step.deviceId ?? '').map((target, index) => ({
       value: String(index),
       label: target.transport ? `[${target.transport.toUpperCase()}] ${target.name}` : target.name,
     }));
+    const gone = step.command || step.commandId;
+    return targetOf(step) === GONE && gone
+      ? [{ value: GONE, label: t('b25.missing', { id: gone }) }, ...options]
+      : options;
   }
 
   function firstCommandStep(): GlobalSequenceStep | null {
@@ -81,6 +89,10 @@
   let steps = $state<GlobalSequenceStep[]>([]);
   let error = $state('');
   let saving = $state(false);
+  let asking = $state<'discard' | 'delete' | null>(null);
+  let stored = $state('');
+
+  const content = (): string => JSON.stringify([name.trim(), steps]);
 
   $effect.pre(() => {
     if (!open) return;
@@ -94,8 +106,16 @@
         if (first) steps = [first];
       }
       error = '';
+      asking = null;
+      stored = content();
     });
   });
+
+  function requestClose(): void {
+    if (saving) return;
+    if (content() === stored) onclose();
+    else asking = 'discard';
+  }
 
   const full = $derived(steps.length >= SEQUENCE_LIMITS.steps);
 
@@ -122,7 +142,7 @@
         ? String(target.id) === step.commandId
         : step.command === target.name && (!step.transport || step.transport === target.transport),
     );
-    return index >= 0 ? String(index) : '';
+    return index >= 0 ? String(index) : step.command || step.commandId ? GONE : '';
   }
 
   function changeDevice(index: number, deviceId: string): void {
@@ -171,7 +191,7 @@
   async function save(andTest: boolean): Promise<void> {
     const trimmed = name.trim();
     if (trimmed === '' || steps.length === 0) {
-      error = t('commands.need_name_and_step');
+      error = t('sequences.need_name_and_step');
       return;
     }
     saving = true;
@@ -185,6 +205,7 @@
       seqId = saved.id;
       name = saved.name;
       steps = saved.steps.map((s) => ({ ...s }));
+      stored = content();
       onsaved(saved);
       if (andTest) {
         await runSequence(http, saved.id);
@@ -201,6 +222,7 @@
   }
 
   async function remove(): Promise<void> {
+    asking = null;
     if (!seqId) return;
     saving = true;
     error = '';
@@ -222,12 +244,12 @@
   {open}
   title={seqId ? t('sequences.edit_title') : t('sequences.new_title')}
   closeLabel={t('actions.close')}
-  {onclose}
+  onclose={requestClose}
 >
   <div class="stack">
     {#if error}<Banner tone="error" message={error} />{/if}
     <TextField
-      label={t('commands.name_label')}
+      label={t('sequences.name_label')}
       placeholder={t('sequences.name_placeholder')}
       maxlength={SEQUENCE_LIMITS.nameMax}
       bind:value={name}
@@ -294,13 +316,13 @@
           {:else}
             <SelectField
               label={t('sequences.step_device_label')}
-              options={deviceOptions}
+              options={deviceOptionsFor(step.deviceId ?? '')}
               value={step.deviceId ?? ''}
               onchange={(value) => changeDevice(index, value)}
             />
             <SelectField
               label={t('commands.step_command_label')}
-              options={commandOptionsFor(step.deviceId ?? '')}
+              options={commandOptionsFor(step)}
               value={targetOf(step)}
               onchange={(value) => retargetCommand(index, value)}
             />
@@ -328,7 +350,7 @@
 
     <div class="row footer">
       {#if seqId}
-        <Button variant="text" loading={saving} onclick={() => void remove()}>
+        <Button variant="text" loading={saving} onclick={() => (asking = 'delete')}>
           {t('commands.remove')}
         </Button>
       {/if}
@@ -339,6 +361,30 @@
     </div>
   </div>
 </Sheet>
+
+<Dialog
+  open={open && asking === 'discard'}
+  destructive
+  title={t('unsaved.title')}
+  message={t('sequences.discard_message')}
+  confirmLabel={t('unsaved.discard')}
+  cancelLabel={t('unsaved.keep_editing')}
+  onconfirm={() => {
+    asking = null;
+    onclose();
+  }}
+  oncancel={() => (asking = null)}
+/>
+<Dialog
+  open={open && asking === 'delete'}
+  destructive
+  title={t('sequences.delete_title', { name: sequence?.name ?? name })}
+  message={t('sequences.delete_message')}
+  confirmLabel={t('actions.delete')}
+  cancelLabel={t('actions.cancel')}
+  onconfirm={() => void remove()}
+  oncancel={() => (asking = null)}
+/>
 
 <style>
   .stack,

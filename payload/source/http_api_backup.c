@@ -179,7 +179,7 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
                 snprintf(g_import_refusal, sizeof(g_import_refusal), "'sequences': %s", why);
                 rc = -1;
             } else {
-                out->text = cJSON_Print(obj);
+                out->text = cJSON_PrintUnformatted(obj); /* as the store saves it */
                 if (out->text && strlen(out->text) >= SEQUENCE_FILE_MAX_BYTES) {
                     free(out->text);
                     out->text = NULL;

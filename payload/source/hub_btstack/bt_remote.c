@@ -1187,6 +1187,8 @@ static void bt_send_binding(bt_input_t *in, const char *btn, const cJSON *btn_ob
             char *body = NULL;
             if (jb) {
                 cJSON_AddStringToObject(jb, "id", seq_id);
+                cJSON_AddStringToObject(jb, "origin", "bt_remote");
+                cJSON_AddStringToObject(jb, "button", btn);
                 body = cJSON_PrintUnformatted(jb);
                 cJSON_Delete(jb);
             }

@@ -101,7 +101,8 @@ def snapshot(hub):
     """The files as data, and the activities as the store holds them: a save writes its normal form
     (a Delay step gets an empty command), which the store already had"""
     snap = {n: json.load(open(os.path.join(hub.data_dir, n))) for n in
-            ("config/devices.json", "remote_slot1_map.json", "bt_remote_map.json", "web_remote_layouts.json")}
+            ("config/devices.json", "remote_slot1_map.json", "bt_remote_map.json", "web_remote_layouts.json",
+             "sequences.json")}
     snap["activities"] = hub.http_get("/api/activities")[1].get("activities")
     return snap
 
@@ -182,8 +183,15 @@ def main():
               "keyboard": {"source": "11:22:33:44:55:66", "targets": {"10": "2", "11": "4"}}}
     layouts = {"layouts": {"device_3": {"grid": [{"deviceId": "3", "command": "Mute"}]},
                            "activity_10": {"grid": [None, {"deviceId": "1", "command": "VolumeUp"}]}}}
+    sequences = {"version": 1, "sequences": [
+        {"id": "seq_1", "name": "Quiet", "steps": [
+            {"type": "command", "deviceId": "3", "command": "PowerOn", "holdMs": 0, "stopOnError": False},
+            {"type": "delay", "delay": 10},
+            {"type": "command", "deviceId": "1", "command": "VolumeUp", "holdMs": 0, "stopOnError": False}]},
+        {"id": "seq_2", "name": "Wait", "steps": [{"type": "delay", "delay": 10}]}]}
     with HubHarness(port=PORT, config_dir=cfg,
-                    extra_data_files={"bt_remote_map.json": bt_map, "web_remote_layouts.json": layouts}) as hub:
+                    extra_data_files={"bt_remote_map.json": bt_map, "web_remote_layouts.json": layouts,
+                                      "sequences.json": sequences}) as hub:
         before = snapshot(hub)
         body = {"sources": ["1", "2", "3"], "name": "Living room"}
 
@@ -200,6 +208,7 @@ def main():
         check(sorted(m["file"] for m in r.get("maps", [])) ==
               ["bt_remote_map.json", "remote_slot1_map.json", "web_remote_layouts.json"], "the maps that would change",
               str(r.get("maps")))
+        check(r.get("sequences") == 1, "the sequence that would change is counted", str(r.get("sequences")))
         check(snapshot(hub) == before, "nothing changed")
         # the number pad of a remote map: its device keeps the names, the keys find commands by name
         slot1 = os.path.join(hub.data_dir, "remote_slot1_map.json")
@@ -298,6 +307,13 @@ def main():
         check(b["keyboard"]["targets"] == {"10": "5", "11": "4"} and old_refs(b) == [], "the Bluetooth map", str(b))
         lay = load(hub, "web_remote_layouts.json")["layouts"]
         check(sorted(lay) == ["activity_10", "device_5"] and old_refs(lay) == [], "the web remote layouts", str(lay))
+
+        seqs = hub.http_get("/api/sequences")[1].get("sequences", [])
+        check(old_refs(seqs) == [] and seqs == load(hub, "sequences.json")["sequences"]
+              and [s.get("command") for s in seqs[0]["steps"]] == ["PowerOn (Soundbar)", None, "VolumeUp"],
+              "the global sequences, the renamed command too", str(seqs))
+        st, r = hub.http_post("/api/sequences", dict(seqs[0], name="Quieter"))
+        check(st == 200, "the moved sequence can be saved", "%s %s" % (st, r))
 
         print("[-] the new device works and is in use")
         st, r = hub.http_post("/api/activity", {"activity": "10", "dry_run": True})

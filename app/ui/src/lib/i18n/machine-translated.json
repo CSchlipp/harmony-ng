@@ -3260,7 +3260,16 @@
     "sequences.run_started",
     "sequences.action_label",
     "sequences.pick_label",
-    "sequences.step_count"
+    "sequences.step_count",
+    "device_users.sequence",
+    "backup_part.sequences",
+    "combine.sequences",
+    "sequences.name_label",
+    "sequences.need_name_and_step",
+    "sequences.delete_title",
+    "sequences.delete_message",
+    "sequences.discard_message",
+    "sequences.pick_one"
   ],
   "es": [
     "b25.typing",
@@ -6524,7 +6533,16 @@
     "sequences.run_started",
     "sequences.action_label",
     "sequences.pick_label",
-    "sequences.step_count"
+    "sequences.step_count",
+    "device_users.sequence",
+    "backup_part.sequences",
+    "combine.sequences",
+    "sequences.name_label",
+    "sequences.need_name_and_step",
+    "sequences.delete_title",
+    "sequences.delete_message",
+    "sequences.discard_message",
+    "sequences.pick_one"
   ],
   "fr": [
     "b25.typing",
@@ -9815,7 +9833,16 @@
     "sequences.run_started",
     "sequences.action_label",
     "sequences.pick_label",
-    "sequences.step_count"
+    "sequences.step_count",
+    "device_users.sequence",
+    "backup_part.sequences",
+    "combine.sequences",
+    "sequences.name_label",
+    "sequences.need_name_and_step",
+    "sequences.delete_title",
+    "sequences.delete_message",
+    "sequences.discard_message",
+    "sequences.pick_one"
   ],
   "it": [
     "b25.typing",
@@ -13079,7 +13106,16 @@
     "sequences.run_started",
     "sequences.action_label",
     "sequences.pick_label",
-    "sequences.step_count"
+    "sequences.step_count",
+    "device_users.sequence",
+    "backup_part.sequences",
+    "combine.sequences",
+    "sequences.name_label",
+    "sequences.need_name_and_step",
+    "sequences.delete_title",
+    "sequences.delete_message",
+    "sequences.discard_message",
+    "sequences.pick_one"
   ],
   "nl": [
     "b25.typing",
@@ -16344,7 +16380,16 @@
     "sequences.run_started",
     "sequences.action_label",
     "sequences.pick_label",
-    "sequences.step_count"
+    "sequences.step_count",
+    "device_users.sequence",
+    "backup_part.sequences",
+    "combine.sequences",
+    "sequences.name_label",
+    "sequences.need_name_and_step",
+    "sequences.delete_title",
+    "sequences.delete_message",
+    "sequences.discard_message",
+    "sequences.pick_one"
   ],
   "nb": [
     "b25.typing",
@@ -19704,7 +19749,16 @@
     "sequences.run_started",
     "sequences.action_label",
     "sequences.pick_label",
-    "sequences.step_count"
+    "sequences.step_count",
+    "device_users.sequence",
+    "backup_part.sequences",
+    "combine.sequences",
+    "sequences.name_label",
+    "sequences.need_name_and_step",
+    "sequences.delete_title",
+    "sequences.delete_message",
+    "sequences.discard_message",
+    "sequences.pick_one"
   ],
   "nn": [
     "b25.typing",
@@ -23064,6 +23118,15 @@
     "sequences.run_started",
     "sequences.action_label",
     "sequences.pick_label",
-    "sequences.step_count"
+    "sequences.step_count",
+    "device_users.sequence",
+    "backup_part.sequences",
+    "combine.sequences",
+    "sequences.name_label",
+    "sequences.need_name_and_step",
+    "sequences.delete_title",
+    "sequences.delete_message",
+    "sequences.discard_message",
+    "sequences.pick_one"
   ]
 }

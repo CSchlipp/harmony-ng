@@ -70,6 +70,7 @@ export function backupTarget(id: BackupTarget): BackupTargetInfo {
 const bundleSections: Readonly<Record<string, SectionKind>> = {
   devices: 'list',
   activities: 'list',
+  sequences: 'object',
   settings: 'object',
   mqtt: 'object',
   network: 'text',

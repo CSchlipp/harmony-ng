@@ -1898,6 +1898,7 @@ paths:
                 powerSteps: 1
                 activities: 2
                 devices: 1
+                sequences: 1
                 maps: [{file: remote_slot1_map.json, changes: 4}]
         '400': {description: Devices that cannot be combined; nothing changed}
         '409': {description: An activity runs, a catalog is applied, or a remote map could not be written; nothing changed}
@@ -3873,7 +3874,7 @@ paths:
         '400':
           description: Validation error (missing device/command, nested macro, >32 steps, bad delay/hold)
         '409':
-          description: Maximum of 64 sequences reached
+          description: Maximum of 64 sequences or 256 KB reached, or the remote maps are being changed
     delete:
       tags:
         - Hardware & IR

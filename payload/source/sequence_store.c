@@ -5,6 +5,7 @@
 #include "remote_slots.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 
 static pthread_mutex_t s_seq_lock = PTHREAD_MUTEX_INITIALIZER;
 static cJSON *s_seq_cache = NULL;
@@ -52,6 +54,11 @@ void sequence_store_invalidate_cache(void) {
     pthread_mutex_unlock(&s_seq_lock);
 }
 
+void sequence_store_file_replaced(void) {
+    sequence_store_invalidate_cache();
+    if (s_change_listener) s_change_listener();
+}
+
 static void set_err(char *buf, size_t sz, const char *msg) {
     if (buf && sz > 0) snprintf(buf, sz, "%s", msg ? msg : "error");
 }
@@ -89,11 +96,26 @@ static cJSON *empty_doc(void) {
     return root;
 }
 
-/* Caller holds s_seq_lock. */
+/* A file that is there but holds no sequence list (cut by a full flash, too large) is moved aside, so
+ * that the next save does not replace it and a person can still repair it. -1: it is still there. */
+static int keep_damaged(const char *path, long size) {
+    char aside[320];
+    snprintf(aside, sizeof(aside), "%s.corrupt-%ld", path, (long)time(NULL));
+    if (rename(path, aside) != 0) {
+        fprintf(stderr, "[!] %s could not be read (%ld bytes) and not be moved aside\n", path, size);
+        return -1;
+    }
+    fprintf(stderr, "[!] %s could not be read (%ld bytes): kept as %s, starting with an empty list\n",
+            path, size, aside);
+    return 0;
+}
+
+/* Caller holds s_seq_lock. NULL when the file cannot be read now: nothing may be saved over it. */
 static cJSON *load_unlocked(void) {
     const char *path = seq_file_path();
     struct stat st;
     int exists = (stat(path, &st) == 0);
+    if (!exists && errno != ENOENT) return NULL;
     if (s_seq_cache) {
         if (!exists && !s_seq_stat_valid) return s_seq_cache;
         if (exists && s_seq_stat_valid &&
@@ -113,36 +135,38 @@ static cJSON *load_unlocked(void) {
     }
 
     if (st.st_size <= 0 || st.st_size > SEQUENCE_FILE_MAX_BYTES) {
+        if (keep_damaged(path, (long)st.st_size) != 0) return NULL;
         s_seq_cache = empty_doc();
-        s_seq_stat = st;
-        s_seq_stat_valid = 1;
         return s_seq_cache;
     }
 
     FILE *f = fopen(path, "r");
-    if (!f) {
-        s_seq_cache = empty_doc();
-        return s_seq_cache;
-    }
+    if (!f) return NULL;
     char *buf = (char *)malloc((size_t)st.st_size + 1);
     if (!buf) {
         fclose(f);
         return NULL;
     }
     size_t n = fread(buf, 1, (size_t)st.st_size, f);
+    int failed = ferror(f);
     buf[n] = '\0';
     fclose(f);
+    if (failed) {
+        free(buf);
+        return NULL;
+    }
 
     cJSON *parsed = cJSON_Parse(buf);
     free(buf);
     if (!parsed || !cJSON_IsObject(parsed) ||
         !cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(parsed, "sequences"))) {
         cJSON_Delete(parsed);
-        parsed = empty_doc();
-    } else {
-        if (!cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(parsed, "version"))) {
-            cJSON_AddNumberToObject(parsed, "version", 1);
-        }
+        if (keep_damaged(path, (long)st.st_size) != 0) return NULL;
+        s_seq_cache = empty_doc();
+        return s_seq_cache;
+    }
+    if (!cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(parsed, "version"))) {
+        cJSON_AddNumberToObject(parsed, "version", 1);
     }
     s_seq_cache = parsed;
     s_seq_stat = st;
@@ -150,14 +174,15 @@ static cJSON *load_unlocked(void) {
     return s_seq_cache;
 }
 
-/* Caller holds s_seq_lock. Writes doc to disk and replaces cache on success. */
+/* Caller holds s_seq_lock. Writes doc to disk and replaces cache on success.
+ * -2: larger than the file may be. */
 static int persist_unlocked(cJSON *doc) {
-    char *txt = cJSON_Print(doc);
+    char *txt = cJSON_PrintUnformatted(doc);
     if (!txt) return -1;
     size_t len = strlen(txt);
     if (len >= SEQUENCE_FILE_MAX_BYTES) {
         free(txt);
-        return -1;
+        return -2;
     }
     const char *path = seq_file_path();
     int rc = atomic_file_write_str(path, txt);
@@ -509,13 +534,13 @@ int sequence_store_save(const cJSON *seq_in, const cJSON *devices_root,
 
     pthread_mutex_lock(&s_seq_lock);
     cJSON *cur = load_unlocked();
-    cJSON *doc = cur ? cJSON_Duplicate(cur, 1) : empty_doc();
+    cJSON *doc = cur ? cJSON_Duplicate(cur, 1) : NULL;
     cJSON *arr = doc ? cJSON_GetObjectItemCaseSensitive(doc, "sequences") : NULL;
     if (!doc || !arr) {
         cJSON_Delete(doc);
         cJSON_Delete(norm);
         pthread_mutex_unlock(&s_seq_lock);
-        set_err(err_buf, err_sz, "out of memory");
+        set_err(err_buf, err_sz, cur ? "out of memory" : "sequences.json could not be read: nothing was saved");
         return -3;
     }
 
@@ -555,12 +580,14 @@ int sequence_store_save(const cJSON *seq_in, const cJSON *devices_root,
     }
     norm = NULL;
 
-    if (persist_unlocked(doc) != 0) {
+    int prc = persist_unlocked(doc);
+    if (prc != 0) {
         cJSON_Delete(doc);
         cJSON_Delete(saved_copy);
         pthread_mutex_unlock(&s_seq_lock);
-        set_err(err_buf, err_sz, "failed to write sequences.json");
-        return -3;
+        set_err(err_buf, err_sz, prc == -2 ? "the sequences take more than 256 KB together: shorten or delete one"
+                                           : "failed to write sequences.json");
+        return prc == -2 ? -2 : -3;
     }
 
     if (out_id && out_id_sz) snprintf(out_id, out_id_sz, "%s", seq_id);
@@ -748,99 +775,105 @@ int sequence_store_backup_shape_ok(const cJSON *root, char *err_buf, size_t err_
             set_err(err_buf, err_sz, "each sequence must be an object");
             return 0;
         }
+        const char *id = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(seq, "id"));
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(seq, "name"));
+        if (!id_chars_ok(id) || !name || !name[0]) {
+            set_err(err_buf, err_sz, "each sequence needs an id ([a-zA-Z0-9_-]{1,63}) and a name");
+            return 0;
+        }
+        for (const cJSON *other = arr->child; other != seq; other = other->next) {
+            const char *oid = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(other, "id"));
+            if (oid && strcmp(oid, id) == 0) {
+                set_err(err_buf, err_sz, "two sequences have the same id");
+                return 0;
+            }
+        }
         const cJSON *steps = cJSON_GetObjectItemCaseSensitive(seq, "steps");
-        if (!cJSON_IsArray(steps) || cJSON_GetArraySize(steps) > SEQUENCE_MAX_STEPS) {
-            set_err(err_buf, err_sz, "sequence steps must be an array of at most 32 items");
+        int n = cJSON_IsArray(steps) ? cJSON_GetArraySize(steps) : 0;
+        if (n < 1 || n > SEQUENCE_MAX_STEPS) {
+            set_err(err_buf, err_sz, "sequence steps must be an array of 1 to 32 items");
+            return 0;
+        }
+        hw_macro_step_t parsed[SEQUENCE_MAX_STEPS];
+        if (sequence_store_parse_steps(seq, parsed, SEQUENCE_MAX_STEPS) != n) {
+            set_err(err_buf, err_sz, "a sequence step is neither a wait nor a device command");
             return 0;
         }
     }
     return 1;
 }
 
-static int clean_stage_seq_ref(cJSON *obj, const char *seq_id) {
-    if (!cJSON_IsObject(obj)) return 0;
-    int removed = 0;
-    const cJSON *js = cJSON_GetObjectItemCaseSensitive(obj, "sequenceId");
-    if (cJSON_IsString(js) && js->valuestring && strcmp(js->valuestring, seq_id) == 0) {
-        cJSON_DeleteItemFromObjectCaseSensitive(obj, "sequenceId");
-        cJSON_DeleteItemFromObjectCaseSensitive(obj, "action");
-        cJSON_DeleteItemFromObjectCaseSensitive(obj, "type");
-        removed++;
+/* A screen button or favorite that does nothing any more: only its label and icon are left */
+static int button_is_dead(const cJSON *btn) {
+    static const char *const does[] = { "action", "type", "command", "commandId", "sequenceId", "longPress", "doublePress" };
+    for (size_t i = 0; i < sizeof(does) / sizeof(does[0]); i++) {
+        if (cJSON_GetObjectItemCaseSensitive(btn, does[i])) return 0;
     }
-    return removed;
+    return 1;
 }
 
-static int clean_binding_obj(cJSON *binding, const char *seq_id) {
-    if (!cJSON_IsObject(binding)) return 0;
+/* Every binding of the sequence under node, wherever the map keeps it (older maps have no
+ * "activities" object): unbound, and gone altogether when it is a button, a long or a double press */
+static int clean_node(cJSON *node, const char *seq_id) {
     int removed = 0;
-    removed += clean_stage_seq_ref(binding, seq_id);
-    const char *stages[] = { "longPress", "doublePress", NULL };
-    for (int i = 0; stages[i]; i++) {
-        cJSON *sub = cJSON_GetObjectItemCaseSensitive(binding, stages[i]);
-        if (clean_stage_seq_ref(sub, seq_id) > 0) {
+    if (cJSON_IsObject(node)) {
+        const char *ref = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(node, "sequenceId"));
+        if (ref && strcmp(ref, seq_id) == 0) {
+            cJSON_DeleteItemFromObjectCaseSensitive(node, "sequenceId");
+            cJSON_DeleteItemFromObjectCaseSensitive(node, "action");
+            cJSON_DeleteItemFromObjectCaseSensitive(node, "type");
             removed++;
-            if (cJSON_GetArraySize(sub) == 0) {
-                cJSON_DeleteItemFromObjectCaseSensitive(binding, stages[i]);
-            }
         }
+    }
+    for (cJSON *c = node->child, *next; c; c = next) {
+        next = c->next;
+        if (!cJSON_IsObject(c) && !cJSON_IsArray(c)) continue;
+        int n = clean_node(c, seq_id);
+        removed += n;
+        if (!n || !cJSON_IsObject(c)) continue;
+        int stage = c->string && (strcmp(c->string, "longPress") == 0 || strcmp(c->string, "doublePress") == 0);
+        if (stage ? !c->child : cJSON_IsArray(node) && button_is_dead(c))
+            cJSON_Delete(cJSON_DetachItemViaPointer(node, c));
     }
     return removed;
 }
 
 static int clean_map_file(const char *path, const char *seq_id) {
-    struct stat st;
-    if (stat(path, &st) != 0 || st.st_size <= 0 || st.st_size > 512 * 1024) return 0;
-    FILE *f = fopen(path, "r");
-    if (!f) return 0;
-    char *buf = (char *)malloc((size_t)st.st_size + 1);
-    if (!buf) {
+    /* The map editors save a whole file with no lock: one saved meanwhile is read again */
+    for (int attempt = 0; attempt < 3; attempt++) {
+        struct stat st, now;
+        if (stat(path, &st) != 0 || st.st_size <= 0 || st.st_size > 512 * 1024) return 0;
+        FILE *f = fopen(path, "r");
+        if (!f) return 0;
+        char *buf = (char *)malloc((size_t)st.st_size + 1);
+        if (!buf) {
+            fclose(f);
+            return 0;
+        }
+        size_t n = fread(buf, 1, (size_t)st.st_size, f);
+        buf[n] = '\0';
         fclose(f);
-        return 0;
-    }
-    size_t n = fread(buf, 1, (size_t)st.st_size, f);
-    buf[n] = '\0';
-    fclose(f);
 
-    cJSON *map = cJSON_Parse(buf);
-    free(buf);
-    if (!map || !cJSON_IsObject(map)) {
+        cJSON *map = cJSON_Parse(buf);
+        free(buf);
+        int removed = cJSON_IsObject(map) ? clean_node(map, seq_id) : 0;
+        char *out = removed > 0 ? cJSON_PrintUnformatted(map) : NULL;
         cJSON_Delete(map);
-        return 0;
-    }
-
-    int removed = 0;
-    const char *sections[] = { "activities", "devices", "layers", NULL };
-    for (int s = 0; sections[s]; s++) {
-        cJSON *sec = cJSON_GetObjectItemCaseSensitive(map, sections[s]);
-        if (!cJSON_IsObject(sec)) continue;
-        cJSON *page;
-        cJSON_ArrayForEach(page, sec) {
-            if (!cJSON_IsObject(page)) continue;
-            cJSON *entry;
-            cJSON_ArrayForEach(entry, page) {
-                if (cJSON_IsArray(entry) && entry->string &&
-                    (strcmp(entry->string, "screen_buttons") == 0 ||
-                     strcmp(entry->string, "favorites") == 0)) {
-                    cJSON *btn;
-                    cJSON_ArrayForEach(btn, entry) {
-                        removed += clean_binding_obj(btn, seq_id);
-                    }
-                } else if (cJSON_IsObject(entry)) {
-                    removed += clean_binding_obj(entry, seq_id);
-                }
-            }
-        }
-    }
-
-    if (removed > 0) {
-        char *out = cJSON_PrintUnformatted(map);
-        if (out) {
-            atomic_file_write_str(path, out);
+        if (!out) return 0;
+        if (stat(path, &now) != 0 || now.st_mtime != st.st_mtime || now.st_size != st.st_size ||
+            now.st_ino != st.st_ino) {
             free(out);
+            continue;
         }
+        int rc = atomic_file_write_str(path, out);
+        free(out);
+        if (rc != 0) {
+            printf("[-] Could not remove sequence %s from %s\n", seq_id, path);
+            return 0;
+        }
+        return removed;
     }
-    cJSON_Delete(map);
-    return removed;
+    return 0;
 }
 
 int sequence_store_clean_map_refs(const char *seq_id, const char *harmony_dir) {

@@ -108,6 +108,7 @@ The number is the section of API.md.
 | 5.3 Button press, MQTT | `test_mqtt_device_command.py`, `test_route_alias_role.py` | asserted | |
 | 5.4 Raw infrared | `test_ir_raw.py` | asserted | |
 | 5.5 Capture mode | `test_ir_capture_mode_race.c`, `test_ir_rx_wait_cpu.c`, `test_ws_events.py` | asserted | |
+| 5.6 Global sequences | `test_global_sequences.c`, `test_global_sequences_api.py`, `test_ha_transport_review.py`, `test_activity_keys_ha.py`, `test_rf_keymap_long_double.c`, `test_device_combine_hub.py` | asserted | the Bluetooth remote's own dispatch is not |
 | 6.1 Bluetooth status | `test_ws_events.py`, `test_device_state_hub.py` | asserted | |
 | 6.2, 6.2a Host pairing, PIN | `test_bt_pairing_pin_api.py`, `test_bt_ps3_pin.c`, `test_bt_hub_btstack.c` | asserted | |
 | 6.2b Classic HID remote as an input | `test_bt_classic_input.c`, `test_plugin_device_save.py`, `test_route_alias_role.py` | asserted | |

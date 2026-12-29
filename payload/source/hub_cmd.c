@@ -747,7 +747,12 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
             r = key_refusal(req, action, 400, "bad_request", "missing sequenceId");
             sent = 0;
         } else {
+            /* its Home Assistant steps follow the client's route, as send_command's do (12.1) */
+            ha_send_ctx_t hctx;
+            cmd_ctx_init(&hctx, req, origin);
+            ha_send_ctx_t *hprev = ha_ctx_push(&hctx);
             int rc = sequence_store_run(seq_id, err, sizeof(err));
+            ha_ctx_pop(hprev);
             if (rc == 0) {
                 r = ack_with(req, action, 200, keyrep);
             } else {

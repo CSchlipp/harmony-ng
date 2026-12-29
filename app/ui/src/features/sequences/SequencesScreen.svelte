@@ -137,10 +137,11 @@
           onclick={canEdit ? () => openEdit(seq) : undefined}
           chevron={canEdit}
         >
-          {#snippet trailing()}
+          {#snippet trailing(titleId)}
             <Button
               size="small"
               variant="tonal"
+              context={titleId}
               onclick={(event: MouseEvent) => {
                 event.stopPropagation();
                 void run(seq);
