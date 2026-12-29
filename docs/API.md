@@ -3924,10 +3924,39 @@ in `payload/source/hub_key_channel.h`.
   }
   ```
   The body must be JSON. `pulseMs` and `topic`, fields of the old layer, are accepted and ignored.
-- **Response `200 OK`**: `{"ok": true, "button": "VolumeUp"}` (the MQTT pulse topics of the old
+  An optional `sequenceId` runs the matching global sequence from `/data/harmony/sequences.json`
+  on `press`, `tap`, or empty `action` (returning `404` if not found, `400` if invalid, `409` if
+  the sequence runner queue is full).
+- **Response `200 OK`**: `{"ok": true, "button": "VolumeUp"}` (plus `sequenceId` when run; the MQTT pulse topics of the old
   layer are gone, see 8.1).
 - **Error `400`**: `{"ok": false, "error": "Missing command parameter"}` without `button` and
   `command`.
+
+### 5.4 Global Multi-Device Sequences (`/api/sequences`)
+Reusable multi-device command chains stored atomically in `/data/harmony/sequences.json` (max 64
+sequences, max 32 steps each, no nesting of macros or sequences). Backups include this file as
+section `sequences`, and deleting a device referenced by any sequence returns `409` naming the
+sequence in `users`. Remote button-map bindings (hard keys, display keys, favorites, long/double
+press) can reference a sequence via `"sequenceId": "<id>"` (optional `"action": "sequence"`) with
+no RF protocol change; `hub_rf` forwards `sequenceId` over the local key channel and `hub_daemon`
+runs it through `hw_macro`.
+
+- **`GET /api/sequences`** (optional `?id=<id>`, user role allowed):
+  Returns `{"ok": true, "version": 1, "sequences": [...]}` or `{"ok": true, "sequence": {...}}`
+  (`404` if `?id=` is not found).
+- **`POST /api/sequences`** (admin only):
+  Creates or updates a sequence. Body: `{"id"?: string, "name": string, "steps": [...]}` where each
+  step is either `{"type": "delay", "delay": 0..60000}` or
+  `{"type": "command", "deviceId": string, "command": string, "commandId"?: string, "transport"?: string, "plugin"?: string, "holdMs"?: 0..10000, "stopOnError"?: bool}`.
+  Returns `{"ok": true, "id": "...", "sequence": {...}}`, `400` on validation errors (including
+  nested macros or missing device/command), or `409` when 64 sequences already exist.
+- **`DELETE /api/sequences?id=<id>`** or **`POST /api/sequences/delete`** (admin only):
+  Deletes a sequence and cleans dangling `sequenceId` references from remote key maps.
+  Returns `{"ok": true, "id": "...", "removedBindings": N}` or `404`.
+- **`POST /api/sequences/run`** (user role allowed):
+  Body: `{"id": "<id>"}`. Starts the sequence asynchronously via `hw_macro_start_global()`.
+  Returns `{"ok": true, "id": "..."}`, `404` if not found, `400` if empty/invalid, or `409` if
+  the macro runner queue is full.
 
 ---
 

@@ -107,6 +107,7 @@ export interface ActivityProgressEvent extends HubEventEnvelope {
 export const CONFIG_FILE_NAMES = [
   'devices',
   'activities',
+  'sequences',
   'settings',
   'remote_map',
   'remote_layouts',
@@ -824,6 +825,30 @@ export interface MacroStep {
   stopOnError?: boolean;
 }
 
+export interface GlobalSequenceStep {
+  type?: 'command' | 'delay';
+  deviceId?: string;
+  command?: string;
+  commandId?: string;
+  transport?: string;
+  plugin?: string;
+  delay?: number;
+  holdMs?: number;
+  stopOnError?: boolean;
+}
+
+export interface GlobalSequence {
+  id: string;
+  name: string;
+  steps: GlobalSequenceStep[];
+}
+
+export interface SequencesResponse {
+  ok?: boolean;
+  version?: number;
+  sequences?: GlobalSequence[];
+}
+
 export interface RemoteBindingAction {
   type?: string;
   action?: string;
@@ -833,6 +858,7 @@ export interface RemoteBindingAction {
   commandId?: string;
   transport?: string;
   plugin?: string;
+  sequenceId?: string;
   activityId?: string;
   targetActivity?: string;
   minutes?: number;

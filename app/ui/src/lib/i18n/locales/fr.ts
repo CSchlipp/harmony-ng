@@ -4152,6 +4152,29 @@ const fr: Catalog = {
     hub_unreachable: 'Hub injoignable',
     hub_sign_in: 'Connexion requise sur ce Hub',
   },
+  sequences: {
+    title: "Séquences globales",
+    link_subtitle: "Chaînes de commandes multi-appareils réutilisables pour les touches",
+    intro: "Créez des séquences réutilisables envoyant des commandes à tout appareil avec des pauses.",
+    empty: "Aucune séquence globale pour le moment.",
+    new_title: "Nouvelle séquence",
+    edit_title: "Modifier la séquence",
+    name_placeholder: "Lumières soirée film",
+    steps_hint: "Jusqu'à 32 commandes ou pauses (0 à 60000 ms). Les macros ne peuvent pas être imbriquées.",
+    step_device_label: "Appareil",
+    stop_on_error: "Arrêter si cette étape échoue",
+    no_commands: "Aucun appareil n'a de commande exécutable.",
+    saved: "Séquence enregistrée.",
+    deleted: "Séquence supprimée.",
+    run: "Exécuter",
+    run_started: "Séquence lancée.",
+    action_label: "Séquence globale",
+    pick_label: "Séquence",
+    step_count: {
+      one: "{count} étape",
+      other: "{count} étapes",
+    },
+  },
 };
 
 export default fr;

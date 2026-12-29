@@ -4137,6 +4137,29 @@ const nl: Catalog = {
     hub_unreachable: 'Hub onbereikbaar',
     hub_sign_in: 'Aanmelden vereist op deze Hub',
   },
+  sequences: {
+    title: "Globale reeksen",
+    link_subtitle: "Herbruikbare opdrachtenreeksen over meerdere apparaten",
+    intro: "Maak herbruikbare reeksen die opdrachten naar elk apparaat sturen met pauzes.",
+    empty: "Nog geen globale reeksen.",
+    new_title: "Nieuwe reeks",
+    edit_title: "Reeks bewerken",
+    name_placeholder: "Filmavond verlichting",
+    steps_hint: "Maximaal 32 opdrachten of pauzes (0 tot 60000 ms). Macro’s mogen niet genest worden.",
+    step_device_label: "Apparaat",
+    stop_on_error: "Stoppen als deze stap mislukt",
+    no_commands: "Geen apparaten hebben uitvoerbare opdrachten.",
+    saved: "Reeks opgeslagen.",
+    deleted: "Reeks verwijderd.",
+    run: "Uitvoeren",
+    run_started: "Reeks gestart.",
+    action_label: "Globale reeks",
+    pick_label: "Reeks",
+    step_count: {
+      one: "{count} stap",
+      other: "{count} stappen",
+    },
+  },
 };
 
 export default nl;

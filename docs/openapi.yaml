@@ -3826,6 +3826,7 @@ paths:
                 device: {type: string, description: "Ignored"}
                 button: {type: string, description: "Physical key name (hub_rf). When present, command is the device command the key was mapped to."}
                 command: {type: string}
+                sequenceId: {type: string, description: "Optional global sequence id to run on press, tap, or omitted action"}
                 source: {type: string, description: "Copied into the event; api when left out"}
                 action: {type: string, enum: [press, hold, release], description: "press and release give a button event on the WebSocket; hold repeats do not"}
                 topic: {type: string, description: "Ignored (kept for old clients)"}
@@ -3843,7 +3844,76 @@ paths:
                 ok: true
                 button: VolumeUp
         '400':
-          description: Neither button nor command given (Missing command parameter)
+          description: Neither button nor command given (Missing command parameter), or invalid sequence
+        '404':
+          description: sequenceId not found
+
+  /api/sequences:
+    get:
+      tags:
+        - Hardware & IR
+      summary: List global multi-device sequences or fetch one by id
+      parameters:
+        - name: id
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200':
+          description: Sequence list or single sequence
+        '404':
+          description: Sequence not found
+    post:
+      tags:
+        - Hardware & IR
+      summary: Create or update a global multi-device sequence (admin only)
+      responses:
+        '200':
+          description: Sequence saved
+        '400':
+          description: Validation error (missing device/command, nested macro, >32 steps, bad delay/hold)
+        '409':
+          description: Maximum of 64 sequences reached
+    delete:
+      tags:
+        - Hardware & IR
+      summary: Delete a global sequence and clean dangling remote map bindings (admin only)
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Sequence deleted
+        '404':
+          description: Sequence not found
+
+  /api/sequences/delete:
+    post:
+      tags:
+        - Hardware & IR
+      summary: Delete a global sequence by JSON body id (admin only)
+      responses:
+        '200':
+          description: Sequence deleted
+        '404':
+          description: Sequence not found
+
+  /api/sequences/run:
+    post:
+      tags:
+        - Hardware & IR
+      summary: Run a global multi-device sequence
+      responses:
+        '200':
+          description: Sequence started
+        '400':
+          description: Missing id or unrunnable sequence
+        '404':
+          description: Sequence not found
+        '409':
+          description: Runner queue full
 
   /api/bt-mouse:
     post:

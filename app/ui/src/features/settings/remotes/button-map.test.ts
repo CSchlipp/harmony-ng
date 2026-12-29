@@ -511,4 +511,20 @@ describe('emptyButtonMap', () => {
     expect(formFor({}, 'short', [lamp], []).commandIndex).toBe('1');
     expect(formFor({}, 'short', [{ ...lamp, commands: [] }], []).commandIndex).toBe('');
   });
+
+  it('summarizes, parses, and builds global sequence bindings', () => {
+    const seqs = [{ id: 'seq_1', name: 'Movie Lights', steps: [{ type: 'delay' as const, delay: 100 }] }];
+    const binding = { type: 'sequence', action: 'sequence', sequenceId: 'seq_1' };
+    expect(summarizeBinding(binding, { activities, devices, sequences: seqs })).toBe(
+      'Global sequence: Movie Lights',
+    );
+    const form = formFor(binding, 'short', devices, activities);
+    expect(form.action).toBe('sequence');
+    expect(form.sequenceId).toBe('seq_1');
+    expect(buildAction(form, { devices, existing: null })).toEqual({
+      type: 'sequence',
+      action: 'sequence',
+      sequenceId: 'seq_1',
+    });
+  });
 });

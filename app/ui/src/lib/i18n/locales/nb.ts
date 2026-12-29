@@ -4082,6 +4082,29 @@ const nb: Catalog = {
     hub_unreachable: 'Huben kan ikke nås',
     hub_sign_in: 'Innlogging kreves på denne huben',
   },
+  sequences: {
+    title: "Globale sekvenser",
+    link_subtitle: "Gjenbrukbare kommandokjeder på tvers av enheter",
+    intro: "Lag gjenbrukbare sekvenser som sender kommandoer til valgfri enhet med pauser.",
+    empty: "Ingen globale sekvenser ennå.",
+    new_title: "Ny sekvens",
+    edit_title: "Rediger sekvens",
+    name_placeholder: "Filmkveld lys",
+    steps_hint: "Opptil 32 kommandoer eller pauser (0 til 60000 ms). Makroer kan ikke nøstes.",
+    step_device_label: "Enhet",
+    stop_on_error: "Stopp hvis dette steget feiler",
+    no_commands: "Ingen enheter har kjørbare kommandoer.",
+    saved: "Sekvens lagret.",
+    deleted: "Sekvens slettet.",
+    run: "Kjør",
+    run_started: "Sekvens startet.",
+    action_label: "Global sekvens",
+    pick_label: "Sekvens",
+    step_count: {
+      one: "{count} steg",
+      other: "{count} steg",
+    },
+  },
 };
 
 export default nb;

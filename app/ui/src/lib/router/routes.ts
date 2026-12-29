@@ -148,6 +148,15 @@ const subPageRoutes: readonly AppRoute[] = [
     load: () => import('../../features/activities/ActivityEditorScreen.svelte'),
   },
   {
+    name: 'sequences',
+    pattern: '/sequences',
+    tab: 'activities',
+    titleKey: 'sequences.title',
+    subPage: true,
+    parent: '/activities',
+    load: () => import('../../features/sequences/SequencesScreen.svelte'),
+  },
+  {
     // Before the device's route, whose `:id` would take `new`.
     name: 'device-new',
     pattern: '/devices/new',

@@ -156,7 +156,8 @@ typedef enum {
     RF_KEY_ACTIVITY_STOP,  /* stop the running activity */
     RF_KEY_HELP,           /* Help for the running activity */
     RF_KEY_SLEEP_TIMER,    /* set the sleep timer to sleep_minutes, 0 cancels it */
-    RF_KEY_LAYER           /* a layer_toggle turned the slot's layer over and had nothing to send */
+    RF_KEY_LAYER,          /* a layer_toggle turned the slot's layer over and had nothing to send */
+    RF_KEY_SEQUENCE        /* run global sequence sequence_id from /data/harmony/sequences.json */
 } rf_key_kind_t;
 /* hub_rf runs none of them but the layer: the caller (hub_daemon, which asked over its API port
  * and may be waiting on its main loop) runs what the binding asks for, so its answer is the
@@ -167,6 +168,7 @@ typedef struct {
     char dev[64], cmd[64], cmd_id[32], tr[16], plug[64];
     char value[RF_VALUE_MAX]; /* the binding's fixed value (JSON text), "" for none */
     char activity[64];
+    char sequence_id[64];
     int sleep_minutes;
     int switching; /* RF_KEY_NONE from a bound layer key: an activity switch is under way, so
                       the layer did not turn (RF_API_OK, not RF_API_UNBOUND) */
@@ -190,7 +192,7 @@ void rf_keymap_on_long_press(rf_long_press_cb_t cb);
 
 /* "ok", "invalid_slot", "bad_request", "no_map", "no_activity", "unbound", "unknown_favorite" */
 const char *rf_api_reason_str(rf_api_reason_t r);
-/* "command", "activity_start", "activity_stop", "help", "sleep_timer", "layer", "none" */
+/* "command", "activity_start", "activity_stop", "help", "sleep_timer", "layer", "sequence", "none" */
 const char *rf_key_kind_str(rf_key_kind_t k);
 /* A key of slot: button a key name (letters, digits, '_' and '-', under 64 bytes), action "tap",
  * "press", "hold" or "release". Shares the slot's held-key state with its remote: a hold or a

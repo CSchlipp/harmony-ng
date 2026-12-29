@@ -28,6 +28,7 @@
 #include "ha_bridge.h"
 #include "ha_command.h"
 #include "http_api_remotes.h"
+#include "sequence_store.h"
 #include "sleep_timer.h"
 #include <pthread.h>
 
@@ -680,6 +681,7 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
         key_copy(keyrep, res, "deviceId");
         key_copy(keyrep, res, "command");
         key_copy(keyrep, res, "activity");
+        key_copy(keyrep, res, "sequenceId");
         key_copy(keyrep, res, "minutes");
     }
     cJSON *r = NULL;
@@ -738,6 +740,22 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
         r = ack_with(req, action, code, st);
         cJSON_Delete(st);
         sent = code == 200;
+    } else if (kind && strcmp(kind, "sequence") == 0) {
+        const char *seq_id = json_str(res, "sequenceId", NULL, NULL);
+        char err[160] = {0};
+        if (!seq_id || !seq_id[0]) {
+            r = key_refusal(req, action, 400, "bad_request", "missing sequenceId");
+            sent = 0;
+        } else {
+            int rc = sequence_store_run(seq_id, err, sizeof(err));
+            if (rc == 0) {
+                r = ack_with(req, action, 200, keyrep);
+            } else {
+                int code = (rc == -1) ? 404 : (rc == -2) ? 400 : 409;
+                r = key_refusal(req, action, code, rc == -1 ? "not_found" : "sequence_error", err[0] ? err : "failed to run sequence");
+                sent = 0;
+            }
+        }
     } else {
         /* a layer turned, a hold or release with nothing held, or a layer key during an activity
          * switch (kind none: bound, but nothing turned yet) */
