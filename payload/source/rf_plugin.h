@@ -44,8 +44,9 @@ int rf_plugin_status_json(char *buf, size_t len);
  * RF_PLUGIN_ERR_*) when it answered, -1 when it did not. */
 int rf_plugin_ctrl(int slot, uint8_t op, uint8_t arg, const char *id, uint8_t *status);
 /* Opens an app on slot's remote in the background, for a key of that remote; another app that runs
- * there is closed first. False when nothing was started: the remote runs no apps, a package is on
- * its way to a remote, or the last such request of the slot is not done. */
+ * there is closed first, if the remote lists the wanted one. While one is being opened, the app
+ * asked for last comes after it, or in its place while it waits. False when nothing was started:
+ * the remote runs no apps, or a package is on its way to a remote. */
 bool rf_plugin_open_app(uint8_t slot, const char *id);
 /* Asks the remote for its plugins and waits up to timeout_ms for the whole list. Returns the
  * count (0..max) or -1 when no complete list came. */

@@ -1911,6 +1911,46 @@ describe('RemoteButtonsScreen', () => {
     expect(posts).toEqual([]);
   });
 
+  it('keeps the app of a key when no app is left on the remote', async () => {
+    const red = { action: 'open_app', app: 'doom' };
+    setup({ installed: [], opensApps, map: { activities: { '-1': { Red: red } } } });
+    await ready();
+    await userEvent.click(key('Red'));
+    const editor = await screen.findByRole('dialog');
+    expect(within(editor).getByLabelText('Action type')).toHaveValue('open_app');
+    const app = within(editor).getByRole('combobox', { name: 'App' });
+    expect(app).toHaveValue('doom');
+    expect(optionsOf(app)).toEqual(['doom (not on this remote)']);
+  });
+
+  it('names the app of a key by its name, also in place of which a key does nothing', async () => {
+    const red = { action: 'open_app', app: 'roon' };
+    setup({ installed: onRemote, opensApps, map: { activities: { '-1': { Red: red } } } });
+    await ready();
+    expect(key('Red')).toHaveAccessibleName('Red: Open an app: Roon (Set here)');
+    await pickActivity('Watch TV');
+    expect(key('Red')).toHaveAccessibleName('Red: Open an app: Roon (Inherited)');
+    await userEvent.click(key('Red'));
+    expect(typesOf(await screen.findByRole('dialog'))).toContain(
+      'Nothing (instead of Open an app: Roon)',
+    );
+  });
+
+  it('offers no app for a held screen button', async () => {
+    const lights = { ...ampMute, label: 'Lights' };
+    setup({
+      installed: onRemote,
+      opensApps,
+      activity: '100',
+      map: { activities: { '100': { screen_buttons: [lights] } } },
+    });
+    await ready();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Lights' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Long and double press' }));
+    const editor = await screen.findByRole('dialog', { name: /Lights/ });
+    expect(typesOf(editor)).not.toContain('Open an app');
+  });
+
   it('says that the app of an activity is not on the remote', async () => {
     setup({ installed: [], map: { activities: { '-1': {}, '100': { startApp: 'roon' } } } });
     await ready();

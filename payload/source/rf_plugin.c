@@ -412,36 +412,69 @@ int rf_plugin_ctrl(int slot, uint8_t op, uint8_t arg, const char *id, uint8_t *s
 #define OPEN_APP_WAIT_MS 4000
 #define OPEN_APP_RETRY_MS 150
 
+/* Per slot: the app the worker is opening, and the one a later press asked for */
 typedef struct {
-    uint8_t slot;
-    char id[RF_PLUGIN_ID_MAX + 1];
+    bool runs; /* the worker */
+    char now[RF_PLUGIN_ID_MAX + 1];
+    char next[RF_PLUGIN_ID_MAX + 1];
 } open_app_t;
 
 static pthread_mutex_t s_open_lock = PTHREAD_MUTEX_INITIALIZER;
-static bool s_opening[MAX_PAIRED_REMOTES];
+static open_app_t s_open[MAX_PAIRED_REMOTES];
 
-static void open_app_done(uint8_t slot) {
+/* Moves on to the app asked for last; false when there is none, and the worker ends */
+static bool open_app_take(uint8_t slot, char *id, size_t id_sz) {
+    open_app_t *o = &s_open[slot - 1];
     pthread_mutex_lock(&s_open_lock);
-    s_opening[slot - 1] = false;
+    memcpy(o->now, o->next, sizeof(o->now));
+    o->next[0] = '\0';
+    o->runs = o->now[0] != '\0';
+    snprintf(id, id_sz, "%s", o->now);
     pthread_mutex_unlock(&s_open_lock);
+    return id[0] != '\0';
 }
 
-static void *open_app_worker(void *arg) {
-    open_app_t a = *(open_app_t *)arg;
-    free(arg);
-    uint64_t until = get_monotonic_ms() + OPEN_APP_WAIT_MS;
+static bool open_app_replaced(uint8_t slot) {
+    pthread_mutex_lock(&s_open_lock);
+    bool replaced = s_open[slot - 1].next[0] != '\0';
+    pthread_mutex_unlock(&s_open_lock);
+    return replaced;
+}
+
+static bool app_on_remote(uint8_t slot, const char *id) {
+    rf_plugin_entry_t e[RF_PLUGIN_LIST_MAX];
+    int n = rf_plugin_list(slot, e, RF_PLUGIN_LIST_MAX, 3000);
+    for (int i = 0; i < n; i++)
+        if (e[i].type == RF_PLUGIN_TYPE_APP && strcmp(e[i].id, id) == 0) return true;
+    return false;
+}
+
+static void open_app(uint8_t slot, const char *id) {
+    uint64_t until = 0;
     bool stopped = false;
     uint8_t st = 0;
     int rc;
-    while ((rc = rf_plugin_ctrl(a.slot, RF_PLUGIN_OP_LAUNCH, RF_PLUGIN_ENTRY_APPS, a.id, &st)) == 0 &&
-           st == RF_PLUGIN_ERR_BUSY && g_running && get_monotonic_ms() < until) {
-        if (!stopped) stopped = rf_plugin_ctrl(a.slot, RF_PLUGIN_OP_STOP, 0, NULL, NULL) == 0;
+    while ((rc = rf_plugin_ctrl(slot, RF_PLUGIN_OP_LAUNCH, RF_PLUGIN_ENTRY_APPS, id, &st)) == 0 &&
+           st == RF_PLUGIN_ERR_BUSY && g_running && (!until || get_monotonic_ms() < until)) {
+        /* a remote with an app open says BUSY for an app it does not have, too */
+        if (!until && !app_on_remote(slot, id)) {
+            printf("[-] App %s not opened by a key: slot %d does not list it, the open app stays\n", id, slot);
+            return;
+        }
+        if (open_app_replaced(slot)) return;
+        if (!until) until = get_monotonic_ms() + OPEN_APP_WAIT_MS;
+        if (!stopped) stopped = rf_plugin_ctrl(slot, RF_PLUGIN_OP_STOP, 0, NULL, NULL) == 0;
         usleep(OPEN_APP_RETRY_MS * 1000);
     }
-    if (rc != 0) printf("[-] App %s not opened by a key: slot %d does not answer\n", a.id, a.slot);
-    else if (st) printf("[-] App %s not opened by a key on slot %d: error 0x%02X\n", a.id, a.slot, st);
-    else printf("[+] App %s opened by a key on slot %d\n", a.id, a.slot);
-    open_app_done(a.slot);
+    if (rc != 0) printf("[-] App %s not opened by a key: slot %d does not answer\n", id, slot);
+    else if (st) printf("[-] App %s not opened by a key on slot %d: error 0x%02X\n", id, slot, st);
+    else printf("[+] App %s opened by a key on slot %d\n", id, slot);
+}
+
+static void *open_app_worker(void *arg) {
+    uint8_t slot = (uint8_t)(uintptr_t)arg;
+    char id[RF_PLUGIN_ID_MAX + 1];
+    while (open_app_take(slot, id, sizeof(id))) open_app(slot, id);
     return NULL;
 }
 
@@ -451,28 +484,26 @@ bool rf_plugin_open_app(uint8_t slot, const char *id) {
         printf("[*] App %s not opened by a key: slot %d runs no apps, or a package transfer runs\n", id, slot);
         return false;
     }
+    open_app_t *o = &s_open[slot - 1];
     pthread_mutex_lock(&s_open_lock);
-    bool busy = s_opening[slot - 1];
-    s_opening[slot - 1] = true;
+    bool runs = o->runs;
+    o->runs = true;
+    /* the app being opened is asked for again: nothing comes after it */
+    snprintf(o->next, sizeof(o->next), "%s", strcmp(o->now, id) == 0 ? "" : id);
     pthread_mutex_unlock(&s_open_lock);
-    if (busy) return false;
-    open_app_t *a = calloc(1, sizeof(*a));
+    if (runs) return true;
     pthread_t th;
-    if (a) {
-        a->slot = slot;
-        snprintf(a->id, sizeof(a->id), "%s", id);
-    }
-    if (!a || rf_create_thread(&th, 64 * 1024, open_app_worker, a) != 0) {
-        free(a);
-        open_app_done(slot);
+    if (rf_create_thread(&th, 64 * 1024, open_app_worker, (void *)(uintptr_t)slot) != 0) {
+        pthread_mutex_lock(&s_open_lock);
+        memset(o, 0, sizeof(*o));
+        pthread_mutex_unlock(&s_open_lock);
         return false;
     }
     pthread_detach(th);
     return true;
 }
 
-int rf_plugin_list(int slot, rf_plugin_entry_t *out, int max, int timeout_ms) {
-    if (slot < 1 || slot > MAX_PAIRED_REMOTES) return -1;
+static int collect_list(int slot, rf_plugin_entry_t *out, int max, int timeout_ms) {
     pthread_mutex_lock(&s_list_lock);
     s_list.slot = slot;
     s_list.done = false;
@@ -501,6 +532,16 @@ int rf_plugin_list(int slot, rf_plugin_entry_t *out, int max, int timeout_ms) {
     }
     s_list.slot = 0;
     pthread_mutex_unlock(&s_list_lock);
+    return n;
+}
+
+int rf_plugin_list(int slot, rf_plugin_entry_t *out, int max, int timeout_ms) {
+    if (slot < 1 || slot > MAX_PAIRED_REMOTES) return -1;
+    /* the web server and a key can ask at the same time: s_list holds one slot's answer */
+    static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&one);
+    int n = collect_list(slot, out, max, timeout_ms);
+    pthread_mutex_unlock(&one);
     return n;
 }
 
