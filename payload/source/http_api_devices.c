@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "http_api_devices.h"
 #include <errno.h>
 #include "hub_cmd.h"
@@ -494,8 +495,7 @@ static int device_delay_fields_in_range(const cJSON *p) {
 }
 
 /* Device references: what still uses a device, so that a delete can be refused (a deleted device
- * left its steps, key bindings and trigger behind, and they were skipped in silence). */
-#define DEVICE_USER_KEYS_MAX 32
+ * left its steps, key bindings and trigger behind, and they were skipped in silence). (DEVICE_USER_KEYS_MAX, harmony_limits.h) */
 
 /* j (string or number) names the device id */
 static int names_device(const cJSON *j, const char *dev_id) {

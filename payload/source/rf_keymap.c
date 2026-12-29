@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "json_number.h"
 #include "rf_keymap.h"
 #include "rf_button_list.h"
@@ -2033,7 +2034,6 @@ static uint64_t rf_key_rx_ms(void) {
     return g_rf_key_rx_ms ? g_rf_key_rx_ms : get_monotonic_ms();
 }
 
-#define RF_QUEUE_SIZE 64
 static rf_event_t g_rf_queue[RF_QUEUE_SIZE];
 static int g_rf_q_head = 0;
 static int g_rf_q_tail = 0;

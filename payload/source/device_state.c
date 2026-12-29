@@ -11,6 +11,7 @@
  * (tests/test_device_state.c runs them on a fake clock); the rest is the wiring.
  */
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "device_state.h"
 #include "config_sanitize.h"
 #include "config_store.h"
@@ -158,8 +159,7 @@ typedef struct {
 } ds_entry_t;
 
 /* What the Hub keeps of a reporter (13.4): "ha" plus one record per reporting plugin (roadmap 1.5).
- * RAM only. */
-#define DS_MAX_PLUGIN_REPORTERS 32
+ * RAM only. (DS_MAX_PLUGIN_REPORTERS, harmony_limits.h) */
 typedef struct {
     int known;                /* a session is stored (forgotten after 90 s without a report) */
     long long session, seq;   /* of the last accepted report: 64-bit, never a 32-bit long */

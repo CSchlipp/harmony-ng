@@ -440,7 +440,10 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                (an update, or init.sh falling back to remote_ui.bak) keeps a list built for the old
                ones. A new config version makes it ask for the push. Not for a remote not heard
                before: its pairing pushes anyway. */
+            /* The number of activities it keeps counts too: 0 is an older remote, with 24. */
             bool caps_changed = (g_remote_versions[idx].caps != caps ||
+                                 (g_remote_versions[idx].max_activities ? g_remote_versions[idx].max_activities : 24) !=
+                                     (max_acts ? max_acts : 24) ||
                                  ((g_remote_versions[idx].caps9 ^ caps9) &
                                   (RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER |
                                    RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES | RF_CAP9_ACT_APPS))) &&

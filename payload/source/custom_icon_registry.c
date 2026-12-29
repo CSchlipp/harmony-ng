@@ -56,7 +56,7 @@ static cJSON *load_json_file(const char *path) {
     fseek(f, 0, SEEK_END);
     long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
-    size_t max_bytes = platform_storage_large() ? CUSTOM_ICON_REGISTRY_MAX_BYTES_LARGE
+    size_t max_bytes = platform_icon_limits_raisable() ? CUSTOM_ICON_REGISTRY_MAX_BYTES_LARGE
                                                 : CUSTOM_ICON_REGISTRY_MAX_BYTES;
     if (sz <= 0 || (size_t)sz > max_bytes) { fclose(f); return NULL; }
     char *buf = (char *)malloc(sz + 1);

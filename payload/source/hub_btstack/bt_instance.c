@@ -1,3 +1,4 @@
+#include "harmony_limits.h"
 #include "bt_instance.h"
 #include "../harmony_limits.h"
 
@@ -220,7 +221,6 @@ cJSON *bti_read_json(const char *path, long max) {
     return root;
 }
 
-#define BTI_HOSTS_MAX 64
 static struct {
     char addr[18];
     bool mine;
@@ -276,7 +276,7 @@ bool bt_instance_owns_ble_remote(void) {
         s_bti_map_checked = now;
         if (bti_file_changed(BT_INSTANCE_MAP_FILE, &s_bti_map_sig)) {
             s_bti_map_adapter[0] = 0;
-            cJSON *root = bti_read_json(BT_INSTANCE_MAP_FILE, harmony_effective_map_max());
+            cJSON *root = bti_read_json(BT_INSTANCE_MAP_FILE, REMOTE_MAP_FILE_MAX);
             const cJSON *rem = root ? cJSON_GetObjectItemCaseSensitive(root, "remote") : NULL;
             const cJSON *ja = rem ? cJSON_GetObjectItemCaseSensitive(rem, "btAdapter") : NULL;
             if (cJSON_IsString(ja) && bt_adapter_id_valid(ja->valuestring))

@@ -1638,11 +1638,6 @@ const de: Catalog = {
       'Die Datei enthält keine Einträge: Beim Wiederherstellen würden alle entfernt.',
     problem_invalid: 'Der Hub würde sie ablehnen: {section} ist ungültig.',
     restore_button: 'Wiederherstellen',
-    migration_title: 'Sicherung überschreitet Hub-Limits',
-    migration_message:
-      'Es wurde nichts geändert. Die folgenden Einträge kürzen und wiederherstellen?',
-    migration_item: '{name}: {actual} in der Sicherung, Limit {limit}',
-    migration_confirm: 'Kürzen und wiederherstellen',
     confirm_title: '{type} wiederherstellen?',
     confirm_message: 'Ersetzt auf dem Hub: {sections}.',
     step_restoring: 'Wird wiederhergestellt',
@@ -1652,6 +1647,7 @@ const de: Catalog = {
     refused: 'Der Hub hat die Wiederherstellung abgelehnt: Es wurde nichts geändert.',
     failed:
       'Die Wiederherstellung ist fehlgeschlagen und hat möglicherweise einen Teil der Konfiguration geändert. Unten sehen Sie, was der Hub jetzt hat.',
+    restored_over_limits: 'Alles wurde wiederhergestellt. Es ist mehr, als dieser Hub nutzt:',
     restored_checked: 'Wiederhergestellt: Der Hub speichert, was die Datei enthält.',
     restored_differs:
       'Wiederhergestellt, aber der Hub speichert einige Teile anders als die Datei.',

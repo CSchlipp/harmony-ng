@@ -6,13 +6,13 @@
  * RF_MSG_PLUGIN_DATA between the remote and hub_daemon's gateway. hub_daemon checks a package and
  * stages it in RF_PLUGIN_STAGE_DIR; hub_rf takes no other path. */
 
+#include "harmony_limits.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "rf_proto.h"
 
 #define RF_PLUGIN_STAGE_DIR "/tmp/rplugin_hub"
-#define RF_PLUGIN_LIST_MAX  64
 
 typedef struct {
     char id[RF_PLUGIN_ID_MAX + 1];

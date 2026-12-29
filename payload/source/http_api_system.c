@@ -1129,7 +1129,7 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                 }
                 snprintf(s.update_repo, sizeof(s.update_repo), "%s", repo);
             }
-            int storage_large = platform_storage_large();
+            int more_icons = platform_icon_limits_raisable();
             item = cJSON_GetObjectItemCaseSensitive(p, "custom_icon_max_bytes");
             if (item && cJSON_IsNumber(item)) {
                 int v = (int)item->valuedouble;
@@ -1151,10 +1151,10 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                 else if (v < CUSTOM_ICONS_MIN_COUNT) s.custom_icon_max_count = CUSTOM_ICONS_MIN_COUNT;
                 else if (v > CUSTOM_ICONS_MAX_COUNT_LARGE) s.custom_icon_max_count = CUSTOM_ICONS_MAX_COUNT_LARGE;
                 else s.custom_icon_max_count = v;
-                if (!storage_large && s.custom_icon_max_count > CUSTOM_ICONS_MAX_COUNT) {
+                if (!more_icons && s.custom_icon_max_count > CUSTOM_ICONS_MAX_COUNT) {
                     config_store_settings_unlock();
                     cJSON_Delete(p);
-                    send_json_error(client_fd, 400, "Custom icon limits above flash defaults require >1 GiB storage");
+                    send_json_error(client_fd, 400, "Custom icon limits above flash defaults need a USB stick or more than 1 GiB of storage");
                     close(client_fd);
                     return 1;
                 }
@@ -1166,10 +1166,10 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                 else if (v < CUSTOM_ICONS_MIN_TOTAL) s.custom_icon_max_total_bytes = CUSTOM_ICONS_MIN_TOTAL;
                 else if (v > CUSTOM_ICONS_MAX_TOTAL_HARD) s.custom_icon_max_total_bytes = CUSTOM_ICONS_MAX_TOTAL_HARD;
                 else s.custom_icon_max_total_bytes = v;
-                if (!storage_large && s.custom_icon_max_total_bytes > CUSTOM_ICONS_MAX_TOTAL) {
+                if (!more_icons && s.custom_icon_max_total_bytes > CUSTOM_ICONS_MAX_TOTAL) {
                     config_store_settings_unlock();
                     cJSON_Delete(p);
-                    send_json_error(client_fd, 400, "Custom icon limits above flash defaults require >1 GiB storage");
+                    send_json_error(client_fd, 400, "Custom icon limits above flash defaults need a USB stick or more than 1 GiB of storage");
                     close(client_fd);
                     return 1;
                 }

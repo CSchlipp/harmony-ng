@@ -1,6 +1,7 @@
 #ifndef HARMONY_RF_STATE_H
 #define HARMONY_RF_STATE_H
 
+#include "harmony_limits.h"
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -272,7 +273,6 @@ int rf_migrate_physical_nav(void); /* /data/harmony */
  * pictures come. The other keys, and all of them when nobody reads the socket, act as always. */
 #define RF_PICTURE_KEYS_SOCK "/tmp/rf_picture_keys.sock"
 #define RF_PICTURE_KEYS_MS   5000 /* after the last picture */
-#define RF_PICTURE_KEYS_MAX  400
 extern const char *g_rf_picture_keys_sock; /* tests use their own */
 void rf_picture_keys_set(uint8_t slot, const char *names); /* NULL or "": none */
 int rf_picture_key(uint8_t slot, const char *name, const char *action); /* 1: taken */

@@ -125,5 +125,20 @@ int main(void) {
     }
     printf("[+] test_remote_config_limits: %d activities kept through push, save, load, and UI populate\n",
            RF_MAX_ACTIVITIES);
+    /* the activities of a remote that was never paired (ACTIVITY_JSON_FILE): as many */
+    FILE *f = fopen(ACTIVITY_JSON_FILE, "w");
+    if (!f) return 1;
+    fputs("{\"activities\": [", f);
+    for (int a = 0; a < MAX_ACTIVITIES + 2; a++) fprintf(f, "%s{\"id\": \"%d\", \"name\": \"Own%d\"}", a ? "," : "", a + 1, a + 1);
+    fputs("]}", f);
+    fclose(f);
+    load_activities();
+    char last[16];
+    snprintf(last, sizeof(last), "Own%d", MAX_ACTIVITIES);
+    if (g_activity_count != MAX_ACTIVITIES || strcmp(g_activities[MAX_ACTIVITIES - 1].name, last) != 0) {
+        printf("[-] test_remote_config_limits: its own file gives %d activities, want %d\n", g_activity_count, MAX_ACTIVITIES);
+        return 1;
+    }
+    printf("[+] test_remote_config_limits: its own file gives %d activities too\n", MAX_ACTIVITIES);
     return 0;
 }

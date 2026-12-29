@@ -44,11 +44,8 @@ const TRIGGER_KEYS = 16;
  * The room the push leaves for on-screen buttons and favourites, of every activity of the slot
  * together, when it has every trigger key (rf_button_list.c): past it, some may not be sent, the
  * favourites first, then the on-screen buttons of the activities stored last.
- * Note: a Sleep Timer key in the fallback layout takes one entry per activity (up to 32).
  */
 export const SLOT_SCREEN_ROOM = PUSH_ENTRIES - TRIGGER_KEYS;
-export const SLOT_SCREEN_ROOM_WITH_FALLBACK_SLEEP = (rfMaxActivities = 32): number =>
-  PUSH_ENTRIES - TRIGGER_KEYS - rfMaxActivities;
 /**
  * The legacy editor's limits for one list: an activity's buttons share the slot's room
  * ({@link SLOT_SCREEN_ROOM}), its favourites are 48 at most (docs/API.md 7.6), a device page

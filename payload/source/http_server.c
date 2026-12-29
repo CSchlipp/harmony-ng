@@ -48,11 +48,8 @@
 _Static_assert(WS_CRED_MAX >= HTTP_AUTH_CRED_MAX, "WS_CRED_MAX must hold a credential of HTTP_AUTH_CRED_MAX bytes");
 
 #define HTTP_REQ_BUF_SIZE 8192
-/* 64 slots: the new app alone has about 25 files, next to the legacy web UI, icons and plugin pages */
-#define STATIC_CACHE_MAX_ENTRIES 64
-#define STATIC_CACHE_MAX_SIZE (384 * 1024)
-#define STATIC_CACHE_SMALL_FILE (64 * 1024)
-#define STATIC_CACHE_SMALL_TOTAL (256 * 1024)
+/* 64 slots: the new app alone has about 25 files, next to the legacy web UI, icons and plugin pages
+ * (STATIC_CACHE_*, harmony_limits.h) */
 #ifndef STATIC_CACHE_MEMINFO
 #define STATIC_CACHE_MEMINFO "/proc/meminfo"
 #endif
@@ -301,9 +298,9 @@ static long http_body_limit(const char *req) {
         { "POST /api/plugins/install", (long)lim.http_body_max_large },
         /* a remote plugin package as base64 JSON */
         { "POST /api/remote-plugins/install", (long)lim.http_body_max_large },
-        { "POST /api/rf-mapping-save", (long)lim.remote_map_file_max },
-        { "POST /api/remote-mapping-save", (long)lim.remote_map_file_max },
-        { "POST /api/ui-remote-layout", (long)lim.remote_map_file_max },
+        { "POST /api/rf-mapping-save", REMOTE_MAP_FILE_MAX },
+        { "POST /api/remote-mapping-save", REMOTE_MAP_FILE_MAX },
+        { "POST /api/ui-remote-layout", REMOTE_MAP_FILE_MAX },
     };
     for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
         size_t n = strlen(limits[i].route);

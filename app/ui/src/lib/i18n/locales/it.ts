@@ -1609,11 +1609,6 @@ const it: Catalog = {
     problem_no_items: 'Il file non contiene elementi: ripristinarlo li rimuoverebbe tutti.',
     problem_invalid: 'L’Hub lo rifiuterebbe: {section} non è valido.',
     restore_button: 'Ripristina',
-    migration_title: 'Il backup supera i limiti dell’Hub',
-    migration_message:
-      'Non è stato modificato nulla. Ridurre gli elementi seguenti per adattarli e ripristinare?',
-    migration_item: '{name}: {actual} nel backup, limite {limit}',
-    migration_confirm: 'Riduci e ripristina',
     confirm_title: 'Ripristinare {type}?',
     confirm_message: 'Sostituisce sull’Hub: {sections}.',
     step_restoring: 'Ripristino in corso',
@@ -1623,6 +1618,7 @@ const it: Catalog = {
     refused: 'L’Hub ha rifiutato il ripristino: non è stato modificato nulla.',
     failed:
       'Il ripristino non è riuscito e potrebbe aver modificato parte della configurazione. Qui sotto trovi cosa contiene ora l’Hub.',
+    restored_over_limits: 'È stato ripristinato tutto. È più di quanto usa questo Hub:',
     restored_checked: 'Ripristinato: l’Hub salva ciò che contiene il file.',
     restored_differs: 'Ripristinato, ma l’Hub salva alcune parti in modo diverso dal file.',
     restored_unchecked:

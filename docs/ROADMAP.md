@@ -80,7 +80,7 @@ requests merged since v3.1.2, among others:
 Released: v4.0.1 (2026-12-19), the first update of v4, among others:
 
 - Home Assistant devices on the Hub, the bridge announced as `ha_bridge` (#633);
-- up to 32 activities on the Hub and the remotes (#746, #1307);
+- up to 24 activities on the Hub and the remotes (#746);
 - BLE remotes: one press per key, holds for remotes that send no repeats (#762);
 - the Linux 6.18 switch shown for a remote slot that needs it (#749);
 - Bluetooth controllers other than CSR, the firmware on other hardware (#788, #789, #790);

@@ -1619,10 +1619,6 @@ const nl: Catalog = {
     problem_no_items: 'Het bestand bevat geen items: herstellen zou ze allemaal verwijderen.',
     problem_invalid: 'De Hub zou het weigeren: {section} is ongeldig.',
     restore_button: 'Herstellen',
-    migration_title: 'Back-up overschrijdt Hub-limieten',
-    migration_message: 'Er is niets gewijzigd. Onderstaande items inkorten en herstellen?',
-    migration_item: '{name}: {actual} in back-up, limiet {limit}',
-    migration_confirm: 'Inkorten en herstellen',
     confirm_title: '{type} herstellen?',
     confirm_message: 'Vervangt op de Hub: {sections}.',
     step_restoring: 'Bezig met herstellen',
@@ -1632,6 +1628,7 @@ const nl: Catalog = {
     refused: 'De Hub weigerde het herstel: er is niets gewijzigd.',
     failed:
       'Het herstel is mislukt en heeft mogelijk een deel van de configuratie gewijzigd. Hieronder zie je wat de Hub nu heeft.',
+    restored_over_limits: 'Alles is hersteld. Het is meer dan deze Hub gebruikt:',
     restored_checked: 'Hersteld: de Hub slaat op wat het bestand bevat.',
     restored_differs: 'Hersteld, maar de Hub slaat sommige delen anders op dan het bestand.',
     restored_unchecked:

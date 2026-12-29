@@ -365,8 +365,8 @@ int main(void) {
         char acts3[4096] = "{\"activities\": [";
         for (int a = 0; a < RF_MAX_ACTIVITIES + 2; a++) {
             char one[128];
-            snprintf(one, sizeof(one), "%s{\"id\": \"%d\", \"name\": \"Act%d\", \"deviceIds\": []}",
-                     a ? "," : "", 1 + a, 1 + a);
+            snprintf(one, sizeof(one), "%s{\"id\": \"%d\", \"name\": \"Act%d\", \"page\": \"%s\", \"deviceIds\": []}",
+                     a ? "," : "", 1 + a, 1 + a, a % 2 ? "Odd" : "Even");
             strcat(acts3, one);
         }
         strcat(acts3, "]}");
@@ -398,14 +398,27 @@ int main(void) {
               "an unknown or empty startPage is the commands: no flags to send");
 
         /* slot 2 reporting max_activities = 16 receives only the first 16 activities */
+        uint8_t caps9 = g_remote_versions[1].caps9;
+        uint32_t caps = g_remote_versions[1].caps;
         g_remote_versions[1].max_activities = 16;
+        g_remote_versions[1].caps9 |= RF_CAP9_ACT_PAGES;
+        g_remote_versions[1].caps |= RF_CAP_ACT_DEVICES;
         g_config_version = 10;
         run_push();
         const frame_t *last_act2 = nth_type(2, RF_MSG_ACTIVITY_LIST_CHUNK, 15);
         CHECK(count_type(2, RF_MSG_ACTIVITY_LIST_CHUNK) == 16 &&
               last_act2 && last_act2->p[0] == 15 && last_act2->p[1] == 16,
               "remote reporting max_activities=16 receives only first 16 activities");
+        const frame_t *even = nth_type(2, RF_MSG_ACT_PAGE, 0), *odd = nth_type(2, RF_MSG_ACT_PAGE, 1);
+        static const uint8_t even_mask[4] = {0x55, 0x55, 0, 0}, odd_mask[4] = {0xAA, 0xAA, 0, 0};
+        CHECK(even && odd && memcmp(&even->p[2], even_mask, 4) == 0 && memcmp(&odd->p[2], odd_mask, 4) == 0,
+              "its activity pages name only those 16");
+        const frame_t *last_dev2 = nth_type(2, RF_MSG_ACT_DEVICES_CHUNK, 15);
+        CHECK(count_type(2, RF_MSG_ACT_DEVICES_CHUNK) == 16 && last_dev2 && last_dev2->p[0] == 15 && last_dev2->p[1] == 16,
+              "and the devices of only those 16");
         g_remote_versions[1].max_activities = 0;
+        g_remote_versions[1].caps9 = caps9;
+        g_remote_versions[1].caps = caps;
     }
 
     /* fourth push: the kinds of the activities. Music goes out with an activity's options, for one the

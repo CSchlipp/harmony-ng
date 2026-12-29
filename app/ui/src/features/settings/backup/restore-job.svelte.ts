@@ -3,14 +3,12 @@ import {
   compareRestored,
   exportBackup,
   importBackup,
-  type BackupLimitIssue,
   type BackupTarget,
   type RestoreComparison,
 } from '../../../lib/services/backup';
 import { HubError, type HubHttpClient } from '../../../lib/services/http';
 import type { RestoredSecrets } from '../../../lib/services/types';
 import { errorMessage } from '../../../lib/util/errors';
-import { isRecord } from '../../../lib/util/guards';
 
 type RestoreHttp = Pick<HubHttpClient, 'get' | 'post' | 'baseUrl'>;
 
@@ -22,13 +20,6 @@ export type RestorePhase =
   | { readonly phase: 'sign-in' }
   /** The Hub refused the restore before it wrote anything. */
   | { readonly phase: 'refused'; readonly message: string }
-  /** The backup exceeds this Hub's limits; user may cancel or explicitly trim and restore. */
-  | {
-      readonly phase: 'over-limit';
-      readonly message: string;
-      readonly overLimits: readonly BackupLimitIssue[];
-      readonly warnings: readonly string[];
-    }
   /**
    * Restored. `comparison` is null when the Hub's files could not be read back (`checkError`);
    * `signInOn` when the restored accounts turned sign-in on.
@@ -39,6 +30,8 @@ export type RestorePhase =
       readonly checkError: string;
       readonly signInOn: boolean;
       readonly warning: string;
+      /** What the Hub does not use of it, in its own words. */
+      readonly overLimits: readonly string[];
       readonly secrets: RestoredSecrets | null;
     }
   /** The restore failed in a way that may have written part of it: the comparison says what. */
@@ -60,6 +53,7 @@ type Outcome =
       readonly ok: true;
       readonly signInOn: boolean;
       readonly warning: string;
+      readonly overLimits: readonly string[];
       readonly secrets: RestoredSecrets | null;
     }
   | { readonly ok: false; readonly message: string };
@@ -83,40 +77,20 @@ export class RestoreJob {
     target: BackupTarget,
     payload: unknown,
     restoreNetwork: boolean,
-    onLimit?: 'reject' | 'truncate',
   ): Promise<void> {
     this.request = { hub: http.baseUrl, target, payload, restoreNetwork };
     this.phase = { phase: 'restoring' };
     try {
-      const reply = await importBackup(http, target, payload, restoreNetwork, onLimit);
+      const reply = await importBackup(http, target, payload, restoreNetwork);
       this.outcome = {
         ok: true,
         signInOn: reply.auth_enabled === true,
         warning: reply.warning ?? '',
+        overLimits: reply.warnings ?? [],
         secrets: reply.secrets ?? null,
       };
     } catch (error) {
       const message = errorMessage(error);
-      if (error instanceof HubError && error.status === 409 && isRecord(error.data)) {
-        const rawOver = error.data.over_limits;
-        if (Array.isArray(rawOver) && rawOver.length > 0) {
-          const overLimits = rawOver.filter(
-            (e): e is BackupLimitIssue =>
-              isRecord(e) &&
-              typeof e.key === 'string' &&
-              typeof e.actual === 'number' &&
-              typeof e.limit === 'number',
-          );
-          const rawWarn = error.data.warnings;
-          const warnings = Array.isArray(rawWarn)
-            ? rawWarn.filter((w): w is string => typeof w === 'string')
-            : [];
-          if (overLimits.length > 0) {
-            this.phase = { phase: 'over-limit', message, overLimits, warnings };
-            return;
-          }
-        }
-      }
       // A refused section (400, 413), a busy Hub (409) or a refused account (401, 403): nothing was
       // written. A write failure (500) or no answer may have left part of it in place.
       if (error instanceof HubError && (error.kind === 'unauthorized' || isRefusal(error.status))) {
@@ -126,13 +100,6 @@ export class RestoreJob {
       this.outcome = { ok: false, message };
     }
     await this.check(http);
-  }
-
-  /** Retries the last over-limit restore with `?on_limit=truncate`. */
-  async trimAndRestore(http: RestoreHttp): Promise<void> {
-    if (!this.request || this.request.hub !== http.baseUrl) return;
-    const { target, payload, restoreNetwork } = this.request;
-    await this.restore(http, target, payload, restoreNetwork, 'truncate');
   }
 
   /** Reads back what the Hub stores and compares it with what was sent. */
@@ -169,6 +136,7 @@ export class RestoreJob {
           checkError,
           signInOn: outcome.signInOn,
           warning: outcome.warning,
+          overLimits: outcome.overLimits,
           secrets: outcome.secrets,
         }
       : { phase: 'failed', message: outcome.message, comparison };

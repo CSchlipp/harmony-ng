@@ -1064,19 +1064,18 @@ static void load_sequence(struct activity_inventory *inv, const char *activity, 
     cJSON_Delete(known);
 }
 
-static struct activity_step *load_sequence_alloc(struct activity_inventory *inv, const char *activity,
-                                                 const cJSON *arr, const char *seq,
-                                                 struct activity_step *scratch, int *count) {
-    *count = 0;
-    load_sequence(inv, activity, arr, seq, scratch, count);
-    if (*count <= 0) return NULL;
-    struct activity_step *out = (struct activity_step *)malloc((size_t)(*count) * sizeof(*out));
-    if (!out) {
-        *count = 0;
-        return NULL;
-    }
-    memcpy(out, scratch, (size_t)(*count) * sizeof(*out));
-    return out;
+/* 0, or -1 without memory: the load then fails, an activity must not start without its steps */
+static int load_sequence_alloc(struct activity_inventory *inv, const char *activity, const cJSON *arr,
+                               const char *seq, struct activity_step *scratch, struct activity_step **out,
+                               int *count) {
+    int n = 0;
+    load_sequence(inv, activity, arr, seq, scratch, &n);
+    if (n <= 0) return 0;
+    *out = (struct activity_step *)malloc((size_t)n * sizeof(**out));
+    if (!*out) return -1;
+    memcpy(*out, scratch, (size_t)n * sizeof(**out));
+    *count = n;
+    return 0;
 }
 
 void free_activity_inventory(struct activity_inventory *inv) {
@@ -1114,6 +1113,8 @@ int load_activity_inventory(struct activity_inventory *inv) {
     const cJSON *root = config_store_activities_acquire(&snap);
     if (!root) return -1;
 
+    struct activity_step *scratch = NULL;
+    char (*dev_scratch)[32] = NULL;
     cJSON *arr = cJSON_GetObjectItemCaseSensitive(root, "activities");
     if (arr && cJSON_IsArray(arr)) {
         int arr_sz = cJSON_GetArraySize(arr);
@@ -1121,19 +1122,11 @@ int load_activity_inventory(struct activity_inventory *inv) {
         if (arr_sz > MAX_ACTIVITIES) {
             fprintf(stderr, "[!] Config: more than %d activities, the rest start with no steps\n", MAX_ACTIVITIES);
         }
-        struct activity_step *scratch = NULL;
-        char (*dev_scratch)[32] = NULL;
         if (cap > 0) {
             inv->items = (struct activity_item *)calloc((size_t)cap, sizeof(*inv->items));
             scratch = (struct activity_step *)calloc((size_t)MAX_ACTIVITY_STEPS, sizeof(*scratch));
             dev_scratch = (char (*)[32])calloc((size_t)MAX_IR_DEVICES, sizeof(*dev_scratch));
-            if (!inv->items || !scratch || !dev_scratch) {
-                free(inv->items); inv->items = NULL;
-                free(scratch);
-                free(dev_scratch);
-                config_store_release(&snap);
-                return -1;
-            }
+            if (!inv->items || !scratch || !dev_scratch) goto no_memory;
         }
         const cJSON *a = NULL;
         cJSON_ArrayForEach(a, arr) {
@@ -1147,7 +1140,8 @@ int load_activity_inventory(struct activity_inventory *inv) {
             if (!id_str[0] || strcmp(id_str, "0") == 0) continue; /* "0" means no device / activity */
             long id = atol(id_str);
 
-            struct activity_item *act = &inv->items[inv->count];
+            /* counted from here: free_activity_inventory() then frees what it got before no_memory */
+            struct activity_item *act = &inv->items[inv->count++];
             snprintf(act->id, sizeof(act->id), "%s", id_str);
             if (id > 0 && id > inv->max_id) inv->max_id = id;
 
@@ -1168,14 +1162,13 @@ int load_activity_inventory(struct activity_inventory *inv) {
                 if (tcnt > MAX_INPUT_TARGETS) tcnt = MAX_INPUT_TARGETS;
                 if (tcnt > 0) {
                     act->input_targets = calloc((size_t)tcnt, sizeof(*act->input_targets));
-                    if (act->input_targets) {
-                        const cJSON *t;
-                        cJSON_ArrayForEach(t, targets) {
-                            if (act->input_count >= tcnt) break;
-                            int j = act->input_count++;
-                            snprintf(act->input_targets[j].id, sizeof(act->input_targets[j].id), "%s", t->string);
-                            snprintf(act->input_targets[j].name, sizeof(act->input_targets[j].name), "%s", t->valuestring);
-                        }
+                    if (!act->input_targets) goto no_memory;
+                    const cJSON *t;
+                    cJSON_ArrayForEach(t, targets) {
+                        if (act->input_count >= tcnt) break;
+                        int j = act->input_count++;
+                        snprintf(act->input_targets[j].id, sizeof(act->input_targets[j].id), "%s", t->string);
+                        snprintf(act->input_targets[j].name, sizeof(act->input_targets[j].name), "%s", t->valuestring);
                     }
                 }
             }
@@ -1199,10 +1192,12 @@ int load_activity_inventory(struct activity_inventory *inv) {
             }
 
             const cJSON *start_arr = cJSON_GetObjectItemCaseSensitive(a, "startSequence");
-            act->start_steps = load_sequence_alloc(inv, id_str, start_arr, "startSequence", scratch, &act->start_count);
+            if (load_sequence_alloc(inv, id_str, start_arr, "startSequence", scratch, &act->start_steps,
+                                    &act->start_count) != 0) goto no_memory;
 
             const cJSON *stop_arr = cJSON_GetObjectItemCaseSensitive(a, "stopSequence");
-            act->stop_steps = load_sequence_alloc(inv, id_str, stop_arr, "stopSequence", scratch, &act->stop_count);
+            if (load_sequence_alloc(inv, id_str, stop_arr, "stopSequence", scratch, &act->stop_steps,
+                                    &act->stop_count) != 0) goto no_memory;
 
             /* Extract any devices present in actions if not yet recorded */
             for (int s = 0; s < act->start_count && dcnt < MAX_IR_DEVICES; s++) {
@@ -1220,23 +1215,28 @@ int load_activity_inventory(struct activity_inventory *inv) {
             }
             if (dcnt > 0) {
                 act->device_ids = (char (*)[32])malloc((size_t)dcnt * sizeof(*act->device_ids));
-                if (act->device_ids) {
-                    memcpy(act->device_ids, dev_scratch, (size_t)dcnt * sizeof(*act->device_ids));
-                    act->device_count = dcnt;
-                }
+                if (!act->device_ids) goto no_memory;
+                memcpy(act->device_ids, dev_scratch, (size_t)dcnt * sizeof(*act->device_ids));
+                act->device_count = dcnt;
             }
 
             if (strcmp(act->id, inv->current_id) == 0 && act->name[0]) {
                 strncpy(inv->current_name, act->name, sizeof(inv->current_name) - 1);
             }
-
-            inv->count++;
         }
         free(scratch);
         free(dev_scratch);
     }
     config_store_release(&snap);
     return 0;
+
+no_memory:
+    fprintf(stderr, "[-] Config: no memory for the activities\n");
+    free(scratch);
+    free(dev_scratch);
+    free_activity_inventory(inv);
+    config_store_release(&snap);
+    return -1;
 }
 
 int run_bt_saved_script(const char *type, const char *bdaddr, const char *script,
@@ -1304,10 +1304,8 @@ int config_store_get_settings(struct hub_settings *settings) {
     settings->custom_icon_max_count = 0;
     settings->custom_icon_max_total_bytes = 0;
 
-    struct harmony_effective_limits lim;
-    harmony_limits_compute(&lim, 0, 0, 0, 0);
     const char *settings_path = HARMONY_SETTINGS_FILE;
-    char *raw = read_file_text(settings_path, lim.config_settings_read_max);
+    char *raw = read_file_text(settings_path, CONFIG_SETTINGS_READ_MAX_BYTES);
     if (!raw) return 0;
     cJSON *root = cJSON_Parse(raw);
     free(raw);
@@ -1436,9 +1434,7 @@ int config_store_save_settings(const struct hub_settings *settings) {
 }
 
 cJSON *config_store_get_mqtt_json(void) {
-    struct harmony_effective_limits lim;
-    harmony_limits_compute(&lim, 0, 0, 0, 0);
-    char *raw = read_file_text(HARMONY_MQTT_FILE, lim.config_mqtt_read_max);
+    char *raw = read_file_text(HARMONY_MQTT_FILE, CONFIG_MQTT_READ_MAX_BYTES);
     if (!raw) return NULL;
     cJSON *root = cJSON_Parse(raw);
     free(raw);

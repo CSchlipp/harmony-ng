@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for GET /api/limits, >1 GiB storage gating, 16 KB icon hard cap,
-and high-to-low capability migration via POST /import?dry_run=1 & ?on_limit=reject|truncate."""
+"""GET /api/limits, the storage tiers, and a restore over a limit: a Hub restores its own backup
+in full, whatever number it has, and says what it does not use. POST /import?dry_run=1 answers
+as the real import would, and writes nothing."""
 import os
 import sys
 
@@ -8,90 +9,102 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
 PORT = 8917
+DELAY = {"type": "Delay", "delay": 1}
 
 
-def make_activities(count, reverse_order=False):
-    acts = []
-    for i in range(1, count + 1):
-        order = (count + 1 - i) if reverse_order else i
-        acts.append({
-            "id": str(i),
-            "name": f"Activity {i}",
-            "type": "Generic",
-            "order": order,
-            "deviceIds": [],
-            "startSequence": [],
-            "stopSequence": [],
-        })
-    return {"activities": acts}
+def activities(count, steps=1):
+    return {"activities": [{"id": str(i), "name": f"Activity {i}", "type": "Generic", "order": i, "deviceIds": [],
+                            "startSequence": [DELAY] * steps, "stopSequence": []} for i in range(1, count + 1)]}
+
+
+def devices(count, **more):
+    return {"devices": [dict({"id": str(i), "name": f"Device {i}", "commands": []}, **more) for i in range(1, count + 1)]}
+
+
+def post(hub, target, payload, dry=False):
+    return hub.http_post("/import" + ("?dry_run=1" if dry else ""), {"target": target, "payload": payload})
+
+
+def both(hub, target, payload, status):
+    """The dry run and the real import agree; returns the answer of the real one."""
+    st, dry = post(hub, target, payload, dry=True)
+    assert st == 200 and dry["dry_run"] is True, (st, dry)
+    st, body = post(hub, target, payload)
+    assert st == status, (st, body)
+    assert dry["fit"] is (status == 200), (dry, body)
+    if status == 200:
+        assert dry["warnings"] == body.get("warnings", []), (dry, body)
+    else:
+        assert dry["error"] == body["error"], (dry, body)
+    return body
 
 
 def main():
-    # 1. Flash (<=1 GiB) Hub defaults and migration behavior
+    # flash (1 GiB or less)
     with HubHarness(port=PORT, env={"HARMONY_STORAGE_TOTAL_BYTES": str(10 * 1024 * 1024)}) as hub:
         st, body = hub.http_get("/api/limits")
-        assert st == 200 and body.get("ok"), f"/api/limits failed: {st} {body}"
-        assert body["storage_large"] is False, body
+        assert st == 200 and body["ok"] and body["storage_large"] is False, (st, body)
         eff = body["effective"]
-        assert eff["max_activities"] == 32, eff
-        assert eff["rf_max_activities"] == 32, eff
-        assert eff["custom_icon_max_bytes"] == 16384, eff
-        assert eff["config_file_max_bytes"] == 1000000, eff
+        assert (eff["max_activities"], eff["rf_max_activities"]) == (32, 32), eff
+        assert eff["custom_icon_max_bytes"] == 16384 and eff["config_file_max_bytes"] == 1000000, eff
+        for name, value in (("custom_icon_max_bytes", 32768), ("custom_icon_max_count", 512)):
+            st, body = hub.http_post("/api/settings", {name: value})
+            assert st == 400, (name, st, body)
 
-        # POST /api/settings rejects icon size > 16384
-        st, body = hub.http_post("/api/settings", {"custom_icon_max_bytes": 32768})
-        assert st == 400, f"expected 400 for >16 KB icon, got {st} {body}"
+        # a dry run writes nothing
+        st, body = post(hub, "bundle", {"activities": activities(3)}, dry=True)
+        assert st == 200 and body["fit"] is True, (st, body)
+        assert len(hub.http_get("/api/activities")[1]["activities"]) != 3
 
-        # POST /api/settings rejects icon count > 128 on <=1 GiB storage
-        st, body = hub.http_post("/api/settings", {"custom_icon_max_count": 512})
-        assert st == 400, f"expected 400 for >128 icons on flash, got {st} {body}"
+        # over the limits: everything is kept, and the answer says what is not used
+        big = {"activities": activities(40), "devices": devices(100),
+               "settings": {"custom_icon_max_bytes": 65536, "custom_icon_max_count": 512}}
+        body = both(hub, "bundle", big, 200)
+        text = "\n".join(body["warnings"])
+        for part in ("40 activities: the Hub runs the steps of the first 32", "a remote lists at most 32",
+                     "100 devices", "custom_icon_max_bytes is 65536: this Hub uses 16384",
+                     "custom_icon_max_count is 512: this Hub uses 128"):
+            assert part in text, (part, text)
+        st, export = hub.http_get("/export/bundle")
+        assert len(export["activities"]["activities"]) == 40 and len(export["devices"]["devices"]) == 100
+        both(hub, "bundle", export, 200)  # its own backup
+        both(hub, "activities", activities(40), 200)
 
-        # Dry-run pre-flight catches 35 activities (limit 32) without writing
-        bundle = {
-            "activities": make_activities(35, reverse_order=True),
-            "settings": {"custom_icon_max_bytes": 65536, "custom_icon_max_count": 512},
-        }
-        st, body = hub.http_post("/import?dry_run=1", {"target": "bundle", "payload": bundle})
-        assert st == 200 and body.get("dry_run") is True, (st, body)
-        assert body["fit"] is False, body
-        assert any(e["key"] == "activities" and e["actual"] == 35 and e["limit"] == 32
-                   for e in body["over_limits"]), body
-        assert any("16384" in w for w in body["warnings"]), body
+        # a plain sequence of more than 64 steps: restored and started with the first 64, refused when saved
+        body = both(hub, "activities", activities(1, steps=70), 200)
+        assert body["warnings"] == ["Activity 1: startSequence has 70 steps, the first 64 are sent"], body
+        st, export = hub.http_get("/export/bundle")
+        assert len(export["activities"]["activities"][0]["startSequence"]) == 70
+        both(hub, "bundle", export, 200)
+        st, body = hub.http_post("/api/activity-start", {"id": "1"})
+        assert st == 200, (st, body)
+        act = dict(activities(1, steps=65)["activities"][0])
+        st, body = hub.http_post("/api/activity-save", act)
+        assert st == 400 and "more than 64 steps" in str(body), (st, body)
+        act["startSequence"] = act["startSequence"][:64]
+        st, body = hub.http_post("/api/activity-save", act)
+        assert st == 200, (st, body)
 
-        # Default POST /import rejects over-limit bundle with 409 (no silent loss)
-        st, body = hub.http_post("/import", {"target": "bundle", "payload": bundle})
-        assert st == 409 and body.get("ok") is False, (st, body)
-        assert any(e["key"] == "activities" for e in body.get("over_limits", [])), body
+        # what an import refuses, a dry run refuses: found under the lock (inputs), and a size
+        body = both(hub, "bundle", {"devices": devices(1, inputs=[{"name": ""}])}, 400)
+        assert "inputs" in body["error"], body
+        body = both(hub, "bundle", {"settings": {"x": "y" * 70000}}, 413)
+        assert "would take 64 KB or more" in body["error"], body
+        body = both(hub, "remote_slot1_map", {"activities": {"1": {"x": "y" * 300000}}}, 413)
+        assert "would take 256 KB or more" in body["error"], body
 
-        # Explicit ?on_limit=truncate keeps top 32 by order (Activity 4..35 when reverse_order=True)
-        st, body = hub.http_post("/import?on_limit=truncate", {"target": "bundle", "payload": bundle})
-        assert st == 200 and body.get("ok") is True, (st, body)
-        tr = body.get("truncated", [])
-        assert any(t["key"] == "activities" and t["kept"] == 32 and t["dropped"] == 3 for t in tr), tr
-
-        st, acts_resp = hub.http_get("/api/activities")
-        assert st == 200, (st, acts_resp)
-        names = {a["name"] for a in acts_resp.get("activities", [])}
-        assert len(names) == 32, len(names)
-        assert "Activity 35" in names and "Activity 4" in names, "highest-order activities must survive"
-        assert "Activity 1" not in names and "Activity 2" not in names and "Activity 3" not in names
-
-        # Plain sequence > 64 steps (without If) is now refused on import
-        big_seq = [{"type": "Delay", "delayMs": 100} for _ in range(65)]
-        bad_acts = {"activities": [{"id": "1", "name": "TooLong", "startSequence": big_seq, "stopSequence": []}]}
-        st, body = hub.http_post("/import", {"target": "activities", "payload": bad_acts})
-        assert st == 400, f"expected 400 for >64 plain steps, got {st} {body}"
-
-    # 2. Large (>1 GiB) storage mode unlocks count/total/config limits, STILL caps icon bytes at 16 KB
-    with HubHarness(port=PORT, env={"HARMONY_STORAGE_TOTAL_BYTES": str(16 * 1024 * 1024 * 1024)}) as hub:
+    # over 1 GiB: more, but not what no reader takes: the maps and the icon size stay
+    with HubHarness(port=PORT, env={"HARMONY_STORAGE_TOTAL_BYTES": str(16 * 1024 ** 3)}) as hub:
         st, body = hub.http_get("/api/limits")
+        eff = body["effective"]
         assert st == 200 and body["storage_large"] is True, (st, body)
-        assert body["effective"]["custom_icon_max_count"] == 2048, body
-        assert body["effective"]["custom_icon_max_bytes"] == 16384, body
-        assert body["effective"]["config_file_max_bytes"] >= 2000000, body
-
-        st, body = hub.http_post("/api/settings", {"custom_icon_max_bytes": 32768})
-        assert st == 400, f"16 KB hard cap must hold on >1 GiB storage too, got {st} {body}"
+        assert (eff["custom_icon_max_count"], eff["custom_icon_max_bytes"]) == (2048, 16384), eff
+        assert eff["config_file_max_bytes"] == 4000000 and eff["remote_map_file_max"] == 262144, eff
+        both(hub, "remote_slot1_map", {"activities": {"1": {"x": "y" * 300000}}}, 413)
+        both(hub, "remote_slot1_map", {"activities": {"1": {"x": "y" * 250000}}}, 200)
+        st, _ = hub.http_get("/api/rf-mapping?slot=1")
+        assert st == 200, st
+        assert hub.http_post("/api/settings", {"custom_icon_max_bytes": 32768})[0] == 400
         st, body = hub.http_post("/api/settings", {"custom_icon_max_count": 512})
         assert st == 200 and body["custom_icon_max_count"] == 512, (st, body)
 

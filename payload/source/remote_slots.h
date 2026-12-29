@@ -30,10 +30,7 @@
  * rewrites a larger one compact at its start when it then fits (remote_map_compact.c). Two
  * readers take more on purpose: the map clean-up after a delete and the Home Assistant reference
  * count read up to 512 KB (http_api_devices.c, ha_bridge_daemon.c), so they still clean and count
- * a map over the limit. http_api_remotes.c defines it again; a _Static_assert there against
- * REMOTE_MAP_FILE_MAX_HEADER fails the build when the two differ. */
-/* REMOTE_MAP_FILE_MAX baseline (256 KB) lives in harmony_limits.h; large-storage (> 1 GiB)
- * systems use harmony_effective_map_max(). */
-enum { REMOTE_MAP_FILE_MAX_HEADER = REMOTE_MAP_FILE_MAX };
+ * a map over the limit. The limit is REMOTE_MAP_FILE_MAX (harmony_limits.h), the same on every
+ * storage: every reader above has to load what a save or a restore takes. */
 
 #endif /* HARMONY_REMOTE_SLOTS_H */

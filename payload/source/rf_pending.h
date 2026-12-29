@@ -9,6 +9,7 @@
  * a device saved five times is one change, one added and removed again is none, an import counts
  * what differs, and hub_rf alone writes the file, once per push that changed something. */
 
+#include "harmony_limits.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -17,8 +18,6 @@
 extern "C" {
 #endif
 
-#define RF_PENDING_LIST_MAX 20   /* changes in the status, the others are counted */
-#define RF_PENDING_JSON_MAX 2560 /* bytes of the list in the status */
 
 /* hub_rf starts: with no push due and nothing kept yet, the remotes have the files as they are */
 void rf_pending_start(void);

@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "rf_state.h"
 #include "rf_proto.h"
 #include "cJSON.h"
@@ -1457,7 +1458,6 @@ int rf_state_version_json(int slot, char *buf, size_t len) {
     return (n > 0 && (size_t)n < len) ? n : -1;
 }
 
-#define RF_VERSION_FILE_MAX 1200 /* with ha_pages */
 
 void rf_state_save_version_file(int slot) {
     char buf[RF_VERSION_FILE_MAX];

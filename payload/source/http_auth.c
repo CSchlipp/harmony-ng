@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "http_auth.h"
 #include "http_util.h"
 #include "sha256.h"
@@ -191,7 +192,6 @@ struct auth_rate_limit_entry {
     time_t lock_until;
     time_t last_attempt;
 };
-#define MAX_RATE_LIMIT_ENTRIES 32
 static struct auth_rate_limit_entry g_rate_limits[MAX_RATE_LIMIT_ENTRIES];
 static pthread_mutex_t g_rate_limit_mutex = PTHREAD_MUTEX_INITIALIZER;
 
@@ -623,7 +623,7 @@ int load_user_accounts(struct user_account *users, int max_users, int *auth_enab
     /* users.json present but unreadable or broken (cut by a power loss, full partition) must not
      * read as "authentication off": fail closed unless the legacy file still has accounts. */
     int users_file_broken = (access(path, F_OK) == 0);
-    char *json_txt = read_file_text_alloc(path, 65536, &flen);
+    char *json_txt = read_file_text_alloc(path, CONFIG_USERS_READ_MAX_BYTES, &flen);
     if (json_txt) {
         cJSON *root = cJSON_Parse(json_txt);
         free(json_txt);

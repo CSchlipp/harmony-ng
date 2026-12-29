@@ -34,7 +34,6 @@
 #define HARMONY_HARD_REMOTE_PNG_W        240    /* Juniper LCD width */
 #define HARMONY_HARD_REMOTE_PNG_H        320    /* Juniper LCD height */
 #define HARMONY_HARD_PASSWORD_BYTES      128    /* Digest HA1 256-byte scratch buffer */
-#define HARMONY_HARD_DROPBEAR_LINE_MAX   3000   /* Dropbear authorized_keys line buffer */
 
 /* ============================================================================
  * 1. Storage-tier threshold (gated on /data total capacity > 1 GiB)
@@ -63,11 +62,8 @@
 #ifndef CONFIG_FILE_MAX_BYTES
 #define CONFIG_FILE_MAX_BYTES            1000000
 #endif
-#ifndef CONFIG_FILE_MAX_BYTES_LARGE_LOWRAM
-#define CONFIG_FILE_MAX_BYTES_LARGE_LOWRAM 2000000  /* 32 MB Hub + >1 GiB stick */
-#endif
 #ifndef CONFIG_FILE_MAX_BYTES_LARGE
-#define CONFIG_FILE_MAX_BYTES_LARGE      4000000    /* >=64 MB Hub / Linux + >1 GiB storage */
+#define CONFIG_FILE_MAX_BYTES_LARGE      4000000    /* over 32 MB of RAM and > 1 GiB of storage */
 #endif
 #ifndef CONFIG_DEVICES_READ_MAX_BYTES
 #define CONFIG_DEVICES_READ_MAX_BYTES    (4 * 1024 * 1024)
@@ -84,20 +80,11 @@
 #ifndef CONFIG_SETTINGS_READ_MAX_BYTES
 #define CONFIG_SETTINGS_READ_MAX_BYTES   (64 * 1024)
 #endif
-#ifndef CONFIG_SETTINGS_READ_MAX_BYTES_LARGE
-#define CONFIG_SETTINGS_READ_MAX_BYTES_LARGE (256 * 1024)
-#endif
 #ifndef CONFIG_MQTT_READ_MAX_BYTES
 #define CONFIG_MQTT_READ_MAX_BYTES       (64 * 1024)
 #endif
-#ifndef CONFIG_MQTT_READ_MAX_BYTES_LARGE
-#define CONFIG_MQTT_READ_MAX_BYTES_LARGE (256 * 1024)
-#endif
 #ifndef CONFIG_USERS_READ_MAX_BYTES
 #define CONFIG_USERS_READ_MAX_BYTES      (64 * 1024)
-#endif
-#ifndef CONFIG_USERS_READ_MAX_BYTES_LARGE
-#define CONFIG_USERS_READ_MAX_BYTES_LARGE (256 * 1024)
 #endif
 
 /* ============================================================================
@@ -147,7 +134,7 @@
 #define PROXY_FETCH_MAX_BYTES            (2 * 1024 * 1024)
 #endif
 #ifndef PROXY_FETCH_MAX_MS
-#define PROXY_FETCH_MAX_MS               20000
+#define PROXY_FETCH_MAX_MS               20000  /* the whole download */
 #endif
 
 /* ============================================================================
@@ -174,14 +161,8 @@
 #ifndef RF_STEP_LIST_MAX
 #define RF_STEP_LIST_MAX                 64
 #endif
-#ifndef RF_LOCAL_START_MAX
-#define RF_LOCAL_START_MAX               16
-#endif
-#ifndef RF_LOCAL_STOP_MAX
-#define RF_LOCAL_STOP_MAX                16
-#endif
 #ifndef RF_WARMUP_STEPS_MAX
-#define RF_WARMUP_STEPS_MAX              4
+#define RF_WARMUP_STEPS_MAX              4  /* Warmup steps per start sequence (one per device, longest first) */
 #endif
 #ifndef RF_ACT_PAGES_MAX
 #define RF_ACT_PAGES_MAX                 HARMONY_HARD_RF_ACT_PAGES_MAX
@@ -189,17 +170,11 @@
 #ifndef RF_ACT_PAGE_NAME_SIZE
 #define RF_ACT_PAGE_NAME_SIZE            HARMONY_HARD_RF_ACT_PAGE_NAME
 #endif
-#ifndef RF_BTN_CUSTOM_ICONS_MAX
-#define RF_BTN_CUSTOM_ICONS_MAX          64
-#endif
-#ifndef RF_SYNCED_ICONS_MAX
-#define RF_SYNCED_ICONS_MAX              128
-#endif
 #ifndef RF_NAME_SIZE
 #define RF_NAME_SIZE                     40
 #endif
 #ifndef RF_BUTTON_LABEL_SIZE
-#define RF_BUTTON_LABEL_SIZE             65
+#define RF_BUTTON_LABEL_SIZE             65  /* 64 UTF-8 bytes, up to 32 Hebrew letters */
 #endif
 #ifndef RF_VALUE_MAX
 #define RF_VALUE_MAX                     72
@@ -214,19 +189,16 @@
 #define RF_CMDSTATE_MAX_TARGETS          256
 #endif
 #ifndef RF_FIX_MAX
-#define RF_FIX_MAX                       32
-#endif
-#ifndef RF_FIX_RESP_MAX
-#define RF_FIX_RESP_MAX                  (48 * 1024)
+#define RF_FIX_MAX                       32  /* entries of a list */
 #endif
 #ifndef RF_PENDING_LIST_MAX
-#define RF_PENDING_LIST_MAX              20
+#define RF_PENDING_LIST_MAX              20  /* changes in the status, the others are counted */
 #endif
 #ifndef RF_PENDING_JSON_MAX
-#define RF_PENDING_JSON_MAX              2560
+#define RF_PENDING_JSON_MAX              2560  /* bytes of the list in the status */
 #endif
 #ifndef RF_STATUS_JSON_MAX
-#define RF_STATUS_JSON_MAX               (8192 + RF_PENDING_JSON_MAX)
+#define RF_STATUS_JSON_MAX               (8192 + RF_PENDING_JSON_MAX)  /* 6 slots and the changes to push */
 #endif
 #ifndef RF_READ_ERRORS_MAX
 #define RF_READ_ERRORS_MAX               50
@@ -240,44 +212,20 @@
 #ifndef RF_QUEUE_SIZE
 #define RF_QUEUE_SIZE                    64
 #endif
-#ifndef RF_MAX_LAYER_KEYS
-#define RF_MAX_LAYER_KEYS                128
-#endif
 #ifndef REMOTE_MAP_FILE_MAX
 #define REMOTE_MAP_FILE_MAX              (256 * 1024)
-#endif
-#ifndef REMOTE_MAP_FILE_MAX_LARGE
-#define REMOTE_MAP_FILE_MAX_LARGE        (512 * 1024)
 #endif
 #ifndef REMOTE_MAP_OLD_READ_MAX
 #define REMOTE_MAP_OLD_READ_MAX          500000
 #endif
-#ifndef REMOTE_MAX_CACHED_PNG
-#define REMOTE_MAX_CACHED_PNG            192
-#endif
 #ifndef REMOTE_UI_LOG_MAX
 #define REMOTE_UI_LOG_MAX                (512 * 1024)
-#endif
-#ifndef REMOTE_CONFIG_BLOB_MAX
-#define REMOTE_CONFIG_BLOB_MAX           (512 * 1024)
 #endif
 #ifndef CMDSTATE_FILE_MAX
 #define CMDSTATE_FILE_MAX                (256 * 1024)
 #endif
-#ifndef CMDSTATE_FILE_MAX_LARGE
-#define CMDSTATE_FILE_MAX_LARGE          (1024 * 1024)
-#endif
-#ifndef RF_RECEIVER_STATE_FILE_MAX
-#define RF_RECEIVER_STATE_FILE_MAX       (64 * 1024)
-#endif
-#ifndef RF_RECEIVER_STATE_FILE_MAX_LARGE
-#define RF_RECEIVER_STATE_FILE_MAX_LARGE (256 * 1024)
-#endif
 #ifndef RF_VERSION_FILE_MAX
-#define RF_VERSION_FILE_MAX              1200
-#endif
-#ifndef RF_VERSION_FILE_MAX_LARGE
-#define RF_VERSION_FILE_MAX_LARGE        4096
+#define RF_VERSION_FILE_MAX              1200  /* with ha_pages */
 #endif
 
 /* Remote plugin package limits */
@@ -396,9 +344,6 @@
 #ifndef HUB_EVENTS_RING
 #define HUB_EVENTS_RING                  64
 #endif
-#ifndef API_LOGS_TAIL_MAX
-#define API_LOGS_TAIL_MAX                16384
-#endif
 #ifndef MAX_HOST_CONNS
 #define MAX_HOST_CONNS                   4
 #endif
@@ -415,29 +360,17 @@
 #ifndef PLUGIN_FLASH_RESERVE
 #define PLUGIN_FLASH_RESERVE             (256 * 1024)
 #endif
-#ifndef PLUGIN_FLASH_RESERVE_LARGE
-#define PLUGIN_FLASH_RESERVE_LARGE       (16 * 1024 * 1024)
-#endif
 #ifndef PLUGIN_UPLOAD_MAX_BYTES
 #define PLUGIN_UPLOAD_MAX_BYTES          (1024 * 1024)
 #endif
-#ifndef PLUGIN_UPLOAD_MAX_BYTES_LARGE
-#define PLUGIN_UPLOAD_MAX_BYTES_LARGE    (4 * 1024 * 1024)
-#endif
 #ifndef FETCH_ARCHIVE_MAX_BYTES
 #define FETCH_ARCHIVE_MAX_BYTES          (1024 * 1024)
-#endif
-#ifndef FETCH_ARCHIVE_MAX_BYTES_LARGE
-#define FETCH_ARCHIVE_MAX_BYTES_LARGE    (4 * 1024 * 1024)
 #endif
 #ifndef FETCH_FILE_MAX_BYTES
 #define FETCH_FILE_MAX_BYTES             (512 * 1024)
 #endif
 #ifndef FETCH_SMALL_MAX_BYTES
 #define FETCH_SMALL_MAX_BYTES            (256 * 1024)
-#endif
-#ifndef PLUGIN_MANIFEST_MAX_BYTES
-#define PLUGIN_MANIFEST_MAX_BYTES        32768
 #endif
 #ifndef MAX_PLUGIN_META
 #define MAX_PLUGIN_META                  64
@@ -453,9 +386,6 @@
 #endif
 #ifndef GW_STORAGE_MAX
 #define GW_STORAGE_MAX                   16384
-#endif
-#ifndef GW_STORAGE_MAX_LARGE
-#define GW_STORAGE_MAX_LARGE             (256 * 1024)
 #endif
 #ifndef BACKUP_FILE_READ_MAX
 #define BACKUP_FILE_READ_MAX             2000000
@@ -476,10 +406,7 @@
 #define BT_KEYS_MAX_LARGE                (512 * 1024)
 #endif
 #ifndef GIST_FILE_MAX
-#define GIST_FILE_MAX                    (3 * 1024 * 1024)
-#endif
-#ifndef GIST_FILE_MAX_LARGE
-#define GIST_FILE_MAX_LARGE              (6 * 1024 * 1024)
+#define GIST_FILE_MAX                    (3 * 1024 * 1024)  /* a sealed backup as hub_fetch takes it, with room */
 #endif
 #ifndef GIST_AUTO_KEEP
 #define GIST_AUTO_KEEP                   10
@@ -490,20 +417,14 @@
 #ifndef IR_TABLES_MAX_BYTES
 #define IR_TABLES_MAX_BYTES              (256u * 1024u)
 #endif
-#ifndef IR_TABLES_MAX_BYTES_LARGE
-#define IR_TABLES_MAX_BYTES_LARGE        (2 * 1024 * 1024)
-#endif
 #ifndef IR_LEARNED_MAX
-#define IR_LEARNED_MAX                   20
+#define IR_LEARNED_MAX                   20  /* the newest ones are kept */
 #endif
 #ifndef IR_LEARNED_CODE_MAX
-#define IR_LEARNED_CODE_MAX              16384
+#define IR_LEARNED_CODE_MAX              16384  /* hub_rf's limit too (rf_ir_push.c) */
 #endif
 #ifndef CATALOG_MAX_BYTES
 #define CATALOG_MAX_BYTES                (256 * 1024)
-#endif
-#ifndef CATALOG_MAX_BYTES_LARGE
-#define CATALOG_MAX_BYTES_LARGE          (1024 * 1024)
 #endif
 #ifndef REPOS_MAX
 #define REPOS_MAX                        8
@@ -523,9 +444,6 @@
 #ifndef HTTP_TOKENS_FILE_MAX
 #define HTTP_TOKENS_FILE_MAX             65536
 #endif
-#ifndef HTTP_TOKENS_FILE_MAX_LARGE
-#define HTTP_TOKENS_FILE_MAX_LARGE       (256 * 1024)
-#endif
 #ifndef HTTP_TOKENS_WRITES_PER_MIN
 #define HTTP_TOKENS_WRITES_PER_MIN       30
 #endif
@@ -537,9 +455,6 @@
 #endif
 #ifndef SSH_KEYS_FILE_MAX
 #define SSH_KEYS_FILE_MAX                (64 * 1024)
-#endif
-#ifndef SSH_KEYS_FILE_MAX_LARGE
-#define SSH_KEYS_FILE_MAX_LARGE          (256 * 1024)
 #endif
 #ifndef DEVICE_DELAY_MAX_MS
 #define DEVICE_DELAY_MAX_MS              10000
@@ -631,60 +546,24 @@ _Static_assert(HA_MAX_DEVICES <= MAX_IR_DEVICES,
 /* ============================================================================
  * 8. Runtime effective limits
  * ============================================================================ */
+/* Only the limits that depend on the running box; the fixed ones are the macros above. */
 struct harmony_effective_limits {
     int storage_large;                  /* 1 when /data total capacity > 1 GiB */
     uint64_t storage_total_bytes;       /* statvfs("/data") f_blocks * f_frsize */
-    uint64_t storage_threshold_bytes;   /* STORAGE_LARGE_THRESHOLD_BYTES */
     unsigned ram_mb;                    /* 32/64 on Hub, 0 unknown/host */
 
     size_t config_file_max_bytes;
     size_t config_devices_read_max;
     size_t config_activities_read_max;
-    size_t config_settings_read_max;
-    size_t config_mqtt_read_max;
-    size_t config_users_read_max;
-    size_t remote_map_file_max;
     size_t custom_icon_max_bytes;       /* always <= 16384 */
     size_t custom_icon_max_count;
     size_t custom_icon_max_total;
     size_t custom_icon_registry_max;
-    size_t plugin_upload_max_bytes;
-    size_t fetch_archive_max_bytes;
-    size_t plugin_flash_reserve;
-    size_t gw_storage_max;
     size_t backup_file_read_max;
     size_t backup_export_devices_max;
     size_t bt_keys_max;
-    size_t gist_file_max;
     size_t http_body_max_large;
     size_t http_body_max_sealed;
-    size_t ir_tables_max_bytes;
-    size_t catalog_max_bytes;
-    size_t http_tokens_file_max;
-    size_t ssh_keys_file_max;
-
-    int max_ir_devices;
-    int max_activities;
-    int rf_max_activities;
-    int rf_max_devices;
-    int rf_cmd_max;
-    int rf_button_list_max;
-    int rf_act_pages_max;
-    int rf_act_page_name_bytes;
-    int max_activity_steps;
-    int max_input_targets;
-    int ha_max_devices;
-    int ha_max_commands;
-    int ha_max_options;
-    int max_http_users;
-    int max_auth_sessions;
-    int macro_steps_max;
-    int device_delay_max_ms;
-    int step_delay_max_ms;
-    int hw_hold_max_ms;
-    int sleep_timer_max_minutes;
-    int step_cond_leaves;
-    int step_cond_wait_max_ms;
 };
 
 #ifdef __cplusplus
@@ -697,6 +576,14 @@ uint64_t platform_storage_total_bytes(void);
 /* 1 when total /data capacity is strictly greater than STORAGE_LARGE_THRESHOLD_BYTES (1 GiB). */
 int platform_storage_large(void);
 
+/* 1 when /data is on a USB stick: a system U-Boot-NG booted from the stick (harmony.usb= in the
+ * kernel arguments), or the old data-on-stick mode until rc.sh converts it. */
+int platform_data_on_usb(void);
+
+/* 1 when the custom icon count and total may be raised above the flash defaults: a stick of any
+ * size, storage over 1 GiB, or a system of its own (Linux). */
+int platform_icon_limits_raisable(void);
+
 /* Fill *out with active runtime limits combining compile-time harmony_limits.h defaults,
  * total /data storage > 1 GiB, Hub RAM class, and optional custom_icon_* user overrides
  * (clamped: custom_icon_max_bytes is always <= 16384). */
@@ -708,9 +595,6 @@ void harmony_limits_compute(struct harmony_effective_limits *out,
 
 /* Convenience helper returning the active config_file_max_bytes for the running box. */
 size_t harmony_effective_config_max(void);
-
-/* Convenience helper returning the active remote_map_file_max for the running box. */
-size_t harmony_effective_map_max(void);
 
 #ifdef HARMONY_LIMITS_NO_CJSON
 /* Skip cJSON declarations in minimal builds that do not link cJSON. */

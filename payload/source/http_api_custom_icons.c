@@ -58,29 +58,7 @@ static size_t b64_decode_buffer(const char *src, size_t src_len, uint8_t *dst, s
 
 /* Custom icon limits live in harmony_limits.h: per-icon max is hard-capped at 16 KB
  * (RF_ICON_MAX_BYTES — larger icons are useless on the remote screen). Count and total
- * scale automatically when total /data capacity > 1 GiB (USB stick or Linux). */
-#define CUSTOM_ICON_USB_MARKER "/cache/kernel6/usb-storage"
-
-/* /data is on a USB stick: a system U-Boot-NG booted from the stick (harmony.usb= in the kernel
- * arguments), or the old data-on-stick mode until rc.sh converts it (non-empty
- * /cache/kernel6/usb-storage, as http_api_network.c reads it) */
-int custom_icons_data_on_usb(void) {
-    struct stat sb;
-    if (stat(CUSTOM_ICON_USB_MARKER, &sb) == 0 && sb.st_size > 0) return 1;
-    const char *path = "/proc/cmdline";
-#ifdef TEST_HARNESS
-    const char *t = getenv("HARMONY_PROC_CMDLINE");
-    if (t && t[0]) path = t;
-#endif
-    char line[1024] = "";
-    FILE *f = fopen(path, "r");
-    if (!f) return 0;
-    if (!fgets(line, sizeof(line), f)) line[0] = '\0';
-    fclose(f);
-    for (char *p = line; (p = strstr(p, "harmony.usb=")); p++)
-        if (p == line || p[-1] == ' ') return 1;
-    return 0;
-}
+ * grow with the storage. */
 
 static void custom_icons_get_limits(size_t *max_bytes, size_t *max_count, size_t *max_total) {
     struct hub_settings s;
@@ -173,8 +151,7 @@ static void *extract_icons_thread(void *arg) {
     return NULL;
 }
 
-/* Free RAM left after unpacking a pack of another version into /tmp, for the daemons */
-#define ICON_UNPACK_RESERVE_KB 8192UL
+/* Free RAM left after unpacking a pack of another version into /tmp, for the daemons (ICON_UNPACK_RESERVE_KB, harmony_limits.h) */
 
 static unsigned long free_ram_kb(void) {
 #ifdef TEST_HARNESS
@@ -273,11 +250,7 @@ void http_ensure_icons_extracted(void) {
 
 /* Limits of the icon proxy download. wget's -T only ends a stalled transfer, and the size was
  * looked at after the download: a server that keeps sending filled /tmp (RAM) and kept the
- * worker for as long as it sent. */
-#define PROXY_FETCH_MAX_BYTES (2 * 1024 * 1024)
-#ifndef PROXY_FETCH_MAX_MS
-#define PROXY_FETCH_MAX_MS 20000 /* the whole download */
-#endif
+ * worker for as long as it sent. (PROXY_FETCH_MAX_BYTES, PROXY_FETCH_MAX_MS, harmony_limits.h) */
 
 static void add_icon_name(const char *name, void *ctx) {
     size_t n = strlen(name);
@@ -514,7 +487,7 @@ int http_api_custom_icons_handle(int client_fd, const char *method, const char *
 
         if (!custom_icons_room_for(main_name, png_len, max_icon_count, max_icon_total)) {
             free(png_data);
-            send_json_error(client_fd, 507, "No room for more custom icons: delete some or raise limits on >1 GiB storage");
+            send_json_error(client_fd, 507, "No room for more custom icons: delete some or raise the limits (USB storage)");
             close(client_fd);
             return 1;
         }

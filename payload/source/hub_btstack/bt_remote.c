@@ -1,3 +1,4 @@
+#include "harmony_limits.h"
 #include "bt_remote.h"
 #include "../harmony_limits.h"
 #include "bt_pairing.h"
@@ -380,7 +381,6 @@ int is_bt_device_id(const char *target) {
     if (!target || !target[0]) return 0;
     if (strncmp(target, "bt", 2) == 0 || strcasecmp(target, "bluetooth") == 0 || strcasecmp(target, "bthid") == 0) return 1;
 
-    #define BT_DEV_CACHE_SZ 32
     static struct {
         char id[64];
         int is_bt;

@@ -45,6 +45,11 @@ static int list_check(cJSON *steps, const char *name, void *user) {
 
 /* What a save refuses in a sequence, its If steps and their branches included: 0, or -1 and why */
 static int sequence_check(cJSON *steps, const char *seq, char why[STEP_WHY_SIZE]) {
+    /* only a save: one stored longer still loads, starts and restores with its first steps */
+    if (cJSON_GetArraySize(steps) > MAX_ACTIVITY_STEPS) {
+        snprintf(why, STEP_WHY_SIZE, "%s: more than %d steps", seq, MAX_ACTIVITY_STEPS);
+        return -1;
+    }
     if (config_sequence_problem(steps, seq, why, STEP_WHY_SIZE) != 0 ||
         step_lists_each(steps, seq, list_check, why) != 0) return -1;
     return orch_sequence_check(steps, seq, why, STEP_WHY_SIZE);

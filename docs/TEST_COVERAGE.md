@@ -134,7 +134,7 @@ The number is the section of API.md.
 | 8.2 Wi-Fi: scan | `test_wpa_conf.c`, `test_route_roles.py` | asserted | |
 | 8.3 Ethernet | `test_network_settings_api.py`, `test_ethernet_apply.py`, `test_network_manager_sh.py`, `test_usb_eth_ifname.c` | asserted | |
 | 9.1 Export | `test_backup_bundle_all.py`, `test_backup_busy_release.py`, `test_backup_secrets.py` | asserted | |
-| 9.2 Import: every part checked, all or nothing | `test_import_validate.py`, `test_backup_bundle_all.py`, `test_import_slot_map.py`, `test_request_body_limit.py` | asserted | |
+| 9.2 Import: every part checked, all or nothing | `test_import_validate.py`, `test_migration_limits.py`, `test_backup_bundle_all.py`, `test_import_slot_map.py`, `test_request_body_limit.py` | asserted | |
 | 9.2 Import: secrets left out are kept, and never go to another address | `test_backup_secrets.py` | asserted | |
 | 9.2 Import: does not lock the owner out (network, accounts) | `test_import_lockout.py` | partly | an `auth` text section with only a `user` account |
 | 9.3 Encrypted gist backups: sealing (PBKDF2 vectors, the AES-GCM file of Python's cryptography), the rules (10 automatic, 10 manual, unchanged skipped, schedule), setup, upload, restore, decrypt, delete, a gist gone on GitHub | `test_backup_seal.c`, `test_tls_fetch.py`, `test_backup_gist.c`, `test_backup_gist.py` | partly | the automatic run from the timer (the rules are unit-tested), GitHub over TLS |

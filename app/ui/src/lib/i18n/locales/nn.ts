@@ -1611,10 +1611,6 @@ const nn: Catalog = {
     problem_no_items: 'Fila har ingen element: å gjenopprette ho ville fjerna alle.',
     problem_invalid: 'Huben ville avvist ho: {section} er ikkje gyldig.',
     restore_button: 'Gjenopprett',
-    migration_title: 'Tryggingskopien overstig Hub-grensene',
-    migration_message: 'Ingenting vart endra. Kutte ned punkta nedanfor og gjenopprette?',
-    migration_item: '{name}: {actual} i tryggingskopi, grense {limit}',
-    migration_confirm: 'Kutt og gjenopprett',
     confirm_title: 'Gjenopprette {type}?',
     confirm_message: 'Erstattar på huben: {sections}.',
     step_restoring: 'Gjenopprettar',
@@ -1623,6 +1619,7 @@ const nn: Catalog = {
     refused: 'Huben avviste gjenopprettinga: ingenting vart endra.',
     failed:
       'Gjenopprettinga mislukkast og kan ha endra delar av konfigurasjonen. Nedanfor ser du kva huben har no.',
+    restored_over_limits: 'Alt vart gjenoppretta. Det er meir enn denne huben brukar:',
     restored_checked: 'Gjenoppretta: huben lagrar det fila inneheld.',
     restored_differs: 'Gjenoppretta, men huben lagrar nokre delar annleis enn fila.',
     restored_unchecked:

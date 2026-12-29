@@ -1612,11 +1612,6 @@ const es: Catalog = {
     problem_no_items: 'El archivo no tiene ningún elemento: restaurarlo los eliminaría todos.',
     problem_invalid: 'El Hub lo rechazaría: {section} no es válido.',
     restore_button: 'Restaurar',
-    migration_title: 'La copia supera los límites del Hub',
-    migration_message:
-      'No se ha cambiado nada. ¿Recortar los elementos siguientes para ajustar y restaurar?',
-    migration_item: '{name}: {actual} en la copia, límite {limit}',
-    migration_confirm: 'Recortar y restaurar',
     confirm_title: '¿Restaurar {type}?',
     confirm_message: 'Reemplaza en el Hub: {sections}.',
     step_restoring: 'Restaurando',
@@ -1626,6 +1621,7 @@ const es: Catalog = {
     refused: 'El Hub ha rechazado la restauración: no se ha cambiado nada.',
     failed:
       'La restauración ha fallado y puede haber cambiado parte de la configuración. Abajo está lo que tiene ahora el Hub.',
+    restored_over_limits: 'Se ha restaurado todo. Es más de lo que usa este Hub:',
     restored_checked: 'Restaurado: el Hub guarda lo que contiene el archivo.',
     restored_differs: 'Restaurado, pero el Hub guarda algunas partes de forma distinta al archivo.',
     restored_unchecked:

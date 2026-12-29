@@ -298,5 +298,11 @@ HARMONY_MOCK_DIR="/tmp/harmony_mock" LD_PRELOAD="${ASAN_PRELOAD:+$ASAN_PRELOAD:}
 build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_icon_trim_stem" "$SCRIPT_DIR/test_icon_trim_stem.c" "$REPO_ROOT/payload/source/icon_trim.c" "$REPO_ROOT/payload/source/harmony_limits.c" "$REPO_ROOT/payload/source/icon_pack.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_icon_trim_stem"
 # Centralized platform limits (harmony_limits.h/.c) and dynamic activity_inventory
 build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DTEST_HARNESS -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_harmony_limits" "$SCRIPT_DIR/test_harmony_limits.c" "$REPO_ROOT/payload/source/harmony_limits.c" "$REPO_ROOT/payload/source/cJSON.c" -lm && "$BUILD_DIR/test_harmony_limits"
-build_test -Wall -O1 -g -fsanitize=address -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_activity_inventory_mem" "$SCRIPT_DIR/test_activity_inventory_mem.c" "$REPO_ROOT"/payload/source/{config_store,harmony_limits,config_sanitize,bt_migrate,bt_route,bt_adapters,cJSON}.c -lpthread -lm && "$BUILD_DIR/test_activity_inventory_mem"
+build_test -Wall -O1 -g -fsanitize=address -Wl,--wrap=malloc,--wrap=calloc -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_activity_inventory_mem" "$SCRIPT_DIR/test_activity_inventory_mem.c" "$REPO_ROOT"/payload/source/{config_store,harmony_limits,config_sanitize,bt_migrate,bt_route,bt_adapters,cJSON}.c -lpthread -lm
+ACT_MEM_DIR="$(mktemp -d /tmp/hng_act_mem.XXXXXX)"
+mkdir -p "$ACT_MEM_DIR/data/harmony/config"
+ASAN_PRELOAD=$(ldd "$BUILD_DIR/test_activity_inventory_mem" 2>/dev/null | grep libasan | awk '{print $3}' || true)
+HARMONY_MOCK_DIR="$ACT_MEM_DIR" LD_PRELOAD="${ASAN_PRELOAD:+$ASAN_PRELOAD:}$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_activity_inventory_mem" \
+    || { rm -rf "$ACT_MEM_DIR"; exit 1; }
+rm -rf "$ACT_MEM_DIR"
 python3 "$SCRIPT_DIR/test_migration_limits.py"

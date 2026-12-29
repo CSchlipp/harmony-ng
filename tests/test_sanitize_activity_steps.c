@@ -146,7 +146,7 @@ static void test_if_steps(void) {
     expect("[" DEEP3 "]", "");
     expect("[" IF(LEAF, THEN(DEEP3)) "]", "startSequence[0].then[0].then[0].then[0]: more than 3 If steps in each other");
 
-    /* 64 steps with those of every branch, and for plain sequences without If steps as well */
+    /* 64 steps with those of every branch; without an If step a long sequence is cut at its load, as before */
     for (int n = 63; n <= 65; n++) {
         cJSON *seq = cJSON_Parse("[" IF(LEAF, THEN("")) "]"), *plain = cJSON_CreateArray();
         cJSON *branch = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(seq, 0), "then");
@@ -156,8 +156,7 @@ static void test_if_steps(void) {
         }
         assert((config_sequence_problem(seq, "stopSequence", why, sizeof(why)) != 0) == (n > 63));
         if (n > 63) assert(strcmp(why, "stopSequence: more than 64 steps with those of every branch") == 0);
-        assert((config_sequence_problem(plain, "stopSequence", why, sizeof(why)) != 0) == (n > 64));
-        if (n > 64) assert(strcmp(why, "stopSequence: more than 64 steps") == 0);
+        assert(config_sequence_problem(plain, "stopSequence", why, sizeof(why)) == 0);
         cJSON_Delete(seq);
         cJSON_Delete(plain);
     }

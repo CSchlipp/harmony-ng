@@ -325,7 +325,6 @@ static inline int rf_ha_icon_index(const char *group) {
 #define RF_FIXF_INPUT              0x01  /* an input fix, else a power fix */
 #define RF_FIXF_NEEDED             0x02  /* the device's state says it is needed */
 #define RF_FIXF_NOT_NEEDED         0x04  /* the device's state says it is not; neither bit: not known */
-#define RF_FIX_MAX                 32    /* entries of a list */
 
 /* Remote plugins and themes (docs/REMOTE_PLUGINS.md, docs/HARMONY_RF_PROTOCOL.md 5.1). Types
  * 0x37-0x3F are taken or reserved by others (the table in HARMONY_RF_PROTOCOL.md 5.1); 0x43 is
@@ -709,18 +708,14 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_KEY_SWIPE_LEFT          0x0FF8
 #define RF_KEY_SWIPE_RIGHT         0x0FF9
 #define RF_KEY_TAP                 0x0FFA
-#define RF_WARMUP_STEPS_MAX        4     /* Warmup steps per start sequence (one per device, longest first) */
 
 /* Screen timeout of the remote settings, in seconds: 0 kept the screen on (and the remote awake)
- * until the battery was empty. The remote's own Settings screen offers 10 to 120 s. */
-#define RF_SCREEN_TIMEOUT_MIN      5
-#define RF_SCREEN_TIMEOUT_MAX      600
+ * until the battery was empty. The remote's own Settings screen offers 10 to 120 s. (RF_SCREEN_TIMEOUT_MIN, RF_SCREEN_TIMEOUT_MAX, harmony_limits.h) */
 static inline int rf_clamp_screen_timeout(int s) {
     return s < RF_SCREEN_TIMEOUT_MIN ? RF_SCREEN_TIMEOUT_MIN : (s > RF_SCREEN_TIMEOUT_MAX ? RF_SCREEN_TIMEOUT_MAX : s);
 }
 
-/* Activity and device names, including the NUL, on remotes that report RF_CAP_LONG_NAMES */
-#define RF_NAME_SIZE               40
+/* Activity and device names, including the NUL, on remotes that report RF_CAP_LONG_NAMES (RF_NAME_SIZE, harmony_limits.h) */
 
 /* Flags */
 #define RF_FLAG_ACK_REQ  0x01

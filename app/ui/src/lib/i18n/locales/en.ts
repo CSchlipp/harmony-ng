@@ -1592,10 +1592,6 @@ const en = {
     problem_no_items: 'The file has no item: restoring it would remove them all.',
     problem_invalid: 'The Hub would refuse it: {section} is not valid.',
     restore_button: 'Restore',
-    migration_title: 'Backup exceeds Hub limits',
-    migration_message: 'Nothing was changed. Trim the items below to fit this Hub and restore?',
-    migration_item: '{name}: {actual} in backup, limit {limit}',
-    migration_confirm: 'Trim and restore',
     confirm_title: 'Restore {type}?',
     confirm_message: 'Replaces on the Hub: {sections}.',
     step_restoring: 'Restoring',
@@ -1604,6 +1600,7 @@ const en = {
     refused: 'The Hub refused the restore: nothing was changed.',
     failed:
       'The restore failed and may have changed part of the configuration. Below is what the Hub has now.',
+    restored_over_limits: 'Everything was restored. It is more than this Hub uses:',
     restored_checked: 'Restored: the Hub stores what the file holds.',
     restored_differs: 'Restored, but the Hub stores some parts otherwise than the file.',
     restored_unchecked: 'Restored, but the Hub’s files could not be read back to compare them.',

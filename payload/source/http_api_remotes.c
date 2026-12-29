@@ -1,3 +1,4 @@
+#include "harmony_limits.h"
 #include "hub_events.h"
 #include "state_watch.h"
 #include "http_api_remotes.h"
@@ -40,7 +41,6 @@ static int query_slot(const char *query, const char *name, int def) {
 /* The key map and layout saves store the body itself as the file. Their readers load at most
  * REMOTE_MAP_FILE_MAX - 1 bytes of valid JSON (GET answers 500 for a larger stored file), so a
  * body they would not load is refused: NULL when the body is fine, else the error (*code). */
-#define REMOTE_MAP_FILE_MAX (256 * 1024) /* = the HTTP limit of these routes (http_server.c) */
 /* the refusal text of map_body_problem(), per worker thread */
 static __thread char t_map_why[256];
 static const char *map_body_problem(const char *body, int *code) {
@@ -181,10 +181,6 @@ static void map_save_end(int saved) {
     config_store_unlock();
     ha_bridge_drop_pages();
 }
-
-/* REMOTE_MAP_FILE_MAX is defined again above, as in remote_slots.h: the build fails when the two
- * values differ (a different definition alone only warns) */
-_Static_assert(REMOTE_MAP_FILE_MAX == REMOTE_MAP_FILE_MAX_HEADER, "REMOTE_MAP_FILE_MAX must be the one of remote_slots.h");
 
 static uint64_t key_monotonic_ms(void);
 
@@ -1987,8 +1983,6 @@ static void key_copy_str(cJSON *o, const char *name, char *out, size_t len) {
 /* ---- the inbox of codes learned on screen remotes ---- */
 
 #define IR_LEARNED_FILE "/data/harmony/learned_ir.json"
-#define IR_LEARNED_MAX 20          /* the newest ones are kept */
-#define IR_LEARNED_CODE_MAX 16384  /* hub_rf's limit too (rf_ir_push.c) */
 
 static pthread_mutex_t s_ir_learned_lock = PTHREAD_MUTEX_INITIALIZER;
 

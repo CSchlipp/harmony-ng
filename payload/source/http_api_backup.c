@@ -20,6 +20,7 @@
 #include "hub_mqtt.h"
 #include "remote_slots.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,156 +37,65 @@ static void backup_get_limits(struct harmony_effective_limits *lim) {
     harmony_limits_compute(lim, 0, 0, 0, hub_info_ram_mb());
 }
 
-static void add_limit_entry(cJSON *arr, const char *key, int actual, int limit,
-                            const char *action, const char *detail) {
-    cJSON *e = cJSON_CreateObject();
-    cJSON_AddStringToObject(e, "key", key);
-    cJSON_AddNumberToObject(e, "actual", actual);
-    cJSON_AddNumberToObject(e, "limit", limit);
-    cJSON_AddStringToObject(e, "action", action);
-    if (detail && detail[0]) cJSON_AddStringToObject(e, "detail", detail);
-    cJSON_AddItemToArray(arr, e);
+static void warn(cJSON *warnings, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void warn(cJSON *warnings, const char *fmt, ...) {
+    char text[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    cJSON_AddItemToArray(warnings, cJSON_CreateString(text));
 }
 
-/* Sort-by-(order, original_index) truncation for activities array: preserves user's primary
- * activities instead of arbitrary JSON order. Returns number dropped. */
-static int truncate_activities_by_order(cJSON *acts, int max_count, cJSON *dropped_names) {
-    int n = cJSON_GetArraySize(acts);
-    if (n <= max_count) return 0;
-    struct act_ord { int idx; int order; };
-    struct act_ord *ord = (struct act_ord *)malloc((size_t)n * sizeof(*ord));
-    if (!ord) return 0;
-    for (int i = 0; i < n; i++) {
-        cJSON *a = cJSON_GetArrayItem(acts, i);
-        cJSON *jo = a ? cJSON_GetObjectItemCaseSensitive(a, "order") : NULL;
-        ord[i].idx = i;
-        ord[i].order = (jo && cJSON_IsNumber(jo)) ? (int)jo->valuedouble : 999999;
-    }
-    for (int i = 0; i < n - 1; i++) {
-        for (int j = i + 1; j < n; j++) {
-            if (ord[j].order < ord[i].order ||
-                (ord[j].order == ord[i].order && ord[j].idx < ord[i].idx)) {
-                struct act_ord tmp = ord[i]; ord[i] = ord[j]; ord[j] = tmp;
-            }
-        }
-    }
-    unsigned char *keep = (unsigned char *)calloc((size_t)n, 1);
-    if (!keep) { free(ord); return 0; }
-    for (int i = 0; i < max_count; i++) keep[ord[i].idx] = 1;
-    int dropped = 0;
-    for (int i = n - 1; i >= 0; i--) {
-        if (keep[i]) continue;
-        cJSON *a = cJSON_GetArrayItem(acts, i);
-        const char *name = a ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(a, "name")) : NULL;
-        if (dropped_names && name) cJSON_AddItemToArray(dropped_names, cJSON_CreateString(name));
-        cJSON_DeleteItemFromArray(acts, i);
-        dropped++;
-    }
-    free(keep);
-    free(ord);
-    return dropped;
-}
-
-static void backup_check_section_limits(const char *key, cJSON *tree,
-                                        const struct harmony_effective_limits *lim,
-                                        int do_truncate,
-                                        cJSON *over_limits, cJSON *truncated, cJSON *warnings) {
-    if (!tree || !lim) return;
+/* What this Hub does not use of a section, for the answer. Nothing is left out of the restore: a
+ * Hub that is over a limit has to be able to restore its own backup, and the entries past it stay
+ * in the files for the user to sort out. */
+static void import_limit_warnings(const char *key, const cJSON *tree, cJSON *warnings) {
     if (strcmp(key, "activities") == 0) {
-        cJSON *acts = cJSON_GetObjectItemCaseSensitive(tree, "activities");
-        if (cJSON_IsArray(acts)) {
-            int n = cJSON_GetArraySize(acts);
-            if (n > lim->max_activities) {
-                if (do_truncate) {
-                    cJSON *names = cJSON_CreateArray();
-                    int drop = truncate_activities_by_order(acts, lim->max_activities, names);
-                    cJSON *t = cJSON_CreateObject();
-                    cJSON_AddStringToObject(t, "key", "activities");
-                    cJSON_AddNumberToObject(t, "original", n);
-                    cJSON_AddNumberToObject(t, "kept", lim->max_activities);
-                    cJSON_AddNumberToObject(t, "dropped", drop);
-                    cJSON_AddItemToObject(t, "dropped_names", names);
-                    cJSON_AddItemToArray(truncated, t);
-                } else {
-                    add_limit_entry(over_limits, "activities", n, lim->max_activities,
-                                    "reject", "Exceeds max_activities on this Hub (use ?on_limit=truncate to keep top activities by order)");
-                }
-            } else if (n > lim->rf_max_activities) {
-                cJSON_AddItemToArray(warnings, cJSON_CreateString(
-                    "More activities than RF remotes support; paired remotes sync only the first 32"));
+        const cJSON *a, *acts = cJSON_GetObjectItemCaseSensitive(tree, "activities");
+        int n = cJSON_GetArraySize(acts);
+        if (n > MAX_ACTIVITIES)
+            warn(warnings, "%d activities: the Hub runs the steps of the first %d", n, MAX_ACTIVITIES);
+        if (n > RF_MAX_ACTIVITIES)
+            warn(warnings, "%d activities: a remote lists at most %d", n, RF_MAX_ACTIVITIES);
+        cJSON_ArrayForEach(a, acts) {
+            static const char *const seqs[] = { "startSequence", "stopSequence" };
+            const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(a, "name"));
+            for (int i = 0; i < 2; i++) {
+                int steps = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(a, seqs[i]));
+                if (steps > MAX_ACTIVITY_STEPS)
+                    warn(warnings, "%.60s: %s has %d steps, the first %d are sent", name ? name : "", seqs[i],
+                         steps, MAX_ACTIVITY_STEPS);
             }
         }
     } else if (strcmp(key, "devices") == 0) {
-        cJSON *devs = cJSON_GetObjectItemCaseSensitive(tree, "devices");
-        if (cJSON_IsArray(devs)) {
-            int n = cJSON_GetArraySize(devs);
-            if (n > lim->max_ir_devices) {
-                if (do_truncate) {
-                    int drop = n - lim->max_ir_devices;
-                    for (int i = n - 1; i >= lim->max_ir_devices; i--) cJSON_DeleteItemFromArray(devs, i);
-                    cJSON *t = cJSON_CreateObject();
-                    cJSON_AddStringToObject(t, "key", "devices");
-                    cJSON_AddNumberToObject(t, "original", n);
-                    cJSON_AddNumberToObject(t, "kept", lim->max_ir_devices);
-                    cJSON_AddNumberToObject(t, "dropped", drop);
-                    cJSON_AddItemToArray(truncated, t);
-                } else {
-                    add_limit_entry(over_limits, "devices", n, lim->max_ir_devices,
-                                    "reject", "Exceeds max_ir_devices on this Hub");
-                }
-            }
-            const cJSON *d;
-            int rf_cmd_warn = 0;
-            cJSON_ArrayForEach(d, devs) {
-                cJSON *cmds = cJSON_GetObjectItemCaseSensitive(d, "commands");
-                if (cJSON_IsArray(cmds) && cJSON_GetArraySize(cmds) > HARMONY_HARD_RF_CMD_MAX) {
-                    rf_cmd_warn = 1;
-                    break;
-                }
-            }
-            if (rf_cmd_warn) {
-                cJSON_AddItemToArray(warnings, cJSON_CreateString(
-                    "One or more devices have more than 255 commands; RF remotes list only the first 255"));
-            }
+        const cJSON *d, *devs = cJSON_GetObjectItemCaseSensitive(tree, "devices");
+        int n = cJSON_GetArraySize(devs);
+        if (n > MAX_IR_DEVICES)
+            warn(warnings, "%d devices: the ones after the first %d are not switched on or off by an activity", n,
+                 MAX_IR_DEVICES);
+        cJSON_ArrayForEach(d, devs) {
+            if (cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(d, "commands")) <= HARMONY_HARD_RF_CMD_MAX) continue;
+            const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "name"));
+            warn(warnings, "%.60s: a remote lists the first %d commands", name ? name : "", HARMONY_HARD_RF_CMD_MAX);
         }
     } else if (strcmp(key, "users") == 0) {
-        cJSON *users = cJSON_GetObjectItemCaseSensitive(tree, "users");
-        if (cJSON_IsArray(users)) {
-            int n = cJSON_GetArraySize(users);
-            if (n > lim->max_http_users) {
-                if (do_truncate) {
-                    int drop = n - lim->max_http_users;
-                    for (int i = n - 1; i >= lim->max_http_users; i--) cJSON_DeleteItemFromArray(users, i);
-                    cJSON *t = cJSON_CreateObject();
-                    cJSON_AddStringToObject(t, "key", "users");
-                    cJSON_AddNumberToObject(t, "original", n);
-                    cJSON_AddNumberToObject(t, "kept", lim->max_http_users);
-                    cJSON_AddNumberToObject(t, "dropped", drop);
-                    cJSON_AddItemToArray(truncated, t);
-                } else {
-                    add_limit_entry(over_limits, "users", n, lim->max_http_users,
-                                    "reject", "Exceeds max_http_users on this Hub");
-                }
-            }
-        }
+        int n = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(tree, "users"));
+        if (n > MAX_HTTP_USERS) warn(warnings, "%d accounts: the Hub keeps the first %d", n, MAX_HTTP_USERS);
     } else if (strcmp(key, "settings") == 0) {
-        cJSON *jb = cJSON_GetObjectItemCaseSensitive(tree, "custom_icon_max_bytes");
-        if (jb && cJSON_IsNumber(jb) && jb->valueint > HARMONY_HARD_RF_ICON_MAX_BYTES) {
-            cJSON_AddItemToArray(warnings, cJSON_CreateString(
-                "custom_icon_max_bytes exceeds 16384; clamped to 16384 (remote screen limit)"));
+        static const char *const keys[] = { "custom_icon_max_bytes", "custom_icon_max_count",
+                                            "custom_icon_max_total_bytes" };
+        int v[3];
+        for (int i = 0; i < 3; i++) {
+            const cJSON *j = cJSON_GetObjectItemCaseSensitive(tree, keys[i]);
+            v[i] = cJSON_IsNumber(j) ? j->valueint : 0;
         }
-        if (!lim->storage_large) {
-            cJSON *jc = cJSON_GetObjectItemCaseSensitive(tree, "custom_icon_max_count");
-            cJSON *jt = cJSON_GetObjectItemCaseSensitive(tree, "custom_icon_max_total_bytes");
-            if (jc && cJSON_IsNumber(jc) && jc->valueint > (int)CUSTOM_ICONS_MAX_COUNT) {
-                cJSON_AddItemToArray(warnings, cJSON_CreateString(
-                    "custom_icon_max_count exceeds flash default on <= 1 GiB storage; clamped at runtime"));
-            }
-            if (jt && cJSON_IsNumber(jt) && jt->valueint > (int)CUSTOM_ICONS_MAX_TOTAL) {
-                cJSON_AddItemToArray(warnings, cJSON_CreateString(
-                    "custom_icon_max_total_bytes exceeds flash default on <= 1 GiB storage; clamped at runtime"));
-            }
-        }
+        struct harmony_effective_limits lim;
+        harmony_limits_compute(&lim, v[0], v[1], v[2], hub_info_ram_mb());
+        const size_t used[3] = { lim.custom_icon_max_bytes, lim.custom_icon_max_count, lim.custom_icon_max_total };
+        for (int i = 0; i < 3; i++)
+            if (v[i] > 0 && (size_t)v[i] > used[i])
+                warn(warnings, "%s is %d: this Hub uses %zu", keys[i], v[i], used[i]);
     }
 }
 
@@ -229,6 +139,8 @@ static int import_is_map_section(const char *key) {
 
 /* Why an import was refused when that is not the section's form (a Home Assistant device's name) */
 static char g_import_refusal[256];
+/* The limit in bytes that a section reached (-2 of import_prepare() and import_finish_devices()) */
+static size_t g_import_max_bytes;
 
 /* The secrets of an import (9.2 "Secrets"): what the file says it leaves out (NULL: it was not
  * exported without secrets) and what became of each */
@@ -262,10 +174,10 @@ static int import_activities_ok(const cJSON *tree) {
  * "activities" array. Returns 1 when out is ready, 0 when there is nothing to write (the empty
  * list an export puts in for a file it could not read), -1 when the section is not valid, -2 when
  * devices or activities would be CONFIG_FILE_MAX_BYTES or more, or a map section
- * REMOTE_MAP_FILE_MAX or more. */
+ * REMOTE_MAP_FILE_MAX or more, or settings, mqtt or users more than its reader takes
+ * (g_import_max_bytes). */
 static int import_prepare(const char *key, const char *path, const cJSON *sec, struct import_file *out,
-                          struct import_secrets *secrets, const struct harmony_effective_limits *lim,
-                          int do_truncate, cJSON *over_limits, cJSON *truncated, cJSON *warnings) {
+                          struct import_secrets *secrets, cJSON *warnings) {
     out->path = path;
     out->text = NULL;
     out->len = 0;
@@ -311,18 +223,19 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
              * text come under it (import_finish_devices) */
             import_take_left_out(secrets, tree);
             sanitize_devices_json_for_import(tree);
-            backup_check_section_limits("devices", tree, lim, do_truncate, over_limits, truncated, warnings);
+            import_limit_warnings("devices", tree, warnings);
             out->devices_tree = tree;
             if (tree == parsed) parsed = NULL;
             return 1;
         }
         if (tree) {
             sanitize_activities_json(tree);
-            backup_check_section_limits("activities", tree, lim, do_truncate, over_limits, truncated, warnings);
+            import_limit_warnings("activities", tree, warnings);
             if (import_activities_ok(tree)) out->text = cJSON_Print(tree);
             if (tree != parsed) cJSON_Delete(tree);
         }
-        if (out->text && strlen(out->text) >= lim->config_file_max_bytes) {
+        g_import_max_bytes = harmony_effective_config_max();
+        if (out->text && strlen(out->text) >= g_import_max_bytes) {
             free(out->text);
             out->text = NULL;
             rc = -2;
@@ -341,7 +254,8 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
         cJSON_Delete(stored);
         out->text = cJSON_Print(tree);
         if (tree != parsed) cJSON_Delete(tree);
-        if (out->text && strlen(out->text) >= lim->config_mqtt_read_max) {
+        g_import_max_bytes = CONFIG_MQTT_READ_MAX_BYTES;
+        if (out->text && strlen(out->text) >= g_import_max_bytes) {
             free(out->text);
             out->text = NULL;
             rc = -2;
@@ -355,7 +269,7 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
         if (strcmp(key, "settings") == 0 || strcmp(key, "users") == 0) {
             cJSON *tree = parsed ? parsed : cJSON_Duplicate(obj, 1);
             if (tree) {
-                backup_check_section_limits(key, tree, lim, do_truncate, over_limits, truncated, warnings);
+                import_limit_warnings(key, tree, warnings);
                 out->text = cJSON_Print(tree);
                 if (tree != parsed) cJSON_Delete(tree);
             }
@@ -365,9 +279,10 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
             out->text = cJSON_PrintUnformatted(obj);
         }
         size_t max_bytes = 0;
-        if (import_is_map_section(key)) max_bytes = lim->remote_map_file_max;
-        else if (strcmp(key, "settings") == 0) max_bytes = lim->config_settings_read_max;
-        else if (strcmp(key, "users") == 0) max_bytes = lim->config_users_read_max;
+        if (import_is_map_section(key)) max_bytes = REMOTE_MAP_FILE_MAX;
+        else if (strcmp(key, "settings") == 0) max_bytes = CONFIG_SETTINGS_READ_MAX_BYTES;
+        else if (strcmp(key, "users") == 0) max_bytes = CONFIG_USERS_READ_MAX_BYTES;
+        g_import_max_bytes = max_bytes;
         if (out->text && max_bytes > 0 && strlen(out->text) >= max_bytes) {
             free(out->text);
             out->text = NULL;
@@ -446,9 +361,9 @@ static void import_free(struct import_file *files, int n) {
 
 /* Under the config store's write lock: the stored Home Assistant devices against the file's
  * (ha_import_merge, 12.3 "Import"), then the text, under the same limit as a save. 1 ready, -1
- * refused (the reason in g_import_refusal), -2 too large. *took: the import takes Home Assistant
+ * refused (the reason in g_import_refusal), -2 too large. A dry run writes nothing. *took: the import takes Home Assistant
  * devices (a Hub without them); haNextId is raised above their ids before anything is written. */
-static int import_finish_devices(struct import_file *f, int *took, struct import_secrets *secrets) {
+static int import_finish_devices(struct import_file *f, int *took, struct import_secrets *secrets, int dry_run) {
     cfg_snap_t *snap = NULL;
     const cJSON *stored = config_store_devices_acquire(&snap);
     cJSON *retired = ha_bridge_retired_copy();
@@ -482,7 +397,8 @@ static int import_finish_devices(struct import_file *f, int *took, struct import
     cJSON_Delete(f->devices_tree);
     f->devices_tree = NULL;
     if (!f->text) return -1;
-    if (strlen(f->text) >= harmony_effective_config_max()) {
+    g_import_max_bytes = harmony_effective_config_max();
+    if (strlen(f->text) >= g_import_max_bytes) {
         free(f->text);
         f->text = NULL;
         return -2;
@@ -491,7 +407,7 @@ static int import_finish_devices(struct import_file *f, int *took, struct import
     /* written before the commit; when the commit then fails, haImportPending and the raised
      * haNextId stay: harmless, the next catalog or a forget ends the wait, and an id skipped by
      * haNextId is only an unused number */
-    if (*took && ha_bridge_import_took(taken_max) != 0) {
+    if (*took && !dry_run && ha_bridge_import_took(taken_max) != 0) {
         snprintf(g_import_refusal, sizeof(g_import_refusal), "ha_bridge.json could not be written");
         return -3;
     }
@@ -503,13 +419,13 @@ static int import_finish_devices(struct import_file *f, int *took, struct import
  * or *write_failed set when that went wrong; the lock is held whenever 1 is returned. */
 static int import_lock(struct import_file *files, int n, const char **refused, int *refused_large,
                        int *write_failed, int *devices_in, int *ha_taken,
-                       struct import_secrets *secrets) {
+                       struct import_secrets *secrets, int dry_run) {
     if (config_store_lock_for_write() != 0) return 0;
     for (int i = 0; i < n; i++) {
         if (!files[i].devices_tree) continue;
         *devices_in = 1;
         int took = 0;
-        int r = import_finish_devices(&files[i], &took, secrets);
+        int r = import_finish_devices(&files[i], &took, secrets, dry_run);
         *ha_taken = took;
         if (r == -3) {
             *write_failed = 1;
@@ -753,12 +669,6 @@ cJSON *backup_bundle_build(int with_secrets) {
         if (keys) cJSON_AddStringToObject(bundle, "btstack_keys", keys);
         free(keys);
     }
-    struct hub_settings cur_s;
-    config_store_get_settings(&cur_s);
-    cJSON *src_lim = harmony_limits_to_json(&lim, cur_s.custom_icon_max_bytes,
-                                            cur_s.custom_icon_max_count,
-                                            cur_s.custom_icon_max_total_bytes);
-    if (src_lim) cJSON_AddItemToObject(bundle, "source_limits", src_lim);
     return bundle;
 }
 
@@ -957,7 +867,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
         int slot_map_restored = 0; /* the import changes the slot table: hub_rf restarts after it */
         int nfiles = 0;
         const char *refused = NULL; /* the section that is not valid */
-        int refused_large = 0;      /* refused is over its size limit (413): 1 MB 1, a map's 256 KB 2 */
+        int refused_large = 0;      /* refused is over its size limit (413) */
         int write_failed = 0;
         int auth_before = 0; /* an import that turns authentication on answers what to check */
         /* the accounts before: an imported name that is new must not get the tokens a deleted
@@ -968,13 +878,10 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
         cJSON *import_check = NULL;
         struct harmony_effective_limits lim;
         backup_get_limits(&lim);
-        char dry_run_q[8] = "", on_limit_q[16] = "";
+        char dry_run_q[8] = "";
         http_query_param(query, "dry_run", dry_run_q, sizeof(dry_run_q));
-        http_query_param(query, "on_limit", on_limit_q, sizeof(on_limit_q));
+        /* every check of a real import, the devices' under the write lock included, then no write */
         int dry_run = (strcmp(dry_run_q, "1") == 0 || strcmp(dry_run_q, "true") == 0);
-        int do_truncate = (strcmp(on_limit_q, "truncate") == 0);
-        cJSON *over_limits = cJSON_CreateArray();
-        cJSON *truncated = cJSON_CreateArray();
         cJSON *warnings = cJSON_CreateArray();
         struct import_secrets secrets = {
             NULL, { cJSON_CreateArray(), cJSON_CreateArray(), cJSON_CreateArray() }
@@ -1048,11 +955,10 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                              * number, cut to its first digits: skipped, not restored cut */
                             if (strcmp(b_files[i].key, "hub_id") == 0 && !cJSON_IsString(sec)) continue;
                             int pr = import_prepare(b_files[i].key, b_files[i].path ? b_files[i].path : wifi_conf(), sec,
-                                                    &files[nfiles], &secrets, &lim, do_truncate,
-                                                    over_limits, truncated, warnings);
+                                                    &files[nfiles], &secrets, warnings);
                             if (pr < 0) {
                                 refused = b_files[i].key;
-                                refused_large = pr != -2 ? 0 : import_is_map_section(b_files[i].key) ? 2 : 1;
+                                refused_large = pr == -2;
                             }
                             else if (pr > 0) {
                                 nfiles++;
@@ -1084,49 +990,11 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                         }
                     }
 
-                    if (dry_run) {
-                        cJSON *resp = cJSON_CreateObject();
-                        int fit = (!refused && cJSON_GetArraySize(over_limits) == 0);
-                        cJSON_AddBoolToObject(resp, "ok", 1);
-                        cJSON_AddBoolToObject(resp, "dry_run", 1);
-                        cJSON_AddBoolToObject(resp, "fit", fit);
-                        if (refused) cJSON_AddStringToObject(resp, "refused", refused);
-                        if (g_import_refusal[0]) cJSON_AddStringToObject(resp, "error", g_import_refusal);
-                        cJSON_AddItemToObject(resp, "over_limits", over_limits);
-                        cJSON_AddItemToObject(resp, "warnings", warnings);
-                        cJSON_AddItemToObject(resp, "target_limits", harmony_limits_to_json(&lim, 0, 0, 0));
-                        cJSON_Delete(truncated);
-                        import_free(files, nfiles);
-                        if (bundle && bundle != p_pay && bundle != params) cJSON_Delete(bundle);
-                        cJSON_Delete(params);
-                        import_secrets_free(&secrets);
-                        send_cjson_resp(client_fd, 200, resp);
-                        cJSON_Delete(resp);
-                        close(client_fd);
-                        return 1;
-                    }
-                    if (!refused && cJSON_GetArraySize(over_limits) > 0) {
-                        cJSON *resp = cJSON_CreateObject();
-                        cJSON_AddBoolToObject(resp, "ok", 0);
-                        cJSON_AddStringToObject(resp, "error",
-                            "Import refused: backup exceeds this Hub's limits (retry with ?on_limit=truncate to trim)");
-                        cJSON_AddItemToObject(resp, "over_limits", over_limits);
-                        cJSON_AddItemToObject(resp, "warnings", warnings);
-                        cJSON_Delete(truncated);
-                        import_free(files, nfiles);
-                        if (bundle && bundle != p_pay && bundle != params) cJSON_Delete(bundle);
-                        cJSON_Delete(params);
-                        import_secrets_free(&secrets);
-                        send_cjson_resp(client_fd, 409, resp);
-                        cJSON_Delete(resp);
-                        close(client_fd);
-                        return 1;
-                    }
                     if (!refused) {
-                        locked = import_lock(files, nfiles, &refused, &refused_large, &write_failed, &devices_in, &ha_taken, &secrets);
+                        locked = import_lock(files, nfiles, &refused, &refused_large, &write_failed, &devices_in, &ha_taken, &secrets, dry_run);
                         gate_refused = !locked;
                     }
-                    if (locked && !refused && !write_failed) {
+                    if (locked && !refused && !write_failed && !dry_run) {
                         if (import_commit(files, nfiles) != 0) {
                             /* haImportPending, when set above, stays: harmless (import_finish_devices) */
                             write_failed = 1;
@@ -1181,52 +1049,16 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
 
                 if (file_to_write) {
                     /* the empty list counts as not valid here: there is nothing else to restore */
-                    int pr = import_prepare(key, file_to_write, p_pay, &files[0], &secrets,
-                                            &lim, do_truncate, over_limits, truncated, warnings);
-                    if (dry_run) {
-                        cJSON *resp = cJSON_CreateObject();
-                        int fit = (pr > 0 && cJSON_GetArraySize(over_limits) == 0);
-                        cJSON_AddBoolToObject(resp, "ok", 1);
-                        cJSON_AddBoolToObject(resp, "dry_run", 1);
-                        cJSON_AddBoolToObject(resp, "fit", fit);
-                        if (pr <= 0) cJSON_AddStringToObject(resp, "refused", tgt);
-                        if (g_import_refusal[0]) cJSON_AddStringToObject(resp, "error", g_import_refusal);
-                        cJSON_AddItemToObject(resp, "over_limits", over_limits);
-                        cJSON_AddItemToObject(resp, "warnings", warnings);
-                        cJSON_Delete(truncated);
-                        import_free(files, pr > 0 ? 1 : 0);
-                        cJSON_Delete(params);
-                        import_secrets_free(&secrets);
-                        send_cjson_resp(client_fd, 200, resp);
-                        cJSON_Delete(resp);
-                        close(client_fd);
-                        return 1;
-                    }
-                    if (pr > 0 && cJSON_GetArraySize(over_limits) > 0) {
-                        cJSON *resp = cJSON_CreateObject();
-                        cJSON_AddBoolToObject(resp, "ok", 0);
-                        cJSON_AddStringToObject(resp, "error",
-                            "Import refused: section exceeds this Hub's limits (retry with ?on_limit=truncate to trim)");
-                        cJSON_AddItemToObject(resp, "over_limits", over_limits);
-                        cJSON_AddItemToObject(resp, "warnings", warnings);
-                        cJSON_Delete(truncated);
-                        import_free(files, 1);
-                        cJSON_Delete(params);
-                        import_secrets_free(&secrets);
-                        send_cjson_resp(client_fd, 409, resp);
-                        cJSON_Delete(resp);
-                        close(client_fd);
-                        return 1;
-                    }
+                    int pr = import_prepare(key, file_to_write, p_pay, &files[0], &secrets, warnings);
                     if (pr <= 0) {
                         refused = tgt;
-                        refused_large = pr != -2 ? 0 : import_is_map_section(key) ? 2 : 1;
+                        refused_large = pr == -2;
                     } else {
                         nfiles = 1;
                         if (strcmp(tgt, "rf_slot_map") == 0) slot_map_restored = slot_table_changes(&files[0]);
-                        locked = import_lock(files, nfiles, &refused, &refused_large, &write_failed, &devices_in, &ha_taken, &secrets);
+                        locked = import_lock(files, nfiles, &refused, &refused_large, &write_failed, &devices_in, &ha_taken, &secrets, dry_run);
                         gate_refused = !locked;
-                        if (locked && !refused && !write_failed) {
+                        if (locked && !refused && !write_failed && !dry_run) {
                             if (import_commit(files, nfiles) != 0) write_failed = 1;
                             else success = 1;
                         }
@@ -1264,8 +1096,6 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             mqtt_in = success && import_has(files, nfiles, HARMONY_MQTT_FILE);
             import_free(files, nfiles);
             if (gate_refused) {
-                cJSON_Delete(over_limits);
-                cJSON_Delete(truncated);
                 cJSON_Delete(warnings);
                 cJSON_Delete(params);
                 import_secrets_free(&secrets);
@@ -1276,30 +1106,34 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             if (refused) {
                 char msg[sizeof(g_import_refusal) + 64];
                 if (refused_large) {
-                    if (refused_large == 2)
-                        snprintf(msg, sizeof(msg), "Import refused, nothing was changed: '%s' would take %zu KB or more, "
-                                 "more than the Hub can read back", refused, lim.remote_map_file_max / 1024);
-                    else
-                        snprintf(msg, sizeof(msg), "Import refused, nothing was changed: '%s' would take %zu MB or more, "
-                                 "more than the Hub can read back", refused, (lim.config_file_max_bytes + 999999) / 1000000);
+                    int mb = g_import_max_bytes >= 1000000;
+                    snprintf(msg, sizeof(msg), "Import refused, nothing was changed: '%s' would take %zu %s or more, "
+                             "more than the Hub can read back", refused,
+                             mb ? g_import_max_bytes / 1000000 : g_import_max_bytes / 1024, mb ? "MB" : "KB");
                 }
                 else if (g_import_refusal[0])
                     snprintf(msg, sizeof(msg), "Import refused, nothing was changed: %s", g_import_refusal);
                 else
                     snprintf(msg, sizeof(msg), "Import refused, nothing was changed: '%s' is not valid", refused);
-                cJSON_Delete(over_limits);
-                cJSON_Delete(truncated);
                 cJSON_Delete(warnings);
                 cJSON_Delete(params);
                 if (locked) config_store_unlock();
                 import_secrets_free(&secrets);
-                send_json_error(client_fd, refused_large ? 413 : 400, msg);
+                if (dry_run) {
+                    cJSON *resp = cJSON_CreateObject();
+                    cJSON_AddBoolToObject(resp, "ok", 1);
+                    cJSON_AddBoolToObject(resp, "dry_run", 1);
+                    cJSON_AddBoolToObject(resp, "fit", 0);
+                    cJSON_AddStringToObject(resp, "error", msg);
+                    send_cjson_resp(client_fd, 200, resp);
+                    cJSON_Delete(resp);
+                } else {
+                    send_json_error(client_fd, refused_large ? 413 : 400, msg);
+                }
                 close(client_fd);
                 return 1;
             }
             if (write_failed) {
-                cJSON_Delete(over_limits);
-                cJSON_Delete(truncated);
                 cJSON_Delete(warnings);
                 cJSON_Delete(params);
                 if (locked) config_store_unlock();
@@ -1309,11 +1143,19 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                 return 1;
             }
             cJSON_Delete(params);
-        } else {
-            cJSON_Delete(over_limits);
-            cJSON_Delete(truncated);
-            cJSON_Delete(warnings);
-            over_limits = truncated = warnings = NULL;
+            if (dry_run && locked) { /* every section passed; locked: the target was known */
+                config_store_unlock();
+                cJSON *resp = cJSON_CreateObject();
+                cJSON_AddBoolToObject(resp, "ok", 1);
+                cJSON_AddBoolToObject(resp, "dry_run", 1);
+                cJSON_AddBoolToObject(resp, "fit", 1);
+                cJSON_AddItemToObject(resp, "warnings", warnings);
+                import_secrets_free(&secrets);
+                send_cjson_resp(client_fd, 200, resp);
+                cJSON_Delete(resp);
+                close(client_fd);
+                return 1;
+            }
         }
 
         /* a Home Assistant device or command the imported files no longer name goes (12.3) */
@@ -1339,11 +1181,8 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             cJSON_Delete(import_check);
         }
         if (success) import_secrets_answer(&secrets, resp);
-        if (truncated && cJSON_GetArraySize(truncated) > 0) cJSON_AddItemToObject(resp, "truncated", truncated);
-        else cJSON_Delete(truncated);
-        if (warnings && cJSON_GetArraySize(warnings) > 0) cJSON_AddItemToObject(resp, "warnings", warnings);
+        if (success && cJSON_GetArraySize(warnings) > 0) cJSON_AddItemToObject(resp, "warnings", warnings);
         else cJSON_Delete(warnings);
-        cJSON_Delete(over_limits);
         import_secrets_free(&secrets);
         send_cjson_resp(client_fd, success ? 200 : 400, resp);
         cJSON_Delete(resp);
