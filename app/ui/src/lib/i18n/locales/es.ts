@@ -2958,6 +2958,7 @@ const es: Catalog = {
       'La transferencia se detuvo antes del final. Vuelve a intentarlo para reanudarla.',
     remote_lost: 'El mando no ha vuelto con su nueva versión: compruébalo y vuelve a intentarlo.',
     part_hub: 'el Hub',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} mando',
       other: '{count} mandos',
@@ -2965,6 +2966,10 @@ const es: Catalog = {
     part_plugins: {
       one: '{count} plugin',
       other: '{count} plugins',
+    },
+    found_summary: {
+      one: 'Actualización disponible: {list}.',
+      other: 'Actualizaciones disponibles: {list}.',
     },
     summary: 'Por instalar: {list}, en este orden.',
     running: 'Actualizando en orden',

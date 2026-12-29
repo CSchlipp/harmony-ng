@@ -3001,6 +3001,7 @@ const fr: Catalog = {
     remote_lost:
       'La télécommande n’est pas revenue avec sa nouvelle version : vérifiez-la, puis réessayez.',
     part_hub: 'le Hub',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} télécommande',
       other: '{count} télécommandes',
@@ -3008,6 +3009,10 @@ const fr: Catalog = {
     part_plugins: {
       one: '{count} plugin',
       other: '{count} plugins',
+    },
+    found_summary: {
+      one: 'Mise à jour disponible : {list}.',
+      other: 'Mises à jour disponibles : {list}.',
     },
     summary: 'À installer : {list}, dans cet ordre.',
     running: 'Mise à jour dans l’ordre',

@@ -2945,6 +2945,7 @@ const nb: Catalog = {
     remote_lost:
       'Fjernkontrollen har ikke kommet tilbake med den nye versjonen: sjekk den og prøv igjen.',
     part_hub: 'huben',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} fjernkontroll',
       other: '{count} fjernkontroller',
@@ -2952,6 +2953,10 @@ const nb: Catalog = {
     part_plugins: {
       one: '{count} programtillegg',
       other: '{count} programtillegg',
+    },
+    found_summary: {
+      one: 'Oppdatering tilgjengelig: {list}.',
+      other: 'Oppdateringer tilgjengelig: {list}.',
     },
     summary: 'Skal installeres: {list}, i denne rekkefølgen.',
     running: 'Oppdaterer i rekkefølge',
