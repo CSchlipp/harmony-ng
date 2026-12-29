@@ -63,7 +63,12 @@
   const run = $derived(updates.run);
   const ota = $derived(otaView(updates.rf));
   const newerRemotes = $derived(
-    (updates.rf?.slots ?? []).filter((slot) => newerThanHub(slot, hub.snapshot?.hub.version)),
+    (updates.rf?.slots ?? []).filter(
+      (slot) =>
+        newerThanHub(slot, hub.snapshot?.hub.version) &&
+        // Not a second line for a remote whose update just ended.
+        !groups.remote.some((item) => item.key === `remote:${slot.slot}`),
+    ),
   );
   const hubName = $derived(hub.snapshot?.hub.hub_name ?? t('settings.hub'));
   const busy = $derived(run !== null || update.following);
