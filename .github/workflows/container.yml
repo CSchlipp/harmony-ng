@@ -1,22 +1,21 @@
 name: Container
 
 # The image with the Hub install tools (container/), built on both architectures from the latest
-# release and checked without a Hub. Runs only when its own files change. Nothing is published:
-# container-publish.yml does that, and it is not switched on.
+# release and checked without a Hub. Runs only for pull requests that change its own files, not on
+# main: a release waits for every check of main (.github/scripts/release_ci.sh), and the firmware
+# does not need this image. Nothing is published: container-publish.yml does that, and it is not
+# switched on.
 on:
-  push:
-    branches: [ main ]
-    paths: &paths
-      - 'container/**'
-      - '.github/workflows/container.yml'
   pull_request:
     branches: [ '**' ]
-    paths: *paths
+    paths:
+      - 'container/**'
+      - '.github/workflows/container.yml'
 
 # As in ci.yml: a new push to a pull request cancels the run of its older head
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
