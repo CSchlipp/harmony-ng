@@ -1,7 +1,9 @@
 //! `hng hub root`: opens a Hub on the stock firmware for the install, over USB.
 //!
-//! Ported from `tools/root_hub_usb.py` (its steps 4 to 7). Three writes to the Hub's USB file
-//! service, each as the Python tool sends it:
+//! Ported from `tools/root_hub_usb.py` (its steps 4 to 7). Before anything is written, the Hub's
+//! status is read: only the stock firmware on a Hub skin (never a remote) with an active Wi-Fi
+//! connection and a usable IP address is rooted. Three writes to the Hub's USB file service follow,
+//! each as the Python tool sends it:
 //!
 //! 1. `/sys/dropbear`: a self-extracting payload, the shell script `root_bootstrap.sh` followed
 //!    by the static MIPS Dropbear of `tools/bin` (`tools/bin/README.md`). The stock firmware
@@ -10,18 +12,30 @@
 //! 2. `/tde/enable`: `1` arms that boot trigger (`/etc/tdeenable` on the persistent overlay).
 //! 3. `/sys/reboot`: the Hub restarts; it usually drops off USB before it answers.
 //!
-//! Then [`wait_for_ssh`] waits on the network for the old system to go and SSH to come.
+//! Then [`wait_for_ssh`] waits on the network for the old system to go (two consecutive missed
+//! probes) and for TCP port 22 to accept a connection (up to 90 s, longer than the Python tool's
+//! 60 s).
 //!
-//! Before anything is written, the Hub's status is read: only the stock firmware is rooted.
-//! The firmware update check of the Python tool is not here (Logitech's update server).
+//! ## Contract scope left for the caller / later PRs
+//!
+//! - **LAN reachability (`lan_check`, M2.5):** [`root`] checks Wi-Fi connectivity and a usable
+//!   IP address over USB (retrying for up to 10 s when the Hub says `connected` without an address
+//!   yet, and accepting [`RootOptions::hub_ip`] like `--hub-ip`), but verifying that this computer
+//!   can reach that address on the LAN stays with the caller.
+//! - **SSH verification & host key pinning:** [`SshWait::Up`] only means TCP port 22 accepted a
+//!   connection at that address. Logging in with the Ed25519 key, checking uptime, and pinning
+//!   the host key (`NewHostKey::RecordLater` / `record_host_key`) stay with the caller.
+//! - **Logitech firmware update check:** omitted here, as this crate does not talk to Logitech's
+//!   update server.
+//! - **Packaging note:** `DROPBEAR` embeds `tools/bin/dropbearmulti_mips` from outside the crate
+//!   folder (`cargo package` / `cargo vendor` would need that file staged).
 
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use sha2::{Digest as _, Sha256};
 
 use super::ssh_key::PublicKey;
-use super::status::{self, System};
+use super::status::{self, System, Wifi};
 use crate::net::{self, Host, NetError};
 use crate::output::Output;
 use crate::usb::client::{Client, Transport, WriteOptions};
@@ -38,8 +52,35 @@ pub const DROPBEAR_SHA256: &str =
 /// The bootstrap script, byte for byte the template of `tools/root_hub_usb.py`.
 const BOOTSTRAP: &str = include_str!("root_bootstrap.sh");
 
+/// Known touchscreen remote skins (`docs/APP_TOOLS_CONTRACTS.md`, 7.2.1 / M5.2).
+/// USB id `046D:C132` is shared between Hubs and remotes, so the skin decides.
+const REMOTE_SKINS: &[u32] = &[99, 102, 105, 111, 112];
+
+/// How long to re-read `/sys/wifi/connect` when the Hub says `connected` without an address yet.
+const WIFI_ADDRESS_WAIT: Duration = Duration::from_secs(10);
+const WIFI_ADDRESS_POLL: Duration = Duration::from_secs(1);
+
 /// The Hub's SSH port.
 pub const SSH_PORT: u16 = 22;
+
+/// Options for [`root_over_usb`] and [`root`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RootOptions<'a> {
+    /// Restart the Hub after arming the boot trigger (`false` for `--no-reboot`).
+    pub restart: bool,
+    /// Fallback IP address (like `--hub-ip`) used only when the Hub reports `connected` over USB
+    /// without providing a usable address of its own.
+    pub hub_ip: Option<&'a str>,
+}
+
+impl Default for RootOptions<'_> {
+    fn default() -> Self {
+        Self {
+            restart: true,
+            hub_ip: None,
+        }
+    }
+}
 
 /// The self-extracting payload for a key: the script, with the key and the offset of the
 /// Dropbear binary in it, then the binary.
@@ -72,8 +113,8 @@ pub struct Rooted {
     pub model: Model,
     /// The stock firmware version, as the Hub reported it.
     pub firmware: Option<String>,
-    /// The Hub's address on its Wi-Fi when it was read, where SSH will be.
-    pub address: Option<String>,
+    /// The Hub's usable Wi-Fi address (from USB or [`RootOptions::hub_ip`]), where SSH will be.
+    pub address: String,
     /// The size of the payload written.
     pub payload_bytes: usize,
     /// Whether the restart was sent (it is not with `--no-reboot`).
@@ -92,7 +133,7 @@ impl Output for Rooted {
             self.model.name(),
             self.payload_bytes
         );
-        let login = |address: &str| format!("ssh -i <your private key> root@{address}");
+        let login = format!("ssh -i <your private key> root@{}", self.address);
         if !self.restarted {
             text.push_str(
                 "\nNot restarted: SSH starts at the Hub's next restart, as the stock system \
@@ -100,15 +141,22 @@ impl Output for Rooted {
             );
             return text;
         }
-        match (self.ssh, self.address.as_deref()) {
-            (Some(SshWait::Up), Some(address)) => {
-                text.push_str(&format!("\nSSH is up. Log in with: {}", login(address)))
-            }
-            (_, Some(address)) => text.push_str(&format!(
-                "\nRestarting; in about a minute log in with: {}",
-                login(address)
+        match self.ssh {
+            Some(SshWait::Up) => text.push_str(&format!(
+                "\nTCP port {SSH_PORT} is accepting connections. Log in with: {login}"
             )),
-            (_, None) => text.push_str("\nRestarting; SSH should answer in about a minute."),
+            Some(SshWait::NeverWentDown) => text.push_str(&format!(
+                "\nPort {SSH_PORT} stayed open, so the Hub did not appear to restart. Unplug \
+                 and reconnect power to finish starting SSH, then try: {login}"
+            )),
+            Some(SshWait::NotUp) => text.push_str(&format!(
+                "\nThe Hub restarted, but TCP port {SSH_PORT} at {} did not open in time. Check \
+                 the Hub's Wi-Fi address in your router and retry.",
+                self.address
+            )),
+            None => text.push_str(&format!(
+                "\nRestarting; in about a minute log in with: {login}"
+            )),
         }
         text
     }
@@ -122,20 +170,47 @@ pub enum RootError {
     /// Neither system was recognised.
     #[error("the Hub's system was not recognised; only the stock firmware is rooted")]
     Unknown,
-    /// The Hub said no to one of the writes.
+    /// A touchscreen remote skin was reported on the shared USB id.
+    #[error("this device reports remote skin {skin}; only a stock Harmony Hub is rooted here")]
+    WrongModel { skin: u32 },
+    /// The Hub is not connected to Wi-Fi with a usable address.
+    #[error(
+        "the Hub is not connected to Wi-Fi with a usable IP address; connect it to Wi-Fi first \
+         (or pass --hub-ip if it reports connected without an address) so SSH is reachable after \
+         rooting"
+    )]
+    NoWifi,
+    /// The Hub said no to the payload or the boot trigger.
     #[error("the Hub refused {what} ({source}); nothing after it was sent")]
     Refused {
         what: &'static str,
         source: UsbError,
     },
+    /// The payload and trigger are already written, so the Hub only needs a manual restart.
+    #[error(
+        "the Hub refused the restart ({source}), but Dropbear is staged and the boot trigger is \
+         already armed; restart the Hub manually (for example by unplugging it) so SSH starts on \
+         the next boot"
+    )]
+    RestartRefused { source: UsbError },
     #[error(transparent)]
     Usb(#[from] UsbError),
 }
 
-/// Opens the first Hub on USB and roots it; `restart` false leaves the restart for later.
+fn usable_address(addr: Option<&str>) -> Option<String> {
+    addr.map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "0.0.0.0")
+        .map(str::to_owned)
+}
+
+fn is_wifi_connected(wifi: &Wifi) -> bool {
+    wifi.state.eq_ignore_ascii_case("connected")
+}
+
+/// Opens the first Hub on USB and roots it.
 pub fn root_over_usb(
     key: &PublicKey,
-    restart: bool,
+    options: RootOptions<'_>,
     progress: &mut dyn FnMut(Stage),
 ) -> Result<Rooted, RootError> {
     let opened = device::open_hub()?;
@@ -143,29 +218,73 @@ pub fn root_over_usb(
         opened.model,
         &mut Client::new(opened.transport),
         key,
-        restart,
+        options,
         progress,
     )
 }
 
-/// Roots a Hub through a client: reads its status, then stages, arms and restarts.
+/// Roots a Hub through a client: checks stock Hub + Wi-Fi, then stages, arms and restarts.
 pub fn root<T: Transport>(
     model: Model,
     client: &mut Client<T>,
     key: &PublicKey,
-    restart: bool,
+    options: RootOptions<'_>,
     progress: &mut dyn FnMut(Stage),
 ) -> Result<Rooted, RootError> {
-    let before = status::read(model, client)?;
+    root_with_wifi_wait(
+        model,
+        client,
+        key,
+        options,
+        WIFI_ADDRESS_WAIT,
+        WIFI_ADDRESS_POLL,
+        progress,
+    )
+}
+
+fn root_with_wifi_wait<T: Transport>(
+    model: Model,
+    client: &mut Client<T>,
+    key: &PublicKey,
+    options: RootOptions<'_>,
+    wifi_wait: Duration,
+    wifi_poll: Duration,
+    progress: &mut dyn FnMut(Stage),
+) -> Result<Rooted, RootError> {
+    let mut before = status::read(model, client)?;
     let firmware = match before.system {
-        System::Stock { version, .. } => version,
+        System::Stock { version, skin } => {
+            if let Some(skin) = skin.filter(|s| REMOTE_SKINS.contains(s)) {
+                return Err(RootError::WrongModel { skin });
+            }
+            version
+        }
         System::HarmonyNg => return Err(RootError::HarmonyNg),
         System::Unknown => return Err(RootError::Unknown),
     };
-    let address = before
+
+    let deadline = Instant::now() + wifi_wait;
+    while before
         .wifi
-        .filter(|wifi| wifi.is_connected())
-        .and_then(|wifi| wifi.address);
+        .as_ref()
+        .is_some_and(|w| is_wifi_connected(w) && usable_address(w.address.as_deref()).is_none())
+        && Instant::now() < deadline
+    {
+        if !wifi_poll.is_zero() {
+            std::thread::sleep(wifi_poll);
+        }
+        let next = status::read(model, client)?;
+        if next.wifi.is_some() {
+            before.wifi = next.wifi;
+        }
+    }
+
+    let address = match before.wifi.as_ref() {
+        Some(wifi) if is_wifi_connected(wifi) => usable_address(wifi.address.as_deref())
+            .or_else(|| usable_address(options.hub_ip))
+            .ok_or(RootError::NoWifi)?,
+        _ => return Err(RootError::NoWifi),
+    };
 
     let refused = |what| {
         move |error| match error {
@@ -189,16 +308,13 @@ pub fn root<T: Transport>(
         .write_file("/tde/enable", b"1", WriteOptions::default())
         .map_err(refused("the boot trigger"))?;
 
-    if restart {
+    if options.restart {
         progress(Stage::Restarting);
         match client.write_file("/sys/reboot", b"reboot", WriteOptions::default()) {
             // the Hub restarts at once and often drops off USB before it answers
             Ok(()) => {}
             Err(source @ UsbError::Refused { .. }) => {
-                return Err(RootError::Refused {
-                    what: "the restart",
-                    source,
-                })
+                return Err(RootError::RestartRefused { source })
             }
             Err(_) => {}
         }
@@ -208,16 +324,17 @@ pub fn root<T: Transport>(
         firmware,
         address,
         payload_bytes: payload.len(),
-        restarted: restart,
+        restarted: options.restart,
         ssh: None,
     })
 }
 
-/// How the wait for SSH after the restart ended.
+/// How the wait for TCP port 22 after the restart ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SshWait {
-    /// The old system went and the SSH server answers.
+    /// The old system went and TCP port 22 accepted a connection (key login and host key check
+    /// are done separately by the caller).
     Up,
     /// The port stayed open: the Hub did not restart.
     NeverWentDown,
@@ -225,10 +342,16 @@ pub enum SshWait {
     NotUp,
 }
 
-/// Waits for a restarting Hub's SSH port: first for the old system to go (two missed probes
-/// in a row; one lost probe is not a restart), then for the port to open, as the Python tool.
+/// Waits for a restarting Hub's TCP port 22: first for the old system to go (two consecutive
+/// missed probes; one lost probe is not a restart), then up to 90 s for the port to open
+/// (longer than the Python tool's 60 s).
 pub fn wait_for_ssh(host: &Host) -> Result<SshWait, NetError> {
-    let mut probe = || net::port_open(host, SSH_PORT, Duration::from_secs(1));
+    let mut probe = || match net::port_open(host, SSH_PORT, Duration::from_secs(1)) {
+        Ok(open) => Ok(open),
+        // treat a transient name-lookup failure during reboot as a missed probe
+        Err(NetError::Resolve { .. }) => Ok(false),
+        Err(other) => Err(other),
+    };
     wait_with(
         &mut probe,
         Duration::from_secs(20),
@@ -250,7 +373,7 @@ fn wait_with(
             return Ok(SshWait::NeverWentDown);
         }
         misses = if probe()? { 0 } else { misses + 1 };
-        if misses < 2 {
+        if misses < 2 && !poll.is_zero() {
             std::thread::sleep(poll);
         }
     }
@@ -259,13 +382,16 @@ fn wait_with(
         if probe()? {
             return Ok(SshWait::Up);
         }
-        std::thread::sleep(poll);
+        if !poll.is_zero() {
+            std::thread::sleep(poll);
+        }
     }
     Ok(SshWait::NotUp)
 }
 
-/// The SHA-256 of the bundled Dropbear, in hex.
-pub fn dropbear_sha256() -> String {
+#[cfg(test)]
+fn dropbear_sha256() -> String {
+    use sha2::{Digest as _, Sha256};
     Sha256::digest(DROPBEAR)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -352,9 +478,13 @@ mod tests {
     fn a_stock_hub_gets_the_payload_the_trigger_and_the_restart() {
         let mut client = Client::with_timeouts(stock_hub(), quick());
         let mut stages = Vec::new();
-        let rooted = root(Model::Hub, &mut client, &key(), true, &mut |s| {
-            stages.push(s)
-        })
+        let rooted = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |s| stages.push(s),
+        )
         .unwrap();
         let hub = client.transport_ref();
         assert_eq!(hub.written.get("/sys/dropbear"), Some(&payload(&key())));
@@ -370,7 +500,7 @@ mod tests {
         assert!(hub.count_types.iter().all(|&t| t == 0x02));
         assert!(rooted.restarted);
         assert_eq!(rooted.firmware.as_deref(), Some("4.15.330"));
-        assert_eq!(rooted.address.as_deref(), Some("192.168.1.21"));
+        assert_eq!(rooted.address, "192.168.1.21");
         assert_eq!(rooted.payload_bytes, payload(&key()).len());
         assert!(matches!(stages.first(), Some(Stage::Staging { .. })));
         assert_eq!(
@@ -384,7 +514,17 @@ mod tests {
     #[test]
     fn without_restart_nothing_is_sent_to_sys_reboot() {
         let mut client = Client::with_timeouts(stock_hub(), quick());
-        let rooted = root(Model::Hub, &mut client, &key(), false, &mut |_| {}).unwrap();
+        let rooted = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions {
+                restart: false,
+                hub_ip: None,
+            },
+            &mut |_| {},
+        )
+        .unwrap();
         assert!(!rooted.restarted);
         assert!(!client.transport_ref().written.contains_key("/sys/reboot"));
     }
@@ -393,10 +533,161 @@ mod tests {
     fn a_harmony_ng_hub_is_not_touched() {
         let hub = FakeHub::with_file("/sys/wifi/connect", b"firmware,harmony-ng\n");
         let mut client = Client::with_timeouts(hub, quick());
-        assert!(matches!(
-            root(Model::Hub, &mut client, &key(), true, &mut |_| {}),
-            Err(RootError::HarmonyNg)
-        ));
+        let err = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, RootError::HarmonyNg));
+        assert_eq!(crate::error::Error::from(err).exit_code(), 9);
+        assert!(client.transport_ref().written.is_empty());
+    }
+
+    #[test]
+    fn an_unrecognised_system_is_not_touched() {
+        let hub = FakeHub::default();
+        let mut client = Client::with_timeouts(hub, quick());
+        let err = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, RootError::Unknown));
+        assert!(client.transport_ref().written.is_empty());
+    }
+
+    #[test]
+    fn a_remote_skin_is_refused_before_any_write() {
+        let mut hub = stock_hub();
+        hub.files.insert(
+            "/sys/sysinfo".into(),
+            b"fw_ver,4.15.330\0skin,111\0\0".to_vec(),
+        );
+        let mut client = Client::with_timeouts(hub, quick());
+        let err = root(
+            Model::HubPro,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, RootError::WrongModel { skin: 111 }));
+        assert!(client.transport_ref().written.is_empty());
+    }
+
+    #[test]
+    fn a_hub_without_wifi_is_not_rooted() {
+        for wifi in [
+            Some(&b"ssid,Home\nconnect_status,disconnected\nip_address,192.168.1.21\n"[..]),
+            Some(&b"ssid,Home\nconnect_status,connected\nip_address,0.0.0.0\n"[..]),
+            None,
+        ] {
+            let mut hub = FakeHub::with_file("/sys/sysinfo", b"fw_ver,4.15.330\0skin,106\0\0");
+            if let Some(bytes) = wifi {
+                hub.files.insert("/sys/wifi/connect".into(), bytes.to_vec());
+            }
+            let mut client = Client::with_timeouts(hub, quick());
+            let err = root_with_wifi_wait(
+                Model::Hub,
+                &mut client,
+                &key(),
+                RootOptions::default(),
+                Duration::ZERO,
+                Duration::ZERO,
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert!(matches!(err, RootError::NoWifi));
+            assert!(client.transport_ref().written.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_connected_hub_gets_retries_for_its_address_and_accepts_hub_ip() {
+        // Delayed IP arrives on the second read of /sys/wifi/connect.
+        let mut hub = FakeHub::with_file(
+            "/sys/wifi/connect",
+            b"ssid,Home\nconnect_status,connected\nip_address,0.0.0.0\n",
+        );
+        hub.files.insert(
+            "/sys/sysinfo".into(),
+            b"fw_ver,4.15.330\0skin,106\0\0".to_vec(),
+        );
+        let mut reads = 0usize;
+        hub.on_read = Some(Box::new(move |path, files| {
+            if path == "/sys/wifi/connect" {
+                reads += 1;
+                if reads >= 2 {
+                    files.insert(
+                        "/sys/wifi/connect".into(),
+                        b"ssid,Home\nconnect_status,connected\nip_address,192.168.1.44\n".to_vec(),
+                    );
+                }
+            }
+        }));
+        let mut client = Client::with_timeouts(hub, quick());
+        let rooted = root_with_wifi_wait(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            Duration::from_millis(200),
+            Duration::from_millis(1),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(rooted.address, "192.168.1.44");
+
+        // Connected without IP accepts --hub-ip fallback.
+        let mut hub = stock_hub();
+        hub.files.insert(
+            "/sys/wifi/connect".into(),
+            b"ssid,Home\nconnect_status,connected\nip_address,0.0.0.0\n".to_vec(),
+        );
+        let mut client = Client::with_timeouts(hub, quick());
+        let rooted = root_with_wifi_wait(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions {
+                restart: false,
+                hub_ip: Some("192.168.1.50"),
+            },
+            Duration::ZERO,
+            Duration::ZERO,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(rooted.address, "192.168.1.50");
+
+        // Disconnected still refuses even if --hub-ip was given.
+        let mut hub = stock_hub();
+        hub.files.insert(
+            "/sys/wifi/connect".into(),
+            b"ssid,Home\nconnect_status,disconnected\n".to_vec(),
+        );
+        let mut client = Client::with_timeouts(hub, quick());
+        let err = root_with_wifi_wait(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions {
+                restart: false,
+                hub_ip: Some("192.168.1.50"),
+            },
+            Duration::ZERO,
+            Duration::ZERO,
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, RootError::NoWifi));
         assert!(client.transport_ref().written.is_empty());
     }
 
@@ -405,7 +696,14 @@ mod tests {
         let mut hub = stock_hub();
         hub.refuse.insert(0x03, 0x09);
         let mut client = Client::with_timeouts(hub, quick());
-        let error = root(Model::Hub, &mut client, &key(), true, &mut |_| {}).unwrap_err();
+        let error = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap_err();
         assert!(matches!(
             error,
             RootError::Refused {
@@ -416,6 +714,139 @@ mod tests {
         let hub = client.transport_ref();
         assert!(!hub.written.contains_key("/tde/enable"));
         assert!(!hub.written.contains_key("/sys/reboot"));
+    }
+
+    #[test]
+    fn a_cut_payload_stops_before_the_trigger_and_the_restart() {
+        let mut hub = stock_hub();
+        hub.ack_bursts = Some(1);
+        let mut client = Client::with_timeouts(hub, quick());
+        let err = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, RootError::Usb(_)));
+        let hub = client.transport_ref();
+        assert!(!hub.written.contains_key("/tde/enable"));
+        assert!(!hub.written.contains_key("/sys/reboot"));
+    }
+
+    #[test]
+    fn a_refused_trigger_stops_before_the_restart() {
+        // Refuse WRITE (command 0x03) once the Dropbear payload has been written.
+        struct RefuseAfterPayload {
+            inner: FakeHub,
+        }
+        impl Transport for RefuseAfterPayload {
+            fn write_report(&mut self, report: &crate::usb::frame::Report) -> Result<(), UsbError> {
+                if self.inner.written.contains_key("/sys/dropbear") {
+                    self.inner.refuse.insert(0x01, 0x09);
+                }
+                self.inner.write_report(report)
+            }
+            fn read_report(
+                &mut self,
+                timeout: Duration,
+            ) -> Result<Option<crate::usb::frame::Report>, UsbError> {
+                self.inner.read_report(timeout)
+            }
+        }
+        let mut client = Client::with_timeouts(RefuseAfterPayload { inner: stock_hub() }, quick());
+        let err = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            RootError::Refused {
+                what: "the boot trigger",
+                ..
+            }
+        ));
+        let inner = &client.transport_ref().inner;
+        assert!(inner.written.contains_key("/sys/dropbear"));
+        assert!(!inner.written.contains_key("/tde/enable"));
+        assert!(!inner.written.contains_key("/sys/reboot"));
+    }
+
+    #[test]
+    fn a_refused_restart_reports_that_the_hub_is_already_armed() {
+        struct RefuseRestart {
+            inner: FakeHub,
+        }
+        impl Transport for RefuseRestart {
+            fn write_report(&mut self, report: &crate::usb::frame::Report) -> Result<(), UsbError> {
+                if self.inner.written.contains_key("/tde/enable") {
+                    self.inner.refuse.insert(0x03, 0x09);
+                }
+                self.inner.write_report(report)
+            }
+            fn read_report(
+                &mut self,
+                timeout: Duration,
+            ) -> Result<Option<crate::usb::frame::Report>, UsbError> {
+                self.inner.read_report(timeout)
+            }
+        }
+        let mut client = Client::with_timeouts(RefuseRestart { inner: stock_hub() }, quick());
+        let err = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, RootError::RestartRefused { .. }));
+        let msg = err.to_string();
+        assert!(msg.contains("already armed"), "got: {msg}");
+        assert!(msg.contains("manually"), "got: {msg}");
+        let inner = &client.transport_ref().inner;
+        assert!(inner.written.contains_key("/sys/dropbear"));
+        assert!(inner.written.contains_key("/tde/enable"));
+    }
+
+    #[test]
+    fn a_silent_restart_still_succeeds() {
+        struct SilentRestart {
+            inner: FakeHub,
+        }
+        impl Transport for SilentRestart {
+            fn write_report(&mut self, report: &crate::usb::frame::Report) -> Result<(), UsbError> {
+                if self.inner.written.contains_key("/tde/enable") {
+                    return Ok(());
+                }
+                self.inner.write_report(report)
+            }
+            fn read_report(
+                &mut self,
+                timeout: Duration,
+            ) -> Result<Option<crate::usb::frame::Report>, UsbError> {
+                if self.inner.written.contains_key("/tde/enable") {
+                    return Ok(None);
+                }
+                self.inner.read_report(timeout)
+            }
+        }
+        let mut client = Client::with_timeouts(SilentRestart { inner: stock_hub() }, quick());
+        let rooted = root(
+            Model::Hub,
+            &mut client,
+            &key(),
+            RootOptions::default(),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(rooted.restarted);
+        assert_eq!(rooted.address, "192.168.1.21");
     }
 
     #[test]
@@ -440,5 +871,39 @@ mod tests {
             wait_with(&mut probe, ms(20), ms(20), ms(1)).unwrap(),
             SshWait::NotUp
         );
+    }
+
+    #[test]
+    fn a_single_missed_probe_does_not_count_as_a_reboot() {
+        let ms = Duration::from_millis;
+        let mut answers = vec![true, false, true, true, true].into_iter();
+        let mut probe = || Ok(answers.next().unwrap_or(true));
+        assert_eq!(
+            wait_with(&mut probe, ms(20), ms(200), ms(1)).unwrap(),
+            SshWait::NeverWentDown
+        );
+    }
+
+    #[test]
+    fn render_text_reports_failed_ssh_waits_honestly() {
+        let base = |restarted, ssh| Rooted {
+            model: Model::Hub,
+            firmware: Some("4.15.330".into()),
+            address: "192.168.1.21".into(),
+            payload_bytes: 304_000,
+            restarted,
+            ssh,
+        };
+        assert!(base(true, Some(SshWait::Up))
+            .render_text()
+            .contains("accepting connections"));
+        let never = base(true, Some(SshWait::NeverWentDown)).render_text();
+        assert!(never.contains("did not appear to restart"));
+        assert!(!never.contains("in about a minute"));
+        let not_up = base(true, Some(SshWait::NotUp)).render_text();
+        assert!(not_up.contains("did not open in time"));
+        assert!(!not_up.contains("in about a minute"));
+        assert!(base(true, None).render_text().contains("in about a minute"));
+        assert!(base(false, None).render_text().contains("Not restarted"));
     }
 }
