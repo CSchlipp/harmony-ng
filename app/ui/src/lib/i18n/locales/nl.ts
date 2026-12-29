@@ -3625,6 +3625,11 @@ const nl: Catalog = {
     log_pin_refused: '{name} heeft de code 0000 geweigerd',
     log_remote_connected: 'Bluetooth-afstandsbediening verbonden',
     log_remote_disconnected: 'Bluetooth-afstandsbediening losgekoppeld',
+    options: 'Opties',
+    disable_sniff: 'Classic Bluetooth Sniff-modus uitschakelen',
+    disable_sniff_hint:
+      'Vermindert vertraging bij de eerste toetsaanslag op apparaten zoals NVIDIA SHIELD; kan het stand-byverbruik op apparaten op batterij iets verhogen.',
+    disable_sniff_saved: 'Instelling voor Bluetooth Sniff-modus opgeslagen.',
   },
   b25: {
     typing: 'Doel voor BLE-toetsenbord',

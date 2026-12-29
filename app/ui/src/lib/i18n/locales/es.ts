@@ -3596,6 +3596,11 @@ const es: Catalog = {
     log_pin_refused: '{name} rechazó el código 0000',
     log_remote_connected: 'Mando Bluetooth conectado',
     log_remote_disconnected: 'Mando Bluetooth desconectado',
+    options: 'Opciones',
+    disable_sniff: 'Desactivar el modo Sniff de Bluetooth clásico',
+    disable_sniff_hint:
+      'Reduce el retraso de activación de la primera tecla en equipos como NVIDIA SHIELD; puede aumentar ligeramente el consumo en reposo en dispositivos con batería.',
+    disable_sniff_saved: 'Ajuste del modo Sniff de Bluetooth guardado.',
   },
   b25: {
     typing: 'Destino del teclado BLE',

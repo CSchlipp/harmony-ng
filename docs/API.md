@@ -4654,6 +4654,34 @@ The `default` adapter of a Hub is its CSR chip. On other Linux hardware, the pla
 manager runs one `hub_btstack --instance <id>` per id that `--list-instances` prints, and
 restarts them when the file changes.
 
+### 6.11 Classic Bluetooth Settings (`GET` / `POST /api/bt/settings`)
+
+Hub-wide Classic Bluetooth settings stored in `/data/harmony/bt_settings.json` (shared across all
+`hub_btstack` adapter instances, included in backups).
+
+**GET `/api/bt/settings`** (admin):
+
+```json
+{"ok": true, "disable_sniff": false}
+```
+
+- `disable_sniff` (boolean, default `false`): when `true`, disables Classic Bluetooth Sniff mode
+  by omitting `LM_LINK_POLICY_ENABLE_SNIFF_MODE` from the default and per-connection link policy
+  (keeping `LM_LINK_POLICY_ENABLE_ROLE_SWITCH`). This can eliminate first-key wake lag on hosts
+  such as NVIDIA SHIELD, at the cost of slightly higher idle power on battery-powered devices.
+
+**POST `/api/bt/settings`** (admin):
+
+- **Request Body**: `{"disable_sniff": true}` (`disable_sniff` must be a boolean; `400` otherwise).
+- **Response `200 OK`**: `{"ok": true, "disable_sniff": true}`.
+- **Errors**: `400` when the body is not a JSON object or `disable_sniff` is not a boolean;
+  `403` for a user account; `500` when `bt_settings.json` could not be saved.
+
+Saving notifies every running `hub_btstack` instance (`reload_settings`) to update its default
+link policy immediately, request exit from sniff mode on connected Classic hosts when disabling,
+and apply the new link policy to connected hosts (handling controller rejection gracefully so it
+applies on the next reconnect).
+
 ---
 
 ## 7. RF Subsystem & Physical Remotes (`/api/rf/*`, touchscreen remotes, Companion, Smart Control)

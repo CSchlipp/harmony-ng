@@ -3242,7 +3242,11 @@
     "device_links.pick_title",
     "device_links.none",
     "device_links.full",
-    "device_links.other_full"
+    "device_links.other_full",
+    "bt.options",
+    "bt.disable_sniff",
+    "bt.disable_sniff_hint",
+    "bt.disable_sniff_saved"
   ],
   "es": [
     "b25.typing",
@@ -6488,7 +6492,11 @@
     "device_links.pick_title",
     "device_links.none",
     "device_links.full",
-    "device_links.other_full"
+    "device_links.other_full",
+    "bt.options",
+    "bt.disable_sniff",
+    "bt.disable_sniff_hint",
+    "bt.disable_sniff_saved"
   ],
   "fr": [
     "b25.typing",
@@ -9761,7 +9769,11 @@
     "icons.limits_max_icon_kb",
     "icons.limits_max_total_kb",
     "icons.pushed",
-    "icons.cors_admin_required"
+    "icons.cors_admin_required",
+    "bt.options",
+    "bt.disable_sniff",
+    "bt.disable_sniff_hint",
+    "bt.disable_sniff_saved"
   ],
   "it": [
     "b25.typing",
@@ -13007,7 +13019,11 @@
     "device_links.pick_title",
     "device_links.none",
     "device_links.full",
-    "device_links.other_full"
+    "device_links.other_full",
+    "bt.options",
+    "bt.disable_sniff",
+    "bt.disable_sniff_hint",
+    "bt.disable_sniff_saved"
   ],
   "nl": [
     "b25.typing",
@@ -16254,7 +16270,11 @@
     "device_links.pick_title",
     "device_links.none",
     "device_links.full",
-    "device_links.other_full"
+    "device_links.other_full",
+    "bt.options",
+    "bt.disable_sniff",
+    "bt.disable_sniff_hint",
+    "bt.disable_sniff_saved"
   ],
   "nb": [
     "b25.typing",
@@ -19596,7 +19616,11 @@
     "device_links.pick_title",
     "device_links.none",
     "device_links.full",
-    "device_links.other_full"
+    "device_links.other_full",
+    "bt.options",
+    "bt.disable_sniff",
+    "bt.disable_sniff_hint",
+    "bt.disable_sniff_saved"
   ],
   "nn": [
     "b25.typing",
@@ -22938,6 +22962,10 @@
     "device_links.pick_title",
     "device_links.none",
     "device_links.full",
-    "device_links.other_full"
+    "device_links.other_full",
+    "bt.options",
+    "bt.disable_sniff",
+    "bt.disable_sniff_hint",
+    "bt.disable_sniff_saved"
   ]
 }

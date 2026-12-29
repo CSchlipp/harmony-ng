@@ -3577,6 +3577,11 @@ const nb: Catalog = {
     log_pin_refused: '{name} avviste koden 0000',
     log_remote_connected: 'Bluetooth-fjernkontroll tilkoblet',
     log_remote_disconnected: 'Bluetooth-fjernkontroll koblet fra',
+    options: 'Alternativer',
+    disable_sniff: 'Deaktiver Classic Bluetooth Sniff-modus',
+    disable_sniff_hint:
+      'Reduserer forsinkelse på første tastetrykk på enheter som NVIDIA SHIELD; kan øke strømforbruket i hvilemodus noe på batteridrevne enheter.',
+    disable_sniff_saved: 'Innstilling for Bluetooth Sniff-modus lagret.',
   },
   b25: {
     typing: 'Mål for BLE-tastatur',

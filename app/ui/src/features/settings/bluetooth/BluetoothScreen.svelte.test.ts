@@ -22,10 +22,17 @@ function setup(
   status: BtStatus = btStatusFixture,
   post: () => Promise<unknown> = async () => ({ ok: true }),
   btEnabled = true,
+  btSettings?: { ok: true; disable_sniff: boolean } | 'missing',
 ) {
   const http = mockHubHttp(
-    async (path: string) =>
-      path === '/api/services' ? { ...services, bt_enabled: btEnabled } : status,
+    async (path: string) => {
+      if (path === '/api/services') return { ...services, bt_enabled: btEnabled };
+      if (path === '/api/bt/settings') {
+        if (btSettings === 'missing') throw new Error('404');
+        return btSettings ?? { ok: true, disable_sniff: false };
+      }
+      return status;
+    },
     post,
   );
   const hub = $state<{ btStatus: BtStatusEvent | null }>({ btStatus: null });
@@ -170,6 +177,43 @@ describe('BluetoothScreen', () => {
     const { http } = setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect all' }));
     expect(posts(http)).toEqual([['/api/bt-disconnect', {}]]);
+  });
+
+  it('toggles Classic Bluetooth Sniff mode and persists it', async () => {
+    const { http, snackbar } = setup(btStatusFixture, async () => ({
+      ok: true,
+      disable_sniff: true,
+    }));
+    const toggle = await screen.findByRole('switch', {
+      name: 'Disable Classic Bluetooth Sniff mode',
+    });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+    expect(posts(http)).toEqual([['/api/bt/settings', { disable_sniff: true }]]);
+    expect(snackbar.show).toHaveBeenCalledWith('Bluetooth Sniff mode setting saved.');
+  });
+
+  it('reverts the Sniff mode switch when saving fails', async () => {
+    const { snackbar } = setup(btStatusFixture, async () => {
+      throw new Error('Forbidden');
+    });
+    const toggle = await screen.findByRole('switch', {
+      name: 'Disable Classic Bluetooth Sniff mode',
+    });
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(snackbar.show).toHaveBeenCalledWith('Bluetooth: Forbidden', { duration: 8000 }),
+    );
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('hides the Sniff mode switch when the Hub lacks /api/bt/settings', async () => {
+    setup(btStatusFixture, undefined, true, 'missing');
+    await screen.findByText('Television');
+    expect(
+      screen.queryByRole('switch', { name: 'Disable Classic Bluetooth Sniff mode' }),
+    ).toBeNull();
   });
 
   it('asks for the PIN a host waits for, checks it and sends it', async () => {

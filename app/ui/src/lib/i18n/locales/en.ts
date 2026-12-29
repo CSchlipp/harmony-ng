@@ -3530,6 +3530,11 @@ const en = {
     log_pin_refused: '{name} refused the code 0000',
     log_remote_connected: 'Bluetooth remote connected',
     log_remote_disconnected: 'Bluetooth remote disconnected',
+    options: 'Options',
+    disable_sniff: 'Disable Classic Bluetooth Sniff mode',
+    disable_sniff_hint:
+      'Reduces first-key wake lag on hosts such as NVIDIA SHIELD; may slightly increase idle power on battery-powered devices.',
+    disable_sniff_saved: 'Bluetooth Sniff mode setting saved.',
   },
   b25: {
     typing: 'Bluetooth keyboard types on',

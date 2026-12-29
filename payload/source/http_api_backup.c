@@ -52,7 +52,7 @@ struct import_file {
 /* Sections that hold a JSON object; the others (network, wifi, auth, hub_id) are text files */
 static int import_is_json_section(const char *key) {
     static const char *const json_keys[] = { "devices", "activities", "settings", "mqtt", "bluetooth",
-                                             "bt_remote_map", "remote_slot1_map", "remote_slot2_map",
+                                             "bt_remote_map", "bt_settings", "remote_slot1_map", "remote_slot2_map",
                                              "remote_slot3_map", "remote_slot4_map", "remote_slot5_map",
                                              "remote_slot6_map",
                                              "ui_remote_layout", "users", "ha_icons", NULL };
@@ -515,6 +515,8 @@ cJSON *backup_bundle_build(int with_secrets) {
         { "hub_id", "/data/harmony/hub_id" },
         /* what each Bluetooth host paired the Hub as (a PS3: the BD Remote), with the keys */
         { "bt_host_profiles", "/data/harmony/bt_host_profiles" },
+        /* Hub-wide Classic Bluetooth settings (disable sniff mode, docs/API.md 6.11) */
+        { "bt_settings", "/data/harmony/bt_settings.json" },
         /* the icons chosen for the remotes' Home Assistant levels (API.md 12.6) */
         { "ha_icons", "/data/harmony/config/ha_icons.json" },
         { NULL, NULL }
@@ -818,6 +820,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                         { "users", HARMONY_USERS_JSON, 0 },
                         { "hub_id", "/data/harmony/hub_id", 0 },
                         { "bt_host_profiles", "/data/harmony/bt_host_profiles", 0 },
+                        { "bt_settings", "/data/harmony/bt_settings.json", 0 },
                         { "ha_icons", "/data/harmony/config/ha_icons.json", 0 },
                         { NULL, NULL, 0 }
                     };
@@ -895,6 +898,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                             notify_rf_push_config();
                             hub_rf_request("POST", "/api/rf/ha-icons", "{}"); /* reads the chosen icons again */
                             bt_route_send_all("reload_map");
+                            bt_route_send_all("reload_settings");
                             /* hub_rf reads the slot table at its start: it restarts once idle */
                             if (slot_map_restored && hub_rf_request("POST", "/api/rf/restart", "{}") != 202)
                                 printf("[-] Import: hub_rf not reached, the slot table applies at its next start\n");

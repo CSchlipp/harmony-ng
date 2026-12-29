@@ -70,3 +70,11 @@ python3 "$SCRIPT_DIR/test_bt_script_hub.py"
 python3 "$SCRIPT_DIR/test_bt_identity_api.py"
 # more than one Bluetooth adapter: GET/POST /api/bt/adapters, a device's btAdapter and its repair flag
 python3 "$SCRIPT_DIR/test_bt_adapters_api.py"
+# Classic Bluetooth settings (disable sniff mode): persistence, link policy, reload_settings hook
+build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
+    -o "$BUILD_DIR/test_bt_settings" "$SCRIPT_DIR/test_bt_settings.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
+    && "$BUILD_DIR/test_bt_settings"
+# Hub-wide Classic Bluetooth settings API: GET/POST /api/bt/settings, validation, admin auth
+python3 "$SCRIPT_DIR/test_bt_settings_api.py"

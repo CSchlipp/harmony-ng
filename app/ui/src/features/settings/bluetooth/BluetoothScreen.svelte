@@ -6,6 +6,7 @@
   import ListGroup from '../../../lib/components/ListGroup.svelte';
   import ListRow from '../../../lib/components/ListRow.svelte';
   import SectionLabel from '../../../lib/components/SectionLabel.svelte';
+  import SwitchRow from '../../../lib/components/SwitchRow.svelte';
   import { appSnackbar, type SnackbarService } from '../../../lib/components/snackbar.svelte.js';
   import { t } from '../../../lib/i18n/index.svelte';
   import { appHubHttp, appInventory } from '../../../lib/services/app-hub';
@@ -14,8 +15,10 @@
     connectBtHost,
     disconnectBtHost,
     forgetBtHost,
+    getBtSettings,
     getBtStatus,
     linkBtDevice,
+    saveBtSettings,
     sendBtPin,
     startBtPairing,
     stopBtPairing,
@@ -56,6 +59,8 @@
   }: Props = $props();
 
   let status = $state.raw<BtStatus | null>(null);
+  let disableSniff = $state<boolean | null>(null);
+  let savingSettings = $state(false);
   let forgetting = $state<BtHost | null>(null);
   let reads = 0;
 
@@ -169,7 +174,37 @@
     await inventory.load();
   }
 
-  onMount(() => void refresh());
+  async function loadSettings(): Promise<void> {
+    try {
+      const next = await getBtSettings(http);
+      if (typeof next?.disable_sniff === 'boolean') disableSniff = next.disable_sniff;
+    } catch {
+      // an older Hub without the route: leave the option hidden
+      disableSniff = null;
+    }
+  }
+
+  async function toggleDisableSniff(next: boolean): Promise<void> {
+    const previous = disableSniff;
+    disableSniff = next;
+    savingSettings = true;
+    try {
+      const saved = await saveBtSettings(http, { disable_sniff: next });
+      disableSniff =
+        typeof saved?.disable_sniff === 'boolean' ? saved.disable_sniff : next;
+      snackbar.show(t('bt.disable_sniff_saved'));
+    } catch (error) {
+      disableSniff = previous;
+      fail(error);
+    } finally {
+      savingSettings = false;
+    }
+  }
+
+  onMount(() => {
+    void refresh();
+    void loadSettings();
+  });
 </script>
 
 <BtServiceBanner {http} {snackbar} running={status?.running} />
@@ -215,6 +250,19 @@
 </div>
 
 <BtAdaptersSection {http} {snackbar} />
+
+{#if disableSniff !== null}
+  <SectionLabel label={t('bt.options')} id="bt-options" />
+  <ListGroup labelledby="bt-options">
+    <SwitchRow
+      label={t('bt.disable_sniff')}
+      description={t('bt.disable_sniff_hint')}
+      checked={disableSniff}
+      disabled={savingSettings}
+      onchange={(next) => void toggleDisableSniff(next)}
+    />
+  </ListGroup>
+{/if}
 
 <SectionLabel label={t('bt.pairing')} id="bt-pairing" />
 <BtPairingForm

@@ -3641,6 +3641,11 @@ const fr: Catalog = {
     log_pin_refused: '{name} a refusé le code 0000',
     log_remote_connected: 'Télécommande Bluetooth connectée',
     log_remote_disconnected: 'Télécommande Bluetooth déconnectée',
+    options: 'Options',
+    disable_sniff: 'Désactiver le mode Sniff Bluetooth classique',
+    disable_sniff_hint:
+      'Réduit la latence de réveil de la première touche sur des hôtes comme NVIDIA SHIELD ; peut augmenter légèrement la consommation au repos sur les appareils sur batterie.',
+    disable_sniff_saved: 'Paramètre du mode Sniff Bluetooth enregistré.',
   },
   b25: {
     typing: 'Le clavier Bluetooth écrit sur',
