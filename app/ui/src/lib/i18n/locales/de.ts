@@ -1142,6 +1142,11 @@ const de: Catalog = {
     start_page_commands: 'Befehle',
     start_page_numpad: 'Zahlenblock',
     start_page_favorites: 'Favoriten',
+    start_app: 'App',
+    start_app_hint:
+      'Öffnet sich über dieser Seite, wenn die Aktivität auf dieser Fernbedienung gestartet wird, und schließt sich mit der Aktivität.',
+    start_app_none: 'Keine',
+    start_app_missing: '{app} (nicht auf dieser Fernbedienung)',
     numpad_device: 'Zifferntasten gehen an',
     numpad_device_hint:
       'Eine hier belegte Taste hat Vorrang; die anderen senden den gleichnamigen Befehl des Geräts.',
@@ -2299,6 +2304,8 @@ const de: Catalog = {
     remove: 'Entfernen',
     pick_title: 'Mit {name} verknüpfen',
     none: 'Es gibt kein anderes Gerät.',
+    full: '{name} hat {max} Verknüpfungen, mehr kann ein Gerät nicht haben. Entferne ein Häkchen, um ein anderes Gerät zu verknüpfen.',
+    other_full: 'Hat schon {max} Verknüpfungen.',
   },
   device_settings: {
     details: 'Details',
@@ -2563,6 +2570,17 @@ const de: Catalog = {
     name_required: 'Gib der Aktion einen Namen.',
     order: 'Anzeigereihenfolge',
     order_hint: 'Kleinere Zahlen kommen zuerst, auch auf den Fernbedienungen.',
+    page: 'Seite auf der Fernbedienung',
+    page_hint_first:
+      'Zum Beispiel Filme: So bekommt die Aktionsliste einer Fernbedienung mit Touchscreen eigene Seiten. Schalten Sie auf der Fernbedienung „Getrennte Seiten“ ein.',
+    page_hint_none: 'Ohne Seite steht sie auf der ersten, {page}.',
+    page_hint:
+      'Bis zu {max} Seiten, auf Fernbedienungen mit Touchscreen, auf denen „Getrennte Seiten“ eingeschaltet ist.',
+    page_hint_full: 'Es gibt schon {max} Seiten, daher stünde sie auf der ersten, {page}.',
+    page_hint_pushes_out:
+      'Es passen nur {max} Seiten: {page} würde nicht angezeigt, und die Aktionen davon stünden auf der ersten, {first}.',
+    page_too_long: 'Dieser Name ist zu lang für die Fernbedienung.',
+    pages_used: 'Verwendete Seiten',
     more_icons: 'Weitere Symbole',
     icon: 'Symbol',
     power_order: 'Einschaltreihenfolge',
@@ -2742,6 +2760,9 @@ const de: Catalog = {
     state_seconds: 'Höchstens (Sekunden)',
     state_seconds_hint:
       'Eine Netzwerkprüfung oder Home Assistant kann eine Änderung einige Sekunden später bemerken.',
+    suggest_wait:
+      'Nach diesem Befehl wartet der Hub nur {wait} s. Er kann auch warten, bis der Zustand des Geräts „{state}“ zeigt, höchstens {limit} s. Die feste Wartezeit bleibt.',
+    suggest_wait_take: 'Auch auf den Zustand warten',
     if_it_fails: 'Bei einem Fehler',
     fail_go_on: 'Mit dem nächsten Schritt weitermachen',
     fail_retry: 'Noch einmal senden',
@@ -2780,6 +2801,7 @@ const de: Catalog = {
     },
     inputs: 'Eingänge',
     problem_name_missing: 'Die Aktion hat keinen Namen.',
+    problem_page_too_long: 'Der Name der Seite ist zu lang.',
     problem_device_missing:
       'Gerät {device} gibt es auf dem Hub nicht mehr: entferne es aus den Geräten.',
     problem_step_device_missing:
@@ -3425,12 +3447,13 @@ const de: Catalog = {
     state: 'Bridge',
     connected: 'Verbunden',
     disconnected: 'Nicht verbunden',
+    not_set_up: 'Nicht eingerichtet',
     connected_since: 'Verbunden seit {time}',
     left_at: 'Getrennt am {time}',
     instance: 'Instanz',
     none_linked: 'Keine verknüpft',
     link_hint:
-      'Keine Home-Assistant-Instanz ist verknüpft. Schalte die Anmeldung ein, erstelle unter Benutzer und Zugriff ein Zugriffstoken mit der Rolle Administrator und füge die Integration Harmony-NG in Home Assistant hinzu.',
+      'Keine Home-Assistant-Instanz ist verknüpft. Schalte die Anmeldung ein, erstelle unter Benutzer und Zugriff ein Zugriffstoken mit der Rolle Administrator und füge die Integration Harmony-NG in Home Assistant hinzu. Öffne dort dann bei der Integration Konfigurieren, wähle „Export to Harmony-NG“ und mindestens eine Entität aus: Die Bridge verbindet sich mit dem ersten Export.',
     copy_id: 'Instanz-ID kopieren',
     devices: 'Geräte',
     devices_count: {
@@ -3947,6 +3970,30 @@ const de: Catalog = {
     theme_plugin_hint: 'Ein Theme-Plugin dieses Hubs.',
     theme_plugin_missing:
       'Dieser Hub führt dieses Theme gerade nicht. Es kommt zurück, wenn der Hub es wieder hat.',
+    theme_import: 'Theme importieren',
+    theme_import_replace: 'Importiertes Theme ersetzen',
+    theme_import_remove: 'Importiertes Theme entfernen',
+    theme_imported_hint: 'Aus einer Datei importiert, nur auf diesem Gerät.',
+    theme_file_too_large: 'Diese Datei ist zu groß für ein Theme.',
+    theme_file_not_json: 'Diese Datei ist kein Theme: Sie enthält kein gültiges JSON.',
+    theme_file_not_theme:
+      'Diese Datei ist kein Theme für diese App. Sie braucht „name“, „base“ („dark“ oder „light“) und „tokens“.',
+    theme_file_no_colour: 'Dieses Theme hat keine Farbe, die diese App verwenden kann.',
+    theme_file_bad_value:
+      'Dieses Theme wurde nicht importiert: Die App kann den Wert für {token} nicht verwenden.',
+    theme_contrast_title: 'Dieses Theme ist vielleicht schwer lesbar',
+    theme_contrast_message: 'Einige Teile haben zu wenig Kontrast zu ihrem Hintergrund.',
+    theme_contrast_ratio: '{part}: {ratio}:1, nötig sind mindestens {target}:1',
+    theme_contrast_use: 'Trotzdem verwenden',
+    theme_part_text: 'Text',
+    theme_part_secondary: 'Sekundärer Text',
+    theme_part_links: 'Links, Abschnittstitel und Tastaturfokus',
+    theme_part_status: 'Status- und Fehlerfarben',
+    theme_part_buttons: 'Schaltflächen und ausgewählte Elemente',
+    theme_part_power: 'Schaltflächen zum Ausschalten und Löschen',
+    theme_part_messages: 'Kurze Meldungen unten',
+    theme_part_borders: 'Ränder von Feldern und Schaltflächen',
+    theme_part_equipment: 'Bedienfeld der Geräte',
     about: 'Über',
     version: 'Version',
     licences: 'Lizenzen',

@@ -56,7 +56,8 @@
    */
   interface Props extends ScreenProps {
     inventory?: Pick<InventoryStore, 'devices' | 'error' | 'load' | 'follow' | 'device'>;
-    hub?: Pick<HubStore, 'btStatus'> & Partial<Pick<HubStore, 'snapshot' | 'rfStatus'>>;
+    hub?: Pick<HubStore, 'btStatus'> &
+      Partial<Pick<HubStore, 'snapshot' | 'rfStatus' | 'deviceStates'>>;
     http?: Pick<HubHttpClient, 'get' | 'post'>;
     snackbar?: Pick<SnackbarService, 'show'>;
   }
@@ -89,7 +90,7 @@
   let pluginReads = 0;
 
   const kinds = $derived(base && deviceKinds(base));
-  const changes = $derived(base && form ? formChanges(base, form) : {});
+  const changes = $derived(base && form ? formChanges(base, form, inventory.devices) : {});
   const dirty = $derived(Object.keys(changes).length > 0);
   const problem = $derived(base && form ? formProblem(base, form) : null);
   // A push to the remotes carries this device's settings: it waits for them to be saved.
@@ -212,6 +213,7 @@
         bind:form
         inventory={inventory.devices ?? []}
         rules={hasStepRules(hub)}
+        states={hub.deviceStates}
       />
 
       <section aria-labelledby="ds-timing">

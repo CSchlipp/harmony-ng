@@ -1127,6 +1127,11 @@ const nl: Catalog = {
     start_page_commands: 'Opdrachten',
     start_page_numpad: 'Numeriek toetsenblok',
     start_page_favorites: 'Favorieten',
+    start_app: 'App',
+    start_app_hint:
+      'Opent over die pagina als de activiteit op deze afstandsbediening wordt gestart, en sluit met de activiteit.',
+    start_app_none: 'Geen',
+    start_app_missing: '{app} (niet op deze afstandsbediening)',
     numpad_device: 'Cijfertoetsen gaan naar',
     numpad_device_hint:
       'Een hier toegewezen toets gaat voor; de andere sturen het gelijknamige commando van het apparaat.',
@@ -2278,6 +2283,8 @@ const nl: Catalog = {
     remove: 'Verwijderen',
     pick_title: 'Koppelen aan {name}',
     none: 'Er is geen ander apparaat.',
+    full: '{name} heeft {max} koppelingen, het maximum voor een apparaat. Vink er een uit om een ander apparaat te koppelen.',
+    other_full: 'Heeft al {max} koppelingen.',
   },
   device_settings: {
     details: 'Details',
@@ -2546,6 +2553,17 @@ const nl: Catalog = {
     name_required: 'Geef de activiteit een naam.',
     order: 'Weergavevolgorde',
     order_hint: 'Lagere nummers komen eerst, ook op de afstandsbedieningen.',
+    page: 'Pagina op de afstandsbediening',
+    page_hint_first:
+      'Bijvoorbeeld Films: geeft de activiteitenlijst van een afstandsbediening met aanraakscherm eigen pagina’s. Zet op de afstandsbediening ‘Aparte pagina’s’ aan.',
+    page_hint_none: 'Zonder pagina staat deze op de eerste, {page}.',
+    page_hint:
+      'Tot {max} pagina’s, op afstandsbedieningen met aanraakscherm waarop ‘Aparte pagina’s’ aanstaat.',
+    page_hint_full: 'Er zijn al {max} pagina’s, dus deze zou op de eerste staan, {page}.',
+    page_hint_pushes_out:
+      'Er passen maar {max} pagina’s: {page} zou niet te zien zijn, en de activiteiten daarvan zouden op de eerste staan, {first}.',
+    page_too_long: 'Deze naam is te lang voor de afstandsbediening.',
+    pages_used: 'Gebruikte pagina’s',
     more_icons: 'Meer pictogrammen',
     icon: 'Pictogram',
     power_order: 'Inschakelvolgorde',
@@ -2725,6 +2743,9 @@ const nl: Catalog = {
     state_seconds: 'Hoogstens (seconden)',
     state_seconds_hint:
       'Een netwerkcontrole of Home Assistant kan een wijziging enkele seconden later opmerken.',
+    suggest_wait:
+      'Na dit commando wacht de Hub alleen {wait} s. Hij kan ook wachten tot de status van het apparaat “{state}” laat zien, hoogstens {limit} s. De vaste wachttijd blijft.',
+    suggest_wait_take: 'Ook op de status wachten',
     if_it_fails: 'Als hij mislukt',
     fail_go_on: 'Doorgaan met de volgende stap',
     fail_retry: 'Nog één keer versturen',
@@ -2763,6 +2784,7 @@ const nl: Catalog = {
     },
     inputs: 'Ingangen',
     problem_name_missing: 'De activiteit heeft geen naam.',
+    problem_page_too_long: 'De naam van de pagina is te lang.',
     problem_device_missing:
       'Apparaat {device} staat niet meer op de Hub: verwijder het uit de apparaten.',
     problem_step_device_missing:
@@ -3397,12 +3419,13 @@ const nl: Catalog = {
     state: 'Bridge',
     connected: 'Verbonden',
     disconnected: 'Niet verbonden',
+    not_set_up: 'Niet ingesteld',
     connected_since: 'Verbonden sinds {time}',
     left_at: 'Vertrokken op {time}',
     instance: 'Instantie',
     none_linked: 'Geen gekoppeld',
     link_hint:
-      'Er is geen Home Assistant-instantie gekoppeld. Schakel aanmelden in, maak een toegangstoken met de rol Beheerder aan onder Gebruikers en toegang en voeg de Harmony-NG-integratie toe in Home Assistant.',
+      'Er is geen Home Assistant-instantie gekoppeld. Schakel aanmelden in, maak een toegangstoken met de rol Beheerder aan onder Gebruikers en toegang en voeg de Harmony-NG-integratie toe in Home Assistant. Open daar daarna Configureren bij de integratie, kies ‘Export to Harmony-NG’ en selecteer minstens één entiteit: de bridge maakt verbinding bij de eerste export.',
     copy_id: 'Instantie-ID kopiëren',
     devices: 'Apparaten',
     devices_count: {
@@ -3917,6 +3940,30 @@ const nl: Catalog = {
     theme_plugin_hint: 'Een themaplug-in van deze Hub.',
     theme_plugin_missing:
       'Deze Hub heeft dit thema nu niet. Het komt terug als de Hub het weer heeft.',
+    theme_import: 'Een thema importeren',
+    theme_import_replace: 'Geïmporteerd thema vervangen',
+    theme_import_remove: 'Geïmporteerd thema verwijderen',
+    theme_imported_hint: 'Uit een bestand geïmporteerd, alleen op dit apparaat.',
+    theme_file_too_large: 'Dit bestand is te groot voor een thema.',
+    theme_file_not_json: 'Dit bestand is geen thema: het is geen geldige JSON.',
+    theme_file_not_theme:
+      'Dit bestand is geen thema voor deze app. Het heeft “name”, “base” (“dark” of “light”) en “tokens” nodig.',
+    theme_file_no_colour: 'Dit thema heeft geen kleur die deze app kan gebruiken.',
+    theme_file_bad_value:
+      'Dit thema is niet geïmporteerd: de app kan de waarde voor {token} niet gebruiken.',
+    theme_contrast_title: 'Dit thema is mogelijk moeilijk te lezen',
+    theme_contrast_message: 'Sommige delen hebben te weinig contrast met hun achtergrond.',
+    theme_contrast_ratio: '{part}: {ratio}:1, minstens {target}:1 is nodig',
+    theme_contrast_use: 'Toch gebruiken',
+    theme_part_text: 'Tekst',
+    theme_part_secondary: 'Secundaire tekst',
+    theme_part_links: 'Links, sectietitels en toetsenbordfocus',
+    theme_part_status: 'Status- en foutkleuren',
+    theme_part_buttons: 'Knoppen en geselecteerde items',
+    theme_part_power: 'Knoppen voor uitzetten en verwijderen',
+    theme_part_messages: 'Korte meldingen onderaan',
+    theme_part_borders: 'Randen van velden en knoppen',
+    theme_part_equipment: 'Bedieningspaneel van apparaten',
     about: 'Over',
     version: 'Versie',
     licences: 'Licenties',
