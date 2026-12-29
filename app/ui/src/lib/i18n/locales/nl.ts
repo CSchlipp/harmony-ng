@@ -3343,7 +3343,7 @@ const nl: Catalog = {
       'Een ander apparaat op het netwerk kan zich voordoen als de broker en het wachtwoord lezen. Gebruik dit alleen voor een korte test.',
     ca: 'Certificaat (PEM)',
     ca_hint:
-      'Het certificaat van de instantie die dat van de broker ondertekende (vaak ca.crt), of dat van de broker zelf. Het moet het brokeradres hierboven noemen.',
+      'Het certificaat van de instantie die dat van de broker ondertekende (vaak ca.crt), of dat van de broker zelf. Het certificaat van de broker moet het adres hierboven noemen.',
     trust_hint_tls:
       'Wie naar de broker kan publiceren, bestuurt de Hub: geef alleen mensen en apparaten die je vertrouwt een account.',
     error_ca: 'Plak een heel certificaat, van BEGIN CERTIFICATE tot END CERTIFICATE.',

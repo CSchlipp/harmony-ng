@@ -3255,7 +3255,7 @@ const en = {
       'Another device on the network can pretend to be the broker and read the password. Use this for a short test only.',
     ca: 'Certificate (PEM)',
     ca_hint:
-      'The certificate of the authority that signed the broker’s one (often ca.crt), or the broker’s own. It must name the broker address above.',
+      'The certificate of the authority that signed the broker’s certificate (often ca.crt), or the broker’s own. The broker’s certificate must name the address above.',
     trust_hint_tls:
       'Anyone who can publish to the broker controls the Hub: give accounts only to people and devices you trust.',
     error_ca: 'Paste a whole certificate, from BEGIN CERTIFICATE to END CERTIFICATE.',

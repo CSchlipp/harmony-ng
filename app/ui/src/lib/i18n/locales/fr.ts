@@ -3358,7 +3358,7 @@ const fr: Catalog = {
       'Un autre appareil du réseau peut se faire passer pour le broker et lire le mot de passe. À réserver à un court essai.',
     ca: 'Certificat (PEM)',
     ca_hint:
-      'Le certificat de l’autorité qui a signé celui du broker (souvent ca.crt), ou celui du broker lui-même. Il doit nommer l’adresse du broker ci-dessus.',
+      'Le certificat de l’autorité qui a signé celui du broker (souvent ca.crt), ou celui du broker lui-même. Le certificat du broker doit nommer l’adresse ci-dessus.',
     trust_hint_tls:
       'Quiconque peut publier sur le broker contrôle le Hub : ne donnez de compte qu’aux personnes et aux appareils de confiance.',
     error_ca: 'Collez un certificat entier, de BEGIN CERTIFICATE à END CERTIFICATE.',

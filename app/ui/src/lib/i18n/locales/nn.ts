@@ -3304,7 +3304,7 @@ const nn: Catalog = {
       'Ei anna eining på nettverket kan gi seg ut for å vere meklaren og lese passordet. Bruk dette berre til ein kort test.',
     ca: 'Sertifikat (PEM)',
     ca_hint:
-      'Sertifikatet til instansen som signerte det til meklaren (ofte ca.crt), eller det til meklaren sjølv. Det må gjelde meklaradressa over.',
+      'Sertifikatet til instansen som signerte det til meklaren (ofte ca.crt), eller det til meklaren sjølv. Sertifikatet til meklaren må gjelde adressa over.',
     trust_hint_tls:
       'Alle som kan publisere til meklaren, styrer huben: gi berre konto til personar og einingar du stoler på.',
     error_ca: 'Lim inn eit heilt sertifikat, frå BEGIN CERTIFICATE til END CERTIFICATE.',

@@ -3371,7 +3371,7 @@ const de: Catalog = {
       'Ein anderes Gerät im Netzwerk kann sich als der Broker ausgeben und das Passwort lesen. Nur für einen kurzen Test verwenden.',
     ca: 'Zertifikat (PEM)',
     ca_hint:
-      'Das Zertifikat der Stelle, die das des Brokers signiert hat (oft ca.crt), oder das des Brokers selbst. Es muss die Broker-Adresse oben nennen.',
+      'Das Zertifikat der Stelle, die das des Brokers signiert hat (oft ca.crt), oder das des Brokers selbst. Das Zertifikat des Brokers muss die Adresse oben nennen.',
     trust_hint_tls:
       'Wer an den Broker veröffentlichen kann, steuert den Hub: Geben Sie nur Personen und Geräten ein Konto, denen Sie vertrauen.',
     error_ca: 'Fügen Sie ein ganzes Zertifikat ein, von BEGIN CERTIFICATE bis END CERTIFICATE.',

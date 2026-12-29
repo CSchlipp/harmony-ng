@@ -3299,7 +3299,7 @@ const nb: Catalog = {
       'En annen enhet på nettverket kan gi seg ut for å være megleren og lese passordet. Bruk dette bare til en kort test.',
     ca: 'Sertifikat (PEM)',
     ca_hint:
-      'Sertifikatet til instansen som signerte meglerens (ofte ca.crt), eller meglerens eget. Det må gjelde megleradressen over.',
+      'Sertifikatet til instansen som signerte meglerens (ofte ca.crt), eller meglerens eget. Meglerens sertifikat må gjelde adressen over.',
     trust_hint_tls:
       'Alle som kan publisere til megleren, styrer huben: gi bare konto til personer og enheter du stoler på.',
     error_ca: 'Lim inn et helt sertifikat, fra BEGIN CERTIFICATE til END CERTIFICATE.',

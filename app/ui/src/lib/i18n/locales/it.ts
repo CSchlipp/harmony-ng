@@ -3317,7 +3317,7 @@ const it: Catalog = {
       'Un altro dispositivo della rete può fingersi il broker e leggere la password. Usalo solo per una breve prova.',
     ca: 'Certificato (PEM)',
     ca_hint:
-      'Il certificato dell’autorità che ha firmato quello del broker (spesso ca.crt), o quello del broker stesso. Deve indicare l’indirizzo del broker qui sopra.',
+      'Il certificato dell’autorità che ha firmato quello del broker (spesso ca.crt), o quello del broker stesso. Il certificato del broker deve indicare l’indirizzo qui sopra.',
     trust_hint_tls:
       'Chiunque possa pubblicare sul broker controlla l’Hub: dai un account solo a persone e dispositivi fidati.',
     error_ca: 'Incolla un certificato intero, da BEGIN CERTIFICATE a END CERTIFICATE.',
