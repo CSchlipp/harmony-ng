@@ -51,6 +51,17 @@ uptime_secs() {
   cut -d. -f1 /proc/uptime
 }
 
+# proc_age PID: seconds since PID started (Linux USER_HZ=100), fails if unreadable
+proc_age() {
+  _st=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+  _st=${_st##*) }
+  _start=$(echo "$_st" | cut -d' ' -f20)
+  _up=$(uptime_secs)
+  case "$_start" in ''|*[!0-9]*) return 1 ;; esac
+  case "$_up" in ''|*[!0-9]*) return 1 ;; esac
+  echo $((_up - _start / 100))
+}
+
 flush() {
   /cache/bin/sync 2>/dev/null || sync 2>/dev/null || true
 }
@@ -164,9 +175,23 @@ keep() {
   fi
   [ -s "$PREV/list.new" ] || { drop; return 0; }
   _services=hub_daemon
-  for _s in hub_rf hub_btstack; do
-    up "$_s" > /dev/null && _services="$_services $_s"
-  done
+  up hub_rf > /dev/null && _services="$_services hub_rf"
+  _bt1=$(up hub_btstack)
+  if [ -n "$_bt1" ]; then
+    # A crashing hub_btstack lives briefly between restarts; require it to stay up on the same pid
+    # before recording it as a service that worked before the update.
+    _bt_age=$(proc_age "$_bt1") || _bt_age=0
+    _bt_stable=${UPDATE_TRIAL_BT_STABLE_SECS:-60}
+    [ "$_bt_stable" -gt "$GOOD" ] 2>/dev/null && _bt_stable=$GOOD
+    if [ "$_bt_age" -ge "$_bt_stable" ] 2>/dev/null; then
+      _services="$_services hub_btstack"
+    else
+      _bt_wait=${UPDATE_TRIAL_BT_WAIT_SECS:-5}
+      [ "$_bt_wait" -gt "$GOOD" ] 2>/dev/null && _bt_wait=$GOOD
+      [ "$_bt_wait" -gt 0 ] 2>/dev/null && sleep "$_bt_wait"
+      [ "$(up hub_btstack)" = "$_bt1" ] && _services="$_services hub_btstack"
+    fi
+  fi
   if [ -f /data/harmony/installed_build ]; then
     cp /data/harmony/installed_build "$PREV/prev_installed_build" || return 1
   fi

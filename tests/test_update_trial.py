@@ -613,6 +613,22 @@ class UpdateTrial(unittest.TestCase):
         self.trial_ends()
         self.assertEqual(self.program_set(), "new")
 
+    def test_crashing_old_btstack_does_not_roll_back_good_update(self):
+        """A hub_btstack that keeps crashing (alive briefly each run) before the update must not be
+        counted as working by keep(), or a good update rolls back because of it"""
+        self.service("hub_btstack", "old", "restart")
+        self.service("hub_btstack", "new", "restart")
+        self.start_services()
+        self.wait(self.answers, 10, "the old services start")
+        # Catch keep() while an old hub_btstack instance is running (up() succeeds for that moment)
+        pid_file = self.root / "tmp/hub_btstack.pid"
+        self.wait(lambda: pid_file.exists(), 5, "old hub_btstack starts")
+        r = self.update()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.trial_ends()
+        self.assertEqual(self.program_set(), "new")
+        self.assertEqual(self.rolled_back(), {})
+
     def test_three_starts_without_success(self):
         """A Hub unplugged again and again: the fourth start brings the old version back before
         anything of the new one runs"""
