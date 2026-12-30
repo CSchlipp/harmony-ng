@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HubHttpClient } from '../services/http';
 import {
+  ICON_CATALOG_BASE_URL,
   ICON_CATALOG_FALLBACK_URL,
   ICON_CATALOG_MANIFEST_URL,
   fetchIconAssetBlob,
@@ -9,6 +10,40 @@ import {
   searchOnlineIcons,
   type OnlineIconItem,
 } from './onlineCatalog';
+
+function stubIndexedDb(initial?: Record<string, unknown>) {
+  const store = new Map<string, unknown>(Object.entries(initial ?? {}));
+  const put = vi.fn((value: unknown, key: string) => {
+    store.set(key, value);
+  });
+  const get = vi.fn((key: string) => {
+    const req = { result: store.get(key), onsuccess: () => {}, onerror: () => {} };
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  });
+  const del = vi.fn((key: string) => {
+    store.delete(key);
+  });
+  const db = {
+    transaction: () => {
+      const tx = {
+        objectStore: () => ({ get, put, delete: del }),
+        oncomplete: () => {},
+        onerror: () => {},
+      };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    },
+  };
+  vi.stubGlobal('indexedDB', {
+    open: () => {
+      const req = { result: db, onsuccess: () => {}, onerror: () => {} };
+      queueMicrotask(() => req.onsuccess());
+      return req;
+    },
+  });
+  return { store, get, put, del };
+}
 
 const sampleItems: OnlineIconItem[] = [
   {
@@ -270,5 +305,255 @@ describe('onlineCatalog', () => {
     });
     expect(blob.size).toBe(3);
     expect(proxyFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports all host failures when both CDN and GitHub fail', async () => {
+    vi.resetModules();
+    const { loadOnlineCatalog: loadFresh, ICON_CATALOG_MANIFEST_URL: manifestUrl } =
+      await import('./onlineCatalog');
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === manifestUrl) return new Response('forbidden', { status: 403 });
+      return new Response('rate limited', { status: 429, headers: { 'Retry-After': '10' } });
+    });
+
+    await expect(
+      loadFresh({ forceRefresh: true, fetchImpl: fetchMock as typeof fetch }),
+    ).rejects.toThrow(/jsDelivr: HTTP 403; GitHub: HTTP 429/);
+  });
+
+  it('sends If-None-Match and reuses cached manifest and items on 304, refreshing fetchedAt', async () => {
+    vi.useFakeTimers();
+    const initialTime = Date.UTC(2026, 11, 20, 12, 0, 0);
+    vi.setSystemTime(initialTime);
+    const idb = stubIndexedDb();
+    try {
+      const manifestBody = {
+        version: '2026-12-20',
+        generatedAt: '2026-12-20T00:00:00Z',
+        sources: {
+          extra: { count: 1, indexUrl: 'extra.json', license: '', attributionUrl: '' },
+        },
+      };
+      const firstFetch = vi.fn(async (url: string) => {
+        if (url === ICON_CATALOG_MANIFEST_URL) {
+          return new Response(JSON.stringify(manifestBody), {
+            status: 200,
+            headers: { 'content-type': 'application/json', ETag: '"manifest-v1"' },
+          });
+        }
+        return new Response(
+          JSON.stringify([{ id: 'nintendo', name: 'Nintendo', url: 'https://example.com/n.svg' }]),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json', ETag: '"extra-v1"' },
+          },
+        );
+      });
+
+      await loadOnlineCatalog({ forceRefresh: true, fetchImpl: firstFetch as typeof fetch });
+      const storedAfterFirst = idb.store.get('index_v2') as {
+        fetchedAt: number;
+        manifestBase?: string;
+        manifestEtag?: string;
+        etags?: Record<string, string>;
+      };
+      expect(storedAfterFirst.manifestBase).toBe(ICON_CATALOG_BASE_URL);
+      expect(storedAfterFirst.manifestEtag).toBe('"manifest-v1"');
+      expect(storedAfterFirst.etags?.[`${ICON_CATALOG_BASE_URL}/extra.json`]).toBe('"extra-v1"');
+
+      // Advance time and revalidate: manifest returns 304.
+      const laterTime = initialTime + 10 * 24 * 60 * 60 * 1000;
+      vi.setSystemTime(laterTime);
+      const seenHeaders: Array<string | null> = [];
+      const revalidateFetch = vi.fn(async (url: string, init?: RequestInit) => {
+        seenHeaders.push(new Headers(init?.headers).get('If-None-Match'));
+        expect(url).toBe(ICON_CATALOG_MANIFEST_URL);
+        return new Response(null, { status: 304, headers: { ETag: '"manifest-v1"' } });
+      });
+
+      const cachedResult = await loadOnlineCatalog({
+        forceRefresh: true,
+        fetchImpl: revalidateFetch as typeof fetch,
+      });
+      expect(seenHeaders).toEqual(['"manifest-v1"']);
+      expect(revalidateFetch).toHaveBeenCalledTimes(1);
+      expect(cachedResult.fromCache).toBe(true);
+      expect(cachedResult.items.map((i) => i.id)).toEqual(['nintendo']);
+      expect((idb.store.get('index_v2') as { fetchedAt: number }).fetchedAt).toBe(laterTime);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not send a CDN ETag to the GitHub fallback host', async () => {
+    const idb = stubIndexedDb({
+      index_v2: {
+        fetchedAt: Date.UTC(2026, 11, 1, 0, 0, 0),
+        manifestBase: ICON_CATALOG_BASE_URL,
+        manifestEtag: '"cdn-etag"',
+        etags: { [`${ICON_CATALOG_BASE_URL}/extra.json`]: '"cdn-extra-etag"' },
+        manifest: { version: 'old', generatedAt: '', sources: {} },
+        items: [{ source: 'extra', id: 'old', name: 'Old', url: 'https://example.com/old.svg' }],
+      },
+    });
+    try {
+      const seen: Array<{ url: string; ifNoneMatch: string | null }> = [];
+      const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+        seen.push({ url, ifNoneMatch: new Headers(init?.headers).get('If-None-Match') });
+        if (url === ICON_CATALOG_MANIFEST_URL) return new Response('nope', { status: 502 });
+        if (url === `${ICON_CATALOG_FALLBACK_URL}/manifest.json`) {
+          return new Response(
+            JSON.stringify({
+              version: '2026-12-25',
+              generatedAt: '2026-12-25T00:00:00Z',
+              sources: {
+                extra: { count: 1, indexUrl: 'extra.json', license: '', attributionUrl: '' },
+              },
+            }),
+            { status: 200, headers: { ETag: '"gh-etag"' } },
+          );
+        }
+        return Response.json([{ id: 'new', name: 'New', url: 'https://example.com/new.svg' }]);
+      });
+
+      const result = await loadOnlineCatalog({
+        forceRefresh: true,
+        fetchImpl: fetchMock as typeof fetch,
+      });
+      expect(seen).toEqual([
+        { url: ICON_CATALOG_MANIFEST_URL, ifNoneMatch: '"cdn-etag"' },
+        { url: `${ICON_CATALOG_FALLBACK_URL}/manifest.json`, ifNoneMatch: null },
+        { url: `${ICON_CATALOG_FALLBACK_URL}/extra.json`, ifNoneMatch: null },
+      ]);
+      expect(result.items.map((i) => i.id)).toEqual(['new']);
+      expect((idb.store.get('index_v2') as { manifestBase?: string }).manifestBase).toBe(
+        ICON_CATALOG_FALLBACK_URL,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reuses cached per-source items on 304 when manifest changed', async () => {
+    stubIndexedDb({
+      index_v2: {
+        fetchedAt: Date.UTC(2026, 11, 20, 0, 0, 0),
+        manifestBase: ICON_CATALOG_BASE_URL,
+        manifestEtag: '"manifest-v1"',
+        etags: { [`${ICON_CATALOG_BASE_URL}/extra.json`]: '"extra-v1"' },
+        manifest: { version: 'v1', generatedAt: '', sources: {} },
+        items: [{ source: 'extra', id: 'old', name: 'Old', url: 'https://example.com/old.svg' }],
+      },
+    });
+    try {
+      const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === ICON_CATALOG_MANIFEST_URL) {
+          return new Response(
+            JSON.stringify({
+              version: 'v2',
+              generatedAt: '2026-12-26T00:00:00Z',
+              sources: {
+                extra: { count: 1, indexUrl: 'extra.json', license: '', attributionUrl: '' },
+                'simple-icons': {
+                  count: 1,
+                  indexUrl: 'simple-icons.json',
+                  license: '',
+                  attributionUrl: '',
+                },
+              },
+            }),
+            { status: 200, headers: { ETag: '"manifest-v2"' } },
+          );
+        }
+        if (url.endsWith('/extra.json')) {
+          expect(new Headers(init?.headers).get('If-None-Match')).toBe('"extra-v1"');
+          return new Response(null, { status: 304 });
+        }
+        return Response.json([{ id: 'sony', name: 'Sony', url: 'https://example.com/sony.svg' }]);
+      });
+
+      const result = await loadOnlineCatalog({
+        forceRefresh: true,
+        fetchImpl: fetchMock as typeof fetch,
+      });
+      expect(result.manifest.version).toBe('v2');
+      expect(result.items.map((i) => i.id)).toEqual(['old', 'sony']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('enforces a short 429 cooldown with Retry-After even on forceRefresh', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const start = Date.UTC(2026, 11, 26, 12, 0, 0);
+    vi.setSystemTime(start);
+    const idb = stubIndexedDb();
+    try {
+      const { loadOnlineCatalog: loadFresh } = await import('./onlineCatalog');
+      const fetch429 = vi.fn(
+        async () => new Response('too many', { status: 429, headers: { 'Retry-After': '45' } }),
+      );
+      await expect(
+        loadFresh({ forceRefresh: true, fetchImpl: fetch429 as typeof fetch }),
+      ).rejects.toThrow(/HTTP 429/);
+      expect(fetch429).toHaveBeenCalledTimes(2);
+
+      // Immediate forceRefresh is blocked by cooldown without calling fetch.
+      const fetchBlocked = vi.fn(async () => new Response('should not run', { status: 200 }));
+      await expect(
+        loadFresh({ forceRefresh: true, fetchImpl: fetchBlocked as typeof fetch }),
+      ).rejects.toThrow('Rate limited (HTTP 429). Try again in 45s.');
+      expect(fetchBlocked).not.toHaveBeenCalled();
+
+      // HTTP-date Retry-After and clamping: advance past 45s and return HTTP-date 600s away (clamped to 300s).
+      vi.advanceTimersByTime(46_000);
+      const futureDate = new Date(Date.now() + 600_000).toUTCString();
+      const fetchDate429 = vi.fn(
+        async () =>
+          new Response('too many', { status: 429, headers: { 'Retry-After': futureDate } }),
+      );
+      await expect(
+        loadFresh({ forceRefresh: true, fetchImpl: fetchDate429 as typeof fetch }),
+      ).rejects.toThrow(/HTTP 429/);
+      await expect(
+        loadFresh({ forceRefresh: true, fetchImpl: fetchBlocked as typeof fetch }),
+      ).rejects.toThrow('Rate limited (HTTP 429). Try again in 300s.');
+
+      // Persisted cooldown record is not written when there is no cache entry yet.
+      expect(idb.store.has('index_v2')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not trigger a 429 cooldown when the fallback host succeeds', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === ICON_CATALOG_MANIFEST_URL) {
+        return new Response('too many', { status: 429, headers: { 'Retry-After': '60' } });
+      }
+      if (url === `${ICON_CATALOG_FALLBACK_URL}/manifest.json`) {
+        return Response.json({
+          version: '2026-12-26',
+          generatedAt: '2026-12-26T00:00:00Z',
+          sources: { extra: { count: 1, indexUrl: 'extra.json', license: '', attributionUrl: '' } },
+        });
+      }
+      return Response.json([{ id: 'ok', name: 'Ok', url: 'https://example.com/ok.svg' }]);
+    });
+
+    const first = await loadOnlineCatalog({
+      forceRefresh: true,
+      fetchImpl: fetchMock as typeof fetch,
+    });
+    expect(first.items.map((i) => i.id)).toEqual(['ok']);
+
+    const second = await loadOnlineCatalog({
+      forceRefresh: true,
+      fetchImpl: fetchMock as typeof fetch,
+    });
+    expect(second.items.map((i) => i.id)).toEqual(['ok']);
   });
 });
