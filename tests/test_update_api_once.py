@@ -270,7 +270,7 @@ def main():
                                          for rid, c in zip(runs, cmds)),
                   "%s: the command passes the id to update.sh" % how, cmds)
     finally:
-        for pth in (flag, state, log, uptime, channel, conf, os.path.join(flag_dir, "daemon.log")):
+        for pth in (flag, state, log, uptime, channel, conf, mtd, os.path.join(flag_dir, "daemon.log")):
             if os.path.exists(pth):
                 os.unlink(pth)
         os.rmdir(flag_dir)
