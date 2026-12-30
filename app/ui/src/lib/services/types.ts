@@ -418,6 +418,8 @@ export interface RfSlot {
   /** The remote learns IR codes (Settings > System > Learn infrared). */
   ir_rx?: boolean;
   device_icons?: boolean;
+  /** The remote takes RF_MSG_OPEN_PAGE (0x4F) from a key bound to `open_page`. */
+  open_page?: boolean;
   supports_ota?: boolean;
   active: boolean;
   in_sync?: boolean;
@@ -883,6 +885,8 @@ export interface RemoteBindingAction {
   minutes?: number;
   /** The app of an `open_app` key (docs/API.md 7.6), by its id. */
   app?: string;
+  /** The remote page of an `open_page` key (docs/API.md 7.6). */
+  page?: string;
   layer?: string;
   on?: { deviceId?: string; command?: string; value?: number | string; by?: number };
   off?: { deviceId?: string; command?: string; value?: number | string; by?: number };

@@ -1118,6 +1118,13 @@ const en = {
     start_app_none: 'None',
     start_app_missing: '{app} (not on this remote)',
     action_open_app: 'Open an app',
+    action_open_page: 'Open a page',
+    open_page_label: 'Page',
+    page_activities: 'Activities',
+    page_devices: 'Devices',
+    page_favorites: 'Favorites',
+    page_numpad: 'Number pad',
+    page_menu: 'Menu',
     numpad_device: 'Number keys go to',
     numpad_device_hint:
       "A key mapped here wins; the others send the device's command of the same name.",

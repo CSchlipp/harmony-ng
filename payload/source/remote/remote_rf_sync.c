@@ -770,6 +770,11 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             if (f->payload[0] == RF_KEY_FEEDBACK_LONG) remote_haptic_tap();
             break;
 
+        case RF_MSG_OPEN_PAGE:
+            /* no ACK: handled on the main loop so overlays and plugin apps close safely */
+            remote_request_open_page(f->payload[0]);
+            break;
+
         case RF_MSG_CONFIRM_KEY: {
             sync_touch_chunk();
             uint8_t cnt = f->payload[0];

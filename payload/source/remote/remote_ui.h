@@ -495,6 +495,11 @@ void ui_menu_close(void);
 void render_menu(void);
 bool ui_menu_handle_key(int code);
 void ui_menu_handle_tap(int x, int y);
+/* Single page-opening helper (RF_PAGE_*): closes overlays/apps, handles unpaired (Guard 7) and
+ * missing/disabled/unknown targets (Guard 8). Returns true when the requested page opened. */
+bool remote_open_page(uint8_t page);
+void remote_request_open_page(uint8_t page);
+void remote_process_pending_open_page(void);
 bool ui_key_hint_dismiss(void);
 bool ui_charging_page_active(void);
 bool ui_charging_page_dismiss(void);

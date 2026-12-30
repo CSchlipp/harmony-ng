@@ -93,6 +93,8 @@
     apps?: readonly RemoteApp[] | null;
     /** The Hub opens an app for a key (`open_app_key`, docs/API.md 7.6). */
     opensApps?: boolean;
+    /** The Hub and remote open a page for a key (`open_page_key`, docs/API.md 7.6). */
+    opensPages?: boolean;
     /** The activity the map opens on; the Off context by default. */
     activityId?: string;
     /** The Hub's last button event (docs/API.md 10.13). */
@@ -112,6 +114,7 @@
     loadRenderer,
     apps = null,
     opensApps = false,
+    opensPages = false,
     activityId = $bindable(OFF_ID),
     button = null,
     children,
@@ -489,6 +492,12 @@
     {sequences}
     {layerNames}
     apps={opensApps ? apps : null}
+    opensPages={opensPages && !screenless}
+    isNavKey={
+      !editing.item &&
+      touchOff &&
+      navRoleOf(navKeysOf(map, scope === 'activity' ? activityId : OFF_ID), editing.key) !== null
+    }
     fixedDevice={scope === 'device' ? deviceId : null}
     anyDevice={HOME_KEYS.has(editing.key)}
     inherited={inherited?.binding ?? null}

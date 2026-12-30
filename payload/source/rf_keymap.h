@@ -198,6 +198,11 @@ void rf_keymap_on_long_press(rf_long_press_cb_t cb);
 typedef void (*rf_open_app_cb_t)(uint8_t slot, const char *app);
 void rf_keymap_on_open_app(rf_open_app_cb_t cb);
 
+/* Called when a key of slot bound to {"action": "open_page", "page": name} is pressed on the remote
+ * (from the dispatch thread: it must not wait for the remote's answer). page: RF_PAGE_*. Set as above. */
+typedef void (*rf_open_page_cb_t)(uint8_t slot, uint8_t page);
+void rf_keymap_on_open_page(rf_open_page_cb_t cb);
+
 /* "ok", "invalid_slot", "bad_request", "no_map", "no_activity", "unbound", "unknown_favorite" */
 const char *rf_api_reason_str(rf_api_reason_t r);
 /* "command", "activity_start", "activity_stop", "help", "sleep_timer", "layer", "sequence", "none" */

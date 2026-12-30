@@ -1226,3 +1226,81 @@ bool pair_combo_check(uint64_t now_ms) {
     render_screen();
     return true;
 }
+
+static int s_pending_open_page = -1;
+
+void remote_request_open_page(uint8_t page) {
+    __atomic_store_n(&s_pending_open_page, (int)page, __ATOMIC_RELEASE);
+}
+
+void remote_process_pending_open_page(void) {
+    if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) return;
+    int page = __atomic_exchange_n(&s_pending_open_page, -1, __ATOMIC_ACQ_REL);
+    if (page >= 0) remote_open_page((uint8_t)page);
+}
+
+bool remote_open_page(uint8_t page) {
+    reset_idle_timer();
+    if (!g_screen_on) fb_set_blank(false);
+    ui_charging_page_dismiss();
+    ui_key_hint_dismiss();
+    ui_link_panel_dismiss();
+    ui_help_close();
+    ui_sleep_close();
+    ui_apps_close();
+    remote_picture_close();
+    remote_plugin_app_leave();
+    ui_menu_close();
+
+    if (!is_remote_paired()) {
+        g_current_view = VIEW_NOT_PAIRED;
+        g_screen_dirty = true;
+        render_screen();
+        return false;
+    }
+
+    bool opened = false;
+    switch (page) {
+        case RF_PAGE_ACTIVITIES:
+            if (has_configured_activities()) {
+                if (g_theme.footer_navigation) stock_go_home();
+                else {
+                    home_select_running();
+                    g_current_view = VIEW_ACTIVITIES;
+                }
+                opened = true;
+            }
+            break;
+        case RF_PAGE_DEVICES:
+            open_device_browser();
+            opened = true;
+            break;
+        case RF_PAGE_FAVORITES:
+            if (get_active_btn_count(RF_CTYPE_FAVORITE) > 0 && favorites_open()) opened = true;
+            break;
+        case RF_PAGE_NUMPAD:
+            if (numpad_open()) opened = true;
+            break;
+        case RF_PAGE_MENU:
+            ui_menu_open();
+            opened = true;
+            break;
+        default:
+            break;
+    }
+    if (!opened) {
+        /* Guard 8: missing, disabled or unknown page falls back to Activities, or Devices without activities. */
+        if (has_configured_activities()) {
+            if (g_theme.footer_navigation) stock_go_home();
+            else {
+                home_select_running();
+                g_current_view = VIEW_ACTIVITIES;
+            }
+        } else {
+            open_device_browser();
+        }
+    }
+    g_screen_dirty = true;
+    render_screen();
+    return opened;
+}

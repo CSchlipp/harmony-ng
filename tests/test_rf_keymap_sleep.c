@@ -99,6 +99,15 @@ static void note_open_app(uint8_t slot, const char *app) {
     snprintf(s_open_app_id, sizeof(s_open_app_id), "%s", app);
 }
 
+static int s_open_page_calls;
+static uint8_t s_open_page_slot;
+static uint8_t s_open_page_id;
+static void note_open_page(uint8_t slot, uint8_t page) {
+    s_open_page_calls++;
+    s_open_page_slot = slot;
+    s_open_page_id = page;
+}
+
 int main(void) {
     printf("[*] test_rf_keymap_sleep\n");
     snprintf(s_dir, sizeof(s_dir), "/tmp/hng_keymap_sleep.XXXXXX");
@@ -272,6 +281,72 @@ int main(void) {
            "the key layer comes first");
     expect(rf_keymap_layer_set(1, 0, NULL) == RF_API_OK && rf_keymap_volume_device(1, "10", vol, sizeof(vol)) && strcmp(vol, "4") == 0,
            "and with the layer off the activity's own binding is back");
+
+    /* open_page on hard keys: activity, layer, Off, long/double press, unknown page, client API */
+    use_map("{\"activities\":{\"10\":{"
+            "\"Red\":{\"action\":\"open_page\",\"page\":\"favorites\"},"
+            "\"Green\":{\"action\":\"open_page\",\"page\":\"unknown\"},"
+            "\"Blue\":{\"action\":\"open_page\",\"page\":\"numpad\","
+            "\"longPress\":{\"action\":\"open_page\",\"page\":\"menu\"},"
+            "\"doublePress\":{\"action\":\"open_page\",\"page\":\"devices\"}},"
+            "\"Menu\":{\"type\":\"open_page\",\"page\":\"activities\"}},"
+            "\"-1\":{\"Info\":{\"action\":\"open_page\",\"page\":\"devices\"}}},"
+            "\"layers\":{\"10\":{\"Red\":{\"action\":\"open_page\",\"page\":\"menu\"}}}}");
+    s_open_page_calls = 0;
+    s_open_page_slot = 0;
+    s_open_page_id = 0xFF;
+    reset_counts();
+    dispatch_remote_button(1, "Red", "press", NULL);
+    expect(s_open_page_calls == 0, "open_page with no callback set: nothing happens");
+    rf_keymap_on_open_page(note_open_page);
+    dispatch_remote_button(1, "Red", "press", NULL);
+    dispatch_remote_button(1, "Red", "hold", NULL);
+    dispatch_remote_button(1, "Red", "release", NULL);
+    expect(s_open_page_calls == 1 && s_open_page_slot == 1 && s_open_page_id == RF_PAGE_FAVORITES && s_cmd_posts == 0,
+           "open_page fires once on press and sends no command");
+    dispatch_remote_button(1, "Green", "press", NULL);
+    expect(s_open_page_calls == 1, "unknown page sends no request");
+    dispatch_remote_button(1, "Menu", "press", NULL);
+    expect(s_open_page_calls == 2 && s_open_page_id == RF_PAGE_ACTIVITIES, "open_page named by type works");
+    dispatch_remote_button(1, "Info", "press", NULL);
+    expect(s_open_page_calls == 3 && s_open_page_id == RF_PAGE_DEVICES, "open_page from Off works in an activity");
+    write_file(s_act_path, "-1\n");
+    dispatch_remote_button(1, "Info", "press", NULL);
+    expect(s_open_page_calls == 4 && s_open_page_id == RF_PAGE_DEVICES, "open_page works while Off");
+    write_file(s_act_path, "10\n");
+    expect(rf_keymap_layer_set(1, 1, NULL) == RF_API_OK, "layer on for open_page");
+    dispatch_remote_button(1, "Red", "press", NULL);
+    expect(s_open_page_calls == 5 && s_open_page_id == RF_PAGE_MENU, "open_page works in a key layer");
+    rf_keymap_layer_set(1, 0, NULL);
+    dispatch_remote_button(1, "Red", "release", NULL);
+    reason = rf_keymap_api_key(1, "Red", "press", &pressed);
+    expect(reason == RF_API_UNBOUND && s_open_page_calls == 5, "a client's API press opens no page and returns unbound");
+    /* long/double press */
+    s_now_ms = 1000;
+    dispatch_remote_button(1, "Blue", "press", NULL);
+    s_now_ms += 600;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 6 && s_open_page_id == RF_PAGE_MENU, "open_page long press works");
+    dispatch_remote_button(1, "Blue", "release", NULL);
+    s_now_ms += 1000;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 6, "long press did not also fire short press");
+    for (int i = 0; i < 2; i++) {
+        dispatch_remote_button(1, "Blue", "press", NULL);
+        s_now_ms += 60;
+        dispatch_remote_button(1, "Blue", "release", NULL);
+        s_now_ms += 60;
+    }
+    s_now_ms += 1000;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 7 && s_open_page_id == RF_PAGE_DEVICES, "open_page double press works");
+    dispatch_remote_button(1, "Blue", "press", NULL);
+    s_now_ms += 60;
+    dispatch_remote_button(1, "Blue", "release", NULL);
+    s_now_ms += 1000;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 8 && s_open_page_id == RF_PAGE_NUMPAD, "open_page short press works on multi-press key");
+    s_now_ms = 0;
 
     unlink(s_map_path);
     unlink(s_act_path);

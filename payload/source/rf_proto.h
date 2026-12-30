@@ -558,6 +558,39 @@ static inline int rf_plugin_id_valid(const char *id) {
  * payload[1..16] = the app's id, NUL-padded. */
 #define RF_MSG_ACT_APP                 0x4E
 
+/* Hub -> Remote: open a page of the remote's own UI for a key bound to {"action": "open_page", "page": name}.
+ * Sent only to a remote that reports RF_CAP13_OPEN_PAGE in VERSION_REPORT payload[13]; no ACK.
+ * payload[0] = RF_PAGE_* (an unknown page falls back to Activities, or Devices without activities). */
+#define RF_MSG_OPEN_PAGE               0x4F
+
+#define RF_PAGE_ACTIVITIES             0
+#define RF_PAGE_DEVICES                1
+#define RF_PAGE_FAVORITES              2
+#define RF_PAGE_NUMPAD                 3
+#define RF_PAGE_MENU                   4
+#define RF_PAGE_COUNT                  5
+
+static inline int rf_page_from_name(const char *name) {
+    if (!name || !name[0]) return -1;
+    if (strcmp(name, "activities") == 0) return RF_PAGE_ACTIVITIES;
+    if (strcmp(name, "devices") == 0) return RF_PAGE_DEVICES;
+    if (strcmp(name, "favorites") == 0) return RF_PAGE_FAVORITES;
+    if (strcmp(name, "numpad") == 0) return RF_PAGE_NUMPAD;
+    if (strcmp(name, "menu") == 0) return RF_PAGE_MENU;
+    return -1;
+}
+
+static inline const char *rf_page_name(uint8_t page) {
+    switch (page) {
+        case RF_PAGE_ACTIVITIES: return "activities";
+        case RF_PAGE_DEVICES:    return "devices";
+        case RF_PAGE_FAVORITES:  return "favorites";
+        case RF_PAGE_NUMPAD:     return "numpad";
+        case RF_PAGE_MENU:       return "menu";
+        default:                 return NULL;
+    }
+}
+
 /* The screen actions a physical key can do (navKeys in the remote map, RF_ACT_FLAG_NAV_KEYS) */
 #define RF_NAV_ROLE_UP                 0
 #define RF_NAV_ROLE_DOWN               1
@@ -706,6 +739,9 @@ static inline const char *rf_nav_legacy_key_name(int role) {
                                             room's temperature; an update to it brings a push */
 #define RF_CAP9_ACT_PAGES          0x40  /* takes RF_MSG_ACT_PAGE; an update to it brings a push */
 #define RF_CAP9_ACT_APPS           0x80  /* takes RF_MSG_ACT_APP; an update to it brings a push */
+
+/* VERSION_REPORT payload[13]: a third capability byte. 0 from older remotes. */
+#define RF_CAP13_OPEN_PAGE         0x01  /* takes RF_MSG_OPEN_PAGE (0x4F) */
 
 /* The keys of the touch remotes' gesture screen (RF_MSG_BUTTON_PRESS), named by the Hub as the stock
  * remote named them (rf_keymap.c map_button_code()): a key map binds them like any other key */
