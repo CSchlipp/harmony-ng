@@ -58,7 +58,7 @@ const QUICK: Duration = Duration::from_secs(30);
 const CLEANUP: Duration = Duration::from_secs(15);
 const STAGING: Duration = Duration::from_secs(120);
 const COPY_IDLE: Duration = Duration::from_secs(60);
-const OVERALL_TIMEOUT: Duration = Duration::from_secs(300);
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn step_limits<'a>(caller: &'a Limits<'a>, cap: Duration) -> Limits<'a> {
     Limits {
@@ -76,10 +76,10 @@ fn cleanup_limits() -> Limits<'static> {
     }
 }
 
-/// Default limits for [`back_up`] (5 min overall, non-cancelled).
+/// Default limits for [`back_up`] (5 min per command, non-cancelled).
 pub fn default_limits() -> Limits<'static> {
     Limits {
-        timeout: OVERALL_TIMEOUT,
+        timeout: COMMAND_TIMEOUT,
         cancelled: &|| false,
     }
 }
@@ -282,20 +282,25 @@ fn take(
     let stock = has_stock_files(remote, &quick)?;
     let golden = if !golden.is_file() && legacy.is_file() {
         Golden::Legacy { path: legacy }
-    } else if !golden.is_file() && !stock {
-        Golden::NotStock
-    } else if !golden.is_file() {
-        let command = format!("{tar} -cf - {GOLDEN_PATHS} 2>/dev/null || true");
-        match save_archive_unique(remote, &command, dir, &golden, false, limits, progress)? {
-            Ok((path, bytes, sha256)) => Golden::Made {
-                path,
-                bytes,
-                sha256,
-            },
-            Err(reason) => Golden::Failed { reason },
-        }
-    } else {
+    } else if golden.is_file() {
         Golden::Kept { path: golden }
+    } else {
+        match stock {
+            StockFiles::Absent => Golden::NotStock,
+            StockFiles::ListFailed(reason) => Golden::Failed { reason },
+            StockFiles::Present => {
+                let command = format!("{tar} -cf - {GOLDEN_PATHS} 2>/dev/null || true");
+                match save_archive_unique(remote, &command, dir, &golden, false, limits, progress)?
+                {
+                    Ok((path, bytes, sha256)) => Golden::Made {
+                        path,
+                        bytes,
+                        sha256,
+                    },
+                    Err(reason) => Golden::Failed { reason },
+                }
+            }
+        }
     };
 
     let rolling_base = dir.join(format!("hub_backup_{tag}_{date}.tar"));
@@ -372,22 +377,39 @@ pub fn hub_tag(
     })
 }
 
+enum StockFiles {
+    Present,
+    Absent,
+    ListFailed(String),
+}
+
 /// Whether `/data/resources` holds stock files (a directory, not a symlink, with at least one
-/// file).
-fn has_stock_files(remote: &mut dyn Remote, limits: &Limits) -> Result<bool, ConfigBackupError> {
+/// file), or why listing it failed.
+fn has_stock_files(
+    remote: &mut dyn Remote,
+    limits: &Limits,
+) -> Result<StockFiles, ConfigBackupError> {
     let out = remote.exec(STOCK_FILES_CMD, b"", limits)?;
     if !out.success() {
-        return Ok(false);
+        let reason = match out.status {
+            Some(code) => format!("could not list /data/resources (exit status {code})"),
+            None => "could not list /data/resources".to_owned(),
+        };
+        return Ok(StockFiles::ListFailed(reason));
     }
     let text = out.stdout_text();
     if text.lines().any(|l| l.trim() == "LINK") {
-        return Ok(false);
+        return Ok(StockFiles::Absent);
     }
-    Ok(text.lines().any(|line| {
+    if text.lines().any(|line| {
         let mut words = line.splitn(3, ' ');
         let (_, _, path) = (words.next(), words.next(), words.next());
         path.is_some_and(|p| p.starts_with("/data/resources/"))
-    }))
+    }) {
+        Ok(StockFiles::Present)
+    } else {
+        Ok(StockFiles::Absent)
+    }
 }
 
 /// Verifies `bytes` is a 32-bit big-endian MIPS ELF binary (the Hub's architecture).
@@ -495,26 +517,8 @@ impl Partial {
 
     /// Publishes the completed archive without overwriting an existing file.
     fn publish_new(&mut self, dest: &Path) -> Result<bool, ConfigBackupError> {
-        #[cfg(not(target_os = "android"))]
-        let res = fs::hard_link(&self.0, dest).map(|()| {
-            let _ = fs::remove_file(&self.0);
-        });
-        #[cfg(target_os = "android")]
-        let res = {
-            let mut temporary = tempfile::TempPath::try_from_path(&self.0).map_err(|error| {
-                ConfigBackupError::Local {
-                    path: self.0.clone(),
-                    error,
-                }
-            })?;
-            temporary.disable_cleanup(true);
-            temporary.persist_noclobber(dest).map_err(|e| e.error)
-        };
-        match res {
-            Ok(()) => {
-                self.0.clear();
-                Ok(true)
-            }
+        match crate::hub::stock_export::publish_part(&mut self.0, dest) {
+            Ok(()) => Ok(true),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
             Err(error) => Err(ConfigBackupError::Local {
                 path: dest.to_owned(),
@@ -796,6 +800,7 @@ mod tests {
         mac: Option<&'static str>,
         stock: bool,
         stock_is_link: bool,
+        stock_list_status: Option<u32>,
         busybox_works: bool,
         staged_works: bool,
         staged: Option<Vec<u8>>,
@@ -819,6 +824,7 @@ mod tests {
                 mac: Some("00:11:22:aa:bb:cc\n"),
                 stock,
                 stock_is_link: false,
+                stock_list_status: Some(0),
                 busybox_works: true,
                 staged_works: true,
                 staged: None,
@@ -859,7 +865,12 @@ mod tests {
                     ok("")
                 }
                 c if c.starts_with("walk()") => {
-                    if self.stock_is_link {
+                    if self.stock_list_status != Some(0) {
+                        Answer {
+                            status: self.stock_list_status,
+                            ..Answer::default()
+                        }
+                    } else if self.stock_is_link {
                         ok("LINK\n")
                     } else if self.stock {
                         ok("120 0123 /data/resources/DeviceList.json\n")
@@ -950,6 +961,56 @@ mod tests {
             let done = back_up(&mut hub, &req(&dir, None), &mut |_| {}).unwrap();
             assert_eq!(done.golden, Golden::NotStock);
         }
+    }
+
+    #[test]
+    fn failed_stock_listing_reports_golden_failed_and_still_saves_rolling() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("backups");
+        let mut hub = FakeHub::new(true);
+        hub.stock_list_status = Some(2);
+        let done = back_up(&mut hub, &req(&dir, None), &mut |_| {}).unwrap();
+        match &done.golden {
+            Golden::Failed { reason } => {
+                assert!(
+                    reason.contains("could not list /data/resources"),
+                    "{reason}"
+                );
+                assert!(reason.contains("exit status 2"), "{reason}");
+            }
+            other => panic!("expected Golden::Failed, got {other:?}"),
+        }
+        assert!(done.rolling.is_file());
+    }
+
+    #[test]
+    fn publish_falls_back_to_copy_noclobber_without_hard_links() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let payload = b"archive-bytes-for-exfat";
+        let (mut first, mut file) = Partial::new(dir).unwrap();
+        file.write_all(payload).unwrap();
+        drop(file);
+        let dest = dir.join("hub_backup.tar");
+        crate::hub::stock_export::publish_part_with(&mut first.0, &dest, |_, _| {
+            Err(io::Error::new(io::ErrorKind::Unsupported, "no hard links"))
+        })
+        .unwrap();
+        assert!(first.0.as_os_str().is_empty());
+        assert_eq!(fs::read(&dest).unwrap(), payload);
+
+        let (mut second, mut file2) = Partial::new(dir).unwrap();
+        file2.write_all(b"must-not-overwrite").unwrap();
+        drop(file2);
+        let err = crate::hub::stock_export::publish_part_with(&mut second.0, &dest, |_, _| {
+            Err(io::Error::new(io::ErrorKind::Unsupported, "no hard links"))
+        })
+        .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&dest).unwrap(), payload);
+        let second_path = second.0.clone();
+        drop(second);
+        assert!(!second_path.exists());
     }
 
     #[test]
