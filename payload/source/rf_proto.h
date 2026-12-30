@@ -55,6 +55,11 @@
 /* Bidirectional */
 #define RF_MSG_ACK                 0x1E  /* Acknowledge by SEQ */
 #define RF_MSG_PING                0x1F  /* Keepalive */
+/* Remote -> Hub: empty, and never answered. In RF_PM_ACTIVE the remote's radio gets a Hub frame only
+ * in the acknowledgement of one it sends, so a remote that waits for an answer sends this to fetch
+ * it. The Hub drops it as an unknown type, on purpose (it is not in rf_is_valid_frame()): an answer,
+ * as to a ping or a sync query, would queue up before the next one waited for. */
+#define RF_MSG_FETCH               0x51
 
 /* OTA Binary Update */
 #define RF_MSG_OTA_START           0x22  /* Hub -> Remote: start binary OTA */
@@ -183,8 +188,9 @@
 #define RF_MSG_DEVICE_CMD_ICONS    0x46
 #define RF_DEVICE_CMD_ICONS_MAX    7
 
-/* Hub -> Remote: what the device on the remote's volume keys reports (ACK'd, rf_receiver.c); only to
- * remotes that report RF_CAP9_RECEIVER in VERSION_REPORT payload[9].
+/* Hub -> Remote: what the device on the remote's volume keys reports, or a device linked to it
+ * (ACK'd; rf_receiver.c picks it); only to remotes that report RF_CAP9_RECEIVER in VERSION_REPORT
+ * payload[9].
  *   payload[0] = part (RF_RCV_PART_*), payload[1] = seq (groups the parts of one update)
  *   LEVEL:  payload[2] = flags (RF_RCV_*), payload[3] = volume 0..100 or RF_RCV_NO_VOLUME,
  *           payload[4..7] = device id as in RF_MSG_DEVICE_LIST_CHUNK (first 4 bytes, NUL-padded),
