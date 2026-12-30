@@ -2,7 +2,7 @@
 # tests/suite_groups.sh: every firmware test file runs in exactly one CI group, the groups follow
 # the times in tests/suite.d/times.txt, and the CI matrix runs every group.
 set -u
-unset SUITE_JOBS SUITE_PART SUITE_SANITIZE SUITE_MIPS # of the run this test is part of
+unset SUITE_GROUP SUITE_GROUPS SUITE_JOBS SUITE_PART SUITE_SANITIZE SUITE_MIPS # of the run this test is part of
 TESTS="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$TESTS/.." && pwd)"
 work=$(mktemp -d)
