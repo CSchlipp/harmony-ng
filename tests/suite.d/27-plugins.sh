@@ -3,6 +3,8 @@
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ble_adv_payload" "$SCRIPT_DIR/test_ble_adv_payload.c" && "$BUILD_DIR/test_ble_adv_payload"
 # the sliders and selects of a manifest: refused entries, the step a value is moved to
 build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_cmd_control" "$SCRIPT_DIR/test_cmd_control.c" "$REPO_ROOT/payload/source/cJSON.c" -lm && "$BUILD_DIR/test_cmd_control"
+# hub_rf adds them to its device list, and notices a manifest that changed
+build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I"$REPO_ROOT/payload/source" -DHARMONY_PLUGIN_ROOT="\"$BUILD_DIR/rf_controls_root\"" -o "$BUILD_DIR/test_rf_plugin_controls" "$SCRIPT_DIR/test_rf_plugin_controls.c" "$REPO_ROOT"/payload/source/{rf_plugin_controls,cJSON}.c -lm && "$BUILD_DIR/test_rf_plugin_controls"
 # plugin sockets in a short folder of this checkout (a socket path has 108 bytes); a 3 s
 # SIGTERM grace keeps the test short
 PLUGIN_TEST_RUN="/tmp/hhp-$(printf '%s' "$BUILD_DIR" | sha1sum | cut -c1-8)-t"
@@ -16,6 +18,8 @@ python3 "$SCRIPT_DIR/test_plugin_device_save.py"
 python3 "$SCRIPT_DIR/test_plugin_pair_listen.py"
 python3 "$SCRIPT_DIR/test_plugin_hub_name.py"
 python3 "$SCRIPT_DIR/test_plugin_datagrams.py"
+# the setup page of a plugin and the calls it makes
+python3 "$SCRIPT_DIR/test_plugin_setup.py"
 # sliders and selects of a plugin device: what the plugin receives, what is refused, what a save keeps
 python3 "$SCRIPT_DIR/test_plugin_controls.py"
 # the events a manifest names reach the plugin (command_sent, device_state, activity_state, config_changed), the links between devices
