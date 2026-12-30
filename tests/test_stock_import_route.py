@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 POST /api/backup/import-stock (docs/API.md 9.4) on the daemon: the Hub runs the imported setup at
-once and its next save keeps it, a replace keeps the Home Assistant devices and removes the maps of
-the old setup, a merge keeps the Hub's own, and a refused import changes nothing.
+once and its next save keeps it, a replace keeps the Home Assistant devices and removes the maps and
+global sequences of the old setup, a merge keeps the Hub's own, and a refused import changes nothing.
 """
 
 import json
@@ -33,6 +33,8 @@ def stock(*devices, **more):
     return {"device_list": {"DevicesWithFeatures": list(devices)}, **more}
 
 
+SEQUENCES = {"version": 1, "sequences": [{"id": "s1", "name": "Old sequence", "steps": [
+    {"type": "command", "deviceId": "1", "command": "PowerOn"}]}]}
 ACTIVITIES = {"Activities": [{"Id-": 50000001, "Name": "Stock radio", "Roles": [{"DeviceId-": 10000002}],
                               "EnterActions": [{"DeviceId-": 10000002, "CommandName": "Mute"}]}]}
 IMPORT = stock(stock_device(10000001, "Stock TV"), stock_device(10000002, "Stock amp"), activity_list=ACTIVITIES,
@@ -58,12 +60,17 @@ def seed(hub):
                                                          "startSequence": [], "stopSequence": []}]})
         for name in MAPS:
             write(name, OLD_MAP)
+        write("sequences.json", SEQUENCES)
     hub.restart(while_down=old_setup)
+
+
+def sequences(hub):
+    return [s["name"] for s in hub.http_get("/api/sequences")[1]["sequences"]]
 
 
 def files(hub):
     out = {}
-    for name in MAPS + ["config/devices.json", "config/activities.json", "config/settings.json"]:
+    for name in MAPS + ["sequences.json", "config/devices.json", "config/activities.json", "config/settings.json"]:
         try:
             with open(os.path.join(hub.data_dir, name)) as f:
                 out[name] = f.read()
@@ -106,6 +113,7 @@ with HubHarness(port=8967, hub_bin=build_hub_daemon_test()) as hub:
     check(slot1["activities"]["1"] == OLD_MAP["activities"]["1"] and "2" in slot1["activities"],
           "a merge adds to the Hub's map", slot1)
     check(files(hub)["bt_remote_map.json"] == before["bt_remote_map.json"], "a merge keeps the other maps")
+    check(sequences(hub) == ["Old sequence"], "a merge keeps the global sequences", sequences(hub))
 
     seed(hub)
     st, resp = send(hub, **IMPORT)
@@ -116,6 +124,7 @@ with HubHarness(port=8967, hub_bin=build_hub_daemon_test()) as hub:
     now = files(hub)
     check([n for n in MAPS if now[n]] == MAPS[:2] and "Old" not in now[MAPS[0]], "no map of the old setup is left",
           [n for n in MAPS if now[n]])
+    check(now["sequences.json"] is None and sequences(hub) == [], "no global sequence of the old setup is left", sequences(hub))
     st, resp = hub.http_post("/api/activity-start", {"activity": "1", "dry_run": True})
     check(st == 200, "the imported activity starts", (st, resp))
     st, resp = hub.http_post("/api/device-save", {"id": "9", "name": "Added", "type": "IR", "commands": []})

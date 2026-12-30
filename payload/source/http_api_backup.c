@@ -11,6 +11,7 @@
 #include "resource_cache.h"
 #include "bt_common.h"
 #include "bt_route.h"
+#include "bt_settings.h"
 #include "hub_cmd.h"
 #include "cJSON.h"
 #include "rf_slot_table.h"
@@ -18,6 +19,7 @@
 #include "http_api_system.h"
 #include "hub_mqtt.h"
 #include "remote_slots.h"
+#include "sequence_store.h"
 #include "state_watch.h"
 
 #include <stdio.h>
@@ -52,8 +54,8 @@ struct import_file {
 
 /* Sections that hold a JSON object; the others (network, wifi, auth, hub_id) are text files */
 static int import_is_json_section(const char *key) {
-    static const char *const json_keys[] = { "devices", "activities", "settings", "mqtt", "bluetooth",
-                                             "bt_remote_map", "remote_slot1_map", "remote_slot2_map",
+    static const char *const json_keys[] = { "devices", "activities", "sequences", "settings", "mqtt", "bluetooth",
+                                             "bt_remote_map", "bt_settings", "remote_slot1_map", "remote_slot2_map",
                                              "remote_slot3_map", "remote_slot4_map", "remote_slot5_map",
                                              "remote_slot6_map",
                                              "ui_remote_layout", "users", "ha_icons", NULL };
@@ -170,9 +172,39 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
             out->len = strlen(out->text);
             rc = 1;
         }
+    } else if (strcmp(key, "sequences") == 0) {
+        if (!obj || !cJSON_IsObject(obj)) {
+            rc = -1;
+        } else {
+            char why[160] = {0};
+            if (!sequence_store_backup_shape_ok(obj, why, sizeof(why))) {
+                snprintf(g_import_refusal, sizeof(g_import_refusal), "'sequences': %s", why);
+                rc = -1;
+            } else {
+                out->text = cJSON_PrintUnformatted(obj); /* as the store saves it */
+                if (out->text && strlen(out->text) >= SEQUENCE_FILE_MAX_BYTES) {
+                    free(out->text);
+                    out->text = NULL;
+                    rc = -2;
+                } else if (out->text) {
+                    out->len = strlen(out->text);
+                    rc = 1;
+                }
+            }
+        }
     } else if (strcmp(key, "users") == 0 && cJSON_IsObject(obj) && http_auth_accounts_lock_out(obj)) {
         snprintf(g_import_refusal, sizeof(g_import_refusal),
                  "'users' turns authentication on without an admin account that can sign in");
+    } else if (strcmp(key, "bt_settings") == 0) {
+        /* the check of POST /api/bt/settings, stored in the Hub's own form: a wrong value or a file
+         * over the readers' limit would read as "Sniff mode on" */
+        bt_settings_t bt;
+        if (obj && bt_settings_from_json(obj, &bt) == 0) out->text = strdup(bt_settings_text(&bt));
+        else snprintf(g_import_refusal, sizeof(g_import_refusal), "'bt_settings': disable_sniff must be a boolean");
+        if (out->text) {
+            out->len = strlen(out->text);
+            rc = 1;
+        }
     } else if (obj && cJSON_IsObject(obj) && strcmp(key, "mqtt") == 0) {
         cJSON *tree = parsed ? parsed : cJSON_Duplicate(obj, 1);
         cJSON *stored = config_store_get_mqtt_json();
@@ -498,6 +530,7 @@ cJSON *backup_bundle_build(int with_secrets) {
     static const struct { const char *key; const char *path; } b_files[] = {
         { "devices", "/data/harmony/config/devices.json" },
         { "activities", "/data/harmony/config/activities.json" },
+        { "sequences", HARMONY_SEQUENCES_FILE },
         { "settings", "/data/harmony/config/settings.json" },
         { "mqtt", "/data/harmony/mqtt.json" },
         { "network", "/data/harmony/ethernet.conf" },
@@ -521,6 +554,8 @@ cJSON *backup_bundle_build(int with_secrets) {
         { "hub_id", "/data/harmony/hub_id" },
         /* what each Bluetooth host paired the Hub as (a PS3: the BD Remote), with the keys */
         { "bt_host_profiles", "/data/harmony/bt_host_profiles" },
+        /* Hub-wide Classic Bluetooth settings (disable sniff mode, docs/API.md 6.11) */
+        { "bt_settings", "/data/harmony/bt_settings.json" },
         /* the icons chosen for the remotes' Home Assistant levels (API.md 12.6) */
         { "ha_icons", "/data/harmony/config/ha_icons.json" },
         { NULL, NULL }
@@ -663,6 +698,7 @@ static int stock_files(stock_migrate_result_t *res, int merge, struct import_fil
     if (!merge) {
         files[(*nfiles)++] = (struct import_file){ "/data/harmony/bt_remote_map.json", NULL, 0, NULL };
         files[(*nfiles)++] = (struct import_file){ "/data/harmony/web_remote_layouts.json", NULL, 0, NULL };
+        files[(*nfiles)++] = (struct import_file){ HARMONY_SEQUENCES_FILE, NULL, 0, NULL };
     }
     if (res->timezone[0] && (text = stock_settings_text(res->timezone, merge)) != NULL) {
         files[(*nfiles)++] = (struct import_file){ HARMONY_SETTINGS_FILE, text, strlen(text), NULL };
@@ -695,7 +731,7 @@ static void import_stock(int client_fd, const char *body) {
 
     char err[sizeof(g_import_refusal)] = "";
     stock_migrate_result_t res;
-    struct import_file files[REMOTE_SLOT_MAX + 5]; /* devices, activities, settings, two other maps */
+    struct import_file files[REMOTE_SLOT_MAX + 6]; /* devices, activities, settings, sequences, two other maps */
     memset(files, 0, sizeof(files));
     int nfiles = 0, settings_in = 0, code = 0;
     cfg_snap_t *dev_snap = NULL, *act_snap = NULL;
@@ -731,6 +767,7 @@ static void import_stock(int client_fd, const char *body) {
         sync();
         invalidate_device_list_cache();
         config_store_init();
+        if (!merge) sequence_store_invalidate_cache();
         notify_rf_push_config();
         bt_route_send_all("reload_map");
         pruned = ha_bridge_prune_after_save() > 0;
@@ -745,6 +782,7 @@ static void import_stock(int client_fd, const char *body) {
     import_apply(settings_in, 0);
     state_watch_notify_config_changed("devices");
     state_watch_notify_config_changed("activities");
+    if (!merge) state_watch_notify_config_changed("sequences");
     if (settings_in) state_watch_notify_config_changed("settings");
     ha_bridge_drop_pages();
     if (!pruned) ha_bridge_changed();
@@ -819,6 +857,10 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             file_to_send = config_store_path("config/activities.json");
             download_name = "activities.json";
             fallback_content = "[]\n";
+        } else if (strcmp(tgt, "sequences") == 0) {
+            file_to_send = config_store_path("sequences.json");
+            download_name = "sequences.json";
+            fallback_content = "{\"version\":1,\"sequences\":[]}\n";
         } else if (strcmp(tgt, "settings") == 0) {
             file_to_send = config_store_path("config/settings.json");
             download_name = "settings.json";
@@ -946,7 +988,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
          * between them; refused at once while a catalog is applied (API.md 12.1). */
         int locked = 0, gate_refused = 0, devices_in = 0;
         int ha_taken = 0; /* the import took Home Assistant devices (12.3 "Import on a Hub without them") */
-        int settings_in = 0, mqtt_in = 0, activities_in = 0, bt_in = 0; /* these files were restored: applied before the answer */
+        int settings_in = 0, mqtt_in = 0, activities_in = 0, sequences_in = 0, bt_in = 0; /* these files were restored: applied before the answer */
         g_import_refusal[0] = '\0';
         cJSON *params = parse_request_params(body);
         int success = 0;
@@ -995,6 +1037,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                     static const struct { const char *key; const char *path; int is_net; } b_files[] = {
                         { "devices", "/data/harmony/config/devices.json", 0 },
                         { "activities", "/data/harmony/config/activities.json", 0 },
+                        { "sequences", HARMONY_SEQUENCES_FILE, 0 },
                         { "settings", "/data/harmony/config/settings.json", 0 },
                         { "mqtt", "/data/harmony/mqtt.json", 0 },
                         { "network", "/data/harmony/ethernet.conf", 1 },
@@ -1015,6 +1058,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                         { "users", HARMONY_USERS_JSON, 0 },
                         { "hub_id", "/data/harmony/hub_id", 0 },
                         { "bt_host_profiles", "/data/harmony/bt_host_profiles", 0 },
+                        { "bt_settings", "/data/harmony/bt_settings.json", 0 },
                         { "ha_icons", "/data/harmony/config/ha_icons.json", 0 },
                         { NULL, NULL, 0 }
                     };
@@ -1092,6 +1136,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                             notify_rf_push_config();
                             hub_rf_request("POST", "/api/rf/ha-icons", "{}"); /* reads the chosen icons again */
                             bt_route_send_all("reload_map");
+                            bt_route_send_all("reload_settings");
                             /* hub_rf reads the slot table at its start: it restarts once idle */
                             if (slot_map_restored && hub_rf_request("POST", "/api/rf/restart", "{}") != 202)
                                 printf("[-] Import: hub_rf not reached, the slot table applies at its next start\n");
@@ -1116,6 +1161,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                 const char *key = tgt; /* section name of the target, for the check */
                 if (strcmp(tgt, "devices") == 0) { file_to_write = "/data/harmony/config/devices.json"; }
                 else if (strcmp(tgt, "activities") == 0) { file_to_write = "/data/harmony/config/activities.json"; }
+                else if (strcmp(tgt, "sequences") == 0) { file_to_write = HARMONY_SEQUENCES_FILE; }
                 else if (strcmp(tgt, "settings") == 0) { file_to_write = "/data/harmony/config/settings.json"; }
                 else if (strcmp(tgt, "mqtt") == 0) { file_to_write = "/data/harmony/mqtt.json"; }
                 else if (strcmp(tgt, "network") == 0 || strcmp(tgt, "ethernet") == 0) { file_to_write = "/data/harmony/ethernet.conf"; key = "network"; }
@@ -1181,6 +1227,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             }
             settings_in = success && import_has(files, nfiles, HARMONY_SETTINGS_FILE);
             activities_in = success && import_has(files, nfiles, HARMONY_ACTIVITIES_FILE);
+            sequences_in = success && import_has(files, nfiles, HARMONY_SEQUENCES_FILE);
             bt_in = success && import_has(files, nfiles, "/data/harmony/bt-devices.json"); /* folded into devices.json */
             mqtt_in = success && import_has(files, nfiles, HARMONY_MQTT_FILE);
             import_free(files, nfiles);
@@ -1228,6 +1275,10 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
         import_apply(settings_in, mqtt_in);
         if (success && (devices_in || bt_in)) state_watch_notify_config_changed("devices");
         if (activities_in) state_watch_notify_config_changed("activities");
+        if (sequences_in) {
+            sequence_store_invalidate_cache();
+            state_watch_notify_config_changed("sequences");
+        }
         if (settings_in) state_watch_notify_config_changed("settings");
         ha_bridge_drop_pages();
         if (success && devices_in && !pruned) ha_bridge_changed(); /* devices, notExported (12.6) */
