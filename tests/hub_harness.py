@@ -36,7 +36,10 @@ import time
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(TESTS_DIR, ".."))
 BUILD_DIR = os.path.join(REPO_ROOT, "build", "tmp", "test_host")
-HUB_BIN = os.path.join(BUILD_DIR, "hub_daemon_test")
+# The switch for programs that are built already: a folder with hub_daemon, hub_fetch and hub_util
+# to test instead of the host build (tests/mips.sh: the Hub's own, under QEMU)
+BIN_DIR = os.environ.get("HARMONY_TEST_BIN_DIR", "")
+HUB_BIN = os.path.join(BIN_DIR, "hub_daemon") if BIN_DIR else os.path.join(BUILD_DIR, "hub_daemon_test")
 MOCK_LIB = os.path.join(BUILD_DIR, "libmock_hardware.so")
 # plugin sockets and logs of the harness daemon: short (a socket path has 108 bytes, a long
 # checkout path did not fit) and one per checkout
@@ -80,11 +83,13 @@ def bearssl_host_lib():
     return res.stdout.strip().splitlines()[-1]
 
 
-HUB_FETCH = os.path.join(BUILD_DIR, "hub_fetch_test")
+HUB_FETCH = os.path.join(BIN_DIR, "hub_fetch") if BIN_DIR else os.path.join(BUILD_DIR, "hub_fetch_test")
 
 
 def build_hub_fetch_test(force=False, extra_cflags=None, out=HUB_FETCH):
     """Host hub_fetch (static host BearSSL): the daemon runs it for TLS (HARMONY_HUB_FETCH)."""
+    if BIN_DIR:
+        return HUB_FETCH
     src = os.path.join(REPO_ROOT, "payload", "source")
     srcs = [os.path.join(src, s) for s in ("hub_fetch.c", "backup_seal.c", "backup_seal.h", "tls_client.c", "http_client.c",
                                            "tls_client.h", "http_client.h")]
@@ -128,6 +133,15 @@ def _build_command_changed(out, cmd):
 def build_hub_daemon_test(force=False, extra_cflags=None, out=HUB_BIN):
     """Compile the host daemon with -DTEST_HARNESS=1 (when missing, when a source changed, when
     the compile command changed, or with force)."""
+    if BIN_DIR:
+        # a sanitizer build is the same program with checks added: the built one takes its place
+        if any(flag.startswith("-D") for flag in extra_cflags or []):
+            raise RuntimeError("this test needs its own build of hub_daemon, not the one in %s" % BIN_DIR)
+        if out != HUB_BIN:
+            shutil.copy(HUB_BIN, out)
+            if os.path.exists(out + ".cmd"):
+                os.unlink(out + ".cmd")  # the next host run builds its own again
+        return out
     cmd = ["gcc", "-Wall", "-O2", "-g", "-Werror=implicit-function-declaration", "-DTEST_HARNESS=1",
            "-I" + os.path.join(REPO_ROOT, "payload", "source"),
            # plugin sockets and logs not in the host's /tmp/plugins
@@ -273,6 +287,10 @@ class HubHarness:
             self.stop()
             raise RuntimeError("port %d is already in use by another process" % self.port)
         cmd = [self.hub_bin]
+        if BIN_DIR:
+            # not a test build, which stays off the real network by itself: no SSDP, and mDNS on a
+            # port where nobody listens
+            cmd += ["--mdns-port", "5354", "--ssdp-port", "0"]
         if self.dry_run:
             cmd.append("--dry-run")
         cmd.extend(["--port", str(self.port)] + self.extra_args)

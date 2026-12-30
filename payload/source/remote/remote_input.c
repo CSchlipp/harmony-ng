@@ -1158,7 +1158,7 @@ static void rescue_open_settings(void) {
     ui_menu_close();
     ui_link_panel_dismiss();
     ui_clear_activity_confirm();
-    g_unpair_confirm_active = false;
+    if (unpair_prompt_open()) g_unpair_step = UNPAIR_OFF; /* a request to the Hub goes on */
     g_is_switching_activity = false; /* its overlay would keep the keys; the Hub goes on with the switch */
     g_current_view = VIEW_SETTINGS;
     g_settings_subview = SETTINGS_VIEW_CATEGORIES;

@@ -16,6 +16,8 @@ of the new app, [UI_INVENTORY.md](UI_INVENTORY.md) the functions of the legacy o
 - "Asserted" is about the code on a computer: daemons built for the host, scripts in a sandbox, a
   socket pair for the radio, fake devices for the tools. What only hardware shows is in
   [section 5](#5-what-a-machine-cannot-prove).
+- A few tests also run on the Hub's own MIPS programs, under QEMU: `tests/mips.sh` has the list, and
+  what each test is there for ([how to run them](../tests/suite.d/README.md#the-hubs-mips-programs)).
 
 `tests/test_coverage_map.py` fails when a test named here is gone, when a section of API.md has no
 row, and when a test file is run by no suite. So: rename or remove a test, change its name here;
@@ -67,7 +69,7 @@ The number is the section of API.md.
 | 1.13 Key latency | `test_key_latency.c`, `test_key_latency_api.py`, `test_rf_key_latency_fields.c` | asserted | |
 | 2.1 Update status | `test_update_api_once.py`, `test_update_state_push.py` | asserted | |
 | 2.2 Check for updates, channels | `test_update_channel_notice.py`, `test_update_api_once.py`, `test_ota_channel.c` | asserted | |
-| 2.3 Apply an update: signature, digests, full flash, power cut | `test_update_apply.py`, `test_ota_verify.c`, `test_update_downloads.py`, `test_update_sh.py` | asserted | |
+| 2.3 Apply an update: signature, digests, full flash, power cut | `test_update_apply.py`, `test_ota_verify.c`, `test_release_signature.py`, `test_update_downloads.py`, `test_update_sh.py` | asserted | |
 | 2.3 Apply an update: kernel and root file system | `test_update_kernel6.py`, `test_flash_image.c`, `test_kernel_incomplete_gates.py` | asserted | |
 | 2.3 Apply an update: goes back when the new version does not work or cannot be put in place | `test_update_trial.py`, `test_update_state_push.py` | asserted | |
 | 2.3 Apply an update: not during an activity switch | `test_update_activity_guard.py`, `test_update_reboot_waits.py` | asserted | |
@@ -163,6 +165,7 @@ Not in API.md:
 | SSH on the Hub, keys only | `test_hub_ssh_keys_only.py`, `test_ssh_ed25519_checks.py` | asserted | |
 | Accounts from the console (`hub_user.sh`) | `test_hub_user_sh.py`, `test_hub_user_tokens.py` | asserted | |
 | Clock and time zones | `test_sntp_agreement.c`, `test_sntp_reply.c`, `test_timezone_db.c` | asserted | |
+| Clean stop on SIGTERM, start again with what was saved | `test_hub_clean_stop.py` | asserted | |
 | Configuration files on a full flash or cut | `test_config_safe_writes.py`, `test_config_unreadable.py`, `test_atomic_file.c`, `test_config_snap.c` | asserted | |
 | Macros, command classes, timed holds | `test_hw_macro_and_classes.c`, `test_hw_hold.c`, `test_orch_holds.c`, `test_step_hold.py` | asserted | |
 | Plugins: install, signature, run, stop | `test_plugin_mgr.c`, `test_cmd_control.c`, `test_plugin_controls.py`, `test_plugin_datagrams.py`, `test_plugin_device_save.py`, `test_plugin_pair_listen.py` | asserted | |
