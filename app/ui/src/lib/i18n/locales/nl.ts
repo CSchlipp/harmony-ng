@@ -1629,6 +1629,7 @@ const nl: Catalog = {
     refused: 'De Hub weigerde het herstel: er is niets gewijzigd.',
     failed:
       'Het herstel is mislukt en heeft mogelijk een deel van de configuratie gewijzigd. Hieronder zie je wat de Hub nu heeft.',
+    restored_over_limits: 'Alles is hersteld. Het is meer dan deze Hub gebruikt:',
     restored_checked: 'Hersteld: de Hub slaat op wat het bestand bevat.',
     restored_differs: 'Hersteld, maar de Hub slaat sommige delen anders op dan het bestand.',
     restored_unchecked:

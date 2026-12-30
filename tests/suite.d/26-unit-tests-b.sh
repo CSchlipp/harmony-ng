@@ -30,11 +30,11 @@ build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_orch_hold
 # What the orchestrator sends and when, on a simulated clock, against the recorded traces of
 # tests/fixtures/orch_trace (orchestrator.c, orchestrator_queue.c)
 mkdir -p "$BUILD_DIR/orch_trace/data"
-build_test -Wall -O2 -Wl,--wrap=clock_gettime -Wl,--wrap=sendto -Wl,--wrap=run_bt_saved_script -Wl,--wrap=rename -Wl,--wrap=unlink -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_orch_trace" "$SCRIPT_DIR/test_orch_trace.c" "$REPO_ROOT"/payload/source/{orchestrator,orchestrator_queue,hw_hold,hw_macro,config_store,config_sanitize,timezone_db,bt_route,bt_adapters,cJSON}.c -lpthread -lm
+build_test -Wall -O2 -Wl,--wrap=clock_gettime -Wl,--wrap=sendto -Wl,--wrap=run_bt_saved_script -Wl,--wrap=rename -Wl,--wrap=unlink -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_orch_trace" "$SCRIPT_DIR/test_orch_trace.c" "$REPO_ROOT"/payload/source/{orchestrator,orchestrator_queue,hw_hold,hw_macro,config_store,harmony_limits,config_sanitize,timezone_db,bt_route,bt_adapters,cJSON}.c -lpthread -lm
 HARMONY_MOCK_DIR="$BUILD_DIR/orch_trace" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_orch_trace" "$SCRIPT_DIR/fixtures/orch_trace"
 # The If steps of a sequence: conditions, waits, both branches and tracks, takeover, Help, the dry run (the same sources)
 mkdir -p "$BUILD_DIR/orch_if/data"
-build_test -Wall -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wl,--wrap=clock_gettime -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_orch_if" "$SCRIPT_DIR/test_orch_if.c" "$REPO_ROOT"/payload/source/{orchestrator,orchestrator_queue,hw_hold,hw_macro,config_store,config_sanitize,timezone_db,bt_route,bt_adapters,cJSON}.c -lpthread -lm
+build_test -Wall -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wl,--wrap=clock_gettime -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_orch_if" "$SCRIPT_DIR/test_orch_if.c" "$REPO_ROOT"/payload/source/{orchestrator,orchestrator_queue,hw_hold,hw_macro,config_store,harmony_limits,config_sanitize,timezone_db,bt_route,bt_adapters,cJSON}.c -lpthread -lm
 ASAN_PRELOAD=$(ldd "$BUILD_DIR/test_orch_if" 2>/dev/null | grep libasan | awk '{print $3}' || true)
 HARMONY_MOCK_DIR="$BUILD_DIR/orch_if" LD_PRELOAD="${ASAN_PRELOAD:+$ASAN_PRELOAD:}$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_orch_if"
 # Activity transitions: the order and timing of the steps on both tracks, requests during a transition, Help, cancel, restart, power off while off (orchestrator.c)
@@ -158,12 +158,12 @@ build_test -Wall -O2 -fsanitize=address -include sys/stat.h -include time.h -Dma
 HARMONY_MOCK_DIR="/tmp/harmony_mock" HARMONY_MOCK_ACTIVITY_FILES=1 LD_PRELOAD="${ASAN_PRELOAD:+$ASAN_PRELOAD:}$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_switch_notice"
 build_test -Wall -Wextra -O2 -pthread -Wl,--wrap=clock_gettime -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_mqtt_client_io" "$SCRIPT_DIR/test_mqtt_client_io.c" "$REPO_ROOT/payload/source/mqtt_client.c" && "$BUILD_DIR/test_mqtt_client_io"
 python3 "$SCRIPT_DIR/test_switched_marker.py"
-build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_hbus_config" "$SCRIPT_DIR/test_hbus_config.c" "$REPO_ROOT/payload/source/hbus_config.c" "$REPO_ROOT/payload/source/sha256.c" "$REPO_ROOT/payload/source/cJSON.c" -lm && "$BUILD_DIR/test_hbus_config" "$SCRIPT_DIR/fixtures/ha/sample_config"
+build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_hbus_config" "$SCRIPT_DIR/test_hbus_config.c" "$REPO_ROOT/payload/source/hbus_config.c" "$REPO_ROOT/payload/source/harmony_limits.c" "$REPO_ROOT/payload/source/sha256.c" "$REPO_ROOT/payload/source/cJSON.c" -lm && "$BUILD_DIR/test_hbus_config" "$SCRIPT_DIR/fixtures/ha/sample_config"
 # Configuration trees shared by readers: a save never frees a tree a reader still holds (AddressSanitizer + LeakSanitizer)
 build_test -Wall -Wextra -O1 -g -fsanitize=address -pthread -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_config_snap" "$SCRIPT_DIR/test_config_snap.c" "$REPO_ROOT/payload/source/cJSON.c" -lm && "$BUILD_DIR/test_config_snap"
 # Key presses read the shared device list without copying it
 build_test -Wall -O1 -g -fsanitize=address -pthread -DNET_NO_TLS -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_config_keypath" "$SCRIPT_DIR/test_config_keypath.c" \
-    "$REPO_ROOT"/payload/source/{config_store,resource_cache,hw_action,device_command,hub_led_ack,bt_ack,bt_route,bt_adapters,bt_migrate,config_sanitize,plugin_mgr,plugin_ipc,http_util,sha256,ota_verify,tweetnacl,cJSON,net_action,tls_client,http_client}.c -lm
+    "$REPO_ROOT"/payload/source/{config_store,harmony_limits,resource_cache,hw_action,device_command,hub_led_ack,bt_ack,bt_route,bt_adapters,bt_migrate,config_sanitize,plugin_mgr,plugin_ipc,http_util,sha256,ota_verify,tweetnacl,cJSON,net_action,tls_client,http_client}.c -lm
 ASAN_PRELOAD=$(ldd "$BUILD_DIR/test_config_keypath" 2>/dev/null | grep libasan | awk '{print $3}' || true)
 LD_PRELOAD="${ASAN_PRELOAD:+$ASAN_PRELOAD:}$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_config_keypath"
 build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_hub_events" "$SCRIPT_DIR/test_hub_events.c" "$REPO_ROOT/payload/source/hub_events.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_hub_events"

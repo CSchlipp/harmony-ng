@@ -1,4 +1,6 @@
+#include "harmony_limits.h"
 #include "bt_remote.h"
+#include "../harmony_limits.h"
 #include "bt_pairing.h"
 #include "bt_hid.h"
 #include "bt_classic_input.h"
@@ -379,7 +381,6 @@ int is_bt_device_id(const char *target) {
     if (!target || !target[0]) return 0;
     if (strncmp(target, "bt", 2) == 0 || strcasecmp(target, "bluetooth") == 0 || strcasecmp(target, "bthid") == 0) return 1;
 
-    #define BT_DEV_CACHE_SZ 32
     static struct {
         char id[64];
         int is_bt;
@@ -414,7 +415,7 @@ int is_bt_device_id(const char *target) {
         fseek(f, 0, SEEK_END);
         long sz = ftell(f);
         fseek(f, 0, SEEK_SET);
-        if (sz > 0 && sz <= 1000000) {
+        if (sz > 0 && (size_t)sz <= harmony_effective_config_max()) {
             char *buf = (char *)malloc(sz + 1);
             if (buf) {
                 size_t n = fread(buf, 1, sz, f);
@@ -590,7 +591,7 @@ static int bt_cmd_is_repeatable(const char *target, const char *command_id, cons
     long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
     int repeatable = 1;
-    if (sz > 0 && sz <= 1000000) {
+    if (sz > 0 && (size_t)sz <= harmony_effective_config_max()) {
         char *buf = (char *)malloc((size_t)sz + 1);
         if (buf) {
             size_t n = fread(buf, 1, (size_t)sz, f);

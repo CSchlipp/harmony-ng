@@ -240,6 +240,39 @@ Returns the flash space of `/data` (of root `/` when `/data` cannot be read) and
   }
   ```
 
+### 1.4a Limits
+#### `GET /api/limits`
+The limits this Hub applies. Most are the same on every Hub. The sizes of the configuration files,
+of a restore and of the custom icons depend on the storage and the memory: `storage_large` is `true`
+with more than 1 GiB in `/data`. A Hub with 32 MB of RAM keeps the configuration sizes of a small
+Hub, whatever stick it has.
+- **Response `200 OK`** (shortened):
+  ```json
+  {
+    "ok": true,
+    "platform": "hub",
+    "storage_large": false,
+    "storage_total_bytes": 10485760,
+    "storage_threshold_bytes": 1073741824,
+    "ram_mb": 32,
+    "effective": {
+      "config_file_max_bytes": 1000000,
+      "remote_map_file_max": 262144,
+      "custom_icon_max_count": 128,
+      "max_ir_devices": 96,
+      "max_activities": 32,
+      "max_activity_steps": 64
+    },
+    "hard_ceilings": {"rf_max_activities": 32, "rf_cmd_max": 255},
+    "configured": {"custom_icon_max_bytes": 0, "custom_icon_max_count": 0, "custom_icon_max_total_bytes": 0},
+    "warnings": []
+  }
+  ```
+- `hard_ceilings`: what the radio protocol and the remotes cannot go past, in any build.
+- `configured`: the custom icon settings as stored (1.9; `0` is the default); `warnings` names each
+  one that is above what this storage allows.
+- `ram_mb` is left out when the Hub does not know it.
+
 ### 1.5 Network Status
 #### `GET /api/network-status`
 Returns active network interface, Wi-Fi (`ath0`), USB Ethernet (`eth0`/`usb0`), carrier, IP, netmask, MAC, and gateway.
@@ -576,14 +609,15 @@ Returns global hub settings from `/data/harmony/config/settings.json`.
     "icon_archive_keep": false
   }
   ```
-  - `custom_icon_max_bytes` (default `16384`, bounds `4096..262144`), `custom_icon_max_count`
+  - `custom_icon_max_bytes` (default `16384`, bounds `4096..16384`), `custom_icon_max_count`
     (default `128`, bounds `16..2048`), `custom_icon_max_total_bytes` (default `524288`, bounds
-    `131072..67108864`): custom icon upload limits (3.11 / `/api/custom-icons`). Values above the
-    internal flash defaults require the data on a USB stick (a stick system, `harmony.usb=` in the
-    kernel arguments, or the old data-on-stick mode until it is converted); otherwise
-    `POST /api/settings` refuses them with `400`, and uploads fall back to the flash defaults on a
-    flash boot. RF remotes still enforce `RF_ICON_MAX_BYTES = 16384` (16 KB) per icon,
-    so larger icons only display in the web UI.
+    `131072..67108864`): custom icon upload limits (3.11 / `/api/custom-icons`). Individual custom
+    icons are hard-capped at `16384` bytes (`RF_ICON_MAX_BYTES`) everywhere because larger icons
+    cannot be displayed on remote screens; `POST /api/settings` refuses values above `16384` with
+    `400`, and legacy configs above `16384` are clamped at runtime. Count and total values above the
+    internal flash defaults need the data on a USB stick of any size, or more than 1 GiB of storage
+    (a Linux host); otherwise `POST /api/settings` refuses them with `400`, and runtime limits fall
+    back to the flash defaults. All limits in force: `GET /api/limits` (1.4a).
   - `update_repo_default`: the official stable branch of the Hub's platform: `ota4` on a v4 Hub,
     `ota4-time64` on a v4-time64 Hub (uClibc-ng 1.0.59, which refuses the `ota4` manifests). A
     client that reads the update source itself reads this branch (and `ota-beta` or
@@ -3253,6 +3287,8 @@ turned on and off with it, whichever branch runs. One that only a condition name
   conditions in one `If`;
 - in a sequence with an `If`: more than 64 steps with the `If` steps and those of every branch, or more than 127 with each
   device macro counted step by step;
+- in a sequence without an `If`: more than 64 steps, on a save only. One stored longer (a restore keeps it, 9.2)
+  starts with its first 64;
 - an `If` in a device's `powerOnSequence` or `powerOffSequence` (3.2) and in a test sequence (4.8). An import (9.2)
   leaves it out of a power sequence, as any step it does not know there.
 
@@ -6082,6 +6118,16 @@ file, give the device another id in the file (and in the sections that name it),
   `"auth_enabled": false`, which is accepted). `network`, `wifi`, `auth` and `hub_id` are
   text files and are written as sent. An empty `devices` or `activities` list in a bundle (what an
   export holds when the file could not be read) is skipped.
+- **More than the Hub uses**: a file with more activities (32), devices (96), steps in a sequence
+  (64), commands of a device (255 on a remote) or accounts (16) than the limits (1.4a), or with
+  icon limits this storage does not allow, is restored in full: a Hub that is over a limit can
+  restore its own backup. The answer then has `warnings`, a text for each:
+  `"warnings": ["40 activities: the Hub runs the steps of the first 32"]`. The exception is the
+  accounts, of which only the first 16 stay.
+- **`POST /import?dry_run=1`** runs every check of the import and writes nothing. It answers `200`
+  with `{"ok": true, "dry_run": true, "fit": true, "warnings": []}` when the import would be
+  accepted, else `"fit": false` and in `error` the text the import would answer. A busy Hub (`409`)
+  and an unknown `target` (`400`) answer as the import does.
 - The new files are written under temporary names first and then renamed into place.
 - `stateSource` and `stateProbe` of the imported devices are not checked as a save checks them
   (3.2). The loader checks them when it reads the new `devices.json` (13.1): a device whose source
@@ -6093,10 +6139,10 @@ file, give the device another id in the file (and in the sections that name it),
   An unknown `target`, or a single target without `payload`, answers
   `{"ok": false, "message": "Import failed"}`.
 - **Response `413`**: the `devices` or `activities` section would be 1,000,000 bytes or more as the
-  Hub writes it (3.6, measured after the Hub's own clean-up, which for example stores every code
+  Hub writes it (`config_file_max_bytes` of 1.4a, more with a large storage; 3.6, measured after the Hub's own clean-up, which for example stores every code
   as both `keyCode` and `raw`), or a `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map` or
   `ui_remote_layout` section 262144 bytes or more as written (the limit of their saves, 7.6, and
-  of their readers); nothing was written, and no other section of a bundle is applied.
+  of their readers), or a `settings`, `mqtt` or `users` section 64 KB or more; nothing was written, and no other section of a bundle is applied.
   `devices` and `activities` are written in the Hub's own layout (indented, as every later save
   writes them), the map and layout sections compact, also one sent as (indented) text: a map
   exported on its own (9.1) that is over the limit only because it was stored indented restores.
@@ -6233,7 +6279,7 @@ Converts the JSON files of a stock Logitech Hub into the Hub's own devices, acti
 }
 ```
 - `devices` counts the devices of the result without those of Home Assistant. `warnings` names what was left out or changed, each dropped command too (at most 200 warnings).
-- `400`: a file is missing or not valid, or has no devices. `413`: the devices or activities would take 1 MB or more, or a remote map 256 KB or more (as 9.2). `409` "catalog being applied" (12.1). `500`: out of memory, or a file could not be written. Nothing is changed by a refused import.
+- `400`: a file is missing or not valid, or has no devices. `413`: the devices or activities would take `config_file_max_bytes` (1.4a, 1 MB on a Hub) or more, or a remote map 256 KB or more (as 9.2). `409` "catalog being applied" (12.1). `500`: out of memory, or a file could not be written. Nothing is changed by a refused import.
 
 ---
 

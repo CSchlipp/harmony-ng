@@ -159,7 +159,8 @@ typedef struct {
     char id[64];
     int all;
 } plugin_taker_t;
-#define PLUGIN_TAKERS_MAX 16
+#include "harmony_limits.h"
+/* PLUGIN_TAKERS_MAX lives in harmony_limits.h. */
 /* The running plugins whose manifest names ev, at most PLUGIN_TAKERS_MAX. It can wait for a plugin that
  * starts: not for the key path. */
 int plugin_mgr_event_takers(plugin_event_t ev, plugin_taker_t *out);

@@ -1,6 +1,7 @@
 #ifndef HARMONY_RF_KEYMAP_H
 #define HARMONY_RF_KEYMAP_H
 
+#include "harmony_limits.h"
 #include "rf_state.h"
 #include "cJSON.h"
 
@@ -21,8 +22,7 @@ void enqueue_remote_device_cmd(const char *dev_id, const char *cmd);
 void enqueue_remote_device_cmd_id(const char *dev_id, const char *cmd, const char *cmd_id);
 /* RF_VALUE_MAX: the JSON text of a binding's fixed value (docs/API.md 12.4): a number, or a
  * select option of at most HA_OPTION_MAX (31) bytes, quoted, each byte escaped at worst to 2
- * ("\\" or "\""), plus the end: 2 * 31 + 2 + 1 = 65 bytes. A larger option limit needs more. */
-#define RF_VALUE_MAX 72
+ * ("\\" or "\""), plus the end: 2 * 31 + 2 + 1 = 65 bytes. A larger option limit needs more. (RF_VALUE_MAX, harmony_limits.h) */
 #include "ha_catalog.h"
 _Static_assert(RF_VALUE_MAX >= 2 * HA_OPTION_MAX + 3, "RF_VALUE_MAX must hold an escaped select option");
 /* A binding's fixed value as that JSON text, or its "by" (12.4) as the object {"by": -1}; "" when it

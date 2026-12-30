@@ -1619,6 +1619,7 @@ const it: Catalog = {
     refused: 'L’Hub ha rifiutato il ripristino: non è stato modificato nulla.',
     failed:
       'Il ripristino non è riuscito e potrebbe aver modificato parte della configurazione. Qui sotto trovi cosa contiene ora l’Hub.',
+    restored_over_limits: 'È stato ripristinato tutto. È più di quanto usa questo Hub:',
     restored_checked: 'Ripristinato: l’Hub salva ciò che contiene il file.',
     restored_differs: 'Ripristinato, ma l’Hub salva alcune parti in modo diverso dal file.',
     restored_unchecked:

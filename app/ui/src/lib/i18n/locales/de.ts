@@ -1650,6 +1650,7 @@ const de: Catalog = {
     refused: 'Der Hub hat die Wiederherstellung abgelehnt: Es wurde nichts geändert.',
     failed:
       'Die Wiederherstellung ist fehlgeschlagen und hat möglicherweise einen Teil der Konfiguration geändert. Unten sehen Sie, was der Hub jetzt hat.',
+    restored_over_limits: 'Alles wurde wiederhergestellt. Es ist mehr, als dieser Hub nutzt:',
     restored_checked: 'Wiederhergestellt: Der Hub speichert, was die Datei enthält.',
     restored_differs:
       'Wiederhergestellt, aber der Hub speichert einige Teile anders als die Datei.',

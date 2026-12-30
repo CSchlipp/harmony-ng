@@ -1599,6 +1599,7 @@ const en = {
     refused: 'The Hub refused the restore: nothing was changed.',
     failed:
       'The restore failed and may have changed part of the configuration. Below is what the Hub has now.',
+    restored_over_limits: 'Everything was restored. It is more than this Hub uses:',
     restored_checked: 'Restored: the Hub stores what the file holds.',
     restored_differs: 'Restored, but the Hub stores some parts otherwise than the file.',
     restored_unchecked: 'Restored, but the Hub’s files could not be read back to compare them.',

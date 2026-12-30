@@ -1622,6 +1622,7 @@ const es: Catalog = {
     refused: 'El Hub ha rechazado la restauración: no se ha cambiado nada.',
     failed:
       'La restauración ha fallado y puede haber cambiado parte de la configuración. Abajo está lo que tiene ahora el Hub.',
+    restored_over_limits: 'Se ha restaurado todo. Es más de lo que usa este Hub:',
     restored_checked: 'Restaurado: el Hub guarda lo que contiene el archivo.',
     restored_differs: 'Restaurado, pero el Hub guarda algunas partes de forma distinta al archivo.',
     restored_unchecked:

@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "config_store.h"
 #include "platform.h"
 #include "orchestrator.h"
@@ -83,7 +84,6 @@ static void write_pid(void) {
     }
 }
 
-#define MAX_HTTP_CLIENT_THREADS 8
 static int g_active_http_threads = 0;
 static pthread_mutex_t g_http_thread_lock = PTHREAD_MUTEX_INITIALIZER;
 

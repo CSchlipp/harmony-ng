@@ -1620,6 +1620,7 @@ const nn: Catalog = {
     refused: 'Huben avviste gjenopprettinga: ingenting vart endra.',
     failed:
       'Gjenopprettinga mislukkast og kan ha endra delar av konfigurasjonen. Nedanfor ser du kva huben har no.',
+    restored_over_limits: 'Alt vart gjenoppretta. Det er meir enn denne huben brukar:',
     restored_checked: 'Gjenoppretta: huben lagrar det fila inneheld.',
     restored_differs: 'Gjenoppretta, men huben lagrar nokre delar annleis enn fila.',
     restored_unchecked:

@@ -1886,6 +1886,8 @@ export interface ImportResponse {
   ok: boolean;
   message?: string;
   warning?: string;
+  /** What the Hub does not use of the restored files: more than its limits (docs/API.md 9.2). */
+  warnings?: string[];
   /** What the import did with the passwords and keys (docs/API.md 9.2), when it had any to settle. */
   secrets?: RestoredSecrets;
   /** The import turned sign-in on: the accounts and tokens to check (docs/API.md 11.1). */

@@ -1640,6 +1640,7 @@ const fr: Catalog = {
     refused: 'Le Hub a refusé la restauration : rien n’a été modifié.',
     failed:
       'La restauration a échoué et a pu modifier une partie de la configuration. Voici ce que le Hub contient maintenant.',
+    restored_over_limits: 'Tout a été restauré. C’est plus que ce que ce Hub utilise :',
     restored_checked: 'Restauré : les données du Hub correspondent au fichier.',
     restored_differs: 'Restauré, mais le Hub stocke certaines parties autrement que le fichier.',
     restored_unchecked:

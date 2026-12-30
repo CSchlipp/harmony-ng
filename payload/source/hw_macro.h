@@ -5,7 +5,8 @@
 
 #include <stdint.h>
 
-#define HW_MACRO_MAX_ACTIVE 8
+#include "harmony_limits.h"
+/* HW_MACRO_MAX_ACTIVE lives in harmony_limits.h. */
 #define HW_MACRO_MAX_STEPS  32
 
 /* One step of a device macro (its "macroSteps", docs/API.md 3.2) or global sequence
