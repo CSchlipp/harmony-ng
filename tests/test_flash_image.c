@@ -130,6 +130,15 @@ int main(void) {
         CHECK(squashfs_check(sq, sizeof(sq), SQUASHFS_XZ, err, sizeof(err)) == 0, "XZ squashfs accepted");
         CHECK(squashfs_check(sq, sizeof(sq), SQUASHFS_LZMA, err, sizeof(err)) != 0 && strstr(err, "compression"),
               "XZ refused where the stock LZMA root is wanted");
+        fail_src_read_at = 4096;        /* past the header: found before anything is erased */
+        uint8_t big[8192] = {0};
+        memcpy(big, sq, sizeof(sq));
+        struct test_src_ctx bctx = { big, sizeof(big) };
+        CHECK(squashfs_check_stream(src_read, &bctx, sizeof(big), SQUASHFS_XZ, err, sizeof(err)) != 0 &&
+              strstr(err, "read failed"), "squashfs that cannot be read to its end refused");
+        fail_src_read_at = -1;
+        CHECK(squashfs_check_stream(src_read, &bctx, sizeof(big), SQUASHFS_XZ, err, sizeof(err)) == 0,
+              "the same squashfs, readable, accepted");
         CHECK(squashfs_check(sq, 2048, SQUASHFS_XZ, err, sizeof(err)) != 0 && strstr(err, "cut"), "cut squashfs refused");
         sq[28] = 3;
         CHECK(squashfs_check(sq, sizeof(sq), SQUASHFS_XZ, err, sizeof(err)) != 0 && strstr(err, "version"),

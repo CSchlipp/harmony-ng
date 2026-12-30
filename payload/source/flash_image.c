@@ -110,6 +110,17 @@ int squashfs_check_stream(flash_read_fn read_fn, void *ctx, size_t len, int comp
                  (unsigned)len);
         return -1;
     }
+    /* all of it once: the write reads it again block by block, after block 0 is erased, and a
+     * file that cannot be read must be found before that */
+    uint8_t chunk[4096];
+    for (size_t off = 0; off < len; ) {
+        uint32_t take = len - off < sizeof(chunk) ? (uint32_t)(len - off) : (uint32_t)sizeof(chunk);
+        if (read_fn(ctx, chunk, take, (uint32_t)off) != (long)take) {
+            snprintf(err, errlen, "squashfs read failed at 0x%x", (unsigned)off);
+            return -1;
+        }
+        off += take;
+    }
     return 0;
 }
 

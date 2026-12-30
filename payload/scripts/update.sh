@@ -2273,7 +2273,8 @@ apply_kernel6() {
   { $BB od -An -tx1 -j24 -N4 "$K6_IMG" | tr -d ' \n'; echo; } \
     > /cache/kernel6/rootfs.sqfs.kernel 2>/dev/null || rm -f /cache/kernel6/rootfs.sqfs.kernel
   if ! mv -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs; then
-    rm -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel
+    k6_tmp_drop
+    rm -f /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel
     stage_drop
     kernel6_not_written "[-] The root file system could not be staged in /cache: the kernel was not written and the old system stays (the Hub can be restarted). Run the update again."
     return $?

@@ -60,12 +60,13 @@ def main():
     flag = os.path.join(flag_dir, "hub_updating.flag")
     state = os.path.join(flag_dir, "hub_update.state")
     log = os.path.join(flag_dir, "update_apply.log")
+    remote_ota = os.path.join(flag_dir, "remote_ota_active")
     uptime = os.path.join(flag_dir, "uptime")
     channel = os.path.join(flag_dir, "update_channel")
     conf = os.path.join(flag_dir, "update_state.conf")
     env = {"HARMONY_TEST_UPDATING_FLAG": flag, "HARMONY_TEST_UPDATE_STATE": state, "HARMONY_TEST_UPDATE_LOG": log,
            "HARMONY_TEST_UPTIME_FILE": uptime, "HARMONY_TEST_UPDATE_CHANNEL": channel,
-           "HARMONY_TEST_UPDATE_CONF": conf}
+           "HARMONY_TEST_UPDATE_CONF": conf, "HARMONY_TEST_REMOTE_OTA_FLAG": remote_ota}
 
     def write(path, text):
         with open(path, "w") as f:
@@ -81,8 +82,14 @@ def main():
             st, r = hub.http_get("/api/update-status")
             check(st == 200 and r.get("update_state") == "idle" and r.get("updating") is False,
                   "status before any update: idle", (st, r))
+            write(remote_ota, "%d\n" % os.getpid())  # hub_rf updates a remote
             st, r = hub.http_post("/api/update-apply", {})
-            check(st == 200 and r.get("status") == "applying", "first apply starts", (st, r))
+            check(st == 409 and r.get("status") == "remote_updating" and not os.path.exists(flag),
+                  "no apply while a remote is updated", (st, r))
+            write(remote_ota, "99999999\n")  # above any pid: left by an hub_rf that is gone
+            st, r = hub.http_post("/api/update-apply", {})
+            check(st == 200 and r.get("status") == "applying", "first apply starts, a left remote mark does not block", (st, r))
+            check(not os.path.exists(remote_ota), "the left remote mark is removed")
             check(os.path.exists(flag), "the updating flag is set")
             with open(state) as f:
                 text = f.read()
@@ -253,7 +260,7 @@ def main():
                                          for rid, c in zip(runs, cmds)),
                   "%s: the command passes the id to update.sh" % how, cmds)
     finally:
-        for pth in (flag, state, log, uptime, channel, conf, os.path.join(flag_dir, "daemon.log")):
+        for pth in (flag, state, log, uptime, channel, conf, remote_ota, os.path.join(flag_dir, "daemon.log")):
             if os.path.exists(pth):
                 os.unlink(pth)
         os.rmdir(flag_dir)

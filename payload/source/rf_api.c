@@ -1520,7 +1520,7 @@ void *api_server_worker(void *arg) {
                 } else if (rf_ota_hub_updating()) {
                     const char *res =
                         "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
-                        "{\"status\":\"hub_updating\",\"error\":\"A Hub update is running or waiting for a restart: finish it before updating a remote\",\"ok\":false}";
+                        "{\"status\":\"hub_updating\",\"error\":\"" RF_OTA_HUB_UPDATING_TEXT "\",\"ok\":false}";
                     write(cli, res, strlen(res));
                 } else {
                     int started = 0;

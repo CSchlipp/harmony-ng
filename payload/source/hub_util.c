@@ -236,13 +236,6 @@ static int mtd_mounted(int num) {
 static long long mtd_offset(int n);
 static int mtd_by_name(const char *want);
 
-/* Kernel: a uImage over "kernel" (and "kernel2"). Root file system: an XZ squashfs over "root",
- * which may not be mounted (the Linux 6.18 system writes a new root from its fallback boot:
- * build/kernel6/init.c). Back to the stock system: hub_util restore.
- * U-Boot-NG at the start of the stock "kernel" partition (0x10000) is never written over. The
- * stock system under U-Boot-NG (the way back to stock keeps it: restore) gets the kernel behind
- * it, at 0x70000, with --keep-ubootng (tools/install_kernel6.py); U-Boot-NG then boots it with the
- * U-Boot-NG layout, whose root init writes from the staged image. */
 static long fd_read_at(void *ctx, void *buf, uint32_t len, uint32_t off) {
     int fd = *(int *)ctx;
     uint32_t done = 0;
@@ -258,6 +251,13 @@ static long fd_read_at(void *ctx, void *buf, uint32_t len, uint32_t off) {
     return (long)done;
 }
 
+/* Kernel: a uImage over "kernel" (and "kernel2"). Root file system: an XZ squashfs over "root",
+ * which may not be mounted (the Linux 6.18 system writes a new root from its fallback boot:
+ * build/kernel6/init.c). Back to the stock system: hub_util restore.
+ * U-Boot-NG at the start of the stock "kernel" partition (0x10000) is never written over. The
+ * stock system under U-Boot-NG (the way back to stock keeps it: restore) gets the kernel behind
+ * it, at 0x70000, with --keep-ubootng (tools/install_kernel6.py); U-Boot-NG then boots it with the
+ * U-Boot-NG layout, whose root init writes from the staged image. */
 static int run_flash_image(int argc, char **argv) {
     int dry = 0, keep = 0, first = 1;
     uint32_t koff = 0;

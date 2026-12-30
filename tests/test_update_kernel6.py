@@ -940,7 +940,8 @@ class ApplyKernel6Packages(ApplyKernel6):
 K6_HUB_UTIL = """#!/bin/sh
 case "$1" in
   ota-verify) [ $# -eq 3 ] && sed -n 's/.*"version": *"\\([^"]*\\)".*/\\1/p' "$2"; exit 0 ;;
-  flash-image) [ -e "@ROOT@/flash_fail" ] && { echo "flash-image: write failed at 0x30000" >&2; exit 1; }
+  flash-image) echo "$2" >> "@ROOT@/flash_image.log"
+               [ -e "@ROOT@/flash_fail" ] && { echo "flash-image: write failed at 0x30000" >&2; exit 1; }
                [ -e "@ROOT@/flash_rc3" ] && { echo "flash-image: refused before anything was written" >&2; exit 3; }
                exit 0 ;;
 esac
@@ -1720,9 +1721,7 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
         self.assertIn("staging kernel image on flash", a.stdout)
         self.assertFalse((r / "cache/kernel6/uImage.tmp").exists())
-        log = (r / "hub_util.log").read_text() if (r / "hub_util.log").exists() else ""
-        if log:
-            self.assertIn("uImage.tmp", log)
+        self.assertEqual((r / "flash_image.log").read_text().splitlines(), [str(r / "cache/kernel6/uImage.tmp")])
 
     def test_apply_purges_stale_remote_ota_files_before_download(self):
         """Stale remote OTA files in /tmp are deleted before Hub update downloads begin"""
