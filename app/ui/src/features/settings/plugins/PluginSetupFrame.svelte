@@ -10,17 +10,19 @@
 
   /**
    * Sandboxed iframe runner for plugin-bundled static HTML/JS setup pages.
-   * Uses `sandbox="allow-scripts"` (no `allow-same-origin`) and `srcdoc`, so the plugin JS
-   * runs in an opaque origin with no access to the Hub session token or cookies.
+   * Uses `sandbox="allow-scripts"` (no `allow-same-origin`), so the plugin JS runs in an opaque
+   * origin with no access to the Hub session token or cookies. The page comes from its address:
+   * a `srcdoc` would inherit the app's Content-Security-Policy, which refuses its inline scripts.
    * All Hub communication passes through a strict `postMessage` bridge.
    */
   interface Props {
     http: HubHttpClient;
     plugin: InstalledPlugin;
-    html: string;
+    /** From `pluginSetupPageUrl`: it works once. */
+    src: string;
   }
 
-  let { http, plugin, html }: Props = $props();
+  let { http, plugin, src }: Props = $props();
   let iframe = $state<HTMLIFrameElement | null>(null);
   let frameHeight = $state(420);
   let deviceReady = $state(false);
@@ -79,7 +81,7 @@
     bind:this={iframe}
     class="setup-frame"
     sandbox="allow-scripts"
-    srcdoc={html}
+    {src}
     title={plugin.manifest?.setup?.title || plugin.name}
     style:height={`${frameHeight}px`}
   ></iframe>

@@ -370,16 +370,18 @@ export async function callPluginSetup(
   }
 }
 
-/** Downloads a plugin's bundled HTML setup page through the authenticated Hub client. */
-export async function fetchPluginSetupHtml(
-  http: Pick<HubHttpClient, 'getBlob'>,
+/**
+ * The address of a plugin's bundled setup page, for the `src` of a frame. It works once, within 30
+ * seconds: a frame cannot send the sign-in header, so the Hub puts a ticket in the address.
+ */
+export async function pluginSetupPageUrl(
+  http: Pick<HubHttpClient, 'post' | 'baseUrl'>,
   id: string,
 ): Promise<string> {
-  const blob = await http.getBlob(`/api/plugins/${encodeURIComponent(id)}/setup-page`, {
-    headers: { Accept: 'text/html' },
-    timeoutMs: 15_000,
-  });
-  return blob.text();
+  const { url } = await http.post<{ url: string }>(
+    `/api/plugins/${encodeURIComponent(id)}/setup-page`,
+  );
+  return `${http.baseUrl}${url}`;
 }
 
 /**

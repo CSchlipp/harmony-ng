@@ -120,6 +120,160 @@ static int match_plugin_subroute(const char *path, const char *suffix, char *id_
     return 1;
 }
 
+/* Opens the page a plugin's manifest names in setup.page. Returns the fd, or -1 after it answered
+ * client_fd with the error (which stays open). */
+static int setup_page_open(int client_fd, const char *id, const char *req, int *is_gzip, off_t *size) {
+    cJSON *setup = plugin_mgr_get_manifest_item(id, "setup");
+    const cJSON *j_page = setup ? cJSON_GetObjectItemCaseSensitive(setup, "page") : NULL;
+    char rel[128] = "";
+    if (cJSON_IsString(j_page) && j_page->valuestring[0]) {
+        snprintf(rel, sizeof(rel), "%s", j_page->valuestring);
+    }
+    cJSON_Delete(setup);
+    if (!is_safe_setup_relpath(rel)) {
+        send_json_error(client_fd, 404, "Plugin does not provide a bundled setup page");
+        return -1;
+    }
+
+    char plug_dir[256];
+    char plug_dir_real[PATH_MAX];
+    snprintf(plug_dir, sizeof(plug_dir), HARMONY_PLUGINS_DIR "/%s", id);
+    if (!realpath(plug_dir, plug_dir_real)) {
+        send_json_error(client_fd, 404, "Plugin directory not found");
+        return -1;
+    }
+
+    char accept_enc[128] = "";
+    int client_gzip = (req && http_header_value(req, "Accept-Encoding", accept_enc, sizeof(accept_enc)) &&
+                       strstr(accept_enc, "gzip") != NULL);
+
+    char cand_plain[512];
+    char cand_gz[512];
+    snprintf(cand_plain, sizeof(cand_plain), "%s/%s", plug_dir, rel);
+    size_t rlen = strlen(rel);
+    int rel_is_gz = (rlen > 3 && strcmp(rel + rlen - 3, ".gz") == 0);
+    snprintf(cand_gz, sizeof(cand_gz), "%s/%s%s", plug_dir, rel, rel_is_gz ? "" : ".gz");
+
+    const char *chosen = NULL;
+    struct stat st;
+    *is_gzip = 0;
+    if (client_gzip && stat(cand_gz, &st) == 0 && S_ISREG(st.st_mode)) {
+        chosen = cand_gz;
+        *is_gzip = 1;
+    } else if (!rel_is_gz && stat(cand_plain, &st) == 0 && S_ISREG(st.st_mode)) {
+        chosen = cand_plain;
+    } else if (stat(cand_gz, &st) == 0 && S_ISREG(st.st_mode)) {
+        send_json_error(client_fd, 406, "This setup page is only there compressed: send Accept-Encoding: gzip");
+        return -1;
+    }
+    if (!chosen) {
+        send_json_error(client_fd, 404, "Setup page file not found");
+        return -1;
+    }
+
+    char file_real[PATH_MAX];
+    size_t pdir_len = strlen(plug_dir_real);
+    if (!realpath(chosen, file_real) ||
+        strncmp(file_real, plug_dir_real, pdir_len) != 0 ||
+        file_real[pdir_len] != '/') {
+        send_json_error(client_fd, 403, "Invalid setup page path");
+        return -1;
+    }
+
+    int fd = open(file_real, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        if (fd >= 0) close(fd);
+        send_json_error(client_fd, 404, "Setup page file not readable");
+        return -1;
+    }
+    *size = st.st_size;
+    return fd;
+}
+
+static void setup_page_send(int client_fd, int fd, int is_gzip, off_t size) {
+    char hdr[640];
+    int hlen = snprintf(hdr, sizeof(hdr),
+        "HTTP/1.1 200 OK\r\n"
+        "Content-Type: text/html; charset=utf-8\r\n"
+        "%s"
+        "Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;\r\n"
+        "X-Content-Type-Options: nosniff\r\n"
+        "Cache-Control: no-store\r\n"
+        "Content-Length: %lld\r\n"
+        "Connection: close\r\n\r\n",
+        is_gzip ? "Content-Encoding: gzip\r\n" : "",
+        (long long)size);
+    if (http_send_all(client_fd, hdr, (size_t)hlen) != 0) return;
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof(buf))) > 0) {
+        if (http_send_all(client_fd, buf, (size_t)n) != 0) break;
+    }
+}
+
+/* Tickets for the setup page: each lets one GET of one plugin's page in without a sign-in */
+#define SETUP_TICKETS 4
+#define SETUP_TICKET_TTL_S 30
+static struct {
+    char ticket[33]; /* "" = free */
+    char id[64];
+    time_t made;
+} s_tickets[SETUP_TICKETS];
+static pthread_mutex_t s_ticket_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static time_t mono_s(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec;
+}
+
+static void setup_page_ticket(int client_fd, const char *id) {
+    char ticket[33];
+    if (generate_random_hex(ticket, 16) != 0) {
+        send_json_error(client_fd, 500, "No random numbers for the setup page's address");
+        return;
+    }
+    pthread_mutex_lock(&s_ticket_lock);
+    int slot = 0;
+    for (int i = 0; i < SETUP_TICKETS; i++) {
+        if (!s_tickets[i].ticket[0]) {
+            slot = i;
+            break;
+        }
+        if (s_tickets[i].made < s_tickets[slot].made) slot = i;
+    }
+    snprintf(s_tickets[slot].ticket, sizeof(s_tickets[slot].ticket), "%s", ticket);
+    snprintf(s_tickets[slot].id, sizeof(s_tickets[slot].id), "%s", id);
+    s_tickets[slot].made = mono_s();
+    pthread_mutex_unlock(&s_ticket_lock);
+
+    char url[160];
+    snprintf(url, sizeof(url), "/api/plugins/%s/setup-page?ticket=%s", id, ticket);
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", 1);
+    cJSON_AddStringToObject(resp, "url", url);
+    send_cjson_resp(client_fd, 200, resp);
+    cJSON_Delete(resp);
+}
+
+int http_api_plugins_take_page_ticket(const char *method, const char *path, const char *query) {
+    char id[64] = "";
+    if (!query || strncmp(query, "ticket=", 7) != 0 || strcmp(method, "GET") != 0 ||
+        !match_plugin_subroute(path, "/setup-page", id, sizeof(id))) {
+        return 0;
+    }
+    int ok = 0;
+    pthread_mutex_lock(&s_ticket_lock);
+    for (int i = 0; i < SETUP_TICKETS; i++) {
+        if (!s_tickets[i].ticket[0] || !http_auth_secret_equal(s_tickets[i].ticket, query + 7)) continue;
+        ok = strcmp(s_tickets[i].id, id) == 0 && mono_s() - s_tickets[i].made <= SETUP_TICKET_TTL_S;
+        s_tickets[i].ticket[0] = '\0';
+        break;
+    }
+    pthread_mutex_unlock(&s_ticket_lock);
+    return ok;
+}
+
 /* A setup call keeps its HTTP worker until the plugin answers (15 s at most), and there are eight
  * workers: no more than this many wait at a time */
 #define PLUGIN_SETUP_MAX_CALLS 2
@@ -728,107 +882,23 @@ int http_api_plugins_handle(int client_fd, const char *method, const char *path,
         return 1;
     }
 
-    /* 8. GET /api/plugins/:id/setup-page - Stream plugin-bundled static setup HTML (not cached in RAM) */
+    /* 8. /api/plugins/:id/setup-page: GET streams the page (not cached in RAM), POST gives an address
+     * for a frame, which cannot send the sign-in header */
     {
         char id[64] = "";
-        if (strcmp(method, "GET") == 0 && match_plugin_subroute(path, "/setup-page", id, sizeof(id))) {
+        int post = strcmp(method, "POST") == 0;
+        if ((post || strcmp(method, "GET") == 0) && match_plugin_subroute(path, "/setup-page", id, sizeof(id))) {
             if (!plugin_mgr_is_safe_id(id) || plugin_mgr_id_reserved(id)) {
                 send_json_error(client_fd, 400, "Invalid plugin id");
                 close(client_fd);
                 return 1;
             }
-            cJSON *setup = plugin_mgr_get_manifest_item(id, "setup");
-            const cJSON *j_page = setup ? cJSON_GetObjectItemCaseSensitive(setup, "page") : NULL;
-            char rel[128] = "";
-            if (cJSON_IsString(j_page) && j_page->valuestring[0]) {
-                snprintf(rel, sizeof(rel), "%s", j_page->valuestring);
-            }
-            cJSON_Delete(setup);
-            if (!is_safe_setup_relpath(rel)) {
-                send_json_error(client_fd, 404, "Plugin does not provide a bundled setup page");
-                close(client_fd);
-                return 1;
-            }
-
-            char plug_dir[256];
-            char plug_dir_real[PATH_MAX];
-            snprintf(plug_dir, sizeof(plug_dir), HARMONY_PLUGINS_DIR "/%s", id);
-            if (!realpath(plug_dir, plug_dir_real)) {
-                send_json_error(client_fd, 404, "Plugin directory not found");
-                close(client_fd);
-                return 1;
-            }
-
-            char accept_enc[128] = "";
-            int client_gzip = (req && http_header_value(req, "Accept-Encoding", accept_enc, sizeof(accept_enc)) &&
-                               strstr(accept_enc, "gzip") != NULL);
-
-            char cand_plain[512];
-            char cand_gz[512];
-            snprintf(cand_plain, sizeof(cand_plain), "%s/%s", plug_dir, rel);
-            size_t rlen = strlen(rel);
-            int rel_is_gz = (rlen > 3 && strcmp(rel + rlen - 3, ".gz") == 0);
-            snprintf(cand_gz, sizeof(cand_gz), "%s/%s%s", plug_dir, rel, rel_is_gz ? "" : ".gz");
-
-            const char *chosen = NULL;
             int is_gzip = 0;
-            struct stat st;
-            if (client_gzip && stat(cand_gz, &st) == 0 && S_ISREG(st.st_mode)) {
-                chosen = cand_gz;
-                is_gzip = 1;
-            } else if (!rel_is_gz && stat(cand_plain, &st) == 0 && S_ISREG(st.st_mode)) {
-                chosen = cand_plain;
-                is_gzip = 0;
-            } else if (stat(cand_gz, &st) == 0 && S_ISREG(st.st_mode)) {
-                send_json_error(client_fd, 406, "This setup page is only there compressed: send Accept-Encoding: gzip");
-                close(client_fd);
-                return 1;
-            }
-
-            if (!chosen) {
-                send_json_error(client_fd, 404, "Setup page file not found");
-                close(client_fd);
-                return 1;
-            }
-
-            char file_real[PATH_MAX];
-            size_t pdir_len = strlen(plug_dir_real);
-            if (!realpath(chosen, file_real) ||
-                strncmp(file_real, plug_dir_real, pdir_len) != 0 ||
-                file_real[pdir_len] != '/') {
-                send_json_error(client_fd, 403, "Invalid setup page path");
-                close(client_fd);
-                return 1;
-            }
-
-            int fd = open(file_real, O_RDONLY | O_NOFOLLOW);
-            if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
-                if (fd >= 0) close(fd);
-                send_json_error(client_fd, 404, "Setup page file not readable");
-                close(client_fd);
-                return 1;
-            }
-
-            char hdr[640];
-            int hlen = snprintf(hdr, sizeof(hdr),
-                "HTTP/1.1 200 OK\r\n"
-                "Content-Type: text/html; charset=utf-8\r\n"
-                "%s"
-                "Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;\r\n"
-                "X-Content-Type-Options: nosniff\r\n"
-                "Cache-Control: no-store\r\n"
-                "Content-Length: %lld\r\n"
-                "Connection: close\r\n\r\n",
-                is_gzip ? "Content-Encoding: gzip\r\n" : "",
-                (long long)st.st_size);
-            if (http_send_all(client_fd, hdr, (size_t)hlen) == 0) {
-                char buf[4096];
-                ssize_t n;
-                while ((n = read(fd, buf, sizeof(buf))) > 0) {
-                    if (http_send_all(client_fd, buf, (size_t)n) != 0) break;
-                }
-            }
-            close(fd);
+            off_t size = 0;
+            int fd = setup_page_open(client_fd, id, req, &is_gzip, &size);
+            if (fd >= 0 && post) setup_page_ticket(client_fd, id);
+            else if (fd >= 0) setup_page_send(client_fd, fd, is_gzip, size);
+            if (fd >= 0) close(fd);
             close(client_fd);
             return 1;
         }

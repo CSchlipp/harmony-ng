@@ -10,16 +10,16 @@ describe('PluginSetupFrame', () => {
       async () => ({ ok: true }),
       async () => ({ ok: true }),
     );
-    render(PluginSetupFrame, { http, plugin: runningPlugin, html: '<p>Hello</p>' });
+    render(PluginSetupFrame, { http, plugin: runningPlugin, src: '/setup-page?ticket=1' });
     const frame = screen.getByTitle(runningPlugin.name) as HTMLIFrameElement;
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(frame.getAttribute('srcdoc')).toBe('<p>Hello</p>');
+    expect(frame.getAttribute('src')).toBe('/setup-page?ticket=1');
   });
 
   it('ignores postMessage events from a different source', async () => {
     const post = vi.fn(async () => ({ ok: true }));
     const http = mockHubHttp(async () => ({}), post);
-    render(PluginSetupFrame, { http, plugin: runningPlugin, html: '<p>Hello</p>' });
+    render(PluginSetupFrame, { http, plugin: runningPlugin, src: '/setup-page?ticket=1' });
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -35,7 +35,7 @@ describe('PluginSetupFrame', () => {
   it('proxies rpc postMessage events from the iframe contentWindow', async () => {
     const post = vi.fn(async () => ({ ok: true, data: { found: 2 } }));
     const http = mockHubHttp(async () => ({}), post);
-    render(PluginSetupFrame, { http, plugin: runningPlugin, html: '<p>Hello</p>' });
+    render(PluginSetupFrame, { http, plugin: runningPlugin, src: '/setup-page?ticket=1' });
 
     const frame = screen.getByTitle(runningPlugin.name) as HTMLIFrameElement;
     const fakeWin = { postMessage: vi.fn() } as unknown as Window;

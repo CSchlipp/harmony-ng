@@ -16,6 +16,7 @@ const schema: PluginSetup = {
         fields: [
           { key: 'name', label: 'Name', type: 'text', default: 'Living room' },
           { key: 'port', label: 'Port', type: 'number', default: 80 },
+          { key: 'zone', label: 'Zone', type: 'number' },
           { key: 'secure', label: 'Secure', type: 'boolean' },
         ],
         actions: [{ id: 'find', label: 'Find the TV', primary: true }],
@@ -58,6 +59,21 @@ describe('PluginSetupScreen', () => {
       '#/devices/new/plugin/demo-tv',
     );
     expect(takeDeviceConfig('demo-tv')).toEqual({ host: 'tv' });
+  });
+
+  it('shows a bundled page from the address the Hub gives', async () => {
+    const plugin = { ...runningPlugin, manifest: { setup: { page: 'setup.html' } } };
+    const url = '/api/plugins/demo-tv/setup-page?ticket=abc';
+    const http = mockHubHttp(
+      async () => ({ ok: true, plugins: [plugin] }),
+      async () => ({ ok: true, url }),
+    );
+    Object.assign(http, { baseUrl: 'http://hub.local:8089' });
+    render(PluginSetupScreen, { params: { plugin: plugin.id }, http });
+    expect(await screen.findByTitle(plugin.name)).toHaveAttribute(
+      'src',
+      `http://hub.local:8089${url}`,
+    );
   });
 
   it('says why an action failed', async () => {

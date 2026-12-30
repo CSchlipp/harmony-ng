@@ -7,11 +7,11 @@
   import { appHubHttp } from '../../../lib/services/app-hub';
   import type { HubHttpClient } from '../../../lib/services/http';
   import {
-    fetchPluginSetupHtml,
     fetchPluginSetupSchema,
     getPlugins,
     pluginAction,
     pluginSetup,
+    pluginSetupPageUrl,
   } from '../../../lib/services/plugins';
   import type { InstalledPlugin, PluginSetupSchema } from '../../../lib/services/types';
   import { errorMessage } from '../../../lib/util/errors';
@@ -29,7 +29,7 @@
   let loading = $state(true);
   let loadError = $state('');
   let schema = $state.raw<PluginSetupSchema | null>(null);
-  let html = $state<string | null>(null);
+  let pageUrl = $state<string | null>(null);
   let starting = $state(false);
   let attempt = $state(0);
 
@@ -37,7 +37,7 @@
     loading = true;
     loadError = '';
     schema = null;
-    html = null;
+    pageUrl = null;
     try {
       const list = await getPlugins(http);
       const found = (list.plugins ?? []).find((p) => p.id === params.plugin) ?? null;
@@ -54,13 +54,13 @@
 
       const preferPage = setup.mode === 'page' || (setup.mode !== 'schema' && !!setup.page);
       if (preferPage && setup.page) {
-        html = await fetchPluginSetupHtml(http, found.id);
+        pageUrl = await pluginSetupPageUrl(http, found.id);
       } else if (Array.isArray(setup.schema?.sections)) {
         schema = setup.schema;
       } else if (setup.schema_url) {
         schema = await fetchPluginSetupSchema(setup.schema_url, setup.schema_sha256);
       } else if (setup.page) {
-        html = await fetchPluginSetupHtml(http, found.id);
+        pageUrl = await pluginSetupPageUrl(http, found.id);
       } else {
         loadError = t('plugins.setup_not_supported');
       }
@@ -116,8 +116,8 @@
       />
     {/if}
 
-    {#if html !== null}
-      <PluginSetupFrame {http} {plugin} {html} />
+    {#if pageUrl !== null}
+      <PluginSetupFrame {http} {plugin} src={pageUrl} />
     {:else if schema}
       <PluginSetupSchemaView {http} {plugin} {schema} />
     {/if}

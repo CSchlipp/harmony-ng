@@ -7616,11 +7616,29 @@ paths:
       tags:
         - Plugins
       summary: The setup page a plugin brings with it
-      description: Admin only. The HTML file its manifest names in setup.page, with a Content-Security-Policy that sandboxes it (docs/PLUGINS.md, Setup Pages).
+      description: Admin only, or with a ticket. The HTML file its manifest names in setup.page, with a Content-Security-Policy that sandboxes it (docs/PLUGINS.md, Setup Pages).
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: ticket, in: query, required: false, schema: {type: string}, description: "From the POST: lets one request in without a sign-in, within 30 seconds"}
+      responses:
+        '200': {description: "The page (text/html), compressed for a client that accepts gzip"}
+        '400': {description: Invalid plugin id}
+        '403': {description: The file is outside the plugin's folder}
+        '404': {description: "No such plugin, or it brings no setup page"}
+        '406': {description: "The page is only there compressed, and the client does not accept gzip"}
+    post:
+      tags:
+        - Plugins
+      summary: An address of the setup page for a frame
+      description: Admin only. The address works once, within 30 seconds, without a sign-in (docs/PLUGINS.md, Setup Pages).
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
-        '200': {description: "The page (text/html), compressed for a client that accepts gzip"}
+        '200':
+          description: The address, on this Hub
+          content:
+            application/json:
+              example: {ok: true, url: /api/plugins/demo/setup-page?ticket=0123456789abcdef0123456789abcdef}
         '400': {description: Invalid plugin id}
         '403': {description: The file is outside the plugin's folder}
         '404': {description: "No such plugin, or it brings no setup page"}

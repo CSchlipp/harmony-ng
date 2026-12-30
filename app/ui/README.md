@@ -119,7 +119,9 @@ The `Content-Security-Policy` meta tag in `index.html` restricts code, styles an
 same origin, with exceptions for `data:` images and inline styles. Connections allow `http:`,
 `https:`, `ws:` and `wss:` so the REST client and WebSocket can reach a configured Hub origin,
 including during development and multi-Hub switching. The offline rule above remains an
-application requirement; CSP does not restrict connections to local Hubs. Any additional CSP
+application requirement; CSP does not restrict connections to local Hubs. Frames allow `http:`
+and `https:` for the same reason: a plugin's setup page comes from the Hub's address, with a
+policy and a sandbox of its own. Any additional CSP
 set by the Tauri shell is enforced together with this meta policy and can only restrict it
 further.
 

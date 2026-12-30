@@ -65,7 +65,8 @@
         if (!field?.key) continue;
         const v = values[field.key];
         if (field.type === 'number') {
-          out[field.key] = Number(v || 0);
+          // Left out when empty: the plugin can then tell it from a 0
+          if (v !== '' && v !== undefined) out[field.key] = Number(v);
         } else {
           out[field.key] = v;
         }
