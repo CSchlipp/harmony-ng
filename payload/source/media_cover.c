@@ -4,9 +4,11 @@
 #if HARMONY_NOW_PLAYING_V2
 
 #include "device_state.h"
+#include "harmony_limits.h"
 #include "http_util.h"
 
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -22,7 +24,8 @@
 
 #define MAX_COVER_SLOTS       32
 #define MAX_COVER_IN_FLIGHT   2
-#define MAX_COVER_CACHE_TRACK 64
+#define MAX_COVER_KEEP        (MAX_IR_DEVICES + 1)
+#define MAX_COVER_CACHE_TRACK (MAX_IR_DEVICES + 32)
 #define COVER_RETRY_MS        60000LL
 #define COVER_FETCH_TIMEOUT_S 5
 #define COVER_MAX_BYTES       (512 * 1024)
@@ -40,14 +43,12 @@ typedef struct {
     int in_flight;
     int failed;
     long long fail_ms;
+    long long last_used_ms;
 } cover_slot_t;
 
 typedef struct {
     char device[64];
     char url[DS_COVER_URL_MAX + 1];
-    char addrs[256];
-    int tls;
-    int all_private;
     char cache_dir[256];
     char helper_bin[256];
 } fetch_job_t;
@@ -58,8 +59,12 @@ static cover_slot_t g_slots[MAX_COVER_SLOTS];
 static cache_entry_t g_cache[MAX_COVER_CACHE_TRACK];
 static int g_in_flight_total;
 static char g_cache_dir[256] = MEDIA_COVER_CACHE_DIR_DEFAULT;
+static int g_cache_dir_explicit;
+static int g_cache_cleaned;
 static char g_helper_bin[256] = MEDIA_COVER_HELPER_BIN_DEFAULT;
+static int g_helper_bin_explicit;
 static char g_meminfo_path[256] = "/proc/meminfo";
+static int g_cached_limit;
 
 static long long cov_mono_ms(void) {
     struct timespec ts;
@@ -76,21 +81,45 @@ int media_cover_is_valid_hash(const char *hash) {
     return 1;
 }
 
+static const char *effective_cache_dir_locked(void) {
+#ifdef TEST_HARNESS
+    if (!g_cache_dir_explicit) {
+        const char *env = getenv("HARMONY_TEST_MEDIA_COVER_DIR");
+        if (env && env[0]) return env;
+    }
+#endif
+    return g_cache_dir;
+}
+
+static const char *effective_helper_bin_locked(void) {
+#ifdef TEST_HARNESS
+    if (!g_helper_bin_explicit) {
+        const char *env = getenv("HARMONY_HUB_COVER");
+        if (env && env[0]) return env;
+    }
+#endif
+    return g_helper_bin;
+}
+
 void media_cover_set_cache_dir(const char *dir) {
     pthread_mutex_lock(&g_cov_lock);
     snprintf(g_cache_dir, sizeof(g_cache_dir), "%s", (dir && dir[0]) ? dir : MEDIA_COVER_CACHE_DIR_DEFAULT);
+    g_cache_dir_explicit = (dir && dir[0]) ? 1 : 0;
+    g_cache_cleaned = 0;
     pthread_mutex_unlock(&g_cov_lock);
 }
 
 void media_cover_set_helper_path(const char *path) {
     pthread_mutex_lock(&g_cov_lock);
     snprintf(g_helper_bin, sizeof(g_helper_bin), "%s", (path && path[0]) ? path : MEDIA_COVER_HELPER_BIN_DEFAULT);
+    g_helper_bin_explicit = (path && path[0]) ? 1 : 0;
     pthread_mutex_unlock(&g_cov_lock);
 }
 
 void media_cover_set_meminfo_path(const char *path) {
     pthread_mutex_lock(&g_cov_lock);
     snprintf(g_meminfo_path, sizeof(g_meminfo_path), "%s", (path && path[0]) ? path : "/proc/meminfo");
+    g_cached_limit = 0;
     pthread_mutex_unlock(&g_cov_lock);
 }
 
@@ -307,7 +336,7 @@ int media_cover_open_path(const char *hash, char *out_path, size_t out_sz) {
     if (!media_cover_is_valid_hash(hash) || !out_path || out_sz == 0) return -1;
     char dir[256];
     pthread_mutex_lock(&g_cov_lock);
-    snprintf(dir, sizeof(dir), "%s", g_cache_dir);
+    snprintf(dir, sizeof(dir), "%s", effective_cache_dir_locked());
     pthread_mutex_unlock(&g_cov_lock);
 
     char p[320];
@@ -338,7 +367,7 @@ void media_cover_evict_except(const char hashes[][MEDIA_COVER_HASH_LEN + 1], int
     int n_unref = 0;
 
     pthread_mutex_lock(&g_cov_lock);
-    snprintf(dir, sizeof(dir), "%s", g_cache_dir);
+    snprintf(dir, sizeof(dir), "%s", effective_cache_dir_locked());
     for (int i = 0; i < MAX_COVER_CACHE_TRACK; i++) {
         if (!g_cache[i].hash[0]) continue;
         if (hash_in_list(g_cache[i].hash, hashes, n_hashes)) continue;
@@ -374,16 +403,62 @@ void media_cover_evict_except(const char hashes[][MEDIA_COVER_HASH_LEN + 1], int
     }
 }
 
-static cover_slot_t *find_or_alloc_slot_locked(const char *device) {
-    int free_i = -1;
-    for (int i = 0; i < MAX_COVER_SLOTS; i++) {
-        if (g_slots[i].device[0] && strcmp(g_slots[i].device, device) == 0) return &g_slots[i];
-        if (!g_slots[i].device[0] && free_i < 0) free_i = i;
+static void cleanup_orphan_cache_files(const char *dir) {
+    DIR *dp = opendir(dir);
+    if (!dp) return;
+    struct dirent *ent;
+    while ((ent = readdir(dp)) != NULL) {
+        size_t len = strlen(ent->d_name);
+        if (len != MEDIA_COVER_HASH_LEN + 4) continue;
+        if (strcmp(ent->d_name + MEDIA_COVER_HASH_LEN, ".png") != 0) continue;
+        char hex[MEDIA_COVER_HASH_LEN + 1];
+        memcpy(hex, ent->d_name, MEDIA_COVER_HASH_LEN);
+        hex[MEDIA_COVER_HASH_LEN] = '\0';
+        if (!media_cover_is_valid_hash(hex)) continue;
+        char p[320];
+        int n = snprintf(p, sizeof(p), "%s/%s.png", dir, hex);
+        if (n > 0 && (size_t)n < sizeof(p)) unlink(p);
     }
-    if (free_i < 0) return NULL;
-    memset(&g_slots[free_i], 0, sizeof(g_slots[free_i]));
-    snprintf(g_slots[free_i].device, sizeof(g_slots[free_i].device), "%s", device);
-    return &g_slots[free_i];
+    closedir(dp);
+}
+
+static int dev_in_list(const char *dev, const char *const *list, int n) {
+    if (!list || n <= 0) return 0;
+    for (int i = 0; i < n; i++) {
+        if (list[i] && strcmp(dev, list[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+static cover_slot_t *find_or_alloc_slot_locked(const char *device, const char *const *watch_devs,
+                                               int n_watch_devs, long long now) {
+    int free_i = -1;
+    int old_unwatched = -1;
+    int old_idle = -1;
+    for (int i = 0; i < MAX_COVER_SLOTS; i++) {
+        if (g_slots[i].device[0] && strcmp(g_slots[i].device, device) == 0) {
+            g_slots[i].last_used_ms = now;
+            return &g_slots[i];
+        }
+        if (!g_slots[i].device[0] && free_i < 0) free_i = i;
+        if (g_slots[i].device[0] && !g_slots[i].in_flight) {
+            if (old_idle < 0 || g_slots[i].last_used_ms < g_slots[old_idle].last_used_ms) {
+                old_idle = i;
+            }
+            if (!dev_in_list(g_slots[i].device, watch_devs, n_watch_devs)) {
+                if (old_unwatched < 0 ||
+                    g_slots[i].last_used_ms < g_slots[old_unwatched].last_used_ms) {
+                    old_unwatched = i;
+                }
+            }
+        }
+    }
+    int idx = free_i >= 0 ? free_i : (old_unwatched >= 0 ? old_unwatched : old_idle);
+    if (idx < 0) return NULL;
+    memset(&g_slots[idx], 0, sizeof(g_slots[idx]));
+    snprintf(g_slots[idx].device, sizeof(g_slots[idx].device), "%s", device);
+    g_slots[idx].last_used_ms = now;
+    return &g_slots[idx];
 }
 
 static int parse_fetch_status(const char *spath) {
@@ -405,9 +480,16 @@ static void mark_slot_done(const char *device, const char *url, int ok, const ch
     long long now = cov_mono_ms();
     pthread_mutex_lock(&g_cov_lock);
     if (g_in_flight_total > 0) g_in_flight_total--;
-    cover_slot_t *s = find_or_alloc_slot_locked(device);
+    cover_slot_t *s = NULL;
+    for (int i = 0; i < MAX_COVER_SLOTS; i++) {
+        if (g_slots[i].device[0] && strcmp(g_slots[i].device, device) == 0) {
+            s = &g_slots[i];
+            break;
+        }
+    }
     if (s) {
         s->in_flight = 0;
+        s->last_used_ms = now;
         if (strcmp(s->url, url) == 0) {
             if (ok && hash && hash[0]) {
                 snprintf(s->done_hash, sizeof(s->done_hash), "%s", hash);
@@ -428,6 +510,19 @@ static void *cover_worker(void *arg) {
     fetch_job_t *j = (fetch_job_t *)arg;
     int ok = 0;
     char out_hash[MEDIA_COVER_HASH_LEN + 1] = {0};
+
+    mc_url_t parsed_url;
+    if (media_cover_parse_url(j->url, &parsed_url) != 0) {
+        fprintf(stderr, "media_cover: device %s: invalid url\n", j->device);
+        goto done;
+    }
+    char addrs[256];
+    int all_priv = 0;
+    int rr = media_cover_resolve_checked(parsed_url.host, parsed_url.port, addrs, sizeof(addrs), &all_priv);
+    if (rr != 0) {
+        fprintf(stderr, "media_cover: device %s: host rejected or unresolved (%d)\n", j->device, rr);
+        goto done;
+    }
 
     char tmpdir[] = "/tmp/hub_cov.XXXXXX";
     if (!mkdtemp(tmpdir)) {
@@ -456,9 +551,9 @@ static void *cover_worker(void *arg) {
     fargv[a++] = "--max";
     fargv[a++] = "524288";
     fargv[a++] = "--connect-to";
-    fargv[a++] = j->addrs;
-    if (j->tls) {
-        if (j->all_private) {
+    fargv[a++] = addrs;
+    if (parsed_url.tls) {
+        if (all_priv) {
             fargv[a++] = "--insecure";
         } else {
             fargv[a++] = "--ca";
@@ -546,6 +641,11 @@ static void *cover_worker(void *arg) {
         }
     }
 
+    /* Track the stored file before updating device_state so a race-dropped file is still evicted. */
+    pthread_mutex_lock(&g_cov_lock);
+    cache_touch_locked(parsed, cov_mono_ms());
+    pthread_mutex_unlock(&g_cov_lock);
+
     snprintf(out_hash, sizeof(out_hash), "%s", parsed);
     ok = (device_state_set_cover_hash(j->device, j->url, out_hash) == 0);
 
@@ -563,6 +663,19 @@ done:
 void media_cover_tick(int watch_active, const char *const *watch_devs, int n_watch_devs,
                       const char *hold_hash) {
     long long now = cov_mono_ms();
+    char clean_dir[256] = {0};
+    int do_clean = 0;
+
+    pthread_mutex_lock(&g_cov_lock);
+    if (!g_cache_cleaned) {
+        g_cache_cleaned = 1;
+        snprintf(clean_dir, sizeof(clean_dir), "%s", effective_cache_dir_locked());
+        do_clean = 1;
+    }
+    pthread_mutex_unlock(&g_cov_lock);
+    if (do_clean && clean_dir[0]) {
+        cleanup_orphan_cache_files(clean_dir);
+    }
 
     /* Kick off fetches only for watched devices (Section 6). */
     if (watch_active && watch_devs && n_watch_devs > 0) {
@@ -577,7 +690,7 @@ void media_cover_tick(int watch_active, const char *const *watch_devs, int n_wat
             char cdir[256], hbin[256];
 
             pthread_mutex_lock(&g_cov_lock);
-            cover_slot_t *s = find_or_alloc_slot_locked(dev);
+            cover_slot_t *s = find_or_alloc_slot_locked(dev, watch_devs, n_watch_devs, now);
             if (s) {
                 if (strcmp(s->url, url) != 0) {
                     snprintf(s->url, sizeof(s->url), "%s", url);
@@ -591,8 +704,8 @@ void media_cover_tick(int watch_active, const char *const *watch_devs, int n_wat
                            (!s->failed || now - s->fail_ms >= COVER_RETRY_MS)) {
                     s->in_flight = 1;
                     g_in_flight_total++;
-                    snprintf(cdir, sizeof(cdir), "%s", g_cache_dir);
-                    snprintf(hbin, sizeof(hbin), "%s", g_helper_bin);
+                    snprintf(cdir, sizeof(cdir), "%s", effective_cache_dir_locked());
+                    snprintf(hbin, sizeof(hbin), "%s", effective_helper_bin_locked());
                     start = 1;
                 }
             }
@@ -606,36 +719,21 @@ void media_cover_tick(int watch_active, const char *const *watch_devs, int n_wat
                 }
                 /* Cache file was evicted: clear done_hash so it can be re-fetched. */
                 pthread_mutex_lock(&g_cov_lock);
-                s = find_or_alloc_slot_locked(dev);
+                s = find_or_alloc_slot_locked(dev, watch_devs, n_watch_devs, now);
                 if (s && strcmp(s->url, url) == 0 && strcmp(s->done_hash, apply_cached) == 0) {
                     s->done_hash[0] = '\0';
                     if (!s->in_flight && g_in_flight_total < MAX_COVER_IN_FLIGHT &&
                         (!s->failed || now - s->fail_ms >= COVER_RETRY_MS)) {
                         s->in_flight = 1;
                         g_in_flight_total++;
-                        snprintf(cdir, sizeof(cdir), "%s", g_cache_dir);
-                        snprintf(hbin, sizeof(hbin), "%s", g_helper_bin);
+                        snprintf(cdir, sizeof(cdir), "%s", effective_cache_dir_locked());
+                        snprintf(hbin, sizeof(hbin), "%s", effective_helper_bin_locked());
                         start = 1;
                     }
                 }
                 pthread_mutex_unlock(&g_cov_lock);
             }
             if (!start) continue;
-
-            mc_url_t parsed;
-            if (media_cover_parse_url(url, &parsed) != 0) {
-                fprintf(stderr, "media_cover: device %s: invalid url\n", dev);
-                mark_slot_done(dev, url, 0, NULL);
-                continue;
-            }
-            char addrs[256];
-            int all_priv = 0;
-            int rr = media_cover_resolve_checked(parsed.host, parsed.port, addrs, sizeof(addrs), &all_priv);
-            if (rr != 0) {
-                fprintf(stderr, "media_cover: device %s: host rejected or unresolved (%d)\n", dev, rr);
-                mark_slot_done(dev, url, 0, NULL);
-                continue;
-            }
 
             fetch_job_t *j = (fetch_job_t *)calloc(1, sizeof(*j));
             if (!j) {
@@ -644,15 +742,13 @@ void media_cover_tick(int watch_active, const char *const *watch_devs, int n_wat
             }
             snprintf(j->device, sizeof(j->device), "%s", dev);
             snprintf(j->url, sizeof(j->url), "%s", url);
-            snprintf(j->addrs, sizeof(j->addrs), "%s", addrs);
-            j->tls = parsed.tls;
-            j->all_private = all_priv;
             snprintf(j->cache_dir, sizeof(j->cache_dir), "%s", cdir);
             snprintf(j->helper_bin, sizeof(j->helper_bin), "%s", hbin);
 
             pthread_t th;
             pthread_attr_t attr;
             pthread_attr_init(&attr);
+            pthread_attr_setstacksize(&attr, 256 * 1024);
             pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
             if (pthread_create(&th, &attr, cover_worker, j) != 0) {
                 pthread_attr_destroy(&attr);
@@ -665,16 +761,24 @@ void media_cover_tick(int watch_active, const char *const *watch_devs, int n_wat
     }
 
     /* Evict unreferenced cached covers beyond the RAM limit (4 on 32 MB, 8 on 64 MB). */
-    char keep[MAX_COVER_SLOTS + 1][MEDIA_COVER_HASH_LEN + 1];
-    int nk = device_state_cover_hashes_in_use(keep, MAX_COVER_SLOTS);
-    if (hold_hash && media_cover_is_valid_hash(hold_hash) && nk < MAX_COVER_SLOTS + 1) {
+    char keep[MAX_COVER_KEEP][MEDIA_COVER_HASH_LEN + 1];
+    int nk = device_state_cover_hashes_in_use(keep, MAX_IR_DEVICES);
+    if (hold_hash && media_cover_is_valid_hash(hold_hash) && nk < MAX_COVER_KEEP) {
         snprintf(keep[nk++], sizeof(keep[0]), "%s", hold_hash);
     }
-    char mpath[256];
+    int limit;
+    char mpath[256] = {0};
     pthread_mutex_lock(&g_cov_lock);
-    snprintf(mpath, sizeof(mpath), "%s", g_meminfo_path);
+    limit = g_cached_limit;
+    if (limit <= 0) snprintf(mpath, sizeof(mpath), "%s", g_meminfo_path);
     pthread_mutex_unlock(&g_cov_lock);
-    media_cover_evict_except(keep, nk, media_cover_cache_limit_from_meminfo(mpath));
+    if (limit <= 0) {
+        limit = media_cover_cache_limit_from_meminfo(mpath);
+        pthread_mutex_lock(&g_cov_lock);
+        g_cached_limit = limit;
+        pthread_mutex_unlock(&g_cov_lock);
+    }
+    media_cover_evict_except(keep, nk, limit);
 }
 
 #endif /* HARMONY_NOW_PLAYING_V2 */

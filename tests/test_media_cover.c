@@ -149,7 +149,7 @@ int main(void) {
     /* Traversal lookup fails cleanly. */
     check(media_cover_open_path("../etc/passwd", outp, sizeof(outp)) == -1, "traversal open refused");
 
-    /* 6. media_cover_tick skips unwatched devices and handles missing hub_fetch cleanly. */
+    /* 6. media_cover_tick skips unwatched devices and handles loopback rejection off-loop. */
     const char *wdevs[1] = { "dev1" };
     g_stub_dev = "dev1";
     g_stub_url = "https://img.example.com/cover.jpg";
@@ -158,7 +158,78 @@ int main(void) {
     check(g_copy_url_calls == 0, "unwatched device does not trigger cover lookup");
     g_stub_url = "http://127.0.0.1:8080/local.jpg";
     media_cover_tick(1, wdevs, 1, NULL);
-    check(g_copy_url_calls == 1, "watched device checks cover URL once and rejects loopback safely");
+    check(g_copy_url_calls == 1, "watched device dispatches cover worker for URL");
+    /* Wait briefly for detached worker thread to finish before exit/cleanup. */
+    usleep(50000);
+
+    /* 7. Orphan cache files are deleted on first tick after set_cache_dir, and non-matching files stay. */
+    char odir[] = "/tmp/test_cov_orphan.XXXXXX";
+    assert(mkdtemp(odir));
+    const char *orphan = "abcdef0123456789";
+    write_dummy(odir, orphan);
+    char keep_txt[512];
+    snprintf(keep_txt, sizeof(keep_txt), "%s/keep.txt", odir);
+    int kfd = open(keep_txt, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    assert(kfd >= 0);
+    assert(write(kfd, "ok", 2) == 2);
+    close(kfd);
+    media_cover_set_cache_dir(odir);
+    media_cover_tick(0, NULL, 0, NULL);
+    check(!file_exists(odir, orphan), "orphan 16-hex PNG deleted on first tick");
+    struct stat kst;
+    check(stat(keep_txt, &kst) == 0, "non-cover file untouched by orphan cleanup");
+    unlink(keep_txt);
+    rmdir(odir);
+
+    /* 8. Device slot table reuses oldest unwatched idle slots beyond 32 devices. */
+    media_cover_set_cache_dir(cdir);
+    char devname[32];
+    for (int i = 0; i < 40; i++) {
+        snprintf(devname, sizeof(devname), "slotdev%d", i);
+        g_stub_dev = devname;
+        g_stub_url = "ftp://invalid.example/x";
+        const char *one[1] = { devname };
+        int before = g_copy_url_calls;
+        media_cover_tick(1, one, 1, NULL);
+        check(g_copy_url_calls == before + 1, "slot table accepts >32 sequential devices");
+        usleep(10000);
+    }
+    usleep(50000);
+
+    /* 9. Meminfo limit is cached after first read until set_meminfo_path resets it. */
+    char cmem[] = "/tmp/test_cov_cmem.XXXXXX";
+    assert(mkdtemp(cmem));
+    char mf[512];
+    snprintf(mf, sizeof(mf), "%s/meminfo", cmem);
+    f = fopen(mf, "w"); assert(f); fprintf(f, "MemTotal:       65536 kB\n"); fclose(f);
+    media_cover_set_meminfo_path(mf);
+    for (int i = 0; i < 4; i++) {
+        char h[17];
+        snprintf(h, sizeof(h), "100000000000000%d", i);
+        write_dummy(cdir, h);
+        check(media_cover_open_path(h, outp, sizeof(outp)) == 0, "seed 64 MB cached file");
+        usleep(2000);
+    }
+    write_dummy(cdir, "1000000000000004");
+    check(media_cover_open_path("1000000000000004", outp, sizeof(outp)) == 0, "seed 5th 64 MB file");
+    usleep(2000);
+    media_cover_tick(0, NULL, 0, NULL);
+    /* Now shrink meminfo on disk to 32 MB WITHOUT resetting path: cached 64 MB limit stays (keeps 5 files). */
+    f = fopen(mf, "w"); assert(f); fprintf(f, "MemTotal:       29696 kB\n"); fclose(f);
+    media_cover_tick(0, NULL, 0, NULL);
+    check(file_exists(cdir, "1000000000000000"), "cached 64 MB meminfo limit retains 5 files");
+    /* Resetting path forces re-read -> 32 MB limit (4) evicts oldest 1 file. */
+    media_cover_set_meminfo_path(mf);
+    media_cover_tick(0, NULL, 0, NULL);
+    check(!file_exists(cdir, "1000000000000000"), "meminfo re-read after path reset evicts to 4");
+    for (int i = 0; i < 5; i++) {
+        char p[512];
+        snprintf(p, sizeof(p), "%s/100000000000000%d.png", cdir, i);
+        unlink(p);
+    }
+    unlink(mf);
+    rmdir(cmem);
+
     g_stub_dev = NULL;
     g_stub_url = NULL;
 
