@@ -1330,8 +1330,11 @@ differs from a `HomeAssistant` device:
   their state mark.
 - **A slider with a range and no state field** (`stateField` `none`) has a track, with the value sent
   last beside its name in its unit, for up to 6 s.
-- **An assumed value in percent** is drawn beside the slider's name too, `Fan Speed: ~50%`: left of the
-  track there is no room for the `~`.
+- **A light's white and colour** (`stateField` `color_temp` and `hue`) are drawn as on a light of Home
+  Assistant, with `~RGB` for an assumed colour. The Hub turns the value of `RF_MSG_HA_VALUE` into
+  whole kelvin or degrees for the plugin.
+- **An assumed value in percent or kelvin** is drawn beside the slider's name,
+  `Fan Speed: ~50%`, `White: ~2700 K`: left of the track there is no room for the `~`.
 - **`RF_MSG_HA_DEVICE`** has the flag `0x02` (`RF_HA_DEV_PLUGIN`) in `payload[1]`, in every frame of
   the device.
 - **`RF_MSG_HA_TEXT`:** no `group` and no `area`. Long labels, options and ranges as above. They
