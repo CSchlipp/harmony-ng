@@ -58,7 +58,8 @@ static void rx_cfg_read(rx_cfg_t *c) {
 bool remote_ir_rx_available(void) {
     struct utsname un;
     if (uname(&un) != 0 || strncmp(un.release, "2.", 2) == 0) return false; /* stock kernel: not known */
-    return access(REMOTE_IR_RX_DEVICE, R_OK) == 0;
+    /* remote_ui is updated without the kernel: one older than v4.1.0 has the device, but no clock */
+    return access(REMOTE_IR_RX_DEVICE, R_OK) == 0 && access(REMOTE_IR_RX_CLOCK_NODE, F_OK) == 0;
 }
 
 /* ---- raw ALSA ---- */

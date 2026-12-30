@@ -577,10 +577,12 @@ the remote, and its frame tells the Hub (`RF_FLAG_IR_SENT`). The Hub asks for th
 The remote learns codes with its own receiver, which looks out of the **back** of the remote: hold
 the other remote 5 to 10 cm from the back. McASP0 captures the receiver line (AXR2) and makes the bit
 clock itself (`build/kernel6_remote/da850-logitech-juniper.dts`). It is tested on an Elite with
-38 kHz codes. A remote on Linux 6.18 with the capture device reports `RF_CAP_IR_RX`. The optional file
+38 kHz codes. A remote on Linux 6.18 with the capture device and that clock reports `RF_CAP_IR_RX`. The
+system of v4.0.1 has no clock for the receiver, and an update of only the remote's software keeps that
+system: such a remote learns codes after a system update to v4.1.0 or later. The optional file
 `/data/ir/rx_format` (`"<rate Hz> <swap16 0|1> <invert 0|1>"`, default `22050 1 1`) changes the
 capture's rate, byte order and polarity without a new build. A capture with no samples for 1 s ends
-with "The infrared receiver gives no signal".
+with "The IR receiver gives no signal".
 
 ## Pictures and Video from the Hub
 A program on the Hub's system, such as the video source of harmony-ng-linux, can show pictures full

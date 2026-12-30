@@ -55,6 +55,8 @@
   let inbox = $state.raw<RemoteLearnedCode[]>([]);
   /** The Hub gave the inbox (not to a user without the admin role). */
   let inboxRead = $state(false);
+  /** The last read failed: the list is the one read before. */
+  let inboxStale = $state(false);
   /** The inbox code in the form, taken out of the inbox when it is saved. */
   let fromRemote = $state<string | null>(null);
 
@@ -63,8 +65,10 @@
     try {
       inbox = await remoteCodes();
       inboxRead = true;
+      inboxStale = false;
     } catch {
-      inbox = []; // a user without the admin role, or an older Hub: no list
+      // Never read (a user without the admin role, or an older Hub): no list
+      inboxStale = inboxRead;
     }
   }
 
@@ -168,7 +172,9 @@
           {t('command_add.remote_learned_refresh')}
         </Button>
       </div>
-      {#if !inbox.length}
+      {#if inboxStale}
+        <p class="problem">{t('devices.refresh_failed')}</p>
+      {:else if !inbox.length}
         <p class="note">{t('command_add.remote_learned_none')}</p>
       {/if}
       <ul>

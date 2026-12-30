@@ -360,9 +360,45 @@ describe('AddCommandScreen', () => {
       expect(list).not.toHaveTextContent('Learn infrared');
     });
 
-    it('shows no list without a remote that learns', async () => {
-      renderScreen('2001', 'ir', undefined, async () => ({ codes: [] }));
+    it('keeps the list and says so when it cannot be read again', async () => {
+      const codes = [
+        { id: 'l1', slot: 2, learnedAt: 1766400000, code: 'F9470P0156S00ABP0015S9C40' },
+      ];
+      const get = vi
+        .fn()
+        .mockResolvedValueOnce({ codes })
+        .mockRejectedValueOnce(new HubError('network', 'No answer'))
+        .mockResolvedValue({ codes });
+      const rfStatus = { slots: [{ slot: 2, active: true, ir_rx: true }] } as RfStatusEvent;
+      renderScreen('2001', 'ir', undefined, get, { rfStatus });
+      const list = await screen.findByRole('region', { name: 'Learned on a remote' });
+      const refresh = within(list).getByRole('button', { name: 'Refresh' });
+      await userEvent.click(refresh);
+      expect(await within(list).findByText(/could not be read again/)).toBeVisible();
+      expect(within(list).getByRole('button', { name: 'Use' })).toBeVisible();
+      expect(list).not.toHaveTextContent('None yet');
+      await userEvent.click(refresh);
+      await waitFor(() => expect(list).not.toHaveTextContent('could not be read again'));
+    });
+
+    it.each([
+      ['no remote', [], async () => ({ codes: [] })],
+      ['a remote that cannot learn', [{ active: true, ir_rx: false }], async () => ({ codes: [] })],
+      ['an unpaired slot', [{ active: false, ir_rx: true }], async () => ({ codes: [] })],
+      [
+        'a refused read',
+        [{ active: true, ir_rx: true }],
+        async () => {
+          throw new HubError('http', 'Forbidden', { status: 403 });
+        },
+      ],
+    ])('shows no list with %s', async (_, slots, answer) => {
+      const get = vi.fn(answer);
+      const rfStatus = { slots } as unknown as RfStatusEvent;
+      renderScreen('2001', 'ir', undefined, get, { rfStatus });
       await screen.findByRole('tab', { name: 'Learn' });
+      await waitFor(() => expect(get).toHaveBeenCalledWith('/api/ir-learned'));
+      await new Promise((done) => setTimeout(done)); // the answer is drawn
       expect(screen.queryByRole('region', { name: 'Learned on a remote' })).toBeNull();
     });
 
