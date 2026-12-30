@@ -6385,7 +6385,13 @@ paths:
                         description: The service that was not up, restarts (one kept restarting), starts (the Hub was started again too often before the version had worked for 2 minutes) or files (not every new file could be put in place)
                   ota_installable:
                     type: boolean
-                    description: false when remote_version is shown but installed with the release bundle only (another major version, or published so; docs/API.md 2.1)
+                    description: false when remote_version is shown but installed with the release bundle only (another major version, or published so), or when needs_uboot_ng is true (docs/API.md 2.1)
+                  uboot_ng:
+                    type: [boolean, "null"]
+                    description: The Hub has U-Boot-NG (USB recovery); null on a system it does not go on
+                  needs_uboot_ng:
+                    type: boolean
+                    description: remote_version brings a new Linux 6.18 system, which installs online only on a Hub with U-Boot-NG; false on a Hub that follows or runs development builds, which is only warned
                   release_url:
                     type: string
                     description: The release page of remote_version on GitHub (built from the version)
@@ -6529,6 +6535,8 @@ paths:
                 has_update: false
                 update_available: false
                 ota_installable: true
+                uboot_ng: true
+                needs_uboot_ng: false
                 release_url: "https://github.com/Harmony-NG/harmony-ng/releases/tag/v2.1.1"
                 next_major_version: ""
                 channel: stable
@@ -6555,6 +6563,8 @@ paths:
                 has_update: false
                 update_available: false
                 ota_installable: true
+                uboot_ng: true
+                needs_uboot_ng: false
                 release_url: "https://github.com/Harmony-NG/harmony-ng/releases/tag/v2.1.1"
                 next_major_version: ""
                 channel: stable
@@ -6594,6 +6604,8 @@ paths:
                 has_update: false
                 update_available: false
                 ota_installable: true
+                uboot_ng: true
+                needs_uboot_ng: false
                 release_url: "https://github.com/Harmony-NG/harmony-ng/releases/tag/v2.1.1"
                 next_major_version: ""
                 channel: stable
@@ -6620,6 +6632,8 @@ paths:
                 has_update: false
                 update_available: false
                 ota_installable: true
+                uboot_ng: true
+                needs_uboot_ng: false
                 release_url: "https://github.com/Harmony-NG/harmony-ng/releases/tag/v2.1.1"
                 next_major_version: ""
                 channel: stable

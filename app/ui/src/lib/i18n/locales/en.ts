@@ -2857,6 +2857,8 @@ const en = {
     build_nightly: 'nightly build',
     available: 'Version {version} is available.',
     bundle_only: 'Version {version} is out: it installs with the release bundle only.',
+    needs_uboot_ng:
+      'Version {version} brings a new Linux system: it installs online only on a Hub with USB recovery (U-Boot-NG). Run the installer app once.',
     next_major: 'Version {version} is out: it installs with the release bundle only.',
     repair: 'The last update did not write the system: install it again.',
     repair_incomplete:
@@ -2955,6 +2957,13 @@ const en = {
     skipped_usb: 'Needs one update over USB first',
     skipped_kernel6: 'Needs Linux 6.18 over USB first',
     skipped_bundle: 'Installs with the release bundle only',
+    skipped_uboot_ng: 'Needs USB recovery (U-Boot-NG): run the installer app once',
+    uboot_ng_title: 'This Hub has no USB recovery (U-Boot-NG)',
+    uboot_ng_hint:
+      'Without it, a system update that fails can only be repaired with a serial cable, so updates with a new Linux system do not install online. Run the installer app on a computer once: it adds USB recovery and keeps your settings.',
+    uboot_ng_dev_hint:
+      'Without it, a system update that fails can only be repaired with a serial cable. This Hub tests development builds, so they install all the same. Run the installer app on a computer once before the next update: it adds USB recovery and keeps your settings.',
+    uboot_ng_installer: 'Get the installer app',
     skipped_sign_in: 'Turn sign-in on to install plugins',
     skipped_rolled_back: 'Did not work last time',
     rebuild: 'Rebuild for this Hub',

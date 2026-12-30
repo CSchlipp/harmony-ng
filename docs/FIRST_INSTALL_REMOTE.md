@@ -380,6 +380,10 @@ rerun's new backup takes the stock kernel kept on the remote, as the cut `kernel
 read). If the remote restarted first, it runs stock from `kernel2`: run the tool again from
 there, or `rollback_remote_kernel6.py` to write the stock kernel back to `kernel` and stay on stock.
 
+A system update over RF (`POST /api/rf/system-ota-start`) needs U-Boot-NG on the remote (USB recovery,
+below): a remote without it refuses the update and changes nothing. `remote_ui` still updates over RF, and
+the tools over USB are never refused.
+
 On 6.18, everything written to `/` goes to the overlay's writable layer,
 `/mnt/data/kernel6/upper`, which an update keeps. A file put there for one image hides the same
 path of every later image: a module copied by hand, or a script edited in place such as

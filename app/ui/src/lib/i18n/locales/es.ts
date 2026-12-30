@@ -2909,6 +2909,8 @@ const es: Catalog = {
     build_nightly: 'build nightly',
     available: 'La versión {version} está disponible.',
     bundle_only: 'Ha salido la versión {version}: solo se instala con el paquete de la release.',
+    needs_uboot_ng:
+      'La versión {version} trae un nuevo sistema Linux: solo se instala en línea en un Hub con recuperación por USB (U-Boot-NG). Ejecuta una vez la aplicación de instalación.',
     next_major: 'Ha salido la versión {version}: solo se instala con el paquete de la release.',
     repair: 'La última actualización no escribió el sistema: vuelve a instalarla.',
     repair_incomplete:
@@ -3007,6 +3009,14 @@ const es: Catalog = {
     skipped_usb: 'Necesita antes una actualización por USB',
     skipped_kernel6: 'Necesita antes Linux 6.18 por USB',
     skipped_bundle: 'Solo se instala con el paquete de la versión',
+    skipped_uboot_ng:
+      'Necesita la recuperación por USB (U-Boot-NG): ejecuta una vez la aplicación de instalación',
+    uboot_ng_title: 'Este Hub no tiene recuperación por USB (U-Boot-NG)',
+    uboot_ng_hint:
+      'Sin ella, una actualización del sistema que falla solo se repara con un cable serie. Por eso las actualizaciones con un nuevo sistema Linux no se instalan en línea. Ejecuta una vez la aplicación de instalación en un ordenador: añade la recuperación por USB y conserva tus ajustes.',
+    uboot_ng_dev_hint:
+      'Sin ella, una actualización del sistema que falla solo se repara con un cable serie. Este Hub prueba builds de desarrollo, así que se instalan de todos modos. Ejecuta una vez la aplicación de instalación en un ordenador antes de la próxima actualización: añade la recuperación por USB y conserva tus ajustes.',
+    uboot_ng_installer: 'Obtener la aplicación de instalación',
     skipped_sign_in: 'Activa el inicio de sesión para instalar plugins',
     skipped_rolled_back: 'No funcionó la última vez',
     rebuild: 'Recompilar para este Hub',

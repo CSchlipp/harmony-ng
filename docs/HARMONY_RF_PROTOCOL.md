@@ -1489,7 +1489,8 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   closed the view, counted from the last START, so a stream learns of it. A view without a new picture for 15 s
   closes. Nothing is kept.
 - Kind `0x05`, a system update: the tar of `build/build_remote_system.sh` (kernel, root file system,
-  `init` and the `install.sh` that installs them). START is refused with `0x09` when the remote is not on
+  `init` and the `install.sh` that installs them). START is refused with `0x0B` on a remote without
+  U-Boot-NG (USB recovery; `remote_ui` itself still updates over RF), `0x09` when the remote is not on
   external power, `0x01` while its last system update is not confirmed, `0x03` without room on the data
   volume. A START that resumes is checked the same way, except the room. END on battery gives `0x09`
   and keeps the received file, so the next START resumes at its end. END: the remote unpacks the bundle and runs `install.sh check`; `0x07` has its exit status in

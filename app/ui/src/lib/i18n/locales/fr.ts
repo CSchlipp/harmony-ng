@@ -2948,6 +2948,8 @@ const fr: Catalog = {
     available: 'La version {version} est disponible.',
     bundle_only:
       'La version {version} est sortie : elle s’installe uniquement avec le paquet de la version.',
+    needs_uboot_ng:
+      'La version {version} apporte un nouveau système Linux : elle s’installe en ligne uniquement sur un Hub avec la récupération USB (U-Boot-NG). Lancez une fois l’application d’installation.',
     next_major:
       'La version {version} est sortie : elle s’installe uniquement avec le paquet de la version.',
     repair: 'La dernière mise à jour n’a pas écrit le système : installez-la de nouveau.',
@@ -3050,6 +3052,14 @@ const fr: Catalog = {
     skipped_usb: 'Demande d’abord une mise à jour par USB',
     skipped_kernel6: 'Demande d’abord Linux 6.18 par USB',
     skipped_bundle: 'S’installe uniquement avec le paquet de la version',
+    skipped_uboot_ng:
+      'Récupération USB (U-Boot-NG) requise : lancez une fois l’application d’installation',
+    uboot_ng_title: 'Ce Hub n’a pas la récupération USB (U-Boot-NG)',
+    uboot_ng_hint:
+      'Sans elle, une mise à jour du système qui échoue ne se répare qu’avec un câble série. Les mises à jour avec un nouveau système Linux ne s’installent donc pas en ligne. Lancez une fois l’application d’installation sur un ordinateur : elle ajoute la récupération USB et garde vos réglages.',
+    uboot_ng_dev_hint:
+      'Sans elle, une mise à jour du système qui échoue ne se répare qu’avec un câble série. Ce Hub teste des builds de développement : ils s’installent donc quand même. Lancez une fois l’application d’installation sur un ordinateur avant la prochaine mise à jour : elle ajoute la récupération USB et garde vos réglages.',
+    uboot_ng_installer: 'Obtenir l’application d’installation',
     skipped_sign_in: 'Activez la connexion pour installer des plugins',
     skipped_rolled_back: 'N’a pas fonctionné la dernière fois',
     rebuild: 'Recompiler pour ce Hub',

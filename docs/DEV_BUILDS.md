@@ -21,6 +21,10 @@ Roadmap task 6.14. The HTTP side is in [API.md, section 2.4](API.md#24-developme
    - **Nightly**: the newest build of `main`;
    - **Development build**: a list of the published builds of pull requests and branches; pick one
      and **Follow this build**.
+   A Hub without U-Boot-NG (USB recovery) still installs these builds, but the **Updates** screen
+   warns: when a kernel write goes wrong, only a serial cable repairs it. Run the installer app of
+   the release the build is based on once (the warning links to it). A release does not
+   install online on such a Hub when it brings a new Linux system.
 5. **Install**. A v4 install also writes the kernel partition (each install, never by
    itself).
 6. Remotes: after the Hub, update each remote from the **Remotes** page (the remote's own update
