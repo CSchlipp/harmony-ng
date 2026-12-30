@@ -707,6 +707,7 @@ static uint64_t s_home_down_ms = 0;
 static bool s_home_long_fired = false;
 static uint64_t s_tk_dbl_deadline_ms[RF_TOUCH_KEY_COUNT] = { 0, 0 };
 static bool s_tk_dbl_pending[RF_TOUCH_KEY_COUNT] = { false, false };
+static pthread_mutex_t s_tk_wait_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool s_tk_hub_waiting = false;
 static uint8_t s_tk_hub_key = 0;
 static uint8_t s_tk_hub_seq = 0;
@@ -1411,7 +1412,9 @@ static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
     }
     if (e.hub_handled) {
         /* Guard 6: link known lost -> default immediately; else wait up to TOUCH_KEY_HUB_TIMEOUT_MS. */
-        __atomic_store_n(&s_tk_late_drop_until_ms, 0, __ATOMIC_RELEASE);
+        pthread_mutex_lock(&s_tk_wait_lock);
+        s_tk_late_drop_until_ms = 0;
+        pthread_mutex_unlock(&s_tk_wait_lock);
         if (!g_rf_link_connected) {
             touch_key_default(key_idx);
             return;
@@ -1422,10 +1425,12 @@ static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
             touch_key_default(key_idx);
             return;
         }
-        __atomic_store_n(&s_tk_hub_seq, seq, __ATOMIC_RELEASE);
-        __atomic_store_n(&s_tk_hub_key, key_idx, __ATOMIC_RELEASE);
-        __atomic_store_n(&s_tk_hub_deadline_ms, get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS, __ATOMIC_RELEASE);
-        __atomic_store_n(&s_tk_hub_waiting, true, __ATOMIC_RELEASE);
+        pthread_mutex_lock(&s_tk_wait_lock);
+        s_tk_hub_seq = seq;
+        s_tk_hub_key = key_idx;
+        s_tk_hub_deadline_ms = get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS;
+        s_tk_hub_waiting = true;
+        pthread_mutex_unlock(&s_tk_wait_lock);
         return;
     }
     if (stage >= RF_TOUCH_STAGE_COUNT) stage = RF_TOUCH_STAGE_SHORT;
@@ -1433,22 +1438,22 @@ static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
 }
 
 void remote_touch_key_note_ack(uint8_t seq) {
-    if (__atomic_load_n(&s_tk_hub_waiting, __ATOMIC_ACQUIRE) &&
-        seq == __atomic_load_n(&s_tk_hub_seq, __ATOMIC_ACQUIRE)) {
-        __atomic_store_n(&s_tk_hub_waiting, false, __ATOMIC_RELEASE);
+    pthread_mutex_lock(&s_tk_wait_lock);
+    if (s_tk_hub_waiting && seq == s_tk_hub_seq) {
+        s_tk_hub_waiting = false;
     }
+    pthread_mutex_unlock(&s_tk_wait_lock);
 }
 
 bool remote_touch_key_consume_late_reply(void) {
-    uint64_t until = __atomic_load_n(&s_tk_late_drop_until_ms, __ATOMIC_ACQUIRE);
-    if (!until) return false;
-    uint64_t now = get_monotonic_ms();
-    if (now <= until) {
-        __atomic_store_n(&s_tk_late_drop_until_ms, 0, __ATOMIC_RELEASE);
-        return true;
+    bool drop = false;
+    pthread_mutex_lock(&s_tk_wait_lock);
+    if (s_tk_late_drop_until_ms) {
+        drop = (get_monotonic_ms() <= s_tk_late_drop_until_ms);
+        s_tk_late_drop_until_ms = 0;
     }
-    __atomic_store_n(&s_tk_late_drop_until_ms, 0, __ATOMIC_RELEASE);
-    return false;
+    pthread_mutex_unlock(&s_tk_wait_lock);
+    return drop;
 }
 
 void remote_touch_keys_tick(uint64_t now_ms) {
@@ -1462,11 +1467,15 @@ void remote_touch_keys_tick(uint64_t now_ms) {
             touch_key_fire((uint8_t)k, RF_TOUCH_STAGE_SHORT);
         }
     }
-    if (__atomic_load_n(&s_tk_hub_waiting, __ATOMIC_ACQUIRE) &&
-        now_ms >= __atomic_load_n(&s_tk_hub_deadline_ms, __ATOMIC_ACQUIRE)) {
-        uint8_t key_idx = __atomic_load_n(&s_tk_hub_key, __ATOMIC_ACQUIRE);
-        __atomic_store_n(&s_tk_hub_waiting, false, __ATOMIC_RELEASE);
-        __atomic_store_n(&s_tk_late_drop_until_ms, now_ms + 2000, __ATOMIC_RELEASE);
-        touch_key_default(key_idx);
+    bool timed_out = false;
+    uint8_t key_idx = 0;
+    pthread_mutex_lock(&s_tk_wait_lock);
+    if (s_tk_hub_waiting && now_ms >= s_tk_hub_deadline_ms) {
+        key_idx = s_tk_hub_key;
+        s_tk_hub_waiting = false;
+        s_tk_late_drop_until_ms = now_ms + 2000;
+        timed_out = true;
     }
+    pthread_mutex_unlock(&s_tk_wait_lock);
+    if (timed_out) touch_key_default(key_idx);
 }
