@@ -27,29 +27,52 @@ if [ "${1:-}" = --inside ]; then # as root, in the new namespaces: --inside <wor
     # a gateway that never answers: a packet to an outside address is lost, not refused
     ip neigh add 10.213.0.1 lladdr 02:00:00:00:00:01 dev lan0 nud permanent
     cd "$repo"
-    exec setpriv --reuid "$4" --regid "$5" --init-groups bash "$repo/tests/suite_parallel.sh" --run "$2" "$3"
+    # keep: the change of the user would clear the signal that ends this with unshare (--kill-child)
+    exec setpriv --pdeathsig keep --reuid "$4" --regid "$5" --init-groups bash "$repo/tests/suite_parallel.sh" --run "$2" "$3"
 fi
 
 if [ "${1:-}" = --run ]; then # as the user again: --run <work> <file>
     # sudo drops variables (PATH, LD_LIBRARY_PATH): the caller's, as they were
     . "$2/env"
     unset SUITE_GROUP SUITE_GROUPS SUITE_JOBS
-    SUITE_PART="$3" exec bash "$(dirname "$0")/run_mock_suite.sh"
+    # a file that hangs fails with its log, before the time limit of the CI job ends everything.
+    # No exec: this bash is process 1 of the namespace and reaps what the tests leave behind
+    rc=0
+    SUITE_PART="$3" timeout -k 10 "${SUITE_FILE_SECONDS:-1200}" bash "$(dirname "$0")/run_mock_suite.sh" || rc=$?
+    [ "$rc" -ne 124 ] || echo "[-] Test group $3 stopped after ${SUITE_FILE_SECONDS:-1200} s"
+    exit "$rc"
 fi
+
+declare -A suite_part_of=() # the files that run now, by process id
+
+# At the end, also of an interrupted run: the logs of the files that did not finish, and no process
+# or folder left behind
+suite_parallel_end() {
+    local pid
+    for pid in "${!suite_part_of[@]}"; do
+        echo "[-] Test group ${suite_part_of[$pid]} did not finish. Its log:"
+        cat "$suite_work/${suite_part_of[$pid]}.log" || true
+    done
+    if [ "${#suite_part_of[@]}" -gt 0 ]; then
+        # the brackets keep pkill from matching its own command line
+        sudo pkill -KILL -f -- "[-]-inside $suite_work " || true
+        wait || true
+    fi
+    sudo rm -rf "$suite_work"
+}
 
 # suite_parallel <jobs> <file>...: every file, the longest first; the log of a file is printed when
 # it ends. After a failure the files that run still end, and no other starts.
 suite_parallel() {
-    local jobs=$1 work order part pid rc failed="" running=0
-    local -A part_of=() started=()
+    local jobs=$1 order part done_part pid rc failed="" running=0
+    local -A started=()
     shift
     # not in /tmp (each file gets its own) and not in the checkout (the overlay's lower folder)
-    work=$(mktemp -d "${RUNNER_TEMP:-/var/tmp}/suite.XXXXXX")
-    # shellcheck disable=SC2064 # the folder of now
-    trap "sudo rm -rf '$work'" EXIT
-    mkdir "$work/sanitize_obj"
-    export SUITE_SANITIZE_OBJ="$work/sanitize_obj"
-    export -p > "$work/env"
+    suite_work=$(mktemp -d "${RUNNER_TEMP:-/var/tmp}/suite.XXXXXX")
+    trap suite_parallel_end EXIT
+    mkdir "$suite_work/sanitize_obj"
+    export SUITE_SANITIZE_OBJ="$suite_work/sanitize_obj"
+    export -p > "$suite_work/env"
     order=$(printf '%s\n' "$@" | awk -v times="$SCRIPT_DIR/suite.d/times.txt" '
         BEGIN { while ((getline line < times) > 0) if (line !~ /^#/ && split(line, f, " ") == 2) secs[f[1]] = f[2] }
         { print (($0 in secs) ? secs[$0] : 60), $0 }' | LC_ALL=C sort -k1,1nr -k2 | cut -d' ' -f2)
@@ -58,16 +81,18 @@ suite_parallel() {
             rc=0
             wait -n -p pid || rc=$?
             running=$((running - 1))
-            cat "$work/${part_of[$pid]}.log"
-            echo "[-] Test group ${part_of[$pid]} took $((SECONDS - started[$pid])) s"
-            [ "$rc" -eq 0 ] || { failed="$failed ${part_of[$pid]}"; echo "[-] FAILED: test group ${part_of[$pid]}, exit status $rc"; }
+            done_part=${suite_part_of[$pid]}
+            unset "suite_part_of[$pid]"
+            cat "$suite_work/$done_part.log"
+            echo "[-] Test group $done_part took $((SECONDS - started[$pid])) s"
+            [ "$rc" -eq 0 ] || { failed="$failed $done_part"; echo "[-] FAILED: test group $done_part, exit status $rc"; }
         done
         if [ -z "$part" ] || [ -n "$failed" ]; then continue; fi
         echo "[-] Starting test group $part"
         sudo unshare --net --mount --ipc --pid --fork --kill-child --mount-proc \
-            bash "$SCRIPT_DIR/suite_parallel.sh" --inside "$work" "$part" "$(id -u)" "$(id -g)" \
-            > "$work/$part.log" 2>&1 < /dev/null &
-        part_of[$!]=$part
+            bash "$SCRIPT_DIR/suite_parallel.sh" --inside "$suite_work" "$part" "$(id -u)" "$(id -g)" \
+            > "$suite_work/$part.log" 2>&1 < /dev/null &
+        suite_part_of[$!]=$part
         started[$!]=$SECONDS
         running=$((running + 1))
     done <<< "$order"

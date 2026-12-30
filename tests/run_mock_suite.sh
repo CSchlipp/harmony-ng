@@ -23,6 +23,7 @@ SUITE_JOBS="${SUITE_JOBS:-1}"
 SUITE_PART="${SUITE_PART:-}"
 case "$SUITE_JOBS" in ''|*[!0-9]*|0*) echo "[-] SUITE_JOBS must be a number from 1"; exit 1 ;; esac
 [ "$SUITE_JOBS" -eq 1 ] || [ "${SUITE_MIPS:-}" != 1 ] || { echo "[-] SUITE_MIPS=1 runs without SUITE_JOBS"; exit 1; }
+[ "$SUITE_JOBS" -eq 1 ] || [ -z "$SUITE_PART" ] || { echo "[-] SUITE_PART runs one file: without SUITE_JOBS"; exit 1; }
 
 # 1. Compile Mock Hardware Interceptor Shared Library
 if [ -z "$SUITE_PART" ]; then

@@ -13,7 +13,7 @@ CI runs the files in three groups on separate machines at the same time (`SUITE_
 takes on a CI machine, listed in `times.txt` here: longest first, each to the group with the least
 so far, so the groups end about the same length. A file not in `times.txt` counts as 60 s, so a
 new file needs no line there; add one (or update one) when a file takes much longer than that.
-Within a group the files run in name order. A file must not need anything another file builds or
+Within a group the files run in name order, or with `SUITE_JOBS` the longest first. A file must not need anything another file builds or
 writes: which files share a machine changes whenever a time does.
 
 To refresh `times.txt` (when one group gets much longer than the others): take a green CI run on
@@ -25,7 +25,10 @@ Tests" jobs. Write the commit and the run id in the comment at the top.
 for CI). Each file gets its own `/tmp`, its own copy of the checkout, its own network (loopback, and
 a LAN interface that leads nowhere) and its own processes, so fixed ports and names do not collide.
 The files still share the CPUs: a test must not depend on being alone on the machine. The internet
-cannot be reached. The log of a file is printed when the file ends.
+cannot be reached. The log of a file is printed when the file ends; one that takes longer than
+`SUITE_FILE_SECONDS` (1200) is stopped and fails. `/tmp` is then a folder on the disk
+(`$RUNNER_TEMP`, else `/var/tmp`): on ZFS some tests of `test_update_apply.py` fail there, because
+they measure sizes on the disk. Set `RUNNER_TEMP` to a folder on another file system.
 
 Files named `*host-tools*.sh` test the tools that run on the user's computer: `tests/run_host_tools.sh`
 sources them instead, and `tests/run_mock_suite.sh` skips them. There they can use `SCRIPT_DIR`,

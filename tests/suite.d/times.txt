@@ -2,7 +2,7 @@
 # (CI run 52807566844). tests/suite_groups.sh deals the files into the CI groups by these times,
 # longest first, each to the group that has the least so far. A file not listed counts as 60 s;
 # a line for a file that no longer exists fails tests/test_suite_groups.sh. Re-measure when a
-# group grows much longer than the others: the "[-] Test group" lines of a CI log start each file.
+# group grows much longer than the others: the "[-] Test group <name> took <n> s" lines of a CI log.
 # The four 26-* files were one file in that run: their times are its parts in the log.
 01-unit-tests-a 407
 10-hub-server 170
