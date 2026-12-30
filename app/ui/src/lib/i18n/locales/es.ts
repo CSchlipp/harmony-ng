@@ -1491,7 +1491,7 @@ const es: Catalog = {
     setup_title: 'Configuración del plugin',
     setup_not_found: 'Este plugin no está instalado.',
     setup_not_supported: 'Este plugin no ofrece una página de configuración.',
-    setup_not_running: 'Inicie este plugin para ejecutar acciones de configuración.',
+    setup_not_running: 'Inicia este plugin para ejecutar acciones de configuración.',
     setup_action_failed: 'La acción de configuración falló.',
     setup_device_ready: 'La configuración está lista para usar al añadir un dispositivo.',
     add_device: 'Añadir dispositivo',
@@ -1651,7 +1651,7 @@ const es: Catalog = {
     mode_replace: 'Reemplazar',
     mode_merge: 'Combinar',
     mode_replace_hint:
-      'Reemplaza los dispositivos, las actividades y los mapas de mando del Hub con la copia original. Los dispositivos de Home Assistant se conservan.',
+      'Reemplaza los dispositivos, las actividades y los mapas de teclas del Hub con la copia original. Los dispositivos de Home Assistant se conservan.',
     mode_merge_hint:
       'Conserva los dispositivos y actividades existentes y añade solo los nuevos de la copia original.',
     choose_files: 'Elegir archivos JSON originales',
@@ -1661,16 +1661,16 @@ const es: Catalog = {
     need_devices: 'DeviceList.json es obligatorio para importar.',
     kind_devices: 'Dispositivos',
     kind_activities: 'Actividades',
-    kind_maps: 'Mapas de mando',
+    kind_maps: 'Mapas de teclas',
     kind_context: 'Contexto',
     no_timezone: 'Sin zona horaria',
     import_button: 'Importar copia original',
     confirm_title: '¿Importar copia de seguridad original?',
     confirm_replace:
-      'Esto reemplaza los dispositivos, las actividades y los mapas de mando del Hub, también los de mandos Bluetooth y del mando web, y elimina sus secuencias globales. Los dispositivos de Home Assistant se conservan. No se puede deshacer: descarga antes una copia del Hub.',
+      'Esto reemplaza los dispositivos, las actividades y los mapas de teclas del Hub, también los de mandos Bluetooth y del mando web, y elimina sus secuencias globales. Los dispositivos de Home Assistant se conservan. No se puede deshacer: descarga antes una copia del Hub.',
     confirm_merge:
       'Esto conserva los elementos existentes y añade nuevos dispositivos y actividades desde los archivos originales.',
-    done: 'Se importaron {added_devices} dispositivos, {added_activities} actividades y {remote_maps} mapa(s) de mando.',
+    done: 'Se importaron {added_devices} dispositivos, {added_activities} actividades y {remote_maps} mapa(s) de teclas.',
     skipped: 'Entradas existentes conservadas: {devices} dispositivos, {activities} actividades.',
     timezone_applied: 'Zona horaria establecida en {timezone}.',
     warnings_title: '{count} aviso(s)',
@@ -2470,7 +2470,7 @@ const es: Catalog = {
     bt_duration: 'Seguir intentando durante (s)',
     bt_duration_hint:
       '0: mientras la actividad esté en marcha, pero como máximo 120 s para la conexión al inicio de la actividad.',
-    calibrate: 'Medir el retardo',
+    calibrate: 'Medir la espera',
     calibrate_intro:
       'Apaga el dispositivo e inicia: el Hub envía el comando de abajo y mide cuánto tarda el host en conectarse.',
     calibrate_trigger: 'Comando que lo despierta',
@@ -3413,7 +3413,7 @@ const es: Catalog = {
     topic_rf: 'El estado de los mandos RF',
     topic_activity_set: 'Iniciar una actividad: su nombre o id, o PowerOff',
     topic_send_command:
-      'Enviar comandos: dispositivo, lista de comandos, repeticiones, pausa y pulsación',
+      'Enviar comandos: dispositivo, lista de comandos, repeticiones, espera y pulsación',
     topic_command: 'Enviar un comando',
     topic_cmd: 'Comandos con respuesta',
     topic_cmd_response: 'Las respuestas',
@@ -3424,7 +3424,7 @@ const es: Catalog = {
     topic_sleep_timer: 'Iniciar el temporizador de apagado, en minutos; 0 lo cancela',
     script: 'Script de envío de comandos (scripts.yaml)',
     script_hint:
-      'Añade este script al scripts.yaml de Home Assistant: envía comandos con pausas, pulsaciones mantenidas y repeticiones.',
+      'Añade este script al scripts.yaml de Home Assistant: envía comandos con esperas, pulsaciones mantenidas y repeticiones.',
     copy: 'Copiar',
     copied: 'Copiado.',
     copy_failed: 'No se pudo copiar: selecciona el texto y cópialo.',
@@ -3447,13 +3447,13 @@ const es: Catalog = {
     move_down: 'Bajar {name}',
     remove: 'Quitar {name}',
     clear: 'Vaciar',
-    delay: 'Pausa (s)',
+    delay: 'Espera (s)',
     delay_hint: 'Entre comandos.',
     hold: 'Mantener (s)',
     hold_hint: 'Cuánto tiempo se mantiene pulsada cada tecla.',
     repeats: 'Repeticiones',
-    delay_less: 'Pausa más corta',
-    delay_more: 'Pausa más larga',
+    delay_less: 'Espera más corta',
+    delay_more: 'Espera más larga',
     hold_less: 'Mantener menos',
     hold_more: 'Mantener más',
     repeats_less: 'Menos repeticiones',
@@ -3878,9 +3878,9 @@ const es: Catalog = {
     commands: 'Comandos que enviar',
     select_all: 'Seleccionar todo',
     clear: 'Borrar',
-    gap: 'Pausa entre comandos (ms)',
-    gap_less: 'Pausa más corta',
-    gap_more: 'Pausa más larga',
+    gap: 'Espera entre comandos (ms)',
+    gap_less: 'Espera más corta',
+    gap_more: 'Espera más larga',
     gap_hint: 'De 0 a 10 s',
     start: {
       one: 'Enviar {count} comando',
@@ -3902,7 +3902,7 @@ const es: Catalog = {
     send_all: 'Enviar todos',
     send_all_title: 'Enviar todos: {device}',
     send_all_intro:
-      'Envía cada comando del dispositivo en su orden, con una pausa, para encontrar los que responde. Sus secuencias se omiten. Cerrar esta hoja detiene el envío.',
+      'Envía cada comando del dispositivo en su orden, con una espera entre ellos, para encontrar los que responde. Sus secuencias se omiten. Cerrar esta hoja detiene el envío.',
     capture_intro:
       'Enciende el receptor infrarrojo del Hub y lista cada pulsación que ve. Sostén el mando de 5 a 8 cm por encima del Hub. Si esta pantalla lo encendió, salir de ella lo apaga.',
     capture_unsupported:
@@ -4211,18 +4211,19 @@ const es: Catalog = {
   sequences: {
     title: 'Secuencias globales',
     link_subtitle: 'Cadenas de comandos reutilizables entre dispositivos para los botones',
-    intro: 'Crea secuencias reutilizables que envían comandos a cualquier dispositivo con pausas.',
+    intro:
+      'Crea secuencias reutilizables que envían comandos a cualquier dispositivo, con esperas entre ellos. Asígnalas a botones del mando o ejecútalas directamente.',
     empty: 'Aún no hay secuencias globales.',
     new_title: 'Nueva secuencia global',
     edit_title: 'Editar secuencia global',
     name_label: 'Nombre de la secuencia',
     name_placeholder: 'Luces noche de cine',
     steps_hint:
-      'Hasta 32 comandos o pausas (0 a 60000 ms). La secuencia propia de un dispositivo no puede ser un paso.',
+      'Hasta 32 comandos o esperas (0 a 60000 ms). La secuencia propia de un dispositivo no puede ser un paso.',
     step_device_label: 'Dispositivo',
     stop_on_error: 'Detener si este paso falla',
     no_commands: 'Ningún dispositivo tiene un comando que enviar.',
-    need_name_and_step: 'Escriba un nombre y añada al menos un paso.',
+    need_name_and_step: 'Escribe un nombre y añade al menos un paso.',
     saved: 'Secuencia guardada.',
     deleted: 'Secuencia eliminada.',
     delete_title: '¿Eliminar {name}?',
@@ -4232,7 +4233,7 @@ const es: Catalog = {
     run_started: 'Secuencia iniciada.',
     action_label: 'Secuencia global',
     pick_label: 'Secuencia',
-    pick_one: 'Elija una secuencia.',
+    pick_one: 'Elige una secuencia.',
     step_count: {
       one: '{count} paso',
       other: '{count} pasos',
