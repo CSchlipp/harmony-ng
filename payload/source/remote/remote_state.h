@@ -575,8 +575,6 @@ bool nav_keys_local_view(void);
 /* whether the context has navigation keys of its own (the old switch counts): the screen then
  * shows a selection the keys move */
 bool nav_keys_active(void);
-/* whether any context has navigation keys: the home layout is then the list */
-bool nav_keys_lock_list(void);
 /* The name of a physical key (RF code) as the remote shows it in "Press ... to confirm" */
 const char *nav_key_label(uint16_t rf_code);
 /* the page the running activity opens on, RF_ACT_START_* (startPage in the remote map); the

@@ -173,7 +173,7 @@ const LEGACY_NAV_FIELDS = [
   'navKeysActive',
 ];
 
-/** Whether the slot's map has navigation keys (`navKeysActive`): the home layout is a list. */
+/** Whether the slot's map has navigation keys (`navKeysActive`). */
 export const navKeysActive = (config: RfRemoteConfig): boolean => config['navKeysActive'] === true;
 
 /** The settings in a stored file; a missing or unreadable one takes the Hub's default. */

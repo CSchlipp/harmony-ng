@@ -1214,7 +1214,6 @@ void *api_server_worker(void *arg) {
                                 legacy_rc = rf_nav_keys_apply_legacy(slot);
                             if (legacy_rc > 0) rf_config_version_bump();
                             int physical_nav = rf_remote_nav_mode(slot);
-                            if (physical_nav) layout = rf_layout_id("list");
                             cJSON *jfs = cJSON_GetObjectItem(root, "fontSize");
                             if (!jfs) jfs = cJSON_GetObjectItem(root, "font_size");
                             int font_size = RF_FONT_NORMAL;

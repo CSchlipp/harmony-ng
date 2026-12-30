@@ -880,11 +880,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                 apply_theme(rf_theme_name(f->payload[21]));
             g_physical_nav_enabled = (f->payload[23] == RF_NAV_KEYS_LEGACY);
             g_nav_keys_per_activity = (f->payload[23] == RF_NAV_KEYS_PER_ACTIVITY);
-            if (nav_keys_lock_list()) {
-                g_home_layout = HOME_LAYOUT_LIST;
-                g_selected_activity = 0;
-                home_select_running();
-            } else if (rf_layout_name(f->payload[22]) && f->payload[22] - 1 != g_home_layout) {
+            if (rf_layout_name(f->payload[22]) && f->payload[22] - 1 != g_home_layout) {
                 g_home_layout = f->payload[22] - 1; /* HOME_LAYOUT_* in rf_layout_name() order */
                 g_selected_activity = 0;
                 home_select_running();
