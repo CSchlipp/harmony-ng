@@ -637,8 +637,6 @@ describe('a map as the Hub answers it', () => {
       action: 'open_app',
       app: 'sonos',
     });
-    expect(
-      screenButtonFromForm({ ...form, app: '' }, appBtn, devices, 'Sleep'),
-    ).toBeNull();
+    expect(screenButtonFromForm({ ...form, app: '' }, appBtn, devices, 'Sleep')).toBeNull();
   });
 });
