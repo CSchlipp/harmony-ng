@@ -3006,6 +3006,9 @@ const es: Catalog = {
     uboot_ng_title: 'Este Hub no tiene recuperación por USB (U-Boot-NG)',
     uboot_ng_hint:
       'Sin ella, una actualización del sistema que falla solo se repara con un cable serie. Por eso las actualizaciones con un nuevo sistema Linux no se instalan en línea. Ejecuta una vez la aplicación de instalación en un ordenador: añade la recuperación por USB y conserva tus ajustes.',
+    uboot_ng_dev_hint:
+      'Sin ella, una actualización del sistema que falla solo se repara con un cable serie. Este Hub prueba builds de desarrollo, así que se instalan de todos modos. Ejecuta una vez la aplicación de instalación en un ordenador antes de la próxima actualización: añade la recuperación por USB y conserva tus ajustes.',
+    uboot_ng_installer: 'Obtener la aplicación de instalación',
     skipped_sign_in: 'Activa el inicio de sesión para instalar plugins',
     skipped_rolled_back: 'No funcionó la última vez',
     rebuild: 'Recompilar para este Hub',

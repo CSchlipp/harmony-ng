@@ -3050,6 +3050,9 @@ const fr: Catalog = {
     uboot_ng_title: 'Ce Hub n’a pas la récupération USB (U-Boot-NG)',
     uboot_ng_hint:
       'Sans elle, une mise à jour du système qui échoue ne se répare qu’avec un câble série. Les mises à jour avec un nouveau système Linux ne s’installent donc pas en ligne. Lancez une fois l’application d’installation sur un ordinateur : elle ajoute la récupération USB et garde vos réglages.',
+    uboot_ng_dev_hint:
+      'Sans elle, une mise à jour du système qui échoue ne se répare qu’avec un câble série. Ce Hub teste des builds de développement : ils s’installent donc quand même. Lancez une fois l’application d’installation sur un ordinateur avant la prochaine mise à jour : elle ajoute la récupération USB et garde vos réglages.',
+    uboot_ng_installer: 'Obtenir l’application d’installation',
     skipped_sign_in: 'Activez la connexion pour installer des plugins',
     skipped_rolled_back: 'N’a pas fonctionné la dernière fois',
     rebuild: 'Recompiler pour ce Hub',

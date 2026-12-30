@@ -3032,6 +3032,9 @@ const nl: Catalog = {
     uboot_ng_title: 'Deze Hub heeft geen USB-herstel (U-Boot-NG)',
     uboot_ng_hint:
       'Zonder USB-herstel is een mislukte systeemupdate alleen met een seriële kabel te repareren. Daarom installeren updates met een nieuw Linux-systeem niet online. Voer de installatie-app één keer uit op een computer: die voegt USB-herstel toe en behoudt je instellingen.',
+    uboot_ng_dev_hint:
+      'Zonder USB-herstel is een mislukte systeemupdate alleen met een seriële kabel te repareren. Deze Hub test ontwikkelbuilds, dus die installeren toch. Voer de installatie-app één keer uit op een computer vóór de volgende update: die voegt USB-herstel toe en behoudt je instellingen.',
+    uboot_ng_installer: 'Installatie-app ophalen',
     skipped_sign_in: 'Zet aanmelden aan om plugins te installeren',
     skipped_rolled_back: 'Werkte de vorige keer niet',
     rebuild: 'Opnieuw bouwen voor deze Hub',

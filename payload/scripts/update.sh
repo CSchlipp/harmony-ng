@@ -1529,12 +1529,13 @@ do_check() {
     rm -f /data/harmony/update_available.flag 2>/dev/null || true
   fi
 
-  # A new Linux system installs online only on a Hub with U-Boot-NG (kernel6_fetch refuses it):
-  # said here already. Only when nothing else keeps the release from an online install, so that
+  # A new Linux system installs online only on a Hub with U-Boot-NG (kernel6_fetch refuses it, but
+  # not on a Hub that tests development builds): said here already. Only when nothing else keeps the release from an online install, so that
   # needs_uboot_ng=1 is the one reason of ota_installable=0. (kernel_retry: the installed version is
   # offered again, http_api_ota.c)
   NEEDS_UBOOT_NG=0
-  if [ $INSTALLABLE -eq 1 ] && { [ $HAS_UPDATE -eq 1 ] || [ -e /data/harmony/kernel_retry ]; } && check_uboot_ng; then
+  if [ $INSTALLABLE -eq 1 ] && { [ $HAS_UPDATE -eq 1 ] || [ -e /data/harmony/kernel_retry ]; } && \
+     ! tests_dev_builds && check_uboot_ng; then
     NEEDS_UBOOT_NG=1
     INSTALLABLE=0
   fi
@@ -1766,6 +1767,13 @@ kernel6_needs_uboot_ng() {
   ! has_uboot_ng && [ ! -e /tmp/harmony_kernel_incomplete ] && ! kernel6_in_flash
 }
 
+# tests_dev_builds: 0 on a Hub that follows a development channel, or still runs a development build
+# (its way back to a release). Its owner chose untested builds: without U-Boot-NG such a Hub gets a
+# warning, and the update goes on. LOCAL_VER: the installed version
+tests_dev_builds() {
+  [ "$DEV_CHANNEL" = 1 ] || [ "$(version_fields "$LOCAL_VER")" -ge 4 ]
+}
+
 # check_uboot_ng: the same for the release do_check found, whose manifest it fetches. When that
 # cannot be read, what the last check of this source found for this version stays.
 check_uboot_ng() {
@@ -1880,7 +1888,9 @@ kernel6_fetch() {
       return 1
     fi
   fi
-  if kernel6_needs_uboot_ng; then
+  if kernel6_needs_uboot_ng && tests_dev_builds; then
+    echo "[!] This Hub has no U-Boot-NG (USB recovery): if writing the new Linux 6.18 system goes wrong, only a serial cable repairs it. Run the installer app once to add U-Boot-NG. The update goes on."
+  elif kernel6_needs_uboot_ng; then
     echo "[-] v${NEW_VER} brings a new Linux 6.18 system, which installs online only on a Hub with U-Boot-NG (USB recovery). Run the installer app of this release once, or python tools/install_kernel6.py <hub-ip> --uboot-ng. Nothing was changed."
     return 1
   fi

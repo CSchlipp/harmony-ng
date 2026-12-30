@@ -3057,6 +3057,9 @@ const de: Catalog = {
     uboot_ng_title: 'Dieser Hub hat keine USB-Wiederherstellung (U-Boot-NG)',
     uboot_ng_hint:
       'Ohne sie lässt sich ein fehlgeschlagenes Systemupdate nur mit einem seriellen Kabel reparieren. Deshalb werden Updates mit einem neuen Linux-System nicht online installiert. Führen Sie die Installer-App einmal auf einem Computer aus: Sie fügt die USB-Wiederherstellung hinzu und behält Ihre Einstellungen.',
+    uboot_ng_dev_hint:
+      'Ohne sie lässt sich ein fehlgeschlagenes Systemupdate nur mit einem seriellen Kabel reparieren. Dieser Hub testet Entwicklungs-Builds, deshalb werden sie trotzdem installiert. Führen Sie die Installer-App vor dem nächsten Update einmal auf einem Computer aus: Sie fügt die USB-Wiederherstellung hinzu und behält Ihre Einstellungen.',
+    uboot_ng_installer: 'Installer-App holen',
     skipped_sign_in: 'Anmeldung einschalten, um Plugins zu installieren',
     skipped_rolled_back: 'Hat beim letzten Mal nicht funktioniert',
     rebuild: 'Für diesen Hub neu bauen',

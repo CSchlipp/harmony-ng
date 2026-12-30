@@ -145,6 +145,21 @@ export function waitsForUbootNg(offer: UpdateOffer): boolean {
   return offer.kind !== 'nextMajor' && offer.needsUbootNg === true;
 }
 
+/**
+ * The Hub follows a development channel or runs a development build. Without U-Boot-NG, updates with
+ * a new Linux system install there all the same, with a warning (update.sh tests_dev_builds).
+ */
+export function testsDevBuilds(status: HubUpdateStatus | null): boolean {
+  return (
+    isDevVersion(status?.current_version) || ['nightly', 'dev'].includes(channelChoice(status))
+  );
+}
+
+/** The release a version is, or a development build is based on: its page has the installer app. */
+export function baseReleaseUrl(version: string | undefined): string | null {
+  return releasePageUrl(plainVersion(version).split('.').slice(0, 3).join('.'));
+}
+
 /** An offer the user may hide until a newer version comes; a repair is never hidden. */
 export function isDismissible(offer: UpdateOffer): boolean {
   return offer.kind !== 'repair';

@@ -405,7 +405,7 @@ The line must start with `ssh-ed25519 ` and the whole key, or with one options f
 
 Harmony-NG 4 runs on its own Linux 6.18 system (kernel, root file system, one data partition) instead of the stock 2.6.31 firmware. Only the install tool switches a Hub to it; an online update never does (it only updates a Hub that already runs it).
 
-An online update with a new Linux 6.18 system needs U-Boot-NG (USB recovery) on the Hub: without it, a Hub whose kernel write was cut can be repaired with a serial console only. On a Hub without U-Boot-NG, `update.sh` refuses the whole update and changes nothing; a release with the system image the Hub already runs still installs online. Run the installer app once, or `python tools/install_kernel6.py <YOUR_HUB_IP> --uboot-ng`. The Updates screen says when the Hub has no U-Boot-NG. The tools on a PC are never refused.
+An online update with a new Linux 6.18 system needs U-Boot-NG (USB recovery) on the Hub: without it, a Hub whose kernel write was cut can be repaired with a serial console only. On a Hub without U-Boot-NG, `update.sh` refuses the whole update and changes nothing; a release with the system image the Hub already runs still installs online. Run the installer app once, or `python tools/install_kernel6.py <YOUR_HUB_IP> --uboot-ng`. A Hub that follows a development channel, or runs a development build, is only warned: the update goes on, and a failed kernel write there needs a serial console. The Updates screen says when the Hub has no U-Boot-NG. The tools on a PC are never refused.
 
 ```bash
 # Cross-platform (Windows, Linux, macOS), from the repository root or the release bundle:

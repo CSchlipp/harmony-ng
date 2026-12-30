@@ -77,7 +77,8 @@ class UpdateCheck(unittest.TestCase):
         head = text[text.index('OTA_STABLE="'):text.index("TIMESTAMP=")]
         names = ("get_local_version", "is_version_newer", "version_fields", "offer_rule", "source_version",
                  "pick_official_branch", "write_if_changed", "kpkg_manifest_sha", "flash_holds", "kernel6_in_flash",
-                 "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "check_uboot_ng", "do_check")
+                 "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
+                 "check_uboot_ng", "do_check")
         if real_fetch:
             names = ("fetch_usable", "download_retry") + names
         funcs = "".join(function_text(text, n) for n in names)
@@ -171,6 +172,10 @@ fetch_signed_manifest() {{ [ -f "{r}/manifest.json" ] && cp "{r}/manifest.json" 
         self.assertEqual(answer(), (True, True, False), "the image it runs")
         manifest(b"N" * 700)
         self.assertEqual(answer(), (True, False, True), "another image")
+        (r / "data/harmony/VERSION").write_text("4.1.3.57\n")
+        self.assertEqual(answer(), (True, True, False), "back from a development build: not held back")
+        (r / "data/harmony/VERSION").write_text("4.1.3\n")
+        self.assertEqual(answer(), (True, False, True), "a release again")
         (r / "manifest.json").unlink()
         self.assertEqual(answer(), (True, False, True), "not read: as before")
         (self.serve[STABLE] / "v2/release.json").unlink()

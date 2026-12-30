@@ -957,6 +957,8 @@ Returns running version, commit hash, build date, architecture, and whether an u
   is repaired after a failed kernel write with a serial cable only, so `update.sh apply` refuses the
   whole update there, with nothing changed. The installer app (or `tools/install_kernel6.py
   --uboot-ng`) installs U-Boot-NG; the release then installs online, also before the next check.
+  A Hub on a development channel (2.4), or with a development build installed, is not held back:
+  `needs_uboot_ng` is `false` there, and `update.sh apply` warns and goes on.
   `uboot_ng` says whether the Hub has U-Boot-NG, `null` on a system it does not go on.
   `release_url` is the release's page on GitHub, for the notice; it is always built from
   the version (`release.json` is not signed, and counts only when its `version` is the one found).

@@ -16,7 +16,7 @@
   import { getHub, type HubStore } from '../../../lib/services/hub.svelte';
   import type { HubHttpClient } from '../../../lib/services/http';
   import { newerThanHub, otaView } from '../../../lib/services/rf-status';
-  import { isValidToken } from '../../../lib/services/update';
+  import { baseReleaseUrl, isValidToken, testsDevBuilds } from '../../../lib/services/update';
   import { appHubUpdate, type HubUpdate } from '../../update/hub-update.svelte';
   import { rolledBackLostSettings, rolledBackMessage, rolledBackReason } from '../../update/offer';
   import type { RemoteItem, UpdateItem } from '../../update/updates-plan';
@@ -52,6 +52,8 @@
     remote: remoteIcon.regular,
     plugin: phosphorPaths(pluginIcon),
   };
+
+  const installerUrl = $derived(baseReleaseUrl(update.status?.current_version));
 
   let token = $state('');
   let sourcePending = $state(false);
@@ -181,7 +183,16 @@
     {#if update.status?.uboot_ng === false}
       <section class="hero warned" aria-labelledby="updates-uboot-ng">
         <h2 id="updates-uboot-ng">{t('updates.uboot_ng_title')}</h2>
-        <p>{t('updates.uboot_ng_hint')}</p>
+        <p>
+          {t(testsDevBuilds(update.status) ? 'updates.uboot_ng_dev_hint' : 'updates.uboot_ng_hint')}
+        </p>
+        {#if installerUrl}
+          <p>
+            <a href={installerUrl} target="_blank" rel="noopener noreferrer">
+              {t('updates.uboot_ng_installer')}
+            </a>
+          </p>
+        {/if}
       </section>
     {/if}
 

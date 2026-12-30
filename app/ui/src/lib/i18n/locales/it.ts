@@ -3010,6 +3010,9 @@ const it: Catalog = {
     uboot_ng_title: 'Questo Hub non ha il ripristino via USB (U-Boot-NG)',
     uboot_ng_hint:
       'Senza, un aggiornamento di sistema non riuscito si ripara solo con un cavo seriale. Per questo gli aggiornamenti con un nuovo sistema Linux non si installano online. Esegui una volta l’app di installazione su un computer: aggiunge il ripristino via USB e mantiene le impostazioni.',
+    uboot_ng_dev_hint:
+      'Senza, un aggiornamento di sistema non riuscito si ripara solo con un cavo seriale. Questo Hub prova le build di sviluppo, quindi si installano comunque. Esegui una volta l’app di installazione su un computer prima del prossimo aggiornamento: aggiunge il ripristino via USB e mantiene le impostazioni.',
+    uboot_ng_installer: 'Scarica l’app di installazione',
     skipped_sign_in: 'Attiva l’accesso per installare i plugin',
     skipped_rolled_back: 'L’ultima volta non ha funzionato',
     rebuild: 'Ricompila per questo Hub',

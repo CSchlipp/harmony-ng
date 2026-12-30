@@ -2992,6 +2992,9 @@ const nb: Catalog = {
     uboot_ng_title: 'Denne Huben har ikke USB-gjenoppretting (U-Boot-NG)',
     uboot_ng_hint:
       'Uten den kan en mislykket systemoppdatering bare repareres med en seriekabel. Derfor installeres ikke oppdateringer med et nytt Linux-system på nett. Kjør installasjonsappen én gang på en datamaskin: den legger til USB-gjenoppretting og beholder innstillingene dine.',
+    uboot_ng_dev_hint:
+      'Uten den kan en mislykket systemoppdatering bare repareres med en seriekabel. Denne Huben tester utviklingsversjoner, så de installeres likevel. Kjør installasjonsappen én gang på en datamaskin før neste oppdatering: den legger til USB-gjenoppretting og beholder innstillingene dine.',
+    uboot_ng_installer: 'Hent installasjonsappen',
     skipped_sign_in: 'Slå på innlogging for å installere programtillegg',
     skipped_rolled_back: 'Fungerte ikke forrige gang',
     rebuild: 'Bygg på nytt for denne huben',

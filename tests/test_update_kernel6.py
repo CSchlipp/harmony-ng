@@ -40,7 +40,8 @@ SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
 # /proc/mtd up to its first partition, of a Hub with U-Boot-NG: without it an update writes no system
 # image (kernel6_needs_uboot_ng)
 NG_MTD = 'dev:    size   erasesize  name\nmtd0: 00050000 00010000 "u-boot-ng"\n'
-GATE = ("kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng")
+GATE = ("kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
+        "version_fields")
 
 
 def function_text(name: str) -> str:
@@ -128,6 +129,8 @@ KPKG_INDEX='{r}/usr/lib/kernel6/kpkg.index'
 KPKG_WANTED_FILE='{r}/cache/kernel6/kpkg-wanted'
 KPKG_BUILD=$(tr -d '\r\n ' 2>/dev/null < '{r}/usr/lib/kernel6/kpkg.build')
 NEW_VER=9.9.9
+LOCAL_VER=${{LOCAL_VER:-9.9.8}}
+DEV_CHANNEL=${{DEV_CHANNEL:-0}}
 REPO=http://pkg.invalid
 TIMESTAMP=1
 HUB_UTIL='{r}/stub/hub_util'
@@ -277,6 +280,16 @@ echo "rc=$?"
     def test_a_new_system_needs_uboot_ng(self):
         self.without_uboot_ng()
         self.assert_refused(self.run_it())
+
+    def test_a_hub_that_tests_development_builds_is_only_warned(self):
+        """On a development channel, and on the way back from a development build to a release"""
+        self.without_uboot_ng()
+        for env in ({"DEV_CHANNEL": "1"}, {"LOCAL_VER": "9.9.8.57"}):
+            with self.subTest(env=env):
+                out = self.run_it(**env)
+                self.assertIn("[!] This Hub has no U-Boot-NG", out)
+                self.assertIn("rc=0", out)
+        self.assertEqual(len(self.calls()), 2)
 
     def test_the_old_flash_layout_is_refused_too(self):
         """It has no U-Boot-NG: also its programs alone do not go past the system they belong to"""

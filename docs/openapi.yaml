@@ -6390,7 +6390,7 @@ paths:
                     description: The Hub has U-Boot-NG (USB recovery); null on a system it does not go on
                   needs_uboot_ng:
                     type: boolean
-                    description: remote_version brings a new Linux 6.18 system, which installs online only on a Hub with U-Boot-NG
+                    description: remote_version brings a new Linux 6.18 system, which installs online only on a Hub with U-Boot-NG; false on a Hub that follows or runs development builds, which is only warned
                   release_url:
                     type: string
                     description: The release page of remote_version on GitHub (built from the version)
