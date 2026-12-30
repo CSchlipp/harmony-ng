@@ -253,7 +253,7 @@ paths:
             description: First frame after the upgrade and the reply to get_snapshot
             example:
               type: snapshot
-              hub: {hub_id: "20140101120000-000001", hub_name: Living Room Hub, version: 2.2.0, api_version: 2, capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls], ir_outputs: 3, auth_enabled: false, uptime_sec: 34821, boot_time: 1762352379, legacy_enabled: false, mdns_enabled: false, ir_capture: false, updating: false, update_state: idle, update_available: false, remote_version: v2.2.0, last_check: 1762380000}
+              hub: {hub_id: "20140101120000-000001", hub_name: Living Room Hub, version: 2.2.0, api_version: 2, capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls, plugin_light_color], ir_outputs: 3, auth_enabled: false, uptime_sec: 34821, boot_time: 1762352379, legacy_enabled: false, mdns_enabled: false, ir_capture: false, updating: false, update_state: idle, update_available: false, remote_version: v2.2.0, last_check: 1762380000}
               activity_state: {type: activity_state, activity: "-1", state: 0, stateName: idle, busy: false, sending: false, queued: null, seq: 3, ts: 1762387100}
               bt_status: null
               rf_status: null
@@ -294,7 +294,7 @@ paths:
                 version: 2.2.0
                 commit: abc1234
                 api_version: 2
-                capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls]
+                capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls, plugin_light_color]
                 legacy_enabled: false
                 mdns_enabled: true
                 ir_capture: false
@@ -3520,7 +3520,7 @@ paths:
                     - type: integer
                     - type: number
                     - type: string
-                  description: Numeric argument of a plugin command (a slider, a level), sent as the datagram's value; an integer, or a string holding one. A command with a range refuses a value outside it with 400. For a plugin's slider (kind, capability plugin_controls) a number in its own unit, 21.5 for 21.5 °C, moved to the nearest step; for a plugin's select one of its options (a string), sent as the datagram's option; without a value, or with one the manifest does not allow, 400. For a HomeAssistant command (API.md 12.4) a number from 0 to 1 for a slider, one of the options (a string) for a select, ignored for a button or switch.
+                  description: Numeric argument of a plugin command (a slider, a level), sent as the datagram's value; an integer, or a string holding one. A command with a range refuses a value outside it with 400. For a plugin's slider (kind, capability plugin_controls) a number in its own unit, 21.5 for 21.5 °C, moved to the nearest step (whole kelvin for a light's white, whole degrees for its colour); for a plugin's select one of its options (a string), sent as the datagram's option; without a value, or with one the manifest does not allow, 400. For a HomeAssistant command (API.md 12.4) a number from 0 to 1 for a slider, one of the options (a string) for a select, ignored for a button or switch.
                 by:
                   type: number
                   minimum: -65535
@@ -7612,6 +7612,64 @@ paths:
           description: Plugin not installed
         '409':
           description: A start, stop, restart or install of this plugin is already running
+  /api/plugins/{id}/setup-page:
+    get:
+      tags:
+        - Plugins
+      summary: The setup page a plugin brings with it
+      description: Admin only, or with a ticket. The HTML file its manifest names in setup.page, with a Content-Security-Policy that sandboxes it (docs/PLUGINS.md, Setup Pages).
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: ticket, in: query, required: false, schema: {type: string}, description: "From the POST: lets one request in without a sign-in, within 30 seconds"}
+      responses:
+        '200': {description: "The page (text/html), compressed for a client that accepts gzip"}
+        '400': {description: Invalid plugin id}
+        '403': {description: The file is outside the plugin's folder}
+        '404': {description: "No such plugin, or it brings no setup page"}
+        '406': {description: "The page is only there compressed, and the client does not accept gzip"}
+    post:
+      tags:
+        - Plugins
+      summary: An address of the setup page for a frame
+      description: Admin only. The address works once, within 30 seconds, without a sign-in (docs/PLUGINS.md, Setup Pages).
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The address, on this Hub
+          content:
+            application/json:
+              example: {ok: true, url: "/api/plugins/demo/setup-page?ticket=0123456789abcdef0123456789abcdef"}
+        '400': {description: Invalid plugin id}
+        '403': {description: The file is outside the plugin's folder}
+        '404': {description: "No such plugin, or it brings no setup page"}
+        '406': {description: "The page is only there compressed, and the client does not accept gzip"}
+  /api/plugins/{id}/setup:
+    post:
+      tags:
+        - Plugins
+      summary: Send a setup action to a running plugin and wait for its answer
+      description: Admin only. Two calls wait at a time, over all plugins (docs/PLUGINS.md, Setup Pages).
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, maxLength: 63}
+                params: {type: object, description: Passed to the plugin as it is}
+                timeout_ms: {type: integer, minimum: 500, maximum: 15000, default: 10000}
+            example: {action: scan}
+      responses:
+        '200': {description: "The plugin's answer: ok, and its data when it gave some"}
+        '400': {description: "Invalid request, the plugin does not run or takes no setup commands, or it answered ok false (with its reason)"}
+        '409': {description: Two other setup calls are waiting (try again)}
+        '413': {description: The request is larger than a plugin reads (8192 bytes)}
+        '504': {description: No answer in time}
 
 components:
   securitySchemes:

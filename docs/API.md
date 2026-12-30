@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "global_sequences", "open_app_key", "plugin_controls"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -168,7 +168,8 @@ use it to decide whether an install or update fits.
     `open_app_key` (a key bound to `open_app` opens an app on its remote, 7.6),
     `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
     `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
-    `docs/PLUGINS.md`), `backup_secrets` (exports leave the
+    `docs/PLUGINS.md`), `plugin_light_color` (a plugin's slider may be a light's white or colour: `stateField`
+    `color_temp` or `hue`, `docs/PLUGINS.md`), `backup_secrets` (exports leave the
     passwords and keys out unless `?secrets=1` asks for them, and an import keeps the Hub's, 9.1 and 9.2),
     `fsm` (the steps of a sequence take `complete`, `verify` and `on_fail`, 4.6, and a command `class`, 3.5;
     the device state leaves steps out, 4.6b;
@@ -1077,9 +1078,10 @@ Returns running version, commit hash, build date, architecture, and whether an u
   **Going back by itself** (`/data/harmony/update_trial.sh`): an installed update is on trial until
   `hub_daemon` answers `/health`, `hub_rf` answers on its local port and `hub_btstack` runs, all for
   2 minutes without a restart. `hub_rf` and `hub_btstack` count only when they worked before the
-  update and are not turned off. If that has not happened 10 minutes after the services started, or
-  at the start after three starts without it, the Hub puts the previous programs, scripts and
-  settings back and starts them. So it does at a start that cannot put every new file in place
+  update and are not turned off. `hub_btstack` worked when it ran for a minute without a restart:
+  the update waits for that when it started less than a minute before. If the new version has not
+  worked for its 2 minutes when 10 minutes have passed since the services started, or at the start
+  after three starts without it, the Hub puts the previous programs, scripts and settings back and starts them. So it does at a start that cannot put every new file in place
   (2.3). Changes made to the settings during the trial are lost then: a
   setting that was added goes, an access token or account that was removed and a password that was
   changed are valid as before, and a Bluetooth host or remote paired meanwhile has to be paired
@@ -1628,9 +1630,8 @@ it). The command fields are saved with `POST /api/command-save` (3.5) or a `comm
   holds. A hold counts only once the transmitter has been quiet for at least the length of one
   step since the last frame; a hold that comes sooner (while a frame is on air, or just after
   it) is dropped, not kept for later, and still keeps the key held. So every step follows at
-  least a step's length of silence, whatever the remote's beat: a touch remote's holds every
-  300 ms step at each hold for a step of up to 150 ms; the 140 ms holds of a Companion or BLE
-  remote step at every other hold for a step of 70 to 140 ms, and the web UI's 180 ms holds for
+  least a step's length of silence, whatever the remote's beat: the 140 ms holds of a touch,
+  Companion or BLE remote step at every other hold for a step of 70 to 140 ms, and the web UI's 180 ms holds for
   one of 90 to 180 ms (most codes' frames are 100 to 140 ms). A receiver that takes a
   frame after a gap as a new press (an AV receiver's volume) then moves one step per step sent
   instead of running its own fast auto-repeat. A code with a toggle bit (RC5 "Toggle", Microsoft,
@@ -2040,6 +2041,12 @@ TLS (BearSSL, TLS 1.0 to 1.2) checks the certificate by `netTlsVerify`:
 A clock that is not set yet (before the build date) is taken as the build date for the
 certificate dates.
 
+`hub_fetch` keeps TLS sessions and the parsed CA bundle for its next run in `/tmp/hub_tls` (RAM,
+root only; a restart of the Hub clears it). A device that supports resumption by session ID then
+answers without a new key exchange or certificate, so a changed or expired certificate can go
+unnoticed for up to one hour after the last full check. A session is only used for the same host,
+port, `netTlsVerify`, pinned key and CA bundle.
+
 #### `POST /api/device-net-test`
 Runs a command of an HTTP or TCP device now and waits for it (up to about 4 times
 `netTimeoutMs`). Without `command`: the connection and TLS handshake only.
@@ -2296,6 +2303,10 @@ them then also gets the events of the other one (`docs/PLUGINS.md`, "Events from
 - **A link only informs.** The Hub never switches a device, plans a step or changes a state because
   of a link. What is switched together is the job of an activity (section 4). A client that offers the
   setting says so.
+- **The volume on the remote's screen** follows a link: when the volume keys go to a device whose state
+  nothing reports, such as an infrared TV that passes the volume on, a remote with a screen shows the
+  volume of the linked device in the same activity, such as the soundbar (13.4). An infrared receiver
+  that is linked to a TV that reports its own volume shows the TV's.
 - **It is not a Combined device** (3.10): that is one device with several transports. Linked devices
   stay separate, each with its own commands, state and place in activities. A device of any kind can
   be linked, with or without a plugin.
@@ -3722,7 +3733,8 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   *Capability `plugin_controls`* (docs/PLUGINS.md, "Sliders and selects"; #1246): a plugin
   command whose manifest entry has a `kind` takes `"value"` as a Home Assistant one does (12.4), a
   number for a `slider` and one of the `options` as text for a `select`. Two things differ: the number
-  is in the slider's own unit (`21.5`, not 0 to 1), and the plugin gets the text of a select as the
+  is in the slider's own unit (`21.5`, not 0 to 1; kelvin for a light's white and degrees for its
+  colour, capability `plugin_light_color`), and the plugin gets the text of a select as the
   datagram's `option`. The Hub moves the number to the nearest step, for a percentage to a whole number.
   Outside the `range`, or not one of the `options`: `400` "value out of range"; without `value`: `400`
   "value required". Such a command can be used by keys, screen buttons and activity steps. Its `range`
@@ -3796,7 +3808,7 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   `hold` arrives, as a stock Hub does at `min_repeat` 0: a release, or no `hold` within 600 ms
   of the press (900 ms for a code without a repeat sequence), ends it with the frame alone. A code without a repeat sequence then goes out
   once per `hold`, not back to back, as a stock Hub sends it once more for each heartbeat of the
-  remote (a hard key of the remote: every 300 ms). Such a key waits 900 ms for each `hold`, the
+  remote (a touch remote: after 300 ms, then every 140 ms). Such a key waits 900 ms for each `hold`, the
   first one too, not 600 ms, so one lost `hold` costs one frame and does not end the key. So a client that holds such a key must send `hold`
   (above): a `press` and a late `release` alone send the frame once, as on a stock Hub, where the
   remote's heartbeat starts the repeats (the web UI's repeating buttons send `hold` every
@@ -7087,7 +7099,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "global_sequences", "open_app_key", "plugin_controls"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},
@@ -8522,10 +8534,10 @@ A reporter sends the state of every device it reports in one object:
 | `volume`, `muted`, `playing`, `app` | 0 to 1, bool, `playing` / `paused` / `idle`, string up to 32 bytes; each may be null or left out |
 | `title`, `artist`, `album` | string up to 127 bytes each (capability `device_state_media`), UTF-8 text without control characters; each may be null or left out |
 | `elapsed`, `duration` | integer seconds from 0 to 2147483647 (capability `device_state_media`); each may be null or left out. `elapsed` is stored with the Hub's wall-clock timestamp `elapsedAt` (ms, output only, null when `elapsed` is null or the Hub clock is unset) so clients extrapolate `elapsed + (now - elapsedAt) / 1000` while `playing` is `playing`. A report whose only change is smooth `elapsed` progression updates the stored value without sending a `device_state` event or republishing retained MQTT; a jump of more than 2 s from the extrapolated position (or a `playing` / track / presence change) sends an event. `duration` may be null for live streams or radio, and `elapsed` is not restricted against `duration` |
-| `volumeText`, `soundMode`, `signal` | the device's own words for its volume, up to 11 bytes (`"45.5"`, `"-34 dB"`), its sound mode, up to 23 bytes (`"A.F.D. Multi"`, `"Stereo"`), and the signal it receives, up to 23 bytes (`"Dolby D+ 5.1"`) (capability `device_state_audio`); each may be null or left out. A value that is not a string, too long or not UTF-8 text without control characters is stored as null; the rest of the entry is applied. A remote with a screen shows them, with `volume`, `muted` and `input`, for the device its volume keys reach in the running activity |
+| `volumeText`, `soundMode`, `signal` | the device's own words for its volume, up to 11 bytes (`"45.5"`, `"-34 dB"`), its sound mode, up to 23 bytes (`"A.F.D. Multi"`, `"Stereo"`), and the signal it receives, up to 23 bytes (`"Dolby D+ 5.1"`) (capability `device_state_audio`); each may be null or left out. A value that is not a string, too long or not UTF-8 text without control characters is stored as null; the rest of the entry is applied. A remote with a screen shows them, with `volume`, `muted` and `input`, for the device its volume keys reach in the running activity. When nothing reports that device's state (no `stateSource` `ha` or `plugin`), it shows the only device of the activity that is linked to it (3.12) and reports a volume. A linked device that reported one since the Hub's radio program started counts while it is off too; with several of them nothing is shown |
 | `shuffle`, `repeat`, `cover`, `coverHash`, `controls` | Now Playing v2 fields (capability `now_playing`, gated behind `HARMONY_NOW_PLAYING_V2=0` until PR 3 per `docs/NOW_PLAYING_DESIGN.md` section 2): `shuffle` (bool or null), `repeat` (`"off"`, `"one"`, `"all"` or null), `cover` (input only, `http://` or `https://` URL up to 512 bytes without control characters; never emitted or logged — invalid values drop only `cover` and report the device in `covers_dropped`), `coverHash` (output only, 16 lowercase hex chars or null, cleared whenever `cover` changes), and `controls` (array of up to 13 standard control names; unknown or duplicate names are ignored) |
 | `level` | 0 to 1 (brightness, position or speed; a cover's position: 0 closed, 1 fully open; a thermostat's target within the `range` of its `slider`, 12.2, also while it is off); may be null or left out |
-| `color_temp`, `hue` | 0 to 1 each (capability `ha_light_color`), a light's white (0 the warmest, 1 the coldest) and colour (0 to 1 for 0 to 360 degrees); each may be null or left out. A light shows one of them: the reporter fills in the one its `color_mode` names and sends null for the other, since Home Assistant can give an `hs_color` for a light in white too. A light with only colours names no white: there a colour close to a white Home Assistant mixes is sent as that `color_temp`. A colour without saturation has no `hue`: null |
+| `color_temp`, `hue` | 0 to 1 each (capability `ha_light_color`), a light's white (0 the warmest, 1 the coldest) and colour (0 to 1 for 0 to 360 degrees); each may be null or left out. A light shows one of them: the reporter fills in the one its `color_mode` names and sends null for the other, since Home Assistant can give an `hs_color` for a light in white too. A light with only colours names no white: there a colour close to a white Home Assistant mixes is sent as that `color_temp`. A plugin reports them for its sliders with these `stateField`s (capability `plugin_light_color`, `docs/PLUGINS.md`), `color_temp` over the `range` of the slider. A colour without saturation has no `hue`: null |
 | `mode`, `fan_mode` | string of 1 to 31 bytes each (capability `ha_climate`), a thermostat's mode and fan speed: one of the `options` of its `select` with that `stateField` (12.2); each may be null or left out. A thermostat whose mode is off reports `power` `off`; one with any other mode reports `on` |
 | `temperature` | a number from -999 to 9999 (capability `ha_climate`), the temperature a thermostat measures, in the `unit` of its target; may be null or left out |
 | `assumed` | bool, optional, `false` when left out (capability `plugin_controls`), for a plugin reporter only, ignored from `ha`: `true` says that the values of this entry are what the reporter last sent and that the device never confirmed them (rule 2) |
@@ -8945,7 +8957,7 @@ texts of a Bluetooth `NACK` with its reason word (`no_host`, `link_closed`, `que
 ### 14.4 Taps, presses, releases and held keys
 
 - A `tap` gives one event. A `press` gives one event, and its `release` one more.
-- A held key gives no event while it is held: not for the remote's holds (one every 300 ms;
+- A held key gives no event while it is held: not for the remote's holds (every 140 ms after the first;
   the web UI's repeating buttons send one every 180 ms, 5.1), not for the frames the infrared
   repeat player sends (about 9 per second for an NEC code, 5.1), not for the hold ticks of a
   timed hold (one every 300 ms, `HW_HOLD_BEAT_MS`), not for the ticks a held `HomeAssistant`
