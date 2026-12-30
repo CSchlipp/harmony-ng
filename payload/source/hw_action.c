@@ -115,7 +115,7 @@ static void key_trace_started(key_trace_t *t, int transport, uint64_t start_ms) 
  * quiet for at least the length of one step since the last frame; holds that come sooner (while
  * a frame is on air, or just after it) are dropped, not kept for later, but still keep the key
  * alive. So the silence before every step is at least a step long, whatever the remote's beat (a
- * touch remote's 300 ms, a Companion or BLE remote's 140 ms, the web UI's 180 ms): a receiver
+ * touch, Companion or BLE remote's 140 ms, the web UI's 180 ms): a receiver
  * that counts a frame after a gap as a new press of the key (an AV receiver's volume) moves one
  * step per hold instead of running its own fast auto-repeat. A code with a toggle bit (RC5,
  * Microsoft, Thomson) flips it at every step, as at every press: each step takes the device's
