@@ -162,8 +162,8 @@
   const remoteDeviceIcons = $derived(!(remote?.active === true && remote.device_icons !== true));
   /** The keys the page shows now, to match the Hub's key names to. */
   const shownKeys = $derived(
-    shownPictures(model, headless, at, gesturesMissing, touchKeysAvailable).drawings.flatMap((pad) =>
-      pad.keys.map((key) => key.id),
+    shownPictures(model, headless, at, gesturesMissing, touchKeysAvailable).drawings.flatMap(
+      (pad) => pad.keys.map((key) => key.id),
     ),
   );
   /**
@@ -497,11 +497,9 @@
     apps={opensApps ? apps : null}
     opensPages={opensPages && !screenless}
     noLongPress={editing.key === 'Star'}
-    isNavKey={
-      !editing.item &&
+    isNavKey={!editing.item &&
       touchOff &&
-      navRoleOf(map, scope === 'activity' ? activityId : OFF_ID, editing.key) !== null
-    }
+      navRoleOf(map, scope === 'activity' ? activityId : OFF_ID, editing.key) !== null}
     fixedDevice={scope === 'device' ? deviceId : null}
     anyDevice={HOME_KEYS.has(editing.key)}
     inherited={inherited?.binding ?? null}

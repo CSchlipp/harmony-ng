@@ -95,9 +95,7 @@
   }: Props = $props();
 
   const touch = $derived(model === 'touch' && !headless);
-  const shown = $derived(
-    shownPictures(model, headless, at, gesturesMissing, touchKeysAvailable),
-  );
+  const shown = $derived(shownPictures(model, headless, at, gesturesMissing, touchKeysAvailable));
 
   const startApps = $derived([
     { value: '', label: t('remote_map.start_app_none') },
