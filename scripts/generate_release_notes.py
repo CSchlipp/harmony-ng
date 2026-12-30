@@ -3,6 +3,7 @@
 generate_release_notes.py - Automatically generate release notes from git commits since previous release.
 """
 
+import json
 import os
 import re
 import sys
@@ -14,6 +15,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import app_size  # noqa: E402
 from package_installer import TARGETS  # noqa: E402
+
+# In the title of a test build's GitHub release (release.yml)
+TEST_BUILD_TITLE = "TEST BUILD"
 
 
 def run_git(args, cwd=REPO_ROOT):
@@ -43,6 +47,20 @@ def get_tags():
     return [t.strip() for t in out.splitlines() if t.strip()]
 
 
+def test_build_tags(repo_slug):
+    """Tags of the test builds (testers_only in release.yml, which puts this text in their title):
+    they are no release, so the next release's notes do not start at one."""
+    try:
+        out = subprocess.check_output(
+            ["gh", "release", "list", "--repo", repo_slug, "--limit", "1000", "--json", "tagName,name"],
+            text=True, encoding="utf-8")
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"::warning::the releases could not be read ({e}): the notes may start at a test build's tag. "
+              "Name the release before if so.", file=sys.stderr)
+        return set()
+    return {r["tagName"] for r in json.loads(out) if TEST_BUILD_TITLE in r["name"]}
+
+
 def parse_semver(tag_str):
     m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)", tag_str)
     if m:
@@ -50,14 +68,14 @@ def parse_semver(tag_str):
     return None
 
 
-def find_previous_tag(target_version, all_tags):
+def find_previous_tag(target_version, all_tags, skip=()):
     target_tuple = parse_semver(target_version)
     if not target_tuple:
         return None
     valid_tags = []
     for tag in all_tags:
         ver_tuple = parse_semver(tag)
-        if ver_tuple and ver_tuple < target_tuple:
+        if ver_tuple and ver_tuple < target_tuple and tag not in skip:
             valid_tags.append((ver_tuple, tag))
     if not valid_tags:
         return None
@@ -316,7 +334,7 @@ def main():
 
     prev_tag = args.prev_tag
     if not prev_tag:
-        prev_tag = find_previous_tag(version, all_tags)
+        prev_tag = find_previous_tag(version, all_tags, test_build_tags(repo_slug))
 
     target_tag = "v" + version.lstrip("v")
     # If the tag exists locally, diff against target_tag; otherwise diff against HEAD

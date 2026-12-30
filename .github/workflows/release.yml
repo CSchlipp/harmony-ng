@@ -698,6 +698,8 @@ jobs:
           cat sha256sums.txt
           ls -lh
       - name: Generate Release Notes
+        env:
+          GH_TOKEN: ${{ github.token }}   # the notes skip the tags of test builds
         run: |
           VERSION="${{ needs.prepare-version.outputs.version }}"
           # the Install block lists the installer archives that are there

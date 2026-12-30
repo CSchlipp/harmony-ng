@@ -230,7 +230,8 @@ Nightly builds have no installer app and no release bundle. When testers need th
 bootloader, for example), run **Release Build & Publish** with `testers_only` and a version that no
 stable release will use, such as `4.9.0` before `5.0.0`:
 
-- It is a GitHub pre-release with a warning in its title and on top of its notes.
+- It is a GitHub pre-release with a warning in its title and on top of its notes. Keep `TEST BUILD`
+  in the title: the notes of the next release skip its tag by it, and start at the last real release.
 - It goes to no update channel, not to Beta either. It has no `ota-staging` file, so
   `release-promote.yml` publishes nothing when its pre-release mark is cleared. Do not clear that
   mark: GitHub would then show it as the latest release, and harmony-ng-linux would take it.
