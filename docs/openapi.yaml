@@ -5561,7 +5561,8 @@ paths:
         '409':
           description: >-
             Update or download already in progress, a config push is running (status
-            config_push_running), the remote cannot run the Hub's remote image (status
+            config_push_running), a Hub update runs or waits for the restart (status
+            hub_updating), the remote cannot run the Hub's remote image (status
             needs_kernel6: a v4-time64 image and the remote does not report RF_CAP_TIME64_KERNEL;
             switch it with tools/install_remote_kernel6.py, or, already on Linux 6.18, install once
             with remote/deploy_remote.py), or the remote runs a version older than 2.4.0 and needs
@@ -5616,7 +5617,7 @@ paths:
           description: Companion remotes do not support OTA
         '409':
           description: >-
-            Update or download already in progress, a config push is running, or the remote needs a
+            Update or download already in progress, a config push or a Hub update is running, or the remote needs a
             USB install first (statuses as for /api/rf/ota-start).
   /api/ui-remote-layout:
     get:
@@ -6655,7 +6656,8 @@ paths:
         activity switch runs, a request is queued behind it, or its last steps are still being
         sent: the update ends with a services restart, which must not cut a switch in the
         middle. Refused with 409 and status busy while an update runs or the services restart
-        after one (update_state running or restarting).
+        after one (update_state running or restarting), and with status remote_updating while a
+        remote update downloads or transfers.
       responses:
         '200':
           description: Update started in background

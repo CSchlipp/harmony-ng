@@ -1519,6 +1519,11 @@ void *api_server_worker(void *arg) {
                         "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"needs_usb\",\"slot\":%d,\"error\":\"This remote runs a version older than %s, which cannot install an update over RF: update it once over USB (remote/deploy_remote.py), then RF updates work\",\"ok\":false}",
                         slot, RF_REMOTE_OTA_MIN_VERSION);
                     write(cli, res, rlen);
+                } else if (rf_ota_hub_updating()) {
+                    const char *res =
+                        "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
+                        "{\"status\":\"hub_updating\",\"error\":\"" RF_OTA_HUB_UPDATING_TEXT "\",\"ok\":false}";
+                    write(cli, res, strlen(res));
                 } else {
                     int started = 0;
                     int busy_slot = 0;
@@ -1531,12 +1536,14 @@ void *api_server_worker(void *arg) {
                         g_rf_ota.target_slot = slot;
                         g_rf_ota.status_code = 3;
                         snprintf(g_rf_ota.error_msg, sizeof(g_rf_ota.error_msg), "Preparing OTA update...");
+                        rf_ota_mark_active(true);
                         pthread_t ota_th;
                         if (rf_create_thread(&ota_th, 64 * 1024, ota_worker, (void *)(uintptr_t)slot) == 0) {
                             pthread_detach(ota_th);
                             started = 1;
                         } else {
                             g_rf_ota.status_code = -1;
+                            rf_ota_mark_active(false);
                         }
                     } else {
                         busy_slot = g_rf_ota.target_slot;

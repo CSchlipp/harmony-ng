@@ -16,6 +16,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <time.h>
+#include <errno.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <pthread.h>
 #include <sys/utsname.h>
@@ -852,6 +854,26 @@ int ota_update_check_auto(void) {
     return ok;
 }
 
+static int remote_ota_active(void) {
+    const char *path = "/tmp/remote_ota_active";
+#ifdef TEST_HARNESS
+    const char *tp = getenv("HARMONY_TEST_REMOTE_OTA_FLAG");
+    if (tp) path = tp;
+    else return 0;
+#endif
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    long pid = 0;
+    int got = fscanf(f, "%ld", &pid);
+    fclose(f);
+    if (got == 1 && pid > 0) {
+        if (kill((pid_t)pid, 0) == 0 || errno == EPERM) return 1;
+        unlink(path); /* stale flag left by a crashed hub_rf */
+        return 0;
+    }
+    return 1;
+}
+
 /* POST /api/update-apply: starts update.sh apply in the background and returns at once */
 cJSON *ota_update_apply(const cJSON *params) {
     cJSON *refused = dev_channel_auth_refusal();
@@ -882,6 +904,13 @@ cJSON *ota_update_apply(const cJSON *params) {
         cJSON_AddBoolToObject(busy, "ok", 0);
         cJSON_AddStringToObject(busy, "status", "busy");
         cJSON_AddStringToObject(busy, "error", "A software update is already running");
+        return busy;
+    }
+    if (remote_ota_active()) {
+        cJSON *busy = cJSON_CreateObject();
+        cJSON_AddBoolToObject(busy, "ok", 0);
+        cJSON_AddStringToObject(busy, "status", "remote_updating");
+        cJSON_AddStringToObject(busy, "error", "A remote firmware update is in progress: wait for it to finish before updating the Hub");
         return busy;
     }
     char run[UPDATE_RUN_MAX];

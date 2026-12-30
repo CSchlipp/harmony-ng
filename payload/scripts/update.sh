@@ -851,7 +851,11 @@ drop_icons() {
   [ -n "$_di" ] && [ -f "$_di" ] && [ ! -L "$_di" ] || return 1
   case "$1" in ''|*[!0-9]*) return 1 ;; esac
   case "$2" in ''|*[!0-9]*) return 1 ;; esac
+  _di_raw=$(wc -c < "$_di") || return 1
+  _di_raw=${_di_raw##* }
   flash_bytes "$_di" || return 1
+  # Never over-credit reclaimed space beyond raw size when deleting a file
+  case "$_di_raw" in ''|*[!0-9]*) ;; *) [ "$_fb_bytes" -gt "$_di_raw" ] && _fb_bytes=$_di_raw ;; esac
   [ $(( $1 + _fb_bytes / 1024 )) -ge "$2" ] || return 1
   rm -f "$_di" 2>/dev/null || return 1
   [ -L /data/harmony/icons.tar.gz ] && rm -f /data/harmony/icons.tar.gz 2>/dev/null
@@ -880,7 +884,13 @@ www_room_bytes() {
       _wn=$(wc -c < "$1/$_wf") || { echo x; continue; }
       _wn=${_wn##* }
       case "$_wn" in ''|*[!0-9]*) echo x; continue ;; esac
-      echo $(( _wn - _wo ))
+      # Measured on a 32 MB Hub: pre-compressed www files take +5.9% over raw on JFFS2
+      if [ "$_wn" -gt "$_wo" ]; then
+        _wd=$(( (_wn - _wo) * 107 / 100 ))
+        echo "$_wd"
+      else
+        echo $(( _wn - _wo ))
+      fi
     done
     if [ "$2" != over ]; then
       for _wf in /cache/www/assets/index-*.js* /cache/www/assets/web-*.js* /cache/www/assets/index-*.css*; do
@@ -910,10 +920,12 @@ www_room_bytes() {
   } | awk '$1 !~ /^-?[0-9]+$/ { bad = 1 } { s += $1 } END { if (bad) exit 1; print s + 0 }'
 }
 
-# flash_bytes FILE sets _fb_bytes to what FILE takes on JFFS2, which compresses each 4 KB block with zlib: its
-# gzip size and a quarter (the 4 KB blocks compress worse than the whole file: measured on a Hub,
-# the programs took 1.0 to 1.21 times their gzip size), plus 128 bytes of node headers, at most
-# its size (a file that does not compress, such as the icon archive). Its size when gzip fails.
+# flash_bytes FILE sets _fb_bytes to what FILE takes on JFFS2, which compresses each 4 KB block with zlib:
+# measured on a 32 MB Harmony Hub (64 KB erase blocks, SUMMARY):
+#   - compressible binaries/scripts/libs combined: 1640 KB actual vs 1383 KB gz (1.19x gz; 1.25x is safe)
+#   - incompressible files (.uImage +6.75%, .sqfs +4.41%, www dir +5.87%, single .gz +10.6%):
+#     JFFS2 still writes per-4 KB zlib/node headers and summary metadata, so cap at raw * 1.07 + 128 B
+#     rather than raw. Falls back to raw size when gzip fails.
 # Returns 1 when a size cannot be read.
 flash_bytes() {
   _fb_raw=$(wc -c < "$1") || return 1
@@ -922,8 +934,9 @@ flash_bytes() {
   _fb_gz=$(gzip -c "$1" 2>/dev/null | wc -c)
   _fb_gz=${_fb_gz##* }
   case "$_fb_gz" in ''|*[!0-9]*|0) return 0 ;; esac
+  _fb_raw_cap=$((_fb_bytes + _fb_bytes * 7 / 100 + 128))
   _fb_est=$((_fb_gz + _fb_gz / 4 + 128))
-  if [ "$_fb_est" -lt "$_fb_bytes" ]; then _fb_bytes=$_fb_est; fi
+  if [ "$_fb_est" -lt "$_fb_raw_cap" ]; then _fb_bytes=$_fb_est; else _fb_bytes=$_fb_raw_cap; fi
 }
 
 # install_room_kb PKG sets _irk_kb to the KB the package install needs on flash beyond what is there, walking
@@ -1812,7 +1825,7 @@ k6_stick_dir() {
 
 # the image copies of an update that ended before apply_kernel6 used them
 k6_tmp_drop() {
-  rm -f /cache/kernel6/rootfs.sqfs.new 2>/dev/null
+  rm -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/uImage.tmp 2>/dev/null
   _kd=$(k6_stick_dir)
   [ -n "$_kd" ] && rm -f "$_kd/rootfs.sqfs.tmp" "$_kd/uImage.tmp" 2>/dev/null
   return 0
@@ -1946,7 +1959,9 @@ kernel6_fetch() {
   kpkg_plan required
   # a root file system boot does not need the fallback boot's modules any more
   grep -q '^overlay / overlay' /proc/mounts && rm -rf /cache/kernel6/modules 2>/dev/null
-  _need=$(( $(wc -c < "$TMPDIR/harmony-hub-rootfs.sqfs") / 1024 + 64 + $(flash_reserve_kb) + KPKG_KB ))
+  _rs_kb=$(( $(wc -c < "$TMPDIR/harmony-hub-rootfs.sqfs") / 1024 ))
+  # Measured on a 32 MB Hub: 2724 KB rootfs.sqfs took 2844 KB on JFFS2 (+4.41%)
+  _need=$(( _rs_kb + _rs_kb * 7 / 100 + 64 + $(flash_reserve_kb) + KPKG_KB ))
   # on a stick (/cache is its system's cache/): 1 MB to spare. The kernel is there already, and the
   # root file system is copied once, then renamed.
   [ "$K6_USB" = 1 ] && _need=$((_need + 1024))
@@ -1960,12 +1975,18 @@ kernel6_fetch() {
   _di=$(icons_dest)
   if [ "${_free:-0}" -lt "$_need" ] && [ -f "$_di" ] && [ ! -L "$_di" ] &&
      [ "$(df -Pk "$_di" 2>/dev/null | awk 'NR == 2 { print $1 }')" = \
-       "$(df -Pk /cache/kernel6 2>/dev/null | awk 'NR == 2 { print $1 }')" ] &&
-     flash_bytes "$_di" && [ $(( ${_free:-0} + _fb_bytes / 1024 )) -ge "$_need" ]; then
-    K6_DEFER_KB=$((_need - $(flash_reserve_kb) - KPKG_KB))
-    K6=1
-    echo "[*] The root file system fits only if the icon archive goes: decided with the package's room check."
-    return 0
+       "$(df -Pk /cache/kernel6 2>/dev/null | awk 'NR == 2 { print $1 }')" ]; then
+    _di_raw=$(wc -c < "$_di" 2>/dev/null)
+    _di_raw=${_di_raw##* }
+    if flash_bytes "$_di"; then
+      case "$_di_raw" in ''|*[!0-9]*) ;; *) [ "$_fb_bytes" -gt "$_di_raw" ] && _fb_bytes=$_di_raw ;; esac
+      if [ $(( ${_free:-0} + _fb_bytes / 1024 )) -ge "$_need" ]; then
+        K6_DEFER_KB=$((_need - $(flash_reserve_kb) - KPKG_KB))
+        K6=1
+        echo "[*] The root file system fits only if the icon archive goes: decided with the package's room check."
+        return 0
+      fi
+    fi
   fi
   if [ "${_free:-0}" -lt "$_need" ]; then
     echo "[-] /cache has ${_free} KB free, the root file system${KPKG_NEW:+ and its kernel module packages (${KPKG_NEW# })} need ${_need} KB. Nothing was changed: free space and run the update again.$(kpkg_hint)"
@@ -2194,7 +2215,7 @@ kernel_retry_early() {
 kernel6_flash() {
   [ -n "$LED_UPDATING" ] && led_keep
   # kernel + kernel2 (stock U-Boot layout), or one kernel partition (U-Boot-NG layout)
-  "$HUB_UTIL" flash-image "$TMPDIR/harmony-hub-flash.uImage" "/dev/$_k" ${_k2:+"/dev/$_k2"} &
+  "$HUB_UTIL" flash-image "${K6_IMG:-$TMPDIR/harmony-hub-flash.uImage}" "/dev/$_k" ${_k2:+"/dev/$_k2"} &
   _fp=$!
   { echo "$_fp" > /tmp/harmony_kernel_step; } 2>/dev/null
   wait "$_fp"
@@ -2274,10 +2295,24 @@ apply_kernel6() {
   kpkg_bring_optional "$K6_PF"
   # the kernel image a 32 MB Hub did not keep in RAM, before the stage or a root file system still
   # waiting for the restart is touched: without it, both stay as they are
+  K6_IMG="$TMPDIR/$K6_KERNEL"
   if [ "${K6_KERNEL_DEFERRED:-0}" = 1 ]; then
     echo "[*] Fetching the kernel image again..."
-    if ! download_retry "${REPO}/kernel6/${K6_KERNEL}?_=${TIMESTAMP}" "$TMPDIR/$K6_KERNEL" 35 3 signed ||
-       ! verify_files "kernel6/$K6_KERNEL=$TMPDIR/$K6_KERNEL"; then
+    # Stage in RAM only when there is plenty of headroom; otherwise stage on flash if it fits
+    # (hub_util flash-image streams from disk using ~128 KB RAM).
+    _k6_kb=$(kpkg_manifest_kb "kernel6/$K6_KERNEL")
+    _k6_ram=$(ram_free_kb)
+    _k6_flash=$(flash_free_kb /cache/kernel6)
+    _k6_res=$(flash_reserve_kb)
+    # Measured on a 32 MB Hub: 1438 KB uImage took 1536 KB on JFFS2 (+6.75%)
+    if [ "$K6_USB" = 0 ] && [ -n "$_k6_kb" ] && [ "${_k6_ram:-0}" -lt $((_k6_kb + 4096)) ] && \
+       [ "${_k6_flash:-0}" -ge $((_k6_kb + _k6_kb * 8 / 100 + 64 + _k6_res)) ]; then
+      K6_IMG="/cache/kernel6/uImage.tmp"
+      echo "[*] Low RAM (${_k6_ram} KB free): staging kernel image on flash."
+    fi
+    if ! download_retry "${REPO}/kernel6/${K6_KERNEL}?_=${TIMESTAMP}" "$K6_IMG" 35 3 signed ||
+       ! verify_files "kernel6/$K6_KERNEL=$K6_IMG"; then
+      rm -f /cache/kernel6/uImage.tmp 2>/dev/null
       k6_tmp_drop
       # a crossing only staged its programs: apply_locked removes them
       _kp="the new programs are installed"
@@ -2304,10 +2339,11 @@ apply_kernel6() {
   fi
   # the kernel this root goes with: the data CRC of its uImage header (build/kernel6/init.c drops
   # a staged root whose kernel is not in flash, as after a cut update repaired with another release)
-  { $BB od -An -tx1 -j24 -N4 "$TMPDIR/harmony-hub-flash.uImage" | tr -d ' \n'; echo; } \
+  { $BB od -An -tx1 -j24 -N4 "$K6_IMG" | tr -d ' \n'; echo; } \
     > /cache/kernel6/rootfs.sqfs.kernel 2>/dev/null || rm -f /cache/kernel6/rootfs.sqfs.kernel
   if ! mv -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs; then
-    rm -f /cache/kernel6/rootfs.sqfs.new /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel
+    k6_tmp_drop
+    rm -f /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel
     stage_drop
     kernel6_not_written "[-] The root file system could not be staged in /cache: the kernel was not written and the old system stays (the Hub can be restarted). Run the update again."
     return $?
@@ -2341,7 +2377,7 @@ apply_kernel6() {
     _rc2=$?
     if [ $_rc2 != 0 ]; then
       # never a new root under an old kernel
-      rm -f /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel /tmp/harmony_kernel_step
+      rm -f /cache/kernel6/rootfs.sqfs /cache/kernel6/rootfs.sqfs.kernel /cache/kernel6/uImage.tmp /tmp/harmony_kernel_step
       if [ $_rc1 = 3 ] && [ $_rc2 = 3 ]; then
         [ "$K6_WAS_INCOMPLETE" = 1 ] || rm -f /tmp/harmony_kernel_incomplete
         kernel6_not_written "[-] The kernel was not written (nothing was erased) and the old system stays (the Hub can be restarted). Run the update again."
@@ -2353,7 +2389,7 @@ apply_kernel6() {
       return 2
     fi
   fi
-  rm -f /tmp/harmony_kernel_incomplete /data/harmony/kernel_retry /tmp/harmony_kernel_step
+  rm -f /tmp/harmony_kernel_incomplete /data/harmony/kernel_retry /tmp/harmony_kernel_step /cache/kernel6/uImage.tmp
   echo "[+] Linux 6.18 kernel written; the root file system is written at the next boot."
   return 0
 }
@@ -2388,6 +2424,11 @@ do_apply() {
   trap 'exit 1' INT TERM
   echo "[*] Starting software update from ${REPO}..."
   LOCAL_VER=$(get_local_version)
+  # Free any stale remote OTA files from RAM before downloading anything for the Hub
+  rm -rf /tmp/www/assets/icons 2>/dev/null || true
+  rm -f /tmp/remote_ui.ota.gz /tmp/remote_ui-shared.ota.gz /tmp/remote_system.tar \
+        /tmp/remote_manifest.json /tmp/remote_manifest.json.sig \
+        /tmp/remote_ui.ota.channel /tmp/remote_ui-shared.ota.channel /tmp/remote_system.channel 2>/dev/null || true
   
   rm -rf "$TMPDIR" 2>/dev/null
   mkdir -p "$TMPDIR"
@@ -2643,16 +2684,22 @@ do_apply() {
     FB_FILES=""
     FB_PKG="$TMPDIR/fb"
     mkdir -p "$FB_PKG/bin" 2>/dev/null
-    # the scripts and the CA bundle are in the package only: unpacked alone, then the package goes
+    # the scripts and the CA bundle: prefer the small scripts.tar.gz when published, else
+    # extract only scripts and config from hub_ota.tar.gz and drop the archive right away
     if [ "$_use_bundle" = 0 ]; then
-      if ! download_retry "${REPO}/hub_ota.tar.gz?_=${TIMESTAMP}" "$TMPDIR/hub_ota.tar.gz" 35 3 signed ||
-         ! verify_files "hub_ota.tar.gz=$TMPDIR/hub_ota.tar.gz" ||
-         ! $TAR -xzf "$TMPDIR/hub_ota.tar.gz" -C "$FB_PKG" scripts config 2>/dev/null; then
+      if grep -q '"scripts\.tar\.gz"' "$TMPDIR/manifest.json" 2>/dev/null && \
+         download_retry "${REPO}/scripts.tar.gz?_=${TIMESTAMP}" "$TMPDIR/scripts.tar.gz" 20 3 signed && \
+         verify_files "scripts.tar.gz=$TMPDIR/scripts.tar.gz" && \
+         $TAR -xzf "$TMPDIR/scripts.tar.gz" -C "$FB_PKG" scripts config 2>/dev/null; then
+        rm -f "$TMPDIR/scripts.tar.gz"
+      elif ! download_retry "${REPO}/hub_ota.tar.gz?_=${TIMESTAMP}" "$TMPDIR/hub_ota.tar.gz" 35 3 signed ||
+           ! verify_files "hub_ota.tar.gz=$TMPDIR/hub_ota.tar.gz" ||
+           ! $TAR -xzf "$TMPDIR/hub_ota.tar.gz" -C "$FB_PKG" scripts config 2>/dev/null; then
         rm -rf "$TMPDIR" 2>/dev/null
         echo "[-] The scripts of the release (hub_ota.tar.gz) are missing or do not match the signed manifest. Nothing was changed: run the update again."
         return 1
       fi
-      rm -f "$TMPDIR/hub_ota.tar.gz"
+      rm -f "$TMPDIR/hub_ota.tar.gz" "$TMPDIR/scripts.tar.gz"
     fi
     if download_retry "${REPO}/www.tar.gz?_=${TIMESTAMP}" "$TMPDIR/www.tar.gz" 30 3 signed; then
       FB_FILES="$FB_FILES www.tar.gz=$TMPDIR/www.tar.gz"
@@ -2700,15 +2747,20 @@ do_apply() {
       ln "$TMPDIR/libbearssl.so.0" "$FB_PKG/lib/libbearssl.so.0" 2>/dev/null || \
         cp "$TMPDIR/libbearssl.so.0" "$FB_PKG/lib/libbearssl.so.0"
     fi
+    FB_HAS_WWW=0
     if [ -f "$TMPDIR/www.tar.gz" ]; then
       mkdir -p "$FB_PKG/www" 2>/dev/null
-      $TAR -xzf "$TMPDIR/www.tar.gz" -C "$FB_PKG/www" 2>/dev/null || rm -rf "$FB_PKG/www"
+      if $TAR -xzf "$TMPDIR/www.tar.gz" -C "$FB_PKG/www" 2>/dev/null; then
+        FB_HAS_WWW=1
+        rm -f "$TMPDIR/www.tar.gz" 2>/dev/null || true
+      else
+        rm -rf "$FB_PKG/www" 2>/dev/null
+      fi
     fi
     if ! install_room_check "$FB_PKG" over || ! kernel6_store; then
       rm -rf "$TMPDIR" 2>/dev/null
       return 1
     fi
-    rm -rf "$FB_PKG/www" 2>/dev/null
     # Verified: prepare the flash (nothing is touched before this point)
     mkdir -p /data/harmony/bin /cache/bin /cache/www 2>/dev/null
     # Prune redundant/bloated binaries to ensure flash space
@@ -2745,15 +2797,14 @@ do_apply() {
       rm -f "$TMPDIR/libbearssl.so.0" "$FB_PKG/lib/libbearssl.so.0" 2>/dev/null || true
       rm -rf "$FB_PKG/lib" 2>/dev/null || true
     fi
-    if [ -f "$TMPDIR/www.tar.gz" ]; then
+    if [ "$FB_HAS_WWW" = 1 ] || [ -f "$TMPDIR/www.tar.gz" ]; then
       mkdir -p /cache/www 2>/dev/null
       [ -d /data/harmony/www ] && [ ! -L /data/harmony/www ] && rm -rf /data/harmony/www 2>/dev/null || true
       ln -sfn /cache/www /data/harmony/www 2>/dev/null || true
-      # Unpacked in RAM, then file by file (install_file): a failed write leaves each installed file
-      # whole. The start pages go last, so they never name a script that is not there
-      mkdir -p "$FB_PKG/www" 2>/dev/null
+      # Already unpacked once above (www.tar.gz deleted to save tmpfs); install file by file
+      # (install_file): a failed write leaves each installed file whole. Start pages go last.
       FB_WWW_OK=0
-      if $TAR -xzf "$TMPDIR/www.tar.gz" -C "$FB_PKG/www" 2>/dev/null; then
+      if [ "$FB_HAS_WWW" = 1 ] || { mkdir -p "$FB_PKG/www" 2>/dev/null && $TAR -xzf "$TMPDIR/www.tar.gz" -C "$FB_PKG/www" 2>/dev/null; }; then
         rm -f "$TMPDIR/www.tar.gz" 2>/dev/null || true
         (cd "$FB_PKG/www" && find . -type f) | sed 's#^\./##' > "$TMPDIR/www.names"
         {

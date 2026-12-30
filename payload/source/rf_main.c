@@ -542,7 +542,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             if (slot < 1 || slot > MAX_PAIRED_REMOTES) slot = g_remote_slot ? g_remote_slot : 1;
             printf("[*] Remote in slot %d requested RF OTA pull\n", slot);
             pthread_mutex_lock(&g_ota_lock);
-            if (!g_rf_ota.in_progress && g_rf_ota.status_code != 3) {
+            if (!g_rf_ota.in_progress && g_rf_ota.status_code != 3 && !rf_ota_hub_updating()) {
                 g_rf_ota.in_progress = false;
                 g_rf_ota.target_slot = slot;
                 g_rf_ota.status_code = 3;
@@ -561,7 +561,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                 }
             } else {
                 rf_frame_t ack;
-                rf_build_ack(&ack, slot, f->seq, 0x02); /* Busy */
+                rf_build_ack(&ack, slot, f->seq, 0x02); /* Busy: a remote update or a Hub update */
                 rf_send_frame(&ack);
             }
             pthread_mutex_unlock(&g_ota_lock);
