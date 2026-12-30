@@ -275,6 +275,7 @@ class HubHarness:
         env["HARMONY_MOCK_ROLE"] = "hub"
         env["LD_PRELOAD"] = MOCK_LIB
         env["HARMONY_HUB_FETCH"] = build_hub_fetch_test()
+        env["HUB_TLS_CACHE_DIR"] = os.path.join(self.mock_dir, "hub_tls")
         # Default mock Hub to 10 MB /data flash so host SSD size doesn't flip >1 GiB limits.
         env.setdefault("HARMONY_STORAGE_TOTAL_BYTES", "10485760")
         env.update(self.extra_env)

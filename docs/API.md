@@ -2033,6 +2033,12 @@ TLS (BearSSL, TLS 1.0 to 1.2) checks the certificate by `netTlsVerify`:
 A clock that is not set yet (before the build date) is taken as the build date for the
 certificate dates.
 
+`hub_fetch` keeps TLS sessions and the parsed CA bundle for its next run in `/tmp/hub_tls` (RAM,
+root only; a restart of the Hub clears it). A device that supports resumption by session ID then
+answers without a new key exchange or certificate, so a changed or expired certificate can go
+unnoticed for up to one hour after the last full check. A session is only used for the same host,
+port, `netTlsVerify`, pinned key and CA bundle.
+
 #### `POST /api/device-net-test`
 Runs a command of an HTTP or TCP device now and waits for it (up to about 4 times
 `netTimeoutMs`). Without `command`: the connection and TLS handshake only.
