@@ -2668,6 +2668,12 @@ const es: Catalog = {
     no_remotes:
       'No hay ningún mando Harmony emparejado. Cuando lo haya, sus teclas se podrán configurar aquí o en Ajustes, Mandos.',
     control_no_remotes: 'Ningún mando Harmony emparejado',
+    media_device: 'Dispositivo multimedia',
+    media_auto: 'Automático',
+    media_off: 'Desactivado',
+    media_bound_hint: 'Se mantienen asignaciones de reserva: {keys}',
+    media_bound_offer: 'Las teclas asignadas anulan el control multimedia: {keys}',
+    media_clear_keys: 'Borrar teclas',
     saved_without_buttons: '{name} guardada, pero no todas sus teclas: {reasons}',
     slot_reason: '{slot}: {reason}',
     remotes_unreadable: 'No se pudieron leer los mandos emparejados: {reason}',

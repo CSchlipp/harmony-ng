@@ -600,6 +600,11 @@ export interface DeviceStateEntry {
   volumeText?: string | null;
   soundMode?: string | null;
   signal?: string | null;
+  /** Now Playing v2 optional fields (docs/NOW_PLAYING_DESIGN.md 2, capability `now_playing`). */
+  shuffle?: boolean | null;
+  repeat?: 'off' | 'one' | 'all' | null;
+  coverHash?: string | null;
+  controls?: string[] | null;
   /** Hub clock, seconds; null while the clock is not set. */
   since: number | null;
   age: number | null;
@@ -1192,6 +1197,8 @@ export interface Activity {
   order: number;
   isDefault?: boolean;
   deviceIds: string[];
+  /** Optional media device override: device id, `'none'`, or absent/empty for automatic. */
+  mediaDevice?: string | null;
   startSequence: StoredSequence;
   stopSequence: StoredSequence;
   [key: string]: unknown;

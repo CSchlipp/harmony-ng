@@ -3352,7 +3352,13 @@
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
     "bt.disable_sniff_saved",
-    "bt.disable_sniff_pending"
+    "bt.disable_sniff_pending",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "es": [
     "b25.typing",
@@ -6691,7 +6697,13 @@
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
     "bt.disable_sniff_saved",
-    "bt.disable_sniff_pending"
+    "bt.disable_sniff_pending",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "fr": [
     "b25.typing",
@@ -10059,7 +10071,13 @@
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
     "bt.disable_sniff_saved",
-    "bt.disable_sniff_pending"
+    "bt.disable_sniff_pending",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "it": [
     "b25.typing",
@@ -13398,7 +13416,13 @@
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
     "bt.disable_sniff_saved",
-    "bt.disable_sniff_pending"
+    "bt.disable_sniff_pending",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "nl": [
     "b25.typing",
@@ -16738,7 +16762,13 @@
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
     "bt.disable_sniff_saved",
-    "bt.disable_sniff_pending"
+    "bt.disable_sniff_pending",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "nb": [
     "b25.typing",
@@ -20173,7 +20203,13 @@
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
     "bt.disable_sniff_saved",
-    "bt.disable_sniff_pending"
+    "bt.disable_sniff_pending",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ],
   "nn": [
     "b25.typing",
@@ -23608,6 +23644,12 @@
     "bt.disable_sniff",
     "bt.disable_sniff_hint",
     "bt.disable_sniff_saved",
-    "bt.disable_sniff_pending"
+    "bt.disable_sniff_pending",
+    "activity_editor.media_device",
+    "activity_editor.media_auto",
+    "activity_editor.media_off",
+    "activity_editor.media_bound_hint",
+    "activity_editor.media_bound_offer",
+    "activity_editor.media_clear_keys"
   ]
 }

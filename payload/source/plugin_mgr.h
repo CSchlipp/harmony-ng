@@ -3,6 +3,7 @@
 
 #include "cJSON.h"
 #include "cmd_control.h"
+#include "media_control.h"
 #include <stddef.h>
 #include <string.h>
 #include <strings.h>
@@ -92,6 +93,12 @@ int plugin_mgr_takes_apps(const char *plugin_id);
 
 /* 1 when the installed plugin declares "on_demand": true (in-memory cache, zero flash I/O) */
 int plugin_mgr_is_on_demand(const char *plugin_id);
+#if HARMONY_NOW_PLAYING_V2
+/* 1 when the installed plugin declares "media_source" in manifest "capabilities" (cached in RAM) */
+int plugin_mgr_is_media_source(const char *plugin_id);
+/* Fills ids with up to max_ids enabled media_source plugin ids from RAM cache; returns count. */
+int plugin_mgr_get_media_sources(char ids[][64], int max_ids);
+#endif
 
 /* Told once when a queued command never reaches its plugin, with the req_id and seq of its send. On
    the worker's thread or that of a disable, uninstall or shutdown, without a lock of plugin_mgr. */

@@ -330,6 +330,8 @@ build_daemon() {
         payload/source/ws_server.c \
         payload/source/state_watch.c \
         payload/source/device_state.c \
+        payload/source/media_now_playing.c \
+        payload/source/http_api_media.c \
         payload/source/bt_ack.c \
         payload/source/bt_route.c \
         payload/source/bt_adapters.c \

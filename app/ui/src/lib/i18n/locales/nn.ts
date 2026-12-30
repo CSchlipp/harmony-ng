@@ -2663,6 +2663,12 @@ const nn: Catalog = {
     no_remotes:
       'Ingen Harmony-fjernkontroll er para. Når ein er det, kan tastane setjast her eller i Innstillingar, Fjernkontrollar.',
     control_no_remotes: 'Ingen Harmony-fjernkontroll er para',
+    media_device: 'Medieeining',
+    media_auto: 'Automatisk',
+    media_off: 'Av',
+    media_bound_hint: 'Reservebindingar blir haldne: {keys}',
+    media_bound_offer: 'Bundne tastar overstyrer mediekontroll: {keys}',
+    media_clear_keys: 'Fjern tastar',
     saved_without_buttons: '{name} er lagra, men ikkje alle tastane: {reasons}',
     slot_reason: '{slot}: {reason}',
     remotes_unreadable: 'Dei para fjernkontrollane kunne ikkje lesast: {reason}',

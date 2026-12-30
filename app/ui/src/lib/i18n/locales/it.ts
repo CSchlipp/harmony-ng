@@ -2671,6 +2671,12 @@ const it: Catalog = {
     no_remotes:
       'Nessun telecomando Harmony è associato. Quando lo sarà, i suoi tasti si potranno impostare qui o in Impostazioni, Telecomandi.',
     control_no_remotes: 'Nessun telecomando Harmony associato',
+    media_device: 'Dispositivo multimediale',
+    media_auto: 'Automatico',
+    media_off: 'Disattivato',
+    media_bound_hint: 'Restano le assegnazioni predefinite: {keys}',
+    media_bound_offer: 'I tasti assegnati prevalgono sul controllo media: {keys}',
+    media_clear_keys: 'Cancella tasti',
     saved_without_buttons: '{name} salvata, ma non tutti i suoi tasti: {reasons}',
     slot_reason: '{slot}: {reason}',
     remotes_unreadable: 'Non è stato possibile leggere i telecomandi abbinati: {reason}',

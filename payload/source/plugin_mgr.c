@@ -248,6 +248,9 @@ typedef struct {
     int on_demand;
     int enabled;
     int runnable; /* built for this Hub, and its program is there */
+#if HARMONY_NOW_PLAYING_V2
+    int media_source; /* manifest "capabilities" contains "media_source" */
+#endif
 } plugin_meta_t;
 static plugin_meta_t s_meta[MAX_PLUGIN_META];
 /* the sliders and selects of the plugin in the same slot of s_meta (cmd_controls_of_manifest()),
@@ -769,6 +772,18 @@ static int meta_read_disk(const char *id, plugin_meta_t *m, cJSON **controls) {
         m->on_demand = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "on_demand")) ? 1 : 0;
         m->runnable = platform_ok(manifest_platform(root)) && access(exe, X_OK) == 0;
     }
+#if HARMONY_NOW_PLAYING_V2
+    const cJSON *caps = cJSON_GetObjectItemCaseSensitive(root, "capabilities");
+    if (cJSON_IsArray(caps)) {
+        const cJSON *ci = NULL;
+        cJSON_ArrayForEach(ci, caps) {
+            if (cJSON_IsString(ci) && ci->valuestring && strcmp(ci->valuestring, "media_source") == 0) {
+                m->media_source = 1;
+                break;
+            }
+        }
+    }
+#endif
     if (controls) *controls = cmd_controls_of_manifest(root, id);
     cJSON_Delete(root);
     return 0;
@@ -920,6 +935,26 @@ int plugin_mgr_is_on_demand(const char *plugin_id) {
     plugin_meta_t m;
     return meta_get(plugin_id, &m) && m.on_demand;
 }
+
+#if HARMONY_NOW_PLAYING_V2
+int plugin_mgr_is_media_source(const char *plugin_id) {
+    plugin_meta_t m;
+    return meta_get(plugin_id, &m) && m.media_source;
+}
+
+int plugin_mgr_get_media_sources(char ids[][64], int max_ids) {
+    if (!ids || max_ids <= 0) return 0;
+    int n = 0;
+    pthread_mutex_lock(&s_meta_lock);
+    for (int i = 0; i < MAX_PLUGIN_META && n < max_ids; i++) {
+        if (s_meta[i].id[0] && s_meta[i].enabled && s_meta[i].media_source) {
+            snprintf(ids[n++], 64, "%s", s_meta[i].id);
+        }
+    }
+    pthread_mutex_unlock(&s_meta_lock);
+    return n;
+}
+#endif
 
 static int meta_is_enabled(const char *plugin_id) {
     plugin_meta_t m;

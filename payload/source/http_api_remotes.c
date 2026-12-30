@@ -12,6 +12,7 @@
 #include "cJSON.h"
 #include "remote_slots.h"
 #include "plugin_mgr.h"
+#include "http_api_media.h"
 
 #include <stdio.h>
 #include <ctype.h>
@@ -911,6 +912,7 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         char req_topic[256] = {0};
         int req_slot = 1;
         int has_slot = 0;
+        int req_unbound = 0;
 
         cJSON *req_j = body ? cJSON_Parse(body) : NULL;
         if (req_j) {
@@ -950,6 +952,7 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                 req_slot = js->valueint;
                 has_slot = 1;
             }
+            req_unbound = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(req_j, "unbound"));
             cJSON *jseq = cJSON_GetObjectItemCaseSensitive(req_j, "sequenceId");
             if (jseq && cJSON_IsString(jseq) && jseq->valuestring && jseq->valuestring[0]) {
                 snprintf(seq_id, sizeof(seq_id), "%s", jseq->valuestring);
@@ -962,6 +965,25 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
             close(client_fd);
             return 1;
         }
+
+#if HARMONY_NOW_PLAYING_V2
+        if (strcmp(clean_path, "/api/button-press") == 0) {
+            http_api_media_on_key_press();
+            if (req_unbound && !dev_id[0] && !seq_id[0]) {
+                char mdev[64] = {0};
+                const char *mctl = NULL;
+                int orig = strcmp(req_source, "bt_remote") == 0 ? HA_ORIGIN_BT_REMOTE : HA_ORIGIN_REMOTE;
+                if (http_api_media_try_unbound_key_ex(cmd_name, req_action[0] ? req_action : "tap",
+                                                      orig, 0, has_slot ? req_slot : 0, 0,
+                                                      mdev, sizeof(mdev), &mctl) == MEDIA_KEY_SENT) {
+                    snprintf(dev_id, sizeof(dev_id), "%s", mdev);
+                    if (mctl) snprintf(mapped_cmd, sizeof(mapped_cmd), "%s", mctl);
+                }
+            }
+        }
+#else
+        (void)req_unbound;
+#endif
 
         /* Button event on the bus, before any MQTT work: the first press and the release of a
          * key (hub_rf reports a held key as "hold" repeats, which are not events) */
@@ -2275,6 +2297,7 @@ static void key_channel_handle(const char *msg) {
     int btn_event = (j && (cJSON_IsTrue(j) || (cJSON_IsNumber(j) && j->valueint != 0))) ? 1 : 0;
     j = cJSON_GetObjectItemCaseSensitive(o, "screenButton");
     int screen_btn = (j && cJSON_IsNumber(j) && j->valueint >= 0) ? j->valueint : -1;
+    int unbound = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "unbound"));
     /* the binding's fixed value of a Home Assistant slider or select (12.4): a number or a text,
      * kept until the send is done */
     j = cJSON_GetObjectItemCaseSensitive(o, "value");
@@ -2334,6 +2357,20 @@ static void key_channel_handle(const char *msg) {
     }
 
     /* The device command, as POST /api/ir-send with this action */
+#if HARMONY_NOW_PLAYING_V2
+    http_api_media_on_key_press();
+    if (unbound && !dev[0] && !cmd[0] && !cmd_id[0] && !seq_id[0]) {
+        char mdev[64] = {0};
+        const char *mctl = NULL;
+        if (http_api_media_try_unbound_key_ex(button, action, HA_ORIGIN_REMOTE, 0, slot, 0,
+                                              mdev, sizeof(mdev), &mctl) == MEDIA_KEY_SENT) {
+            snprintf(dev, sizeof(dev), "%s", mdev);
+            if (mctl) snprintf(cmd, sizeof(cmd), "%s", mctl);
+        }
+    } else
+#else
+    (void)unbound;
+#endif
     if (dev[0] && (cmd_id[0] || cmd[0])) {
         int btn_action = HW_BTN_ACTION_TAP;
         if (strcmp(action, "press") == 0) btn_action = HW_BTN_ACTION_PRESS;

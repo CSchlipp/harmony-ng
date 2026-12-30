@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "harmony_limits.h"
 #include "ws_server.h"
+#include "http_api_media.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -309,6 +310,7 @@ void ws_remove_client(int client_fd) {
     if (found) {
         if (q->gen == gen) txq_drop(q);
         close(client_fd);
+        http_api_media_ws_close(client_fd);
     }
     pthread_mutex_unlock(&q->lock);
 }
@@ -626,6 +628,7 @@ static void close_client_with(int client_fd, unsigned int gen, uint16_t code) {
         }
         if (q->gen == gen) txq_drop(q);
         close(client_fd);
+        http_api_media_ws_close(client_fd);
     }
     pthread_mutex_unlock(&q->lock);
 }
