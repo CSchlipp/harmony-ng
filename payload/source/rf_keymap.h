@@ -74,6 +74,12 @@ bool rf_keymap_volume_device(uint8_t slot, const char *act_id, char *out, size_t
 bool rf_device_reports_state(const char *dev_id);
 /* Whether the activity's deviceIds name the device */
 bool rf_activity_has_device(const char *act_id, const char *dev_id);
+/* Whether the user linked the two devices (linkedDevices, docs/API.md 3.12). A link that only one of
+ * them names counts, as in hub_daemon. */
+bool rf_devices_linked(const char *a, const char *b);
+/* Reads the devices and the activities again when their files changed, so that the calls above find
+ * them read */
+void rf_keymap_read_config(void);
 bool get_remote_screen_button(uint8_t slot, const char *act_or_dev, int btn_idx, char *out_dev, size_t dev_sz, char *out_cmd, size_t cmd_sz);
 bool get_remote_screen_button_ref(uint8_t slot, const char *act_or_dev, int btn_idx, char *out_dev, size_t dev_sz, char *out_cmd, size_t cmd_sz, char *out_cmd_id, size_t cmd_id_sz, char *out_tr, size_t tr_sz, char *out_plug, size_t plug_sz, char *out_value, size_t value_sz);
 bool get_remote_favorite_button_ref(uint8_t slot, const char *act_or_dev, int btn_idx, char *out_dev, size_t dev_sz, char *out_cmd, size_t cmd_sz, char *out_cmd_id, size_t cmd_id_sz, char *out_tr, size_t tr_sz, char *out_plug, size_t plug_sz, char *out_value, size_t value_sz);

@@ -124,17 +124,18 @@ static const cJSON *state_entry(const char *dev_id) {
     return NULL;
 }
 
-/* The entry of the device whose volume the slot shows: the one its VolumeUp key reaches (vol_dev).
- * When nothing reports that device's state, such as an infrared TV that passes the volume on to a
- * soundbar, the only device of the activity that reports a volume; with several of them none.
- * A device that is off or whose reporter restarts keeps its place: another one's volume does not
- * stand in for it. */
+/* The entry of the device the slot shows: the one its VolumeUp key reaches (vol_dev). When nothing
+ * reports that device's state, such as an infrared TV that passes the volume on to a soundbar, the
+ * only device of the activity that is linked to it (docs/API.md 3.12) and reports a volume; with
+ * several of them none. A device that is off or whose reporter restarts keeps its place: another
+ * one's volume does not stand in for it. */
 static const cJSON *shown_entry(const char *act_id, const char *vol_dev) {
     const cJSON *e = state_entry(vol_dev), *v = NULL;
     const char *only = NULL;
     if (e || rf_device_reports_state(vol_dev)) return e;
     cJSON_ArrayForEach(v, s_volume) {
-        if (!rf_device_reports_state(v->string) || !rf_activity_has_device(act_id, v->string)) continue;
+        if (!rf_devices_linked(vol_dev, v->string) || !rf_device_reports_state(v->string) ||
+            !rf_activity_has_device(act_id, v->string)) continue;
         if (only) return NULL;
         only = v->string;
     }
@@ -263,7 +264,12 @@ static void dispatch_locked(void) {
 void rf_receiver_poll(void) {
     if (radio_taken()) return;
     char act[32] = "-1";
+    bool shows = false;
     get_current_activity(act, sizeof(act));
+    for (int slot = 1; slot <= MAX_PAIRED_REMOTES; slot++) shows = shows || slot_shows_receiver(slot);
+    /* before the lock: rf_receiver_remote_heard() takes it for every frame a remote sends, and a file
+     * that was just saved takes a while to parse */
+    if (shows) rf_keymap_read_config();
     pthread_mutex_lock(&s_lock);
     read_state_locked();
     for (int slot = 1; slot <= MAX_PAIRED_REMOTES; slot++) {

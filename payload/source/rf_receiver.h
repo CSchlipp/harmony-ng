@@ -9,7 +9,8 @@
  * device a remote shows is the one its own VolumeUp key reaches in the running activity
  * (rf_keymap_volume_device()), so two remotes may show different devices. When nothing reports
  * that device's state (an infrared TV that passes the volume on to a soundbar), it is the only
- * device of the activity that reports a volume. Else nothing is shown.
+ * device of the activity that is linked to it (docs/API.md 3.12) and reports a volume. Else nothing
+ * is shown.
  */
 
 #include "rf_state.h"
