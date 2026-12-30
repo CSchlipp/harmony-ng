@@ -447,6 +447,18 @@ int statvfs(const char *path, struct statvfs *buf) {
     }
     static int (*real_statvfs)(const char *, struct statvfs *) = NULL;
     if (!real_statvfs) real_statvfs = dlsym(RTLD_NEXT, FILE_SYM("statvfs"));
+#ifdef __UCLIBC__
+    /* The Hub's own programs read no HARMONY_* test settings: they get the size of /data that the
+     * harness sets from here (this computer may have no /data), else its disk would raise their limits */
+    const char *total = getenv("HARMONY_STORAGE_TOTAL_BYTES");
+    if (total && total[0] && strcmp(path, "/data") == 0) {
+        if (!real_statvfs || real_statvfs("/", buf) != 0 || !buf->f_frsize) return -1;
+        buf->f_blocks = strtoull(total, NULL, 10) / buf->f_frsize;
+        if (buf->f_bfree > buf->f_blocks) buf->f_bfree = buf->f_blocks;
+        if (buf->f_bavail > buf->f_blocks) buf->f_bavail = buf->f_blocks;
+        return 0;
+    }
+#endif
     return real_statvfs ? real_statvfs(target, buf) : -1;
 }
 
