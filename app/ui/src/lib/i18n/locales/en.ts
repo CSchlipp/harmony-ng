@@ -2424,6 +2424,10 @@ const en = {
     bt_duration: 'Keep trying for (s)',
     bt_duration_hint:
       '0: as long as the activity runs, but at most 120 s for the connect at the activity start.',
+    bt_key_hold: 'Key tap hold (ms)',
+    bt_key_hold_hint:
+      'How long each Bluetooth tap stays pressed before release (10–1000 ms, default 40 ms). Does not affect explicit holds.',
+    bt_key_hold_invalid: 'Enter a whole number between 10 and 1000 ms.',
     calibrate: 'Measure the delay',
     calibrate_intro:
       'Turn the device off, then start: the Hub sends the command below and times how long the host takes to connect.',

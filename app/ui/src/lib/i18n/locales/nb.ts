@@ -2453,6 +2453,10 @@ const nb: Catalog = {
     bt_duration: 'Fortsett å prøve i (s)',
     bt_duration_hint:
       '0: så lenge aktiviteten kjører, men høyst 120 s for tilkoblingen når aktiviteten starter.',
+    bt_key_hold: 'Varighet for tastetrykk (ms)',
+    bt_key_hold_hint:
+      'Hvor lenge hvert Bluetooth-trykk holdes inne før det slippes (10–1000 ms, standard 40 ms). Påvirker ikke eksplisitte lange trykk.',
+    bt_key_hold_invalid: 'Skriv inn et heltall mellom 10 og 1000 ms.',
     calibrate: 'Mål forsinkelsen',
     calibrate_intro:
       'Slå av enheten, og start så: huben sender kommandoen nedenfor og måler hvor lang tid verten bruker på å koble til.',

@@ -10,6 +10,7 @@
 #include "hw_action.h"
 #include "bt_common.h"
 #include "bt_identity_fields.h"
+#include "bt_hold_fields.h"
 #include "json_number.h"
 #include "plugin_mgr.h"
 #include "cmd_range.h"
@@ -1758,6 +1759,12 @@ static int sanitize_devices_json_impl(cJSON *root, int for_import) {
             int bname_rc = hub_bt_identity_json_name(j_bname, bname, sizeof(bname));
             if (bname_rc > 0) cJSON_AddStringToObject(cdev, "btName", bname);
             else if (bname_rc < 0) fprintf(stderr, "[!] Config: device %s: btName is not 1 to 63 printable characters, left out\n", id_str);
+            const cJSON *j_bhold = cJSON_GetObjectItemCaseSensitive(src_d, "btKeyHoldMs");
+            uint16_t bhold = 0;
+            int bhold_rc = hub_bt_key_hold_json(j_bhold, &bhold);
+            if (bhold_rc > 0) cJSON_AddNumberToObject(cdev, "btKeyHoldMs", bhold);
+            else if (bhold_rc < 0) fprintf(stderr, "[!] Config: device %s: btKeyHoldMs is not a number %d to %d, left out\n",
+                                           id_str, HUB_BT_KEY_HOLD_MS_MIN, HUB_BT_KEY_HOLD_MS_MAX);
         }
 
         /* MQTT */

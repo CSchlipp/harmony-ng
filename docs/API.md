@@ -1516,9 +1516,15 @@ A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` 
   63 bytes of printable text (outer spaces trimmed); the default is `Harmony Keyboard`, or the
   name the last pairing named the Hub with (`POST /api/bt-pairing`). In the web app's pairing form
   a device's `btName` is offered as the pairing name.
+- `btKeyHoldMs`: how long `hub_btstack` holds each Bluetooth HID tap (keyboard, consumer, PS3,
+  mouse click, and raw `press|release` / `A101`–`A103` pipe taps) before sending its release report,
+  an integer (or numeric string) from `10` to `1000` ms. Default when absent, `null`, or `""` is
+  `40` ms. `hub_btstack` reads it from `devices.json` on file change (no restart needed). Explicit
+  holds (`KEYDOWN`, `KBD_DOWN`, `CONSUMER_DOWN`, `PS3_DOWN`) still stay down up to `10 s`. A value
+  outside `10` to `1000` or of the wrong type answers `400`.
 
 `null` or `""` on `btName` removes it, so the default applies again; `null` or `""` on
-`btVendorId` or `btProductId` does the same for its default. A value that cannot be used answers
+`btVendorId`, `btProductId` or `btKeyHoldMs` does the same for its default. A value that cannot be used answers
 `400`. A device template sends these fields through its `bt.settings` (`vendor_id`, `product_id`,
 `name`, harmony-ng-plugins `devices/README.md`); the Hub checks them like any save. A host usually keeps the SDP records it
 read while pairing: after changing them, pair the host again (or make it read the records again).

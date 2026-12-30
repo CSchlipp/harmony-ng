@@ -2483,6 +2483,10 @@ const nl: Catalog = {
     bt_duration: 'Blijven proberen gedurende (s)',
     bt_duration_hint:
       '0: zolang de activiteit loopt, maar hoogstens 120 s voor het verbinden bij de start van de activiteit.',
+    bt_key_hold: 'Duur korte toetsdruk (ms)',
+    bt_key_hold_hint:
+      'Hoe lang elke Bluetooth-toetsdruk ingedrukt blijft vóór loslaten (10–1000 ms, standaard 40 ms). Heeft geen invloed op expliciet ingedrukt houden.',
+    bt_key_hold_invalid: 'Voer een geheel getal tussen 10 en 1000 ms in.',
     calibrate: 'Vertraging meten',
     calibrate_intro:
       'Zet het apparaat uit en start: de Hub stuurt het commando hieronder en meet hoe lang de host nodig heeft om te verbinden.',
