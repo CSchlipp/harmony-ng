@@ -714,6 +714,8 @@ An infrared device tells nobody what it did. Its plugin may still report what it
 
 ##### Where the controls appear
 - **Touchscreen remote:** the device page draws them like those of a Home Assistant device: a slider with a unit as "- 21.5 °C +", or with a track when its `stateField` is `none`, a percentage with a track, a select as a list. The device stays at its place in the device list and does not depend on the Home Assistant bridge. An assumed value has a "~" in front of it. While the state is unknown, "-" and "+" send nothing, and neither does a slider with `volume`: these two need regular reports.
+  - "+" stops at the last whole step. With the `range` `[16, 30]` and the `step` 4 that is 28: the 30 can only be sent from a key, an activity step or the web app. Choose a `step` that divides the range evenly to avoid this.
+  - The remote shows at most two decimals. With a `step` below 0.01 the number can look the same after a press, although the value changed.
 - **Keys, screen buttons and activity steps** send a fixed value, chosen in the web app (`docs/API.md` 12.4, "Fixed values in bindings"). A held key sends it once. When an update of the plugin no longer allows a saved value, the binding keeps it, but a press sends nothing.
 - **Web app:** its fields for that value and its web remote take the number in the slider's unit or one of the options.
 - **On a remote with older firmware,** the device page shows plain buttons. It has no value to send, so a slider or a select does nothing there. Keep plain commands for what matters most, such as `TempUp` and `TempDown` above.
