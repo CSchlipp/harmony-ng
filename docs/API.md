@@ -1981,8 +1981,8 @@ device with `netTls` closes at once. `POST /api/device-net-test` already waits f
 does not hold the connection; it and a connection check first close one held for the device.
 
 TLS (BearSSL, TLS 1.0 to 1.2) checks the certificate by `netTlsVerify`:
-- `verify`: it must chain to a CA in `/data/harmony/cacert.pem` and name `netHost` (a certificate
-  for an IP address is not supported: use `pin` for one);
+- `verify`: it must chain to a CA in `/data/harmony/cacert.pem` and name `netHost` (a DNS name or an
+  IPv4 address);
 - `pin`: the first key the device shows is kept in `config/tls_pins.json` (by `host:port`), and
   a connection with another key is refused until the pin is forgotten (below);
 - `insecure`: any certificate (encryption only).
@@ -4594,7 +4594,7 @@ With more:
 | BLE remote scan, pair, unpair, its status (6.6) | `ble_remote` |
 | `POST /api/bt-classic-input` (6.2b) | `pair`: `hid_host`; `forget`: every instance |
 | a device's `adv` command (BLE advertising) | the device's `btAdapter`, else `adv` |
-| `pair_host_off`, `reload_map`, `stop_reconnect`, `disconnect_host` / `connect_host` without an address, `host_forget` | every instance |
+| `pair_host_off`, `reload_map`, `reload_settings`, `stop_reconnect`, `disconnect_host` / `connect_host` without an address, `host_forget` | every instance |
 
 Plugins keep sending `adv`, `adv_listen` and `bt_page` to `/tmp/hub_btstack.sock` (PLUGINS.md):
 the `default` instance hands each one it does not have the role for to the instance that has it
@@ -4659,6 +4659,38 @@ again. CSR and Broadcom dongles work without a firmware file.
 The `default` adapter of a Hub is its CSR chip. On other Linux hardware, the platform's service
 manager runs one `hub_btstack --instance <id>` per id that `--list-instances` prints, and
 restarts them when the file changes.
+
+### 6.11 Classic Bluetooth Settings (`GET` / `POST /api/bt/settings`)
+
+Hub-wide Classic Bluetooth settings stored in `/data/harmony/bt_settings.json` (shared across all
+`hub_btstack` adapter instances, included in backups).
+
+**GET `/api/bt/settings`** (admin):
+
+```json
+{"ok": true, "disable_sniff": false}
+```
+
+- `disable_sniff` (boolean, default `false`): when `true`, disables Classic Bluetooth Sniff mode
+  by omitting `LM_LINK_POLICY_ENABLE_SNIFF_MODE` from the default and per-connection link policy
+  (keeping `LM_LINK_POLICY_ENABLE_ROLE_SWITCH`). This can eliminate first-key wake lag on hosts
+  such as NVIDIA SHIELD, at the cost of slightly higher idle power on battery-powered devices.
+
+**POST `/api/bt/settings`** (admin):
+
+- **Request Body**: `{"disable_sniff": true}` (`disable_sniff` must be a boolean; `400` otherwise).
+- **Response `200 OK`**: `{"ok": true, "disable_sniff": true, "applied": true}`. `applied` is `false`
+  when the setting is saved but a running adapter did not take it: that adapter keeps the old
+  policy, also for new connections, until it restarts (Settings, Bluetooth, Restart). With
+  Bluetooth off it is `true`: the file is read at the next start.
+- **Errors**: `400` when the body is not a JSON object or `disable_sniff` is not a boolean;
+  `403` for a user account; `500` when `bt_settings.json` could not be saved.
+
+Saving notifies every running `hub_btstack` instance (`reload_settings`) to update its default
+link policy immediately, request exit from sniff mode on connected Classic hosts when disabling,
+and apply the new link policy to connected hosts (handling controller rejection gracefully so it
+applies on the next reconnect). The setting is for hosts: a Classic remote used as an input of the
+Hub may always use Sniff mode, which saves its battery.
 
 ---
 
@@ -4813,6 +4845,9 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
     `sync_pending` with it. That is not so for anything else a push carries (icons, plugins, Home
     Assistant pages): the end of a complete push clears `sync_pending`, also when such a change was
     saved while it ran.
+  - Other sliders or selects of a plugin device, after an update of the plugin, are a change of the
+    device while a paired remote draws them (`RF_CAP_PLUGIN_CONTROLS`), and set `sync_pending` by
+    themselves: `devices.json` does not change then.
   - The list can be empty while `sync_pending` is `true`: something was saved that changes nothing
     on a remote (a device's IP address), or `/api/sync` asked for a push. Both fields are left out
     while the Hub does not know what the remotes have: after the update to the first version with
@@ -4946,8 +4981,8 @@ Returns brightness, display timeout, tilt gyro, touch sensitivity, night mode, a
 
 #### `POST /api/rf/remote-config?slot={1..6}`
 Saves remote preferences and transmits push packet to the remote over RF. The body replaces the
-whole stored configuration: a setting left out is not kept, it is set to its default (below). Send
-every setting each time.
+whole stored configuration: a setting left out is not kept, it is set to its default (below); only
+`btnBacklightLevel` keeps its stored value. Send every setting each time.
 - **Request Body**:
   ```json
   {
@@ -4957,6 +4992,7 @@ every setting each time.
     "capButtonsEnabled": true,
     "gyroEnabled": true,
     "btnBacklight": 1,
+    "btnBacklightLevel": 5,
     "nightStart": 22,
     "nightEnd": 7,
     "navToggleKey": 139,
@@ -4970,7 +5006,7 @@ every setting each time.
   - Values used for a setting that is left out (and, where a range is given, for a value outside
     it): `brightness` 2, `timeout` 10 (seconds; a given value is kept within 5 to 600),
     `touchEnabled` false, `capButtonsEnabled` true, `gyroEnabled` true,
-    `btnBacklight` 2 (0 to 2), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
+    `btnBacklight` 2 (0 to 2), `btnBacklightLevel` 5 (1 to 5; left out, the stored level stays), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
     139, `navToggleMode` 1, `confirmActivity` false, `touchSensitivity` 2 (1 to 3), `usbEth` false.
   - More settings: `noScreen`, `debugLogging` (older name `powerDebug`), `language` (`en`, `de`,
     `fr`, `nl`, `es`, `it`, `he`, or the number 0 to 6), `theme` (`classic`, `dark`, `light`,
@@ -4992,7 +5028,7 @@ every setting each time.
     the remote sends its own settings back with its backup, and the Hub keeps them here.
   - `remoteMode` is ignored: `0` is always stored and sent.
   - Each setting is also read under its snake_case name (`touch`, `gyro`, `nav_key`, `nav_mode`,
-    `confirm_act`, `touch_sensitivity`, `btn_backlight`, `night_start`, `night_end`,
+    `confirm_act`, `touch_sensitivity`, `btn_backlight`, `btn_backlight_level`, `night_start`, `night_end`,
     `usbeth`, `cap_buttons`, `no_screen`, `debug_logging`, `language_id`).
 - **Response `200 OK`**: `{"status": "saved_and_pushed", "ok": true}`. The answer is the same when
   the remote did not acknowledge the push (asleep or out of range): the settings are stored, the
@@ -5451,8 +5487,8 @@ discovery entities, the inbound command topics of the first MQTT layer and the p
 devices are kept (below).
 
 **The broker is trusted as admin.** Commands that arrive over MQTT run with the admin role, including
-`update_apply`, and the connection is plain TCP (user name and password in clear text). Anyone who
-can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
+`update_apply`, and without `tls` the connection is plain TCP (user name and password in clear text).
+Anyone who can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
 account and ACLs that only the Hub and trusted clients have, on a trusted network. The global topic
 `harmony/ir/pronto` sends any Pronto code it receives.
 
@@ -5468,11 +5504,17 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
     "baseTopic": "harmony/hub",
     "clientId": "harmony_hub_35959123456",
     "discoveryPrefix": "homeassistant",
-    "haDiscovery": true
+    "haDiscovery": true,
+    "tls": true,
+    "tlsVerify": "ca",
+    "tlsCa": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
   }
   ```
   - `enabled`: when neither the request nor the stored file has it, the save turns MQTT on.
-  - `port`: a value of 0 or less is stored as 1883.
+  - `port`: a value of 0 or less is stored as 1883, also with `tls` (brokers mostly use 8883 for it: send it).
+  - `tls` (default false), `tlsVerify` and `tlsCa`: see TLS below. `400` when `tlsVerify` is unknown,
+    when `tlsCa` is no PEM certificate, holds a private key or is over 16 KB, and for `tlsVerify` `ca`
+    without a `tlsCa`. An empty `tlsCa` removes the stored one.
   - `password`: a typed password replaces the stored one; an absent or empty one keeps it. A
     password is stored only while a user name is set (sent with it or already stored): saving an
     empty `username` also removes the stored password.
@@ -5498,8 +5540,42 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
   `<base>/remote/<slot>/button`.
 - **Response `200 OK`**: `{"ok": true, "message": "MQTT settings saved"}`; the client reconnects.
 
+#### TLS
+With `tls` the Hub speaks TLS 1.2 to the broker. When the handshake fails nothing is sent, neither the
+user name nor the password, and the Hub never falls back to plain TCP. `tlsVerify` says how it checks the broker's certificate:
+- `verify` (the default): it must chain to a CA in `/data/harmony/cacert.pem`, the public authorities;
+- `ca`: it must chain to a certificate in `tlsCa` (PEM, one or more), or be one of them. For a broker
+  with a certificate of its own: paste the CA that signed it (often `ca.crt`), or the certificate
+  itself when it is self-signed. The public authorities are not trusted then;
+- `insecure`: any certificate, also TLS 1.0 and 1.1. The connection is encrypted, but whoever stands
+  between the Hub and the broker can pretend to be the broker and read the password.
+
+`verify` and `ca` also check that the certificate names `host`: a DNS name, or an IPv4 address (as
+`IP:` or `DNS:` in its subject alternative names, or as its common name). Client certificates are not
+supported. The Hub tries again after 5, 10, 20, 40, then every 60 s, as without TLS.
+
+An older firmware does not know `tls`: after going back to one, it connects to the same port in clear.
+Turn MQTT off first if that matters.
+
 #### `GET /api/mqtt-status`
-`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none.
+`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "tls": false, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none. `tls` says whether the connection
+uses TLS (false while MQTT is off; missing on a Hub without this feature). `tlsCa` is in `config`: a
+certificate is not secret.
+
+While the Hub cannot connect, `error` is the reason of the last attempt and `errorMessage` says it in
+English; both are missing otherwise:
+
+| `error` | Meaning |
+| --- | --- |
+| `unresolved`, `refused`, `timeout`, `network` | The broker's name is unknown, its port closed, it does not answer, another network error |
+| `no_mqtt` | Connected, but no MQTT answer (a TLS port without `tls`) |
+| `login`, `rejected` | The broker refused the user name or password, or the client for another reason |
+| `not_tls` | The handshake got no TLS answer (most often a port without TLS) |
+| `tls_version` | The broker has no TLS 1.2 |
+| `cert_untrusted`, `cert_name`, `cert_expired` | The certificate comes from an unknown CA, names another host, has expired or is not valid yet |
+| `clock` | The Hub's clock is not set yet and the certificate starts after the firmware's build date |
+| `ca_file` | No certificate could be read from `tlsCa` |
+| `tls` | Another TLS error, see `errorMessage` |
 
 #### Topics
 `<base>` is `baseTopic` (default `harmony/hub`). Payloads are JSON objects with `type`. The event
@@ -5820,8 +5896,9 @@ Exports complete hub configuration bundle or individual configuration elements.
   - `bundle` (Full JSON snapshot of devices, activities, settings, MQTT, network, mappings, keys:
     one object with `version` (1), `timestamp`, one member per target below whose file exists,
     under the target's name (`devices`, `activities`, `settings` and `mqtt` are always there, empty
-    when the file is missing), `hub_id` when the Hub has that file and `ha_icons` (the icons chosen
-    for the Home Assistant levels, 12.6) when there are some. The passwords and keys are
+    when the file is missing), `hub_id` when the Hub has that file, `ha_icons` (the icons chosen
+    for the Home Assistant levels, 12.6) when there are some and `bt_settings` (6.11) once it was
+    saved. The passwords and keys are
     left out unless the request asks for them ("Secrets" below); with them it also has `wifi`,
     `auth`, `users`, `bt_host_profiles` (what each Bluetooth host paired the Hub as, text) when
     they exist, and `btstack_keys`, the Bluetooth link keys as base64. The header `X-Checksum-CRC32` carries the CRC32 of the body)
@@ -5952,9 +6029,10 @@ file, give the device another id in the file (and in the sections that name it),
   refuse refuses the import (`400`, `"Import refused, nothing was changed: device 3: inputs[1]
   \"X\": command \"Nope\" is not a command of the device"`); a valid list is stored in its checked
   form; `activities` an object with an `activities` array, and `settings`, `mqtt`, `bluetooth`,
-  `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map`, `ui_remote_layout`, `users` and `ha_icons` JSON objects
+  `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map`, `ui_remote_layout`, `users`, `ha_icons` and `bt_settings` JSON objects
   (sent as objects, or as strings that parse completely). `rf_slot_map` must be text with six
-  different numbers from 1 to 6 (written as `a b c d e f`). A `users` section that turns
+  different numbers from 1 to 6 (written as `a b c d e f`). `bt_settings` must pass the check of
+  `POST /api/bt/settings` (6.11); only its known fields are stored, and the running adapters apply it. A `users` section that turns
   authentication on (`auth_enabled` true or missing) must hold an admin account with a password or
   hash, or nobody could sign in: the `{"users": []}` that `GET /export/users` answered on a Hub
   without accounts before the capability `backup_secrets` is refused (it now also has
@@ -6825,11 +6903,12 @@ One event per command the Hub sends to a device, whatever started it, with its o
 
 #### 10.13a MQTT Status
 The broker connection state, pushed when hub_daemon starts, when the client connects or loses the
-broker, and after `POST /api/mqtt-save`. `broker` is empty while MQTT is disabled. Both web UIs
+broker, after `POST /api/mqtt-save`, and when the reason it cannot connect changes (`error` and
+`errorMessage`, 8.1; missing otherwise). `broker` is empty while MQTT is disabled. Both web UIs
 update the MQTT page's badge from it.
 ```json
 {"type": "mqtt_status", "seq": 23, "ts": 1762387200, "enabled": true, "connected": true,
- "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true}
+ "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true, "tls": false}
 ```
 
 #### 10.14 Snapshot
@@ -8398,8 +8477,9 @@ Rules (design section 5.2):
    an entry with `power` `unknown` and `input` null whatever the entry says, since the activity engine uses
    them (rule 8). `available` then means that the plugin can send. `GET /api/device-state`, the
    `device_state` event and the MQTT list (13.5) give `"assumed": true` for it and leave the field out
-   otherwise. An interface that shows such values marks them as assumed; one that cannot, such as the
-   remotes today, shows none. Rule 3 holds for it like for any other entry.
+   otherwise. An interface that shows such values marks them as assumed; one that cannot shows none. A
+   touchscreen remote puts a "~" in front of them on the device's page (`docs/HARMONY_RF_PROTOCOL.md`
+   5.3); on its other screens and on remotes with older firmware they are left out. Rule 3 holds for it like for any other entry.
 3. **Freshness on the Hub's clock.** A reporter sends a report at least every 30 s even when
    nothing changed. When the Hub has accepted nothing from a reporter for 90 s (measured on its
    own monotonic clock), every device of that reporter goes to `unknown`. The reporter's own

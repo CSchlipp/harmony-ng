@@ -218,7 +218,7 @@ paths:
             example: {type: rf_status, seq: 21, ts: 1762387200, ok: true, slots: []}
           mqtt_status:
             description: MQTT client state, sent when it changes (docs/API.md 10.13a)
-            example: {type: mqtt_status, seq: 23, ts: 1762387200, enabled: true, connected: true, broker: 192.168.1.50, port: 1883, baseTopic: harmony/hub, haDiscovery: true}
+            example: {type: mqtt_status, seq: 23, ts: 1762387200, enabled: true, connected: true, broker: 192.168.1.50, port: 1883, baseTopic: harmony/hub, haDiscovery: true, tls: false}
           button:
             description: First press and release of a physical key on an RF remote, with the mapped device command when any. Also sent for keys of a Bluetooth remote (source bt_remote), for a key a client presses for a remote slot (source activity_key, POST /api/activity-key; tap, press and release), for POST /api/button-press (the source the caller gave, else api) and for a command sent to an MQTT-type device (source api); slot is present only for a key of an RF remote or a slot.
             example: {type: button, seq: 22, ts: 1762387200, slot: 1, button: VolumeUp, action: press, source: remote_rf, deviceId: "70321456", command: VolumeUp}
@@ -259,7 +259,7 @@ paths:
               rf_status: null
               sleep_timer: {active: false, activity: null, minutes: null, endsAt: null, remainingS: null}
               ha_bridge: {connected: false, instance: null, name: null, since: null, devices: 0, notExported: 0}
-              mqtt_status: {type: mqtt_status, seq: 2, ts: 1762387100, enabled: false, connected: false, broker: "", port: 1883, baseTopic: harmony/hub, haDiscovery: true}
+              mqtt_status: {type: mqtt_status, seq: 2, ts: 1762387100, enabled: false, connected: false, broker: "", port: 1883, baseTopic: harmony/hub, haDiscovery: true, tls: false}
               config: {files: {devices: 1762387000, activities: 1762387000, settings: 1762380000, remote_map: 1762387000}}
               device_state: [{device: "5", source: bt_link, available: true, power: "on", input: null, since: 1762387000, age: 200}]
               seq: 42
@@ -3942,6 +3942,61 @@ paths:
         '400':
           description: target is not a Bluetooth address (XX:XX:XX:XX:XX:XX)
 
+  /api/bt/settings:
+    get:
+      tags:
+        - Bluetooth HID
+      summary: Hub-wide Classic Bluetooth settings (admin)
+      responses:
+        "200":
+          description: The settings (docs/API.md 6.11); defaults when none were saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  disable_sniff:
+                    type: boolean
+                    description: Classic Bluetooth hosts may not use Sniff mode
+              example:
+                ok: true
+                disable_sniff: false
+        "403":
+          description: A user account
+    post:
+      tags:
+        - Bluetooth HID
+      summary: Save the Hub-wide Classic Bluetooth settings (admin)
+      description: Running adapters apply them at once, to connected hosts too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - disable_sniff
+              properties:
+                disable_sniff:
+                  type: boolean
+      responses:
+        "200":
+          description: Saved. applied is false when a running adapter did not take the change; it applies when that adapter restarts.
+          content:
+            application/json:
+              example:
+                ok: true
+                disable_sniff: true
+                applied: true
+        "400":
+          description: The body is not a JSON object, or disable_sniff is not a boolean
+        "403":
+          description: A user account
+        "500":
+          description: bt_settings.json could not be saved
+
   /api/bt-status:
     get:
       tags:
@@ -4398,7 +4453,8 @@ paths:
         differs from what the remotes received with their last push, one entry per thing: kind
         (device, activity, ha_device, remote_buttons, remote_settings), action (added, changed,
         removed), id and name of a device or activity, slot of what concerns one remote, fields of
-        remote_settings (the names of GET /api/rf/remote-config). At most 20 entries and 2560
+        remote_settings (the names of GET /api/rf/remote-config). An update of a plugin that changes
+        a device's sliders or selects is a change of the device. At most 20 entries and 2560
         bytes, sync_pending_changes_omitted counts the others; both are left out while the Hub
         does not know what the remotes have. docs/API.md 7.1.
         radio_ok is false when the CC2544 radio has sent nothing since hub_rf started: no remote can
@@ -5101,6 +5157,7 @@ paths:
                 capButtonsEnabled: true
                 gyroEnabled: true
                 btnBacklight: 2
+                btnBacklightLevel: 5
                 nightStart: 22
                 nightEnd: 7
                 navToggleKey: 139
@@ -5123,8 +5180,8 @@ paths:
       summary: Save and push remote configuration
       description: |
         Stores the settings and sends them to the remote. The whole set is written each time: a
-        field left out is saved and sent with the default below, not with its stored value, so
-        send every field. Each field is also accepted under its snake_case name (see GET).
+        field left out is saved and sent with the default below, not with its stored value (only
+        btnBacklightLevel keeps it), so send every field. Each field is also accepted under its snake_case name (see GET).
       parameters:
         - name: slot
           in: query
@@ -5147,6 +5204,7 @@ paths:
                 capButtonsEnabled: {type: boolean, default: true}
                 gyroEnabled: {type: boolean, default: true}
                 btnBacklight: {type: integer, default: 2, minimum: 0, maximum: 2}
+                btnBacklightLevel: {type: integer, minimum: 1, maximum: 5, description: "Left out, the stored level stays; 5 when nothing is stored. A value outside 1..5 is saved as 5"}
                 nightStart: {type: integer, default: 22, minimum: 0, maximum: 23}
                 nightEnd: {type: integer, default: 7, minimum: 0, maximum: 23}
                 navToggleKey: {type: integer, default: 139}
@@ -5170,6 +5228,7 @@ paths:
               capButtonsEnabled: true
               gyroEnabled: true
               btnBacklight: 2
+              btnBacklightLevel: 5
               nightStart: 22
               nightEnd: 7
               navToggleKey: 139
@@ -5601,7 +5660,8 @@ paths:
             missing until the settings were saved once. Its clientId is harmony-local-mqtt when the
             stored file has none. defaultClientId is the id a first save stores when it sends none:
             harmony_hub_ and the last 11 letters or digits of hub_id (harmony_hub alone when the Hub
-            has no id).
+            has no id). tls: the connection uses TLS. While the Hub cannot connect, error is a code
+            (docs/API.md 8.1) and errorMessage its English text.
           content:
             application/json:
               example:
@@ -5611,6 +5671,7 @@ paths:
                 port: 1883
                 baseTopic: harmony/hub
                 v2: true
+                tls: false
                 defaultClientId: harmony_hub_35959123456
                 config: {enabled: true, host: 192.168.1.50, port: 1883, username: homeassistant, baseTopic: harmony/hub, clientId: harmony_hub_35959123456, discoveryPrefix: homeassistant, haDiscovery: true, has_password: true}
 
@@ -5650,6 +5711,13 @@ paths:
                     harmony-local-mqtt, the id it connects with. docs/API.md 8.1.
                 discoveryPrefix: {type: string, default: homeassistant}
                 haDiscovery: {type: boolean, default: true, description: "publish the Home Assistant discovery entities; off clears them"}
+                tls: {type: boolean, default: false, description: "connect with TLS 1.2, never in clear; brokers mostly use port 8883 for it"}
+                tlsVerify:
+                  type: string
+                  enum: [verify, ca, insecure]
+                  default: verify
+                  description: "how the broker's certificate is checked: against the Hub's CA bundle, against tlsCa, or not at all"
+                tlsCa: {type: string, maxLength: 16384, description: "PEM certificate(s) tlsVerify ca trusts; empty removes them"}
             example:
               enabled: true
               host: 192.168.1.50
@@ -5669,7 +5737,7 @@ paths:
                 ok: true
                 message: MQTT settings saved
         '400':
-          description: No usable body (Invalid parameters)
+          description: No usable body (Invalid parameters), or TLS settings that cannot work (docs/API.md 8.1); nothing saved
         '500':
           description: The settings could not be saved
 
@@ -6485,7 +6553,7 @@ paths:
         rf_slot_map, which are text/plain. bundle returns one JSON object with version, timestamp and a
         section per stored file: devices, activities, settings, mqtt, network, wifi, bluetooth,
         bt_remote_map, remote_slot1_map to remote_slot6_map, rf_slot_map, ui_remote_layout, auth, users, hub_id,
-        bt_host_profiles, ha_icons, plus btstack_keys (the Bluetooth key store, base64). Its reply carries the
+        bt_host_profiles, bt_settings, ha_icons, plus btstack_keys (the Bluetooth key store, base64). Its reply carries the
         header X-Checksum-CRC32.
 
         bundle, devices and mqtt leave the passwords and keys out unless secrets=1 asks for them:

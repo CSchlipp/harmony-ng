@@ -1649,6 +1649,7 @@ const nn: Catalog = {
     users: 'Brukarar',
     hub_id: 'Hub-ID',
     bt_host_profiles: 'Bluetooth-vertsprofilar',
+    bt_settings: 'Bluetooth-alternativ',
     ha_icons: 'Home Assistant-ikon',
     btstack_keys: 'Bluetooth-koplingsnøklar',
   },
@@ -1781,6 +1782,9 @@ const nn: Catalog = {
       'Denne fjernkontrollen treng først det nye Linux 6.18-systemet: kopla han til ei datamaskin med USB og byt med install_remote_kernel6.py. Om han alt køyrer Linux 6.18, installer éin gong med deploy_remote.py. Deretter kjem oppdateringane over RF.',
     update_available_version: 'Oppdatering tilgjengeleg: {version}',
     update_usb: 'Eldre enn 2.4.0: installer éi oppdatering over USB, så kjem dei neste over RF.',
+    newer_than_hub: 'Nyare enn huben: {version}',
+    newer_than_hub_hint:
+      'Nokre funksjonar på denne fjernkontrollen verkar kanskje ikkje: oppdater huben til {version} eller nyare.',
     update_same_build:
       'Fjernkontrollen rapporterer {version}. RF har tre versjonsfelt, så eit utviklingsbygg installert over USB blir òg vist som {version}: denne oppdateringa kan installere det same bygget på nytt.',
     update_title: 'Oppdatere {name}?',
@@ -1851,6 +1855,9 @@ const nn: Catalog = {
     backlight_off: 'Alltid av',
     backlight_awake: 'På når fjernkontrollen er vaken',
     backlight_night: 'Berre om natta',
+    backlight_level: 'Styrke på bakgrunnslys for knappar',
+    backlight_level_less: 'Mørkare knappar',
+    backlight_level_more: 'Lysare knappar',
     night_start: 'Natta startar',
     night_end: 'Natta sluttar',
     theme: 'Tema',
@@ -2330,6 +2337,9 @@ const nn: Catalog = {
     repeat_per_hold: 'Eitt steg per hald',
     repeat_per_hold_detail:
       'Ein tast som blir halden inne, sender kommandoen på nytt ved kvart slag frå fjernkontrollen, med ein pause imellom, i staden for eit samanhengande signal. For lydstyrke som stig for fort når tasten blir halden inne.',
+    volume_jumps:
+      'Hoppar lydstyrken? Prøv «{frames}» på 0 og «{hold}» på. Eit trykk sender då berre éi ramme: Går eininga glipp av ho, er trykket tapt, også for av/på og inngangar.',
+    volume_jumps_take: 'Prøv desse innstillingane',
     state: 'Tilstand',
     state_source: 'Kvar tilstanden kjem frå',
     state_assumed: 'Ingen: huben går ut frå det han sende',
@@ -3299,6 +3309,35 @@ const nn: Catalog = {
     saved: 'MQTT-innstillingane er lagra: huben koplar til på nytt.',
     save_failed: 'Ikkje lagra: {error}',
     load_failed: 'Huben sende ikkje MQTT-innstillingane sine: {error}',
+    tls: 'Bruk TLS',
+    tls_hint: 'Krypterer tilkoplinga. Meklarar bruker port 8883 til dette.',
+    tls_check: 'Sertifikatsjekk',
+    check_verify: 'Klarert sertifiseringsinstans',
+    check_ca: 'Mitt eige sertifikat',
+    check_insecure: 'Ingen sjekk (berre kryptering)',
+    check_insecure_hint:
+      'Ei anna eining på nettverket kan gi seg ut for å vere meklaren og lese passordet. Bruk dette berre til ein kort test.',
+    ca: 'Sertifikat (PEM)',
+    ca_hint:
+      'Sertifikatet til instansen som signerte det til meklaren (ofte ca.crt), eller det til meklaren sjølv. Sertifikatet til meklaren må gjelde adressa over.',
+    trust_hint_tls:
+      'Alle som kan publisere til meklaren, styrer huben: gi berre konto til personar og einingar du stoler på.',
+    error_ca: 'Lim inn eit heilt sertifikat, frå BEGIN CERTIFICATE til END CERTIFICATE.',
+    error_ca_key: 'Denne teksten inneheld ein privat nøkkel: lim inn berre sertifikatet.',
+    fail_unresolved: 'Huben finn ikkje namnet til meklaren på nettverket.',
+    fail_refused: 'Ingenting svarer på denne porten hos meklaren: sjekk porten.',
+    fail_timeout: 'Meklaren svarer ikkje: sjekk adressa.',
+    fail_no_mqtt:
+      'Meklaren svarer ikkje med MQTT på denne porten. Ein port for TLS treng «Bruk TLS».',
+    fail_login: 'Meklaren avviste brukarnamnet eller passordet.',
+    fail_not_tls: 'Meklaren bruker ikkje TLS på denne porten: sjekk porten, som oftast 8883.',
+    fail_tls_version: 'Meklaren godtek ikkje TLS 1.2, som huben bruker.',
+    fail_cert_untrusted:
+      'Sertifikatet til meklaren er ikkje klarert. Vel «Mitt eige sertifikat» for din eigen meklar.',
+    fail_cert_expired: 'Sertifikatet til meklaren er utgått eller ikkje gyldig enno.',
+    fail_cert_name: 'Sertifikatet til meklaren gjeld ei anna adresse enn den over.',
+    fail_clock:
+      'Klokka til huben er ikkje stilt enno, så ho kan ikkje sjekke sertifikatet. Huben prøver igjen av seg sjølv.',
   },
   ha: {
     title: 'Home Assistant',
@@ -3587,6 +3626,13 @@ const nn: Catalog = {
     log_pin_refused: '{name} avviste koden 0000',
     log_remote_connected: 'Bluetooth-fjernkontroll tilkopla',
     log_remote_disconnected: 'Bluetooth-fjernkontroll kopla frå',
+    options: 'Alternativ',
+    disable_sniff: 'Deaktiver Classic Bluetooth Sniff-modus',
+    disable_sniff_hint:
+      'Reduserer forseinking på første tastetrykk på einingar som NVIDIA SHIELD; kan auke straumforbruket i kvilemodus noko på batteridrivne einingar.',
+    disable_sniff_saved: 'Innstilling for Bluetooth Sniff-modus lagra.',
+    disable_sniff_pending:
+      'Lagra, men Bluetooth svara ikkje: innstillinga gjeld når Bluetooth startar på nytt.',
   },
   b25: {
     typing: 'Mål for BLE-tastatur',

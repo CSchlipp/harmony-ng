@@ -119,9 +119,10 @@ The number is the section of API.md.
 | 6.8 Bluetooth mouse | `test_auth_hardening.py` | partly | the movement that reaches the host |
 | 6.9 Bluetooth replies | `test_bt_ack.py`, `test_bt_ack_e2e.c`, `test_bt_reply.c` | asserted | |
 | 6.10 Bluetooth adapters | `test_bt_adapters.c`, `test_bt_route.c`, `test_bt_ack_multi.c`, `test_bt_adapters_api.py`, `test_init_bt_instances.py` | partly | two radios at once on hardware |
+| 6.11 Classic Bluetooth settings | `test_bt_settings.c`, `test_bt_link_policy.c`, `test_bt_settings_api.py` | partly | live sniff exit on hardware (NVIDIA SHIELD) |
 | 7.1 RF status | `test_rf_status_json.c`, `test_rf_status_push.py`, `test_rf_battery.c`, `test_rf_radio_silent.py` | asserted | |
 | 7.2 RF pairing window, button, refusals | `test_rf_pairing_window.c`, `test_rf_api_params.c`, `test_rf_slot_map.c` | asserted | |
-| 7.2 RF unpairing | `test_rf_unpair_backup.c`, `test_rf_released_slot.c`, `test_rf_pairing_window.c` | asserted | |
+| 7.2 RF unpairing | `test_remote_unpair.c`, `test_rf_unpair_backup.c`, `test_rf_released_slot.c`, `test_rf_pairing_window.c` | asserted | |
 | 7.3 Raw RF frame | `test_rf_api_params.c`, `test_route_roles.py` | asserted | |
 | 7.4 Remote settings, configuration push | `test_rf_push_stream.c`, `test_rf_push_again.c`, `test_rf_push_targets.c`, `test_rf_push_ui_opts.c`, `test_rf_restart_state.py` | partly | the routes that start a push, a pull, a sync and a sleep |
 | 7.5 Direct buttons, update of a remote over RF | `test_rf_ota_lifecycle.c`, `test_rf_ota_dev.c`, `test_rf_sender_retries.c`, `test_rf_api_params.c`, `test_rf_api_body.c` | partly | `/api/rf/ota-status` |
@@ -165,7 +166,7 @@ Not in API.md:
 | Configuration files on a full flash or cut | `test_config_safe_writes.py`, `test_config_unreadable.py`, `test_atomic_file.c`, `test_config_snap.c` | asserted | |
 | Macros, command classes, timed holds | `test_hw_macro_and_classes.c`, `test_hw_hold.c`, `test_orch_holds.c`, `test_step_hold.py` | asserted | |
 | Plugins: install, signature, run, stop | `test_plugin_mgr.c`, `test_cmd_control.c`, `test_plugin_controls.py`, `test_plugin_datagrams.py`, `test_plugin_device_save.py`, `test_plugin_pair_listen.py` | asserted | |
-| Plugins: sliders and selects (`plugin_controls`) | `test_cmd_control.c`, `test_plugin_mgr.c`, `test_plugin_controls.py`, `test_device_state.c` (`assumed`) | asserted | |
+| Plugins: sliders and selects (`plugin_controls`) | `test_cmd_control.c`, `test_plugin_mgr.c`, `test_plugin_controls.py`, `test_rf_plugin_controls.c`, `test_rf_push_ha.c`, `test_rf_pending.c`, `test_remote_ha.c`, `test_device_state.c` (`assumed`) | asserted | |
 | Plugins: events from the Hub (`plugin_events`) | `test_plugin_events.py`, `test_plugin_events.c`, `test_device_command.c`, `test_device_state.c`, `test_ha_command.c`, `test_hub_events.c`, `test_plugin_mgr.c` | asserted | |
 
 ## 2. Remotes

@@ -15,7 +15,7 @@
   import { appHubHttp } from '../../../lib/services/app-hub';
   import { getHub, type HubStore } from '../../../lib/services/hub.svelte';
   import type { HubHttpClient } from '../../../lib/services/http';
-  import { otaView } from '../../../lib/services/rf-status';
+  import { newerThanHub, otaView } from '../../../lib/services/rf-status';
   import { isValidToken } from '../../../lib/services/update';
   import { appHubUpdate, type HubUpdate } from '../../update/hub-update.svelte';
   import { rolledBackLostSettings, rolledBackMessage, rolledBackReason } from '../../update/offer';
@@ -62,6 +62,14 @@
   const groups = $derived(updates.groups);
   const run = $derived(updates.run);
   const ota = $derived(otaView(updates.rf));
+  const newerRemotes = $derived(
+    (updates.rf?.slots ?? []).filter(
+      (slot) =>
+        newerThanHub(slot, hub.snapshot?.hub.version) &&
+        // Not a second line for a remote whose update just ended.
+        !groups.remote.some((item) => item.key === `remote:${slot.slot}`),
+    ),
+  );
   const hubName = $derived(hub.snapshot?.hub.hub_name ?? t('settings.hub'));
   const busy = $derived(run !== null || update.following);
   const tokenOk = $derived(isValidToken(token.trim()));
@@ -175,7 +183,11 @@
             ? stopped.result.kind === 'failed' && stopped.result.message
             : updates.steps.length
               ? summary
-              : t(update.rolledBack ? 'updates.nothing_new' : 'updates.nothing')}
+              : t(
+                  update.rolledBack || newerRemotes.length
+                    ? 'updates.nothing_new'
+                    : 'updates.nothing',
+                )}
         </p>
         <div class="actions">
           <Button
@@ -218,9 +230,16 @@
     <ListGroup labelledby="updates-remotes">
       {#if groups.remote.length}
         {@render rows(groups.remote)}
-      {:else}
+      {:else if newerRemotes.length === 0}
         <ListRow title={t('updates.remotes_current')} />
       {/if}
+      {#each newerRemotes as slot (slot.slot)}
+        <ListRow
+          title={t('updates.remote_name', { name: remoteName(slot), slot: slot.slot })}
+          subtitle={t('rf.newer_than_hub_hint', { version: slot.sw_version ?? '' })}
+          value={slot.sw_version ?? ''}
+        />
+      {/each}
     </ListGroup>
 
     <SectionLabel label={t('updates.group_plugins')} id="updates-plugins" />

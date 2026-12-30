@@ -484,6 +484,10 @@ sent with that device's "It's off".
   (`docs/API.md` 3.12) lists the devices this one works together with, each with Remove; "Link a
   device" opens a sheet to tick them, which says why one cannot be ticked: it has 16 links, or this
   device has. A line says that a link only shares the state and never switches anything.
+  While a device with infrared volume commands has the default key repeat ("Frames after the first"
+  at 3, "Step once per hold" off), a line under those two settings asks whether the volume jumps,
+  with "Try these settings": a click sets them to 0 and on in the form, and nothing is stored before
+  Save. The line says the drawback: a press is then a single frame, lost if the device misses it.
 - **Tools:** IR lab (send and compare codes), Send all (walk a command list with a gap, stop
   any time), capture monitor.
 

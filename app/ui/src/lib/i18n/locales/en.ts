@@ -1627,6 +1627,7 @@ const en = {
     users: 'Users',
     hub_id: 'Hub id',
     bt_host_profiles: 'Bluetooth host profiles',
+    bt_settings: 'Bluetooth options',
     ha_icons: 'Home Assistant icons',
     btstack_keys: 'Bluetooth link keys',
   },
@@ -1757,6 +1758,9 @@ const en = {
       'This remote needs its new Linux 6.18 system first: connect it by USB to a computer and switch it with install_remote_kernel6.py. If it already runs Linux 6.18, install once with deploy_remote.py. After that, updates come over RF.',
     update_available_version: 'Update available: {version}',
     update_usb: 'Older than 2.4.0: install one update over USB, then the next ones come over RF.',
+    newer_than_hub: 'Newer than the Hub: {version}',
+    newer_than_hub_hint:
+      'Some features of this remote may not work: update the Hub to {version} or later.',
     update_same_build:
       'The remote reports {version}. RF carries three version fields, so a development build installed over USB also shows as {version}: this update may install the same build again.',
     update_title: 'Update {name}?',
@@ -1823,6 +1827,9 @@ const en = {
     backlight_off: 'Always off',
     backlight_awake: 'On while the remote is awake',
     backlight_night: 'During the night only',
+    backlight_level: 'Button backlight level',
+    backlight_level_less: 'Dimmer buttons',
+    backlight_level_more: 'Brighter buttons',
     night_start: 'Night starts',
     night_end: 'Night ends',
     theme: 'Theme',
@@ -2297,6 +2304,9 @@ const en = {
     repeat_per_hold: 'Step once per hold',
     repeat_per_hold_detail:
       'A held key sends the command again at each beat of the remote, with a pause between, instead of a continuous stream. For volume that ramps too fast while held.',
+    volume_jumps:
+      'Does the volume jump? Try “{frames}” at 0 and “{hold}” on. A press then sends a single frame: if the device misses it, the press is lost, for power and inputs too.',
+    volume_jumps_take: 'Try these settings',
     state: 'State',
     state_source: 'Where its state comes from',
     state_assumed: 'None: the Hub assumes it from what it sent',
@@ -3250,6 +3260,34 @@ const en = {
     saved: 'MQTT settings saved: the Hub connects again.',
     save_failed: 'Not saved: {error}',
     load_failed: 'The Hub did not send its MQTT settings: {error}',
+    tls: 'Use TLS',
+    tls_hint: 'Encrypts the connection. Brokers use port 8883 for it.',
+    tls_check: 'Certificate check',
+    check_verify: 'Trusted certificate authority',
+    check_ca: 'My own certificate',
+    check_insecure: 'No check (encryption only)',
+    check_insecure_hint:
+      'Another device on the network can pretend to be the broker and read the password. Use this for a short test only.',
+    ca: 'Certificate (PEM)',
+    ca_hint:
+      'The certificate of the authority that signed the broker’s certificate (often ca.crt), or the broker’s own. The broker’s certificate must name the address above.',
+    trust_hint_tls:
+      'Anyone who can publish to the broker controls the Hub: give accounts only to people and devices you trust.',
+    error_ca: 'Paste a whole certificate, from BEGIN CERTIFICATE to END CERTIFICATE.',
+    error_ca_key: 'This text holds a private key: paste the certificate only.',
+    fail_unresolved: 'The Hub does not find the broker’s name on the network.',
+    fail_refused: 'Nothing answers on this port of the broker: check the port.',
+    fail_timeout: 'The broker does not answer: check its address.',
+    fail_no_mqtt: 'The broker does not answer MQTT on this port. A port for TLS needs “Use TLS”.',
+    fail_login: 'The broker refused the user name or the password.',
+    fail_not_tls: 'The broker does not speak TLS on this port: check the port, most often 8883.',
+    fail_tls_version: 'The broker does not accept TLS 1.2, which the Hub uses.',
+    fail_cert_untrusted:
+      'The broker’s certificate is not trusted. For a broker of your own, choose “My own certificate”.',
+    fail_cert_expired: 'The broker’s certificate has expired or is not valid yet.',
+    fail_cert_name: 'The broker’s certificate is for another address than the one above.',
+    fail_clock:
+      'The Hub’s clock is not set yet, so it cannot check the certificate. It tries again by itself.',
   },
   ha: {
     title: 'Home Assistant',
@@ -3535,6 +3573,13 @@ const en = {
     log_pin_refused: '{name} refused the code 0000',
     log_remote_connected: 'Bluetooth remote connected',
     log_remote_disconnected: 'Bluetooth remote disconnected',
+    options: 'Options',
+    disable_sniff: 'Disable Classic Bluetooth Sniff mode',
+    disable_sniff_hint:
+      'Reduces first-key wake lag on hosts such as NVIDIA SHIELD; may slightly increase idle power on battery-powered devices.',
+    disable_sniff_saved: 'Bluetooth Sniff mode setting saved.',
+    disable_sniff_pending:
+      'Saved, but Bluetooth did not answer: the setting applies when Bluetooth restarts.',
   },
   b25: {
     typing: 'Bluetooth keyboard types on',

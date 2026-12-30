@@ -1651,6 +1651,7 @@ const es: Catalog = {
     users: 'Usuarios',
     hub_id: 'ID del Hub',
     bt_host_profiles: 'Perfiles de host Bluetooth',
+    bt_settings: 'Opciones de Bluetooth',
     ha_icons: 'Iconos de Home Assistant',
     btstack_keys: 'Claves de enlace Bluetooth',
   },
@@ -1784,6 +1785,9 @@ const es: Catalog = {
     update_available_version: 'Actualización disponible: {version}',
     update_usb:
       'Anterior a 2.4.0: instala una actualización por USB; las siguientes llegan por RF.',
+    newer_than_hub: 'Más reciente que el Hub: {version}',
+    newer_than_hub_hint:
+      'Puede que algunas funciones de este mando no vayan: actualiza el Hub a {version} o posterior.',
     update_same_build:
       'El mando indica {version}. La RF solo transmite tres campos de versión, así que una compilación de desarrollo instalada por USB también aparece como {version}: esta actualización puede volver a instalar la misma compilación.',
     update_title: '¿Actualizar {name}?',
@@ -1851,6 +1855,9 @@ const es: Catalog = {
     backlight_off: 'Siempre apagada',
     backlight_awake: 'Encendida mientras el mando está activo',
     backlight_night: 'Solo de noche',
+    backlight_level: 'Nivel de retroiluminación de los botones',
+    backlight_level_less: 'Botones con menos brillo',
+    backlight_level_more: 'Botones con más brillo',
     night_start: 'La noche empieza',
     night_end: 'La noche termina',
     theme: 'Tema',
@@ -2331,6 +2338,9 @@ const es: Catalog = {
     repeat_per_hold: 'Un paso por pulsación mantenida',
     repeat_per_hold_detail:
       'Una tecla mantenida envía el comando de nuevo en cada pulso del mando, con una pausa entre ellos, en lugar de una señal continua. Para un volumen que sube demasiado rápido al mantener.',
+    volume_jumps:
+      '¿El volumen da saltos? Prueba «{frames}» en 0 y «{hold}» activado. Una pulsación envía entonces una sola trama: si el dispositivo no la recibe, la pulsación se pierde, también para el encendido y las entradas.',
+    volume_jumps_take: 'Probar estos ajustes',
     state: 'Estado',
     state_source: 'De dónde viene su estado',
     state_assumed: 'Ninguna: el Hub lo supone por lo que envió',
@@ -3308,6 +3318,35 @@ const es: Catalog = {
     saved: 'Ajustes MQTT guardados: el Hub se vuelve a conectar.',
     save_failed: 'No guardado: {error}',
     load_failed: 'El Hub no envió sus ajustes MQTT: {error}',
+    tls: 'Usar TLS',
+    tls_hint: 'Cifra la conexión. Los brokers usan el puerto 8883 para ello.',
+    tls_check: 'Comprobación del certificado',
+    check_verify: 'Autoridad de certificación de confianza',
+    check_ca: 'Mi propio certificado',
+    check_insecure: 'Sin comprobación (solo cifrado)',
+    check_insecure_hint:
+      'Otro dispositivo de la red puede hacerse pasar por el broker y leer la contraseña. Úsalo solo para una prueba corta.',
+    ca: 'Certificado (PEM)',
+    ca_hint:
+      'El certificado de la autoridad que firmó el del broker (a menudo ca.crt), o el del propio broker. El certificado del broker debe nombrar la dirección de arriba.',
+    trust_hint_tls:
+      'Quien pueda publicar en el broker controla el Hub: da cuentas solo a personas y dispositivos de confianza.',
+    error_ca: 'Pega un certificado entero, de BEGIN CERTIFICATE a END CERTIFICATE.',
+    error_ca_key: 'Este texto contiene una clave privada: pega solo el certificado.',
+    fail_unresolved: 'El Hub no encuentra el nombre del broker en la red.',
+    fail_refused: 'Nada responde en este puerto del broker: comprueba el puerto.',
+    fail_timeout: 'El broker no responde: comprueba su dirección.',
+    fail_no_mqtt:
+      'El broker no responde a MQTT en este puerto. Un puerto para TLS necesita «Usar TLS».',
+    fail_login: 'El broker rechazó el nombre de usuario o la contraseña.',
+    fail_not_tls: 'El broker no habla TLS en este puerto: comprueba el puerto, casi siempre 8883.',
+    fail_tls_version: 'El broker no acepta TLS 1.2, que es el que usa el Hub.',
+    fail_cert_untrusted:
+      'El certificado del broker no es de confianza. Para un broker propio, elige «Mi propio certificado».',
+    fail_cert_expired: 'El certificado del broker ha caducado o aún no es válido.',
+    fail_cert_name: 'El certificado del broker es para otra dirección que la de arriba.',
+    fail_clock:
+      'El reloj del Hub aún no está en hora y no puede comprobar el certificado. Lo vuelve a intentar solo.',
   },
   ha: {
     title: 'Home Assistant',
@@ -3601,6 +3640,13 @@ const es: Catalog = {
     log_pin_refused: '{name} rechazó el código 0000',
     log_remote_connected: 'Mando Bluetooth conectado',
     log_remote_disconnected: 'Mando Bluetooth desconectado',
+    options: 'Opciones',
+    disable_sniff: 'Desactivar el modo Sniff de Bluetooth clásico',
+    disable_sniff_hint:
+      'Reduce el retraso de activación de la primera tecla en equipos como NVIDIA SHIELD; puede aumentar ligeramente el consumo en reposo en dispositivos con batería.',
+    disable_sniff_saved: 'Ajuste del modo Sniff de Bluetooth guardado.',
+    disable_sniff_pending:
+      'Guardado, pero Bluetooth no respondió: el ajuste se aplica cuando Bluetooth se reinicie.',
   },
   b25: {
     typing: 'Destino del teclado BLE',
