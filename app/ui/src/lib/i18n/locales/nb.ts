@@ -2934,6 +2934,8 @@ const nb: Catalog = {
     build_nightly: 'nattlig versjon',
     available: 'Versjon {version} er tilgjengelig.',
     bundle_only: 'Versjon {version} er ute: den installeres bare med utgivelsespakken.',
+    needs_uboot_ng:
+      'Versjon {version} har et nytt Linux-system: den installeres på nett bare på en Hub med USB-gjenoppretting (U-Boot-NG). Kjør installasjonsappen én gang.',
     next_major: 'Versjon {version} er ute: den installeres bare med utgivelsespakken.',
     repair: 'Den siste oppdateringen skrev ikke systemet: installer den på nytt.',
     repair_incomplete:
@@ -3034,6 +3036,13 @@ const nb: Catalog = {
     skipped_usb: 'Trenger først én oppdatering over USB',
     skipped_kernel6: 'Trenger først Linux 6.18 over USB',
     skipped_bundle: 'Installeres bare med utgivelsespakken',
+    skipped_uboot_ng: 'Trenger USB-gjenoppretting (U-Boot-NG): kjør installasjonsappen én gang',
+    uboot_ng_title: 'Denne Huben har ikke USB-gjenoppretting (U-Boot-NG)',
+    uboot_ng_hint:
+      'Uten den kan en mislykket systemoppdatering bare repareres med en seriekabel. Derfor installeres ikke oppdateringer med et nytt Linux-system på nett. Kjør installasjonsappen én gang på en datamaskin: den legger til USB-gjenoppretting og beholder innstillingene dine.',
+    uboot_ng_dev_hint:
+      'Uten den kan en mislykket systemoppdatering bare repareres med en seriekabel. Denne Huben tester utviklingsversjoner, så de installeres likevel. Kjør installasjonsappen én gang på en datamaskin før neste oppdatering: den legger til USB-gjenoppretting og beholder innstillingene dine.',
+    uboot_ng_installer: 'Hent installasjonsappen',
     skipped_sign_in: 'Slå på innlogging for å installere programtillegg',
     skipped_rolled_back: 'Fungerte ikke forrige gang',
     rebuild: 'Bygg på nytt for denne huben',

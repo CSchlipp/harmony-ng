@@ -2994,6 +2994,8 @@ const de: Catalog = {
     available: 'Version {version} ist verfügbar.',
     bundle_only:
       'Version {version} ist erschienen: Sie wird nur mit dem Release-Paket installiert.',
+    needs_uboot_ng:
+      'Version {version} bringt ein neues Linux-System: Sie wird online nur auf einem Hub mit USB-Wiederherstellung (U-Boot-NG) installiert. Führen Sie die Installer-App einmal aus.',
     next_major: 'Version {version} ist erschienen: Sie wird nur mit dem Release-Paket installiert.',
     repair: 'Das letzte Update hat das System nicht geschrieben: Installieren Sie es erneut.',
     repair_incomplete:
@@ -3097,6 +3099,14 @@ const de: Catalog = {
     skipped_usb: 'Braucht zuerst ein Update über USB',
     skipped_kernel6: 'Braucht zuerst Linux 6.18 über USB',
     skipped_bundle: 'Nur mit dem Release-Paket installierbar',
+    skipped_uboot_ng:
+      'Braucht die USB-Wiederherstellung (U-Boot-NG): Installer-App einmal ausführen',
+    uboot_ng_title: 'Dieser Hub hat keine USB-Wiederherstellung (U-Boot-NG)',
+    uboot_ng_hint:
+      'Ohne sie lässt sich ein fehlgeschlagenes Systemupdate nur mit einem seriellen Kabel reparieren. Deshalb werden Updates mit einem neuen Linux-System nicht online installiert. Führen Sie die Installer-App einmal auf einem Computer aus: Sie fügt die USB-Wiederherstellung hinzu und behält Ihre Einstellungen.',
+    uboot_ng_dev_hint:
+      'Ohne sie lässt sich ein fehlgeschlagenes Systemupdate nur mit einem seriellen Kabel reparieren. Dieser Hub testet Entwicklungs-Builds, deshalb werden sie trotzdem installiert. Führen Sie die Installer-App vor dem nächsten Update einmal auf einem Computer aus: Sie fügt die USB-Wiederherstellung hinzu und behält Ihre Einstellungen.',
+    uboot_ng_installer: 'Installer-App holen',
     skipped_sign_in: 'Anmeldung einschalten, um Plugins zu installieren',
     skipped_rolled_back: 'Hat beim letzten Mal nicht funktioniert',
     rebuild: 'Für diesen Hub neu bauen',

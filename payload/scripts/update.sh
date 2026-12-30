@@ -1479,7 +1479,8 @@ do_check() {
     fi
   elif grep -qx "source=${REPO}" /data/harmony/update_state.conf 2>/dev/null && \
        grep -qx "remote_version=${REMOTE_VER}" /data/harmony/update_state.conf && \
-       grep -qx 'ota_installable=0' /data/harmony/update_state.conf; then
+       grep -qx 'ota_installable=0' /data/harmony/update_state.conf && \
+       ! grep -qx 'needs_uboot_ng=1' /data/harmony/update_state.conf; then
     INSTALLABLE=0
   fi
   rm -f /tmp/ota_rel.$$ 2>/dev/null
@@ -1528,6 +1529,17 @@ do_check() {
     rm -f /data/harmony/update_available.flag 2>/dev/null || true
   fi
 
+  # A new Linux system installs online only on a Hub with U-Boot-NG (kernel6_fetch refuses it, but
+  # not on a Hub that tests development builds): said here already. Only when nothing else keeps the release from an online install, so that
+  # needs_uboot_ng=1 is the one reason of ota_installable=0. (kernel_retry: the installed version is
+  # offered again, http_api_ota.c)
+  NEEDS_UBOOT_NG=0
+  if [ $INSTALLABLE -eq 1 ] && { [ $HAS_UPDATE -eq 1 ] || [ -e /data/harmony/kernel_retry ]; } && \
+     ! tests_dev_builds && check_uboot_ng; then
+    NEEDS_UBOOT_NG=1
+    INSTALLABLE=0
+  fi
+
   # A development build on stable or beta with nothing offered (ota_no_way_back in
   # payload/source/ota_channel.h, the same text): the way back needs a release not older than the
   # build's base, which the channel does not have yet (while that base is a pre-release, or after
@@ -1553,10 +1565,11 @@ remote_version=${REMOTE_VER}
 source=${REPO}
 channel=${UPDATE_CHANNEL}
 ota_installable=${INSTALLABLE}
+needs_uboot_ng=${NEEDS_UBOOT_NG}
 release_url=${RELEASE_URL}
 next_major=${NEXT_MAJOR}"
 
-  echo "{\"ok\":true,\"local_version\":\"${LOCAL_VER}\",\"remote_version\":\"${REMOTE_VER}\",\"update_available\":$([ $HAS_UPDATE -eq 1 ] && echo true || echo false),\"ota_installable\":$([ $INSTALLABLE -eq 1 ] && echo true || echo false),\"release_url\":\"${RELEASE_URL}\",\"next_major_version\":\"${NEXT_MAJOR}\",\"channel\":\"${UPDATE_CHANNEL}\"$([ -n "$CHECK_MSG" ] && printf ',"message":"%s"' "$CHECK_MSG")}"
+  echo "{\"ok\":true,\"local_version\":\"${LOCAL_VER}\",\"remote_version\":\"${REMOTE_VER}\",\"update_available\":$([ $HAS_UPDATE -eq 1 ] && echo true || echo false),\"ota_installable\":$([ $INSTALLABLE -eq 1 ] && echo true || echo false),\"needs_uboot_ng\":$([ $NEEDS_UBOOT_NG -eq 1 ] && echo true || echo false),\"release_url\":\"${RELEASE_URL}\",\"next_major_version\":\"${NEXT_MAJOR}\",\"channel\":\"${UPDATE_CHANNEL}\"$([ -n "$CHECK_MSG" ] && printf ',"message":"%s"' "$CHECK_MSG")}"
   return 0
 }
 
@@ -1720,12 +1733,63 @@ kernel6_same() {
   [ ! -e /cache/kernel6/rootfs.sqfs ] && [ ! -e /tmp/harmony_kernel_incomplete ] || return 1
   [ ! -d "$STAGE_DIR" ] && [ ! -d "$STAGE_DIR.old" ] || return 1
   grep -q '^overlay / overlay' /proc/mounts 2>/dev/null || return 1
+  kernel6_in_flash
+}
+
+# kernel6_in_flash: 0 when the flash holds the kernel and the root file system of the release
+kernel6_in_flash() {
   # (a layout with one kernel partition has no kernel2)
   _ks_k2=""
   grep -q '"kernel2"' /proc/mtd 2>/dev/null && _ks_k2=kernel2
   # shellcheck disable=SC2086
   flash_holds kernel6/harmony-hub-flash.uImage kernel $_ks_k2 &&
     flash_holds kernel6/harmony-hub-rootfs.sqfs root
+}
+
+# kernel6_in_release: 0 when the signed manifest in $TMPDIR has the Linux 6.18 system image
+kernel6_in_release() {
+  grep -q '"kernel6/harmony-hub-flash.uImage"' "$TMPDIR/manifest.json" 2>/dev/null &&
+    grep -q '"kernel6/harmony-hub-rootfs.sqfs"' "$TMPDIR/manifest.json" 2>/dev/null
+}
+
+# has_uboot_ng: 0 when U-Boot-NG started this Hub: its partition, or a system on a USB stick
+# (the same tests as build/kernel6/rc.sh)
+has_uboot_ng() {
+  grep -q '"u-boot-ng"' /proc/mtd 2>/dev/null || grep -q '\(^\| \)harmony\.usb=' /proc/cmdline 2>/dev/null
+}
+
+# kernel6_needs_uboot_ng: 0 when the release in $TMPDIR (its signed manifest) brings another system
+# image to a Hub without U-Boot-NG. Such a Hub can be repaired after a cut kernel write, or with a
+# kernel that does not start, over a serial console only: so an update writes no kernel there. Not
+# after a kernel write that did not end: the kernel must be written before the next restart.
+kernel6_needs_uboot_ng() {
+  uname -r | grep -q harmony && kernel6_in_release || return 1
+  ! has_uboot_ng && [ ! -e /tmp/harmony_kernel_incomplete ] && ! kernel6_in_flash
+}
+
+# tests_dev_builds: 0 on a Hub that follows a development channel, or still runs a development build
+# (its way back to a release). Its owner chose untested builds: without U-Boot-NG such a Hub gets a
+# warning, and the update goes on. LOCAL_VER: the installed version
+tests_dev_builds() {
+  [ "$DEV_CHANNEL" = 1 ] || [ "$(version_fields "$LOCAL_VER")" -ge 4 ]
+}
+
+# check_uboot_ng: the same for the release do_check found, whose manifest it fetches. When that
+# cannot be read, what the last check of this source found for this version stays.
+check_uboot_ng() {
+  uname -r | grep -q harmony && ! has_uboot_ng || return 1
+  _cu_dir="/tmp/ota_man.$$"
+  mkdir -p "$_cu_dir" 2>/dev/null
+  if fetch_signed_manifest "$_cu_dir" class >/dev/null 2>&1; then
+    (TMPDIR="$_cu_dir"; kernel6_needs_uboot_ng)
+  else
+    grep -qx "source=${REPO}" /data/harmony/update_state.conf 2>/dev/null &&
+      grep -qx "remote_version=${REMOTE_VER}" /data/harmony/update_state.conf &&
+      grep -qx 'needs_uboot_ng=1' /data/harmony/update_state.conf
+  fi
+  _cu_rc=$?
+  rm -rf "$_cu_dir" 2>/dev/null
+  return $_cu_rc
 }
 
 K6=0
@@ -1789,8 +1853,7 @@ kernel6_fetch() {
   # room below
   k6_tmp_drop
   uname -r | grep -q harmony || return 0
-  grep -q '"kernel6/harmony-hub-flash.uImage"' "$TMPDIR/manifest.json" 2>/dev/null || return 0
-  grep -q '"kernel6/harmony-hub-rootfs.sqfs"' "$TMPDIR/manifest.json" 2>/dev/null || return 0
+  kernel6_in_release || return 0
   # Booted from a USB stick (U-Boot-NG, harmony.usb=<name>, docs/USB_BOOT.md): the flash is
   # read-only, and the stick system runs the USB kernel (harmony-hub-usb.uImage). The update puts
   # that kernel and the root file system in the system's folder on the stick (apply_kernel6,
@@ -1824,6 +1887,12 @@ kernel6_fetch() {
       echo "[-] The last update could not be finished on the USB stick. Restart the Hub, then run the update again."
       return 1
     fi
+  fi
+  if kernel6_needs_uboot_ng && tests_dev_builds; then
+    echo "[!] This Hub has no U-Boot-NG (USB recovery): if writing the new Linux 6.18 system goes wrong, only a serial cable repairs it. Run the installer app once to add U-Boot-NG. The update goes on."
+  elif kernel6_needs_uboot_ng; then
+    echo "[-] v${NEW_VER} brings a new Linux 6.18 system, which installs online only on a Hub with U-Boot-NG (USB recovery). Run the installer app of this release once, or python tools/install_kernel6.py <hub-ip> --uboot-ng. Nothing was changed."
+    return 1
   fi
   # The switch to the one data partition (stock data + cache, build/kernel6/init.c) is done by
   # the install tool only (tools/install_kernel6.py), never by an update
