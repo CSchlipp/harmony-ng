@@ -1054,6 +1054,8 @@ export interface Device {
   btAutoReconnect?: number;
   btReconnectDurationSec?: number;
   btReconnectDelaySec?: number;
+  /** Per-device Bluetooth HID tap hold duration (10 to 1000 ms; default 40 ms, docs/API.md 3.2). */
+  btKeyHoldMs?: number;
   btTriggerDeviceId?: string;
   btTriggerCommandName?: string;
   /** Identity the Hub advertises to this host: Device ID SDP record and Bluetooth name (docs/API.md 3.2). */

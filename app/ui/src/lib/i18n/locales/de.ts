@@ -2531,6 +2531,10 @@ const de: Catalog = {
     bt_duration: 'Versuchen für (s)',
     bt_duration_hint:
       '0: solange die Aktivität läuft, beim Verbinden zum Start der Aktivität aber höchstens 120 s.',
+    bt_key_hold: 'Tastendruck-Dauer (ms)',
+    bt_key_hold_hint:
+      'Wie lange jeder Bluetooth-Tastendruck vor dem Loslassen gehalten wird (10–1000 ms, Standard 40 ms). Betrifft keine expliziten Haltevorgänge.',
+    bt_key_hold_invalid: 'Geben Sie eine ganze Zahl zwischen 10 und 1000 ms ein.',
     calibrate: 'Verzögerung messen',
     calibrate_intro:
       'Schalten Sie das Gerät aus und starten Sie: Der Hub sendet den Befehl unten und misst, wie lange der Host zum Verbinden braucht.',

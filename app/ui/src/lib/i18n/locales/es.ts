@@ -2495,6 +2495,10 @@ const es: Catalog = {
     bt_duration: 'Seguir intentando durante (s)',
     bt_duration_hint:
       '0: mientras la actividad esté en marcha, pero como máximo 120 s para la conexión al inicio de la actividad.',
+    bt_key_hold: 'Duración de pulsación (ms)',
+    bt_key_hold_hint:
+      'Cuánto tiempo se mantiene pulsada cada tecla Bluetooth antes de soltarla (10–1000 ms, 40 ms por defecto). No afecta a pulsaciones prolongadas explícitas.',
+    bt_key_hold_invalid: 'Introduce un número entero entre 10 y 1000 ms.',
     calibrate: 'Medir la espera',
     calibrate_intro:
       'Apaga el dispositivo e inicia: el Hub envía el comando de abajo y mide cuánto tarda el host en conectarse.',

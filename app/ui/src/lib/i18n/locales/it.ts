@@ -2496,6 +2496,10 @@ const it: Catalog = {
     bt_duration: 'Continua a provare per (s)',
     bt_duration_hint:
       '0: finché l’attività è in corso, ma al massimo 120 s per la connessione all’avvio dell’attività.',
+    bt_key_hold: 'Durata pressione breve (ms)',
+    bt_key_hold_hint:
+      'Per quanto tempo ogni tocco Bluetooth resta premuto prima del rilascio (10–1000 ms, predefinito 40 ms). Non influisce sulle pressioni prolungate esplicite.',
+    bt_key_hold_invalid: 'Inserisci un numero intero tra 10 e 1000 ms.',
     calibrate: 'Misura il ritardo',
     calibrate_intro:
       'Spegni il dispositivo, poi avvia: l’Hub invia il comando qui sotto e misura quanto tempo impiega l’host a connettersi.',

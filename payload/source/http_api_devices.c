@@ -33,6 +33,7 @@
 #include "bt_common.h"
 #include "bt_route.h"
 #include "bt_identity_fields.h"
+#include "bt_hold_fields.h"
 #include "bt_ack.h"
 #include "state_watch.h"
 #include "remote_slots.h"
@@ -251,7 +252,7 @@ static int device_key_reserved(const char *key) {
         "commands", "controlPort", "interDeviceDelay", "interKeyDelay", "holdInterKeyDelay",
         "defaultInterDeviceDelay", "powerOnDelay", "pressMinRepeats", "repeatPerHold", "isPowerAlwaysOn", "mqttEnabled", "mqttTopic", "mqttPulseMs",
         "bdaddr", "btHost", "btAutoReconnect", "btReconnectDurationSec", "btReconnectDelaySec",
-        "btTriggerDeviceId", "btTriggerCommandName", "btVendorId", "btProductId", "btName", "btAdapter",
+        "btTriggerDeviceId", "btTriggerCommandName", "btVendorId", "btProductId", "btName", "btAdapter", "btKeyHoldMs",
         "powerOnSequence", "powerOffSequence",
         "netHost", "netPort", "netTls", "netTlsVerify", "netTimeoutMs", "tcpCloseDelayMs", "httpHeaders",
         "httpAuthType", "httpUser", "httpPassword", "httpToken", "stateSource", "stateProbe", "inputs",
@@ -325,6 +326,8 @@ static int device_bt_identity_fields_valid(const cJSON *p) {
     if (hub_bt_identity_json_id(cJSON_GetObjectItemCaseSensitive(p, "btVendorId"), &id) < 0) return 0;
     if (hub_bt_identity_json_id(cJSON_GetObjectItemCaseSensitive(p, "btProductId"), &id) < 0) return 0;
     if (hub_bt_identity_json_name(cJSON_GetObjectItemCaseSensitive(p, "btName"), name, sizeof(name)) < 0) return 0;
+    uint16_t hold_ms = 0;
+    if (hub_bt_key_hold_json(cJSON_GetObjectItemCaseSensitive(p, "btKeyHoldMs"), &hold_ms) < 0) return 0;
     return 1;
 }
 
@@ -2611,6 +2614,13 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                     int rc = hub_bt_identity_json_name(j_btname, name, sizeof(name));
                     cJSON_DeleteItemFromObjectCaseSensitive(found_dev, "btName");
                     if (rc > 0) cJSON_AddStringToObject(found_dev, "btName", name);
+                }
+                cJSON *j_bthold = cJSON_GetObjectItemCaseSensitive(p, "btKeyHoldMs");
+                if (j_bthold) {
+                    uint16_t val = 0;
+                    int rc = hub_bt_key_hold_json(j_bthold, &val);
+                    cJSON_DeleteItemFromObjectCaseSensitive(found_dev, "btKeyHoldMs");
+                    if (rc > 0) cJSON_AddNumberToObject(found_dev, "btKeyHoldMs", val);
                 }
 
                 /* The adapter of the device (docs/API.md 6.10): null or "" goes back to the role's.

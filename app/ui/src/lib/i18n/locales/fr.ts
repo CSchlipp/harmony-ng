@@ -2530,6 +2530,10 @@ const fr: Catalog = {
     bt_duration: 'Essayer pendant (s)',
     bt_duration_hint:
       '0 : tant que l’activité est en cours, mais au plus 120 s pour la connexion au démarrage de l’activité.',
+    bt_key_hold: 'Maintien d’appui court (ms)',
+    bt_key_hold_hint:
+      'Durée pendant laquelle chaque appui Bluetooth reste enfoncé avant relâchement (10–1000 ms, 40 ms par défaut). Ne modifie pas les appuis longs explicites.',
+    bt_key_hold_invalid: 'Saisissez un nombre entier entre 10 et 1000 ms.',
     calibrate: 'Mesurer le délai',
     calibrate_intro:
       'Éteignez l’appareil puis lancez : le Hub envoie la commande ci-dessous et mesure le temps que l’hôte met à se connecter.',
