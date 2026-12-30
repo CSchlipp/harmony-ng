@@ -235,6 +235,7 @@ The `manifest.json` file defines the plugin identity and how it appears in the W
 | `on_demand` | `boolean` | *(Optional)* When `true`, the plugin is not started at boot or restarted by the watchdog; it is started on demand when a command or pairing request arrives and exits when done. Not together with `events`. See [On-Demand Lifecycle](#on-demand-lifecycle-on_demand-true). |
 | `files` | `array` | *(Dev installs)* Relative paths the dev install downloads next to `manifest.json`. |
 | `pairing` | `object` | *(Optional)* Pairing: `supported`, `type` (`pin_display`, the default, `confirm` or `listen`), `requires_host` (default true; false for `listen`), `timeout_s` (default 15, at most 60) and the dialog texts (`title`, `button_label`, `description`, `instructions`, `host_label`, `prompt`, `pin_length`). See [Pairing Protocol](#pairing-protocol). |
+| `setup` | `object` | *(Optional)* Custom setup page in the web app (`/settings/plugins/:id/setup`): `mode` (`"schema"` or `"page"`), `title`, inline `schema`, browser-fetched `schema_url` (+ optional `schema_sha256` integrity pin), or plugin-bundled `page` (`setup.html` / `setup.html.gz`). See [Setup Pages](#setup-pages). |
 | `device_definition` | `object` | *(Optional)* Schema for devices created using this plugin. `config_fields`, when present, is an array of objects, each with a string `key`. `default_commands` are added to newly created devices and shown in the web app's command picker; `optional_commands` are selectable in the web app's command picker without being added to new devices by default. Firmware older than this feature ignores `optional_commands`, so they do not appear there; also note `manifest.json` is capped at 32 KB (a larger one is refused with "manifest.json is larger than 32 KB"; a development install downloads at most 256 KB of it, and a larger download fails with "Failed to download manifest.json from URL"). Entries in either list may have `"range": [min, max]` (see `value` below), describe a slider or a select (see [Sliders and selects](#sliders-and-selects-kind)), and have an infrared alternative, `irKeyCode` and `irWhen` (see [Infrared alternative of a command](#infrared-alternative-of-a-command-irkeycode-irwhen)). |
 | `requires_libs` | `array` | *(Optional)* File names of the Hub's shared libraries the binary links, e.g. `["libbearssl.so.0"]` (see "Using TLS: the shared BearSSL" below). |
 | `needs` | `array` | *(Optional)* Parts of the Hub that are off until a plugin needs them. `"ipv6"`: IPv6 is not loaded on a Hub until a plugin that needs it starts. The start then writes `/data/harmony/ipv6`, so IPv6 loads at every boot, and loads it at once (addresses come with the next router advertisement). Its addresses are random and new at each boot (and when a USB network adapter is plugged in again), not built from the MAC: do not count on a fixed address. When no enabled plugin needs it any more (the last one is disabled, uninstalled, or updated to a version without the need), the marker goes and IPv6 is off from the next boot. A Hub Pro 2400 gets IPv6 only from the next boot after the first start (its Ethernet bridge loads the module disabled). Harmony-NG itself stays on IPv4, but once IPv6 is on any installed plugin that listens on `[::]` is reachable over it too, also one that does not need it (see [Security](#security)). A Hub that cannot load IPv6 (stock or older firmware, or programs newer than its kernel) refuses the plugin at install, as it does any other value. A Hub from before this field ignores it and starts the plugin without IPv6, so set `min_harmony_version` to the first release with `needs`. |
@@ -719,6 +720,38 @@ An infrared device tells nobody what it did. Its plugin may still report what it
 - **An older Hub** refuses a manifest whose `range` has fractions, and treats other controls as plain commands. Set `min_harmony_version` when the plugin needs its controls.
 
 ---
+
+### Setup Pages
+
+Plugins may declare an optional top-level `setup` object in `manifest.json` to expose a lightweight setup screen at `/settings/plugins/:id/setup` in the web app:
+
+- **Declarative JSON schema** (`schema` inline or `schema_url` fetched directly by the browser with optional `schema_sha256` hex digest): rendered natively by `app/ui` with zero extra JS/HTML shipped or cached on the Hub.
+  - Supports `version`, `title`, `description`, `init_action`, and `sections[]` with `fields[]` (`text`, `number`, `password`, `boolean`, `select`) and `actions[]` (`id`, `label`, `primary`).
+- **Plugin-bundled static page** (`page`, e.g. `"setup.html"` or `"setup.html.gz"`): streamed straight from `/data/harmony/plugins/<id>/` via `GET /api/plugins/:id/setup-page` (never kept in the Hub's static RAM cache, admin-only). With only the `.gz` there, a client that does not send `Accept-Encoding: gzip` gets `406`; every browser sends it.
+  - Rendered inside `<iframe sandbox="allow-scripts">` (opaque origin; Hub auth tokens are never exposed to plugin JS), with the `Content-Security-Policy` the Hub sends with it: inline scripts and styles and `data:` images only, no requests of its own.
+  - The frame's address comes from `POST /api/plugins/:id/setup-page` (admin-only), which answers `{ "ok": true, "url": "/api/plugins/<id>/setup-page?ticket=..." }`. The ticket replaces the sign-in for one `GET` within 30 seconds, so a page cannot reload itself.
+  - Communicates with `app/ui` via `postMessage`:
+    - `{ id, type: "rpc", action, params?, timeoutMs? }` → replies `{ id, ok, reason?, data? }`
+    - `{ id, type: "save_device_config", config }` → filters to declared `device_definition.config_fields`
+    - `{ id, type: "resize", height }` → adjusts iframe height (200–2000 px)
+
+#### Setup RPC Endpoint (`POST /api/plugins/:id/setup`)
+
+Requires the **admin role**. Accepts `{ "action": "<name>", "params": { ... }, "timeout_ms": 10000 }` (clamped to `500..15000` ms) and forwards a JSON datagram to `/tmp/plugins/<id>.sock`:
+
+```json
+{
+  "plugin_id": "<id>",
+  "command": "setup",
+  "action": "<name>",
+  "request_id": "<req_id>",
+  "params": { ... }
+}
+```
+
+Two setup calls can wait for an answer at a time, over all plugins: a further one is refused with `409`, so that setup pages cannot take every HTTP worker of the Hub. `413`: the datagram would be larger than 8192 bytes. `504`: no answer in time. `400`: the plugin does not run, takes no setup commands, or answered `"ok": false` (then with its `reason`).
+
+The plugin replies on `HARMONY_HUB_SOCKET` (`/tmp/plugins/hub.sock`) with `{ "id": "<req_id>", "ok": true|false, "reason": "...", "data": { ... } }` (within the 8192-byte datagram limit). When `data.values` is returned to a declarative schema, form fields update automatically; when `data.device_config` is returned, keys matching `device_definition.config_fields` are kept for the plugin's next "Add device": its settings are filled in with them, once. The same goes for `save_device_config` of a bundled page. They stay in the app's memory only.
 
 ### Pairing Protocol
 
