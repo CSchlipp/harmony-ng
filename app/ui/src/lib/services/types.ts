@@ -214,6 +214,14 @@ export interface BtStatusEvent extends BtStatus, HubEventEnvelope {
   type: 'bt_status';
 }
 
+/** Hub-wide Classic Bluetooth settings (`GET` / `POST /api/bt/settings`, docs/API.md 6.11). */
+export interface BtSettings {
+  ok?: boolean;
+  disable_sniff: boolean;
+  /** The answer of a save: false when a running adapter did not take it, until it restarts. */
+  applied?: boolean;
+}
+
 /** The jobs of the Bluetooth adapters (docs/API.md 6.10), in the Hub's order. */
 export const BT_ROLES = ['ble_remote', 'hid_host', 'page', 'adv'] as const;
 
@@ -499,6 +507,11 @@ export interface MqttStatus {
   baseTopic: string;
   haDiscovery: boolean;
   v2?: boolean;
+  /** The connection is encrypted; absent on a Hub that knows no TLS for MQTT. */
+  tls?: boolean;
+  /** Why the Hub cannot connect: a code (docs/API.md 8.1) and an English text. */
+  error?: string;
+  errorMessage?: string;
 }
 
 export interface MqttStatusEvent extends MqttStatus, HubEventEnvelope {
@@ -1558,6 +1571,9 @@ export interface WifiSaveRequest extends WifiRequest {
   apply: 'save' | 'apply' | 'reboot';
 }
 
+/** How the Hub checks the broker's certificate (docs/API.md 8.1). */
+export type MqttTlsVerify = 'verify' | 'ca' | 'insecure';
+
 /** The stored MQTT settings (`mqtt.json`, docs/API.md 8.1), without the password. */
 export interface MqttConfig {
   enabled: boolean;
@@ -1568,6 +1584,10 @@ export interface MqttConfig {
   clientId: string;
   discoveryPrefix: string;
   haDiscovery: boolean;
+  tls: boolean;
+  tlsVerify: MqttTlsVerify;
+  /** The PEM certificate(s) that `tlsVerify` `ca` trusts. */
+  tlsCa: string;
   /** A password is stored: saving with an empty one keeps it. */
   has_password: boolean;
 }

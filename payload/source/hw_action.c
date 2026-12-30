@@ -17,6 +17,7 @@
 #include "orchestrator.h"
 #include "hub_events.h"
 #include "ble_adv_payload.h"
+#include "plugin_command.h"
 #include "plugin_mgr.h"
 #include "plugin_ipc.h"
 #include "net_device.h"
@@ -1512,15 +1513,6 @@ static int ha_value_check(const cJSON *devs, const cJSON *dev, const cJSON *cmd,
     return 0;
 }
 
-/* The command goes to a plugin: by its transport on a Combined device, else by the device or the keyCode */
-static int is_plugin_command(const cJSON *dev, const cJSON *cmd) {
-    if (device_is_combined(dev)) return device_command_transport(dev, cmd) == DEV_TR_PLUGIN;
-    const cJSON *kc = cJSON_GetObjectItemCaseSensitive(cmd, "keyCode");
-    if (!cJSON_IsString(kc)) kc = cJSON_GetObjectItemCaseSensitive(cmd, "raw");
-    return plugin_mgr_device_plugin_id(dev, NULL, 0) ||
-           (cJSON_IsString(kc) && strncasecmp(kc->valuestring, "PLUGIN:", 7) == 0);
-}
-
 /* The plugin command goes out as infrared at the moment (cmd_ir_alt.h) */
 static int plugin_command_is_ir_now(const cJSON *dev, const cJSON *cmd) {
     char plugin_id[64] = {0};
@@ -1534,24 +1526,13 @@ static int plugin_command_is_ir_now(const cJSON *dev, const cJSON *cmd) {
 static int plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name, const char *command,
                                int action, double value, const char *option, const cJSON *config);
 
-int hw_command_plugin_code(const cJSON *dev, const cJSON *cmd, char *plugin_id, size_t id_size,
-                           char *code, size_t code_size) {
-    if (!cmd || device_command_is_macro(cmd) || !is_plugin_command(dev, cmd)) return 0;
-    if (!device_command_plugin_id(dev, cmd, plugin_id, id_size)) return 0;
-    const char *stored = json_text(cmd, "keyCode");
-    if (!stored[0]) stored = json_text(cmd, "raw");
-    if (stored[0]) snprintf(code, code_size, "%s", stored);
-    else snprintf(code, code_size, "PLUGIN:%s:%s", plugin_id, json_text(cmd, "name"));
-    return 1;
-}
-
 /* The value of a plugin device's slider or select (docs/PLUGINS.md "Sliders and selects"), checked
  * against the plugin's manifest; CMD_VALUE_PLAIN for every other command. at_save: only its kind. */
 static cmd_value_result_t plugin_control_value(const cJSON *dev, const cJSON *cmd, const cJSON *value, int at_save,
                                                cmd_control_value_t *out) {
     char plugin_id[64] = {0}, code[256];
     memset(out, 0, sizeof(*out));
-    if (!hw_command_plugin_code(dev, cmd, plugin_id, sizeof(plugin_id), code, sizeof(code))) return CMD_VALUE_PLAIN;
+    if (!plugin_command_code(dev, cmd, plugin_id, sizeof(plugin_id), code, sizeof(code))) return CMD_VALUE_PLAIN;
     if (!at_save && plugin_command_is_ir_now(dev, cmd)) return CMD_VALUE_PLAIN;
     return plugin_mgr_control_value(plugin_id, code, value, at_save, out);
 }
@@ -2548,7 +2529,7 @@ int hw_device_command_needs_value_ref(const char *target, int match_mode,
     } else if (c) {
         cmd_control_value_t control;
         if (plugin_control_value(dev, c, NULL, 0, &control) == CMD_VALUE_MISSING) needs = 2;
-        else needs = is_plugin_command(dev, c) && !plugin_command_is_ir_now(dev, c) &&
+        else needs = plugin_command_is(dev, c) && !plugin_command_is_ir_now(dev, c) &&
                      cmd_range_valid(cJSON_GetObjectItemCaseSensitive(c, "range"));
     }
     release_device_list(&snap);
