@@ -89,6 +89,21 @@ static int matches(const struct flash_part *p, const uint8_t *img, size_t len) {
     return ok;
 }
 
+static int fail_src_read_at = -1;  /* offset in streaming image whose read fails */
+struct test_src_ctx {
+    const uint8_t *img;
+    size_t len;
+};
+static long src_read(void *ctx, void *buf, uint32_t len, uint32_t off) {
+    const struct test_src_ctx *s = (const struct test_src_ctx *)ctx;
+    if (fail_src_read_at >= 0 && off == (uint32_t)fail_src_read_at) return -1;
+    if (off >= s->len) return 0;
+    size_t avail = s->len - off;
+    size_t take = len < avail ? len : avail;
+    memcpy(buf, s->img + off, take);
+    return (long)take;
+}
+
 int main(void) {
     char err[160];
     size_t len;
@@ -220,6 +235,40 @@ int main(void) {
         if (erase_log[i] == ((uint32_t)parts[0].fd << 24 | 2 * BS)) erased_2 = 1;
     CHECK(erased_2, "a blank-reading block 2 is erased again");
     fail_erase_at = -1;
+
+    printf("flash_write_image_stream\n");
+    {
+        struct test_src_ctx sctx = { img, len };
+        CHECK(uimage_check_stream(src_read, &sctx, len, err, sizeof(err)) == 0, "stream uimage_check ok");
+        char sp0[] = "/tmp/fi_skernelXXXXXX", sp1[] = "/tmp/fi_skernel2XXXXXX";
+        close(mkstemp(sp0));
+        close(mkstemp(sp1));
+        struct flash_part sparts[2] = {
+            { make_part(sp0), PART * BS, BS },
+            { make_part(sp1), PART * BS, BS },
+        };
+        /* source read failure on block 0 before any erase: -2, nothing erased */
+        fail_src_read_at = 0;
+        nerase = 0;
+        nwrite = 0;
+        CHECK(flash_write_image_stream(sparts, 2, &ops, src_read, &sctx, len, &written, err, sizeof(err)) == -2
+              && nerase == 0 && nwrite == 0, "stream read failure at 0: -2, nothing erased");
+        /* source read failure on block 1 after block 0 erased: -1 */
+        fail_src_read_at = BS;
+        nerase = 0;
+        CHECK(flash_write_image_stream(sparts, 2, &ops, src_read, &sctx, len, &written, err, sizeof(err)) == -1
+              && nerase == 1, "stream read failure at block 1: -1 after block 0 erased");
+        fail_src_read_at = -1;
+        /* clean write across both partitions */
+        nerase = 0;
+        CHECK(flash_write_image_stream(sparts, 2, &ops, src_read, &sctx, len, &written, err, sizeof(err)) == 0,
+              "stream write ok");
+        CHECK(matches(sparts, img, len), "stream content matches across both partitions");
+        close(sparts[0].fd);
+        close(sparts[1].fd);
+        unlink(sp0);
+        unlink(sp1);
+    }
 
     close(parts[0].fd);
     close(parts[1].fd);

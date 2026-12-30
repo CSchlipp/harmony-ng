@@ -286,6 +286,7 @@ void ota_set_status(int status, bool in_prog, const char *err) {
         g_rf_ota.error_msg[0] = '\0';
     }
     pthread_mutex_unlock(&g_ota_lock);
+    rf_ota_mark_active(in_prog || status == 3);
     if (in_prog) hub_led_show(HUB_LED_ALT_SLOW);
     else if (status < 0) hub_led_show_failure();
     else hub_led_restore();
@@ -655,6 +656,10 @@ int (*g_rf_ota_hub_fetch)(const char *url, const char *path, int timeout_s) = rf
 /* update.sh fetch-remote-ota, else hub_fetch: the image name of bin/arm/ to path, with the signed
  * manifest. 0: downloaded; 3: the release's manifest lists no such image. */
 static int rf_ota_fetch_real(const char *name, const char *path) {
+    if (rf_ota_hub_updating()) {
+        printf("[-] Remote OTA download skipped: Hub update is running or pending reboot\n");
+        return 1;
+    }
     char repo[256] = {0};
     get_ota_repo_source(repo, sizeof(repo));
     char fetch_cmd[600];
@@ -737,6 +742,7 @@ void *rf_ota_sender_worker(void *arg) {
     g_rf_ota.total_chunks = 0;
     g_rf_ota.image[0] = '\0';
     pthread_mutex_unlock(&g_ota_lock);
+    rf_ota_mark_active(true);
 
     const char *manifest_path = "/tmp/remote_manifest.json";
     /* The shared-library image to a remote whose root file system has the C library it was built
@@ -1072,6 +1078,7 @@ void *rf_system_ota_worker(void *arg) {
     g_rf_ota.sent_chunks = g_rf_ota.total_chunks = 0;
     snprintf(g_rf_ota.image, sizeof(g_rf_ota.image), "system");
     pthread_mutex_unlock(&g_ota_lock);
+    rf_ota_mark_active(true);
 
     rf_ota_age_out(&k_system);
     FILE *f = rf_ota_open_staged(&k_system);

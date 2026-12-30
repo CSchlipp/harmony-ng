@@ -1683,6 +1683,58 @@ class DoApplyKernel6(unittest.TestCase):
                 self.assertTrue(root.exists(), "the root of the kernel in flash stays")
                 self.assertEqual(root.read_bytes(), waiting)
 
+    def test_low_ram_prefers_scripts_tar_gz_over_hub_ota(self):
+        """When scripts.tar.gz is in the manifest, low-RAM modular updates skip the large hub_ota.tar.gz"""
+        import tarfile, io
+        self.low_ram()
+        man = self.root / "serve/manifest.json"
+        self.u.write(man, man.read_text().replace(
+            '"hub_ota.tar.gz": {}, ',
+            '"hub_ota.tar.gz": {}, "scripts.tar.gz": {"size": 1024}, '))
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for s, body in self.u.new_files.items():
+                if s.startswith("scripts/") or s == "config/cacert.pem":
+                    raw = body.encode() if isinstance(body, str) else body
+                    ti = tarfile.TarInfo(s)
+                    ti.size = len(raw)
+                    tf.addfile(ti, io.BytesIO(raw))
+        (self.root / "serve/scripts.tar.gz").write_bytes(buf.getvalue())
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        d = [x[0] for x in self.downloads()]
+        self.assertIn("scripts.tar.gz", d)
+        self.assertNotIn("hub_ota.tar.gz", d)
+        self.assertEqual((self.u.data / "cacert.pem").read_text(), "new ca\n")
+
+    def test_low_ram_stages_kernel_on_flash_when_ram_tight(self):
+        """When MemAvailable < kernel_kb + 4096 and flash has room, kernel stages in /cache/kernel6/uImage.tmp and is removed"""
+        self.low_ram()
+        r = self.root
+        self.u.write(r / "proc/meminfo", "MemTotal: 28096 kB\nMemAvailable: 3000 kB\n")
+        man = r / "serve/manifest.json"
+        self.u.write(man, man.read_text().replace(
+            '"kernel6/harmony-hub-flash.uImage": {}',
+            '"kernel6/harmony-hub-flash.uImage": {"size": 1500000}'))
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertIn("staging kernel image on flash", a.stdout)
+        self.assertFalse((r / "cache/kernel6/uImage.tmp").exists())
+        log = (r / "hub_util.log").read_text() if (r / "hub_util.log").exists() else ""
+        if log:
+            self.assertIn("uImage.tmp", log)
+
+    def test_apply_purges_stale_remote_ota_files_before_download(self):
+        """Stale remote OTA files in /tmp are deleted before Hub update downloads begin"""
+        self.low_ram()
+        r = self.root
+        for name in ("remote_ui.ota.gz", "remote_manifest.json", "remote_manifest.json.sig", "remote_system.tar"):
+            (r / "tmp" / name).write_text("stale")
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        for name in ("remote_ui.ota.gz", "remote_manifest.json", "remote_manifest.json.sig", "remote_system.tar"):
+            self.assertFalse((r / "tmp" / name).exists(), name)
+
     def test_archive_removed_before_room_check_on_crossing(self):
         """On a v4 -> v4-time64 crossing, hub_ota.tar.gz is removed before install_room_check"""
         self.u.write(self.u.data / "bin/hub_util", K6_HUB_UTIL.replace("@ROOT@", str(self.root)), 0o755)
@@ -1985,7 +2037,8 @@ class InstallRoomKb(unittest.TestCase):
         (home / ".ssh/authorized_keys").write_text(tua.ED_KEY + "\n")
         (self.root / "etc").mkdir(exist_ok=True)
         (self.root / "etc/passwd").write_text(f"root:x:0:0:root:{home}:/bin/sh\n")
-        self.assertEqual(self.run_fn(), 114)
+        # Incompressible files take raw * 1.07 + 128 on JFFS2 (measured on a 32 MB Hub)
+        self.assertEqual(self.run_fn(), 117)
 
     def test_f_compressible_file_counts_its_size_on_flash(self):
         """JFFS2 compresses: a program that gzip shrinks counts gzip size and a quarter plus 128
@@ -1995,16 +2048,16 @@ class InstallRoomKb(unittest.TestCase):
         p.write_bytes(b"D" * 400 * 1024)
         self.assertEqual(self.run_fn(), 64)
         self.put("pkg/bin/hub_rf", 300, "R")
-        self.assertEqual(self.run_fn(), 364, "a file that does not compress counts whole")
+        self.assertEqual(self.run_fn(), 385, "incompressible files include +7% JFFS2 header/summary overhead")
 
     def test_a_icons_unchanged(self):
-        self.assertEqual(self.scenario(False, 310), 676)
+        self.assertEqual(self.scenario(False, 310), 719)
 
     def test_b_icons_changed_applet_links_stay(self):
-        self.assertEqual(self.scenario(True, 310), 2266)
+        self.assertEqual(self.scenario(True, 310), 2420)
 
     def test_c_web_ui_growth_above_the_highest_point(self):
-        self.assertEqual(self.scenario(False, 2300), 2666)
+        self.assertEqual(self.scenario(False, 2300), 2848)
 
 
 if __name__ == "__main__":

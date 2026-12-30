@@ -3,6 +3,7 @@
 
 #include "rf_state.h"
 #include <stdio.h>
+#include <unistd.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -51,6 +52,28 @@ bool rf_ota_retained_image_usable(const char *image_path, const char *record_pat
 /* The update source for a remote image download: source= of update_state.conf when it fits
  * out_sz and has only URL characters the update API accepts, else the project's default */
 void get_ota_repo_source(char *out_repo, size_t out_sz);
+
+/* Active remote OTA marker (holds hub_rf pid): prevents Hub OTA from racing a remote download/transfer. */
+#define REMOTE_OTA_ACTIVE_FLAG "/tmp/remote_ota_active"
+/* Marks whether a remote OTA download/transfer is active (writes/removes REMOTE_OTA_ACTIVE_FLAG). */
+static inline void rf_ota_mark_active(bool active) {
+    if (active) {
+        FILE *f = fopen(REMOTE_OTA_ACTIVE_FLAG ".tmp", "w");
+        if (f) {
+            fprintf(f, "%ld\n", (long)getpid());
+            fclose(f);
+            rename(REMOTE_OTA_ACTIVE_FLAG ".tmp", REMOTE_OTA_ACTIVE_FLAG);
+        }
+    } else {
+        unlink(REMOTE_OTA_ACTIVE_FLAG);
+    }
+}
+/* True when a Hub software update is running or has a rootfs staged pending reboot. */
+static inline bool rf_ota_hub_updating(void) {
+    return access("/tmp/hub_updating.flag", F_OK) == 0 ||
+           access("/tmp/ota_update.lock", F_OK) == 0 ||
+           access("/cache/kernel6/rootfs.sqfs", F_OK) == 0;
+}
 
 #ifdef __cplusplus
 }
