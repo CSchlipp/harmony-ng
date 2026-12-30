@@ -339,7 +339,9 @@ int __lxstat(int ver, const char *pathname, struct stat *st) {
 /* realpath() does not come through the lstat() above: the C library calls its own */
 char *realpath(const char *pathname, char *out) {
     static char *(*real_realpath)(const char *, char *) = NULL;
+#ifndef __UCLIBC__ /* which has no symbol versions */
     if (!real_realpath) real_realpath = dlvsym(RTLD_NEXT, "realpath", "GLIBC_2.3");
+#endif
     if (!real_realpath) real_realpath = dlsym(RTLD_NEXT, "realpath");
     char resolved[512];
     int special_type = 0;

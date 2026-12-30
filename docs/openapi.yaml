@@ -7638,7 +7638,7 @@ paths:
           description: The address, on this Hub
           content:
             application/json:
-              example: {ok: true, url: /api/plugins/demo/setup-page?ticket=0123456789abcdef0123456789abcdef}
+              example: {ok: true, url: "/api/plugins/demo/setup-page?ticket=0123456789abcdef0123456789abcdef"}
         '400': {description: Invalid plugin id}
         '403': {description: The file is outside the plugin's folder}
         '404': {description: "No such plugin, or it brings no setup page"}
