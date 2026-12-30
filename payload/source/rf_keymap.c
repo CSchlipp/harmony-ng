@@ -1503,7 +1503,20 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
                            sends ? cmd_id_buf : "", sends ? tr_buf : "", sends ? plug_buf : "",
                            sends ? value_buf : "", ts_ms);
     }
+    /* A touch key the remote left to the Hub, with no press bound now (only in a layer that is off,
+     * or only a long or double press). One bound to {} or null does nothing, as any key. */
+    int touch_key = strcmp(button_name, "Star") == 0 || strcmp(button_name, "Home") == 0;
+    int touch_default = touch_key && first_press && !res && stage == KD_STAGE_SHORT &&
+        (!btn_root || (!binding_has_explicit_short(btn_root) &&
+                       (cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(btn_root, "longPress")) ||
+                        cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(btn_root, "doublePress")))));
     pthread_mutex_unlock(&g_map_lock);
+
+    if (touch_default) {
+        if (s_open_page_cb)
+            s_open_page_cb(slot, strcmp(button_name, "Star") == 0 ? RF_PAGE_STAR_DEFAULT : RF_PAGE_HOME_DEFAULT);
+        return;
+    }
 
     if (stage == KD_STAGE_SHORT && numpad_dev[0] && !sends) {
         if (lookup_device_cache_cmd(numpad_dev, button_name, cmd_buf, sizeof(cmd_buf))) {

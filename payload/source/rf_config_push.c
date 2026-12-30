@@ -587,6 +587,17 @@ static uint8_t act_start_page_flags(const cJSON *aobj) {
                                                                               : RF_ACT_START_COMMANDS;
 }
 
+/* Whether a layer that can be on in activity act_id binds key: the activity's own, or a named one
+ * (a name of digits only is the own layer of an activity, docs/API.md 7.6) */
+static bool touch_key_in_layer(const cJSON *layers, const char *act_id, const char *key) {
+    const cJSON *l = NULL;
+    if (cJSON_IsObject(layers)) cJSON_ArrayForEach(l, layers) {
+        bool named = l->string[strspn(l->string, "0123456789")] != '\0';
+        if ((named || strcmp(l->string, act_id) == 0) && cJSON_GetObjectItemCaseSensitive(l, key)) return true;
+    }
+    return false;
+}
+
 static void *config_push_once(void *arg) {
     (void)arg;
     static pthread_mutex_t push_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1234,27 +1245,23 @@ static void *config_push_once(void *arg) {
 
                 /* Touch keys (Star and Home): pushed atomically (begin -> entries -> commit) to
                  * remotes reporting RF_CAP13_TOUCH_KEYS. */
-                if ((g_remote_versions[target_slot - 1].caps13 & RF_CAP13_TOUCH_KEYS) &&
-                    map_acts && cJSON_IsObject(map_acts)) {
+                if (g_remote_versions[target_slot - 1].caps13 & RF_CAP13_TOUCH_KEYS) {
                     static const char *const tk_names[RF_TOUCH_KEY_COUNT] = { "Star", "Home" };
                     static const char *const st_names[RF_TOUCH_STAGE_COUNT] = { NULL, "longPress", "doublePress" };
                     const cJSON *map_layers = cJSON_GetObjectItemCaseSensitive(map, "layers");
                     uint8_t ctrl[25] = { RF_TOUCH_CTX_CTRL, 0, 0 };
                     rf_build_frame(&f, target_slot, RF_MSG_TOUCH_KEY_BIND, ++g_tx_seq, RF_FLAG_ACK_REQ, ctrl, 3);
                     push_queue_add(&queue[t], &f);
-                    for (int ci = 0; ci < nctx; ci++) {
-                        const cJSON *aobj = cJSON_GetObjectItemCaseSensitive(map_acts, ctxs[ci]);
-                        if (!cJSON_IsObject(aobj)) continue;
+                    /* without a map: begin and commit alone, which clear the remote's bindings */
+                    for (int ci = 0; map && ci < nctx; ci++) {
+                        const cJSON *aobj = (ci == 0) ? rf_map_fallback_entry(map)
+                                                      : cJSON_GetObjectItemCaseSensitive(map_acts, ctxs[ci]);
                         uint8_t ctx_byte = (ci == 0) ? RF_TOUCH_CTX_OFF : (uint8_t)(ci - 1);
-                        const cJSON *layer_obj = (ci > 0 && cJSON_IsObject(map_layers))
-                            ? cJSON_GetObjectItemCaseSensitive(map_layers, ctxs[ci]) : NULL;
                         for (int k = 0; k < RF_TOUCH_KEY_COUNT; k++) {
                             const cJSON *kb = cJSON_GetObjectItemCaseSensitive(aobj, tk_names[k]);
-                            const cJSON *lkb = cJSON_IsObject(layer_obj)
-                                ? cJSON_GetObjectItemCaseSensitive(layer_obj, tk_names[k]) : NULL;
-                            bool has_any = cJSON_IsObject(kb) || cJSON_IsObject(lkb);
-                            if (!has_any) continue;
-                            bool hub_handled = cJSON_IsObject(lkb);
+                            /* the Hub knows which layer is on; a layer belongs to a running activity */
+                            bool hub_handled = ci > 0 && touch_key_in_layer(map_layers, ctxs[ci], tk_names[k]);
+                            if (!cJSON_IsObject(kb) && !hub_handled) continue;
                             uint8_t actions[RF_TOUCH_STAGE_COUNT] = { 0 };
                             uint8_t pages[RF_TOUCH_STAGE_COUNT] = { 0 };
                             char apps[RF_TOUCH_STAGE_COUNT][RF_PLUGIN_ID_MAX + 1];

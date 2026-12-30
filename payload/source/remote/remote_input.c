@@ -1274,7 +1274,10 @@ void remote_request_open_page(uint8_t page) {
 void remote_process_pending_open_page(void) {
     if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) return;
     int page = __atomic_exchange_n(&s_pending_open_page, -1, __ATOMIC_ACQ_REL);
-    if (page >= 0) remote_open_page((uint8_t)page);
+    if (page < 0) return;
+    if (page == RF_PAGE_STAR_DEFAULT || page == RF_PAGE_HOME_DEFAULT)
+        touch_key_default(page == RF_PAGE_STAR_DEFAULT ? RF_TOUCH_KEY_STAR : RF_TOUCH_KEY_HOME);
+    else remote_open_page((uint8_t)page);
 }
 
 bool remote_open_page(uint8_t page) {
@@ -1412,25 +1415,19 @@ static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
     }
     if (e.hub_handled) {
         /* Guard 6: link known lost -> default immediately; else wait up to TOUCH_KEY_HUB_TIMEOUT_MS. */
-        pthread_mutex_lock(&s_tk_wait_lock);
-        s_tk_late_drop_until_ms = 0;
-        pthread_mutex_unlock(&s_tk_wait_lock);
-        if (!g_rf_link_connected) {
-            touch_key_default(key_idx);
-            return;
-        }
         uint16_t code = (key_idx == RF_TOUCH_KEY_STAR) ? RF_KEY_STAR : RF_KEY_HOME;
         uint8_t seq = 0;
-        if (!rf_send_touch_key_tap(code, &seq)) {
-            touch_key_default(key_idx);
-            return;
-        }
+        /* The lock is held while the frames go out: the ACK can arrive on the radio thread before
+         * the release is sent, and remote_touch_key_note_ack() then waits for the number. */
         pthread_mutex_lock(&s_tk_wait_lock);
+        s_tk_late_drop_until_ms = 0;
+        s_tk_hub_waiting = g_rf_link_connected && rf_send_touch_key_tap(code, &seq);
         s_tk_hub_seq = seq;
         s_tk_hub_key = key_idx;
         s_tk_hub_deadline_ms = get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS;
-        s_tk_hub_waiting = true;
+        bool sent = s_tk_hub_waiting;
         pthread_mutex_unlock(&s_tk_wait_lock);
+        if (!sent) touch_key_default(key_idx);
         return;
     }
     if (stage >= RF_TOUCH_STAGE_COUNT) stage = RF_TOUCH_STAGE_SHORT;
@@ -1439,7 +1436,7 @@ static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
 
 void remote_touch_key_note_ack(uint8_t seq) {
     pthread_mutex_lock(&s_tk_wait_lock);
-    if (s_tk_hub_waiting && seq == s_tk_hub_seq) {
+    if (s_tk_hub_waiting && ((seq ^ s_tk_hub_seq) & 0x0F) == 0) { /* a frame carries 4 bits of it */
         s_tk_hub_waiting = false;
     }
     pthread_mutex_unlock(&s_tk_wait_lock);

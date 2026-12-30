@@ -348,6 +348,24 @@ int main(void) {
     expect(s_open_page_calls == 8 && s_open_page_id == RF_PAGE_NUMPAD, "open_page short press works on multi-press key");
     s_now_ms = 0;
 
+    /* A touch key bound only in a layer: with the layer off the remote is told to run the key's default */
+    use_map("{\"activities\":{\"10\":{\"Home\":{},\"Red\":{\"action\":\"open_page\",\"page\":\"menu\"}}},"
+            "\"layers\":{\"10\":{\"Star\":{\"action\":\"open_page\",\"page\":\"numpad\"}}}}");
+    s_open_page_calls = 0;
+    dispatch_remote_button(1, "Star", "press", NULL);
+    dispatch_remote_button(1, "Star", "release", NULL);
+    expect(s_open_page_calls == 1 && s_open_page_id == RF_PAGE_STAR_DEFAULT, "layer off: Star runs its default, once");
+    dispatch_remote_button(1, "Home", "press", NULL);
+    dispatch_remote_button(1, "Home", "release", NULL);
+    dispatch_remote_button(1, "Green", "press", NULL);
+    dispatch_remote_button(1, "Green", "release", NULL);
+    expect(s_open_page_calls == 1, "a touch key bound to {} and another key without a binding do nothing");
+    expect(rf_keymap_layer_set(1, 1, NULL) == RF_API_OK, "layer on for Star");
+    dispatch_remote_button(1, "Star", "press", NULL);
+    dispatch_remote_button(1, "Star", "release", NULL);
+    expect(s_open_page_calls == 2 && s_open_page_id == RF_PAGE_NUMPAD, "layer on: Star runs the layer's binding");
+    rf_keymap_layer_set(1, 0, NULL);
+
     unlink(s_map_path);
     unlink(s_act_path);
     rmdir(s_dir);

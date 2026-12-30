@@ -595,6 +595,10 @@ static inline int rf_plugin_id_valid(const char *id) {
 #define RF_PAGE_NUMPAD                 3
 #define RF_PAGE_MENU                   4
 #define RF_PAGE_COUNT                  5
+/* No page names of a map: the Hub's answer to a touch key that has nothing bound right now (a key
+ * bound only in a layer that is off), so the remote does what the key does without a binding */
+#define RF_PAGE_STAR_DEFAULT           0x80
+#define RF_PAGE_HOME_DEFAULT           0x81
 
 static inline int rf_page_from_name(const char *name) {
     if (!name || !name[0]) return -1;

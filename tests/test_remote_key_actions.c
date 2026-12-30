@@ -22,6 +22,7 @@
 
 #include <fcntl.h>
 #include <linux/input.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,6 +52,20 @@ static int count_button_frames(int fd, uint16_t want_code, int want_state) {
         if ((want_code == 0 || code == want_code) && (want_state < 0 || st == want_state)) n++;
     }
     return n;
+}
+
+/* The radio thread of a fast Hub: acknowledges the press as soon as it is out, with the 4 bits of
+ * the sequence number a frame carries */
+static void *ack_press_at_once(void *arg) {
+    uint8_t buf[32];
+    for (int i = 0; i < 2000; i++) {
+        if (read(*(int *)arg, buf, sizeof(buf)) == 32 && buf[5] == RF_MSG_BUTTON_PRESS && buf[9] == 1) {
+            remote_touch_key_note_ack(0x0B);
+            return arg;
+        }
+        usleep(500);
+    }
+    return NULL;
 }
 
 static void push_touch_begin(void) {
@@ -290,6 +305,42 @@ int main(void) {
     check(g_current_view == VIEW_ACTIVITIES, "Guard 6: timeout runs default once");
     check(remote_touch_key_consume_late_reply(), "Guard 6: late reply after fallback is ignored");
     check(!remote_touch_key_consume_late_reply(), "Guard 6: late reply drop only consumes once");
+
+    /* The ACK carries 4 bits of the number (0x2B here): in time it cancels the default, also when it
+     * comes before the release is out. Another frame's ACK does not. */
+    g_current_view = VIEW_DEVICE_BROWSER;
+    g_tx_seq = 0x2A;
+    handle_navigation_key(364, 1);
+    handle_navigation_key(364, 0);
+    remote_touch_key_note_ack(0x0C);
+    remote_touch_key_note_ack(0x0B);
+    remote_touch_keys_tick(get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS + 50);
+    check(g_current_view == VIEW_DEVICE_BROWSER, "Guard 6: an ACK in time runs no default");
+    check(!remote_touch_key_consume_late_reply(), "Guard 6: and the Hub's reply is taken");
+    g_tx_seq = 0x2A;
+    handle_navigation_key(364, 1);
+    handle_navigation_key(364, 0);
+    remote_touch_key_note_ack(0x0C);
+    remote_touch_keys_tick(get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS + 50);
+    check(g_current_view == VIEW_ACTIVITIES, "Guard 6: the ACK of another frame does not count");
+    remote_touch_key_consume_late_reply();
+    drain_fd(p[0]);
+    g_current_view = VIEW_DEVICE_BROWSER;
+    g_tx_seq = 0x2A;
+    pthread_t radio;
+    void *acked = NULL;
+    pthread_create(&radio, NULL, ack_press_at_once, &p[0]);
+    handle_navigation_key(364, 1);
+    handle_navigation_key(364, 0);
+    pthread_join(radio, &acked);
+    remote_touch_keys_tick(get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS + 50);
+    check(acked && g_current_view == VIEW_DEVICE_BROWSER, "Guard 6: an ACK that comes at once is not lost");
+    drain_fd(p[0]);
+
+    /* The Hub has nothing bound for the key right now (its layer is off): the key's own default */
+    remote_request_open_page(RF_PAGE_STAR_DEFAULT);
+    remote_process_pending_open_page();
+    check(g_current_view == VIEW_ACTIVITIES, "the Hub's answer 'nothing bound' runs the Star default");
 
     /* 6. Guard 7: unpaired Star/Home open VIEW_NOT_PAIRED. */
     set_paired(2);

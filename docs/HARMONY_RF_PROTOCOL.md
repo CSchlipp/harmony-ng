@@ -288,6 +288,8 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x4C` | `RF_MSG_FIX_STATUS` | Hub -> Remote | Help: the list's entries, or what came of a fix (ACK'd except `heard`); sent only in reply to `RF_MSG_FIX_REQUEST` |
 | `0x4D` | `RF_MSG_ACT_PAGE` | Hub -> Remote | A page of the activity list: its name and its activities (ACK'd); only to remotes that report `RF_CAP9_ACT_PAGES` in `VERSION_REPORT` `payload[9]` |
 | `0x4E` | `RF_MSG_ACT_APP` | Hub -> Remote | The app that opens when the remote started an activity (ACK'd); only to remotes that report `RF_CAP9_ACT_APPS` in `VERSION_REPORT` `payload[9]` |
+| `0x4F` | `RF_MSG_OPEN_PAGE` | Hub -> Remote | Open a page of the remote's own screen (no ACK); only to remotes that report `RF_CAP13_OPEN_PAGE` in `VERSION_REPORT` `payload[13]` |
+| `0x50` | `RF_MSG_TOUCH_KEY_BIND` | Hub -> Remote | The bindings of the touch keys Star and Home (ACK'd); only to remotes that report `RF_CAP13_TOUCH_KEYS` in `VERSION_REPORT` `payload[13]` |
 
 The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_CONFIG_BACKUP`, `RF_MSG_VERSION_REPORT`, `RF_MSG_UNIT_ID` and `RF_MSG_OTA_REQUEST`; the Hub answers each of them with `RF_MSG_ACK` all the same (not the first two while an RF OTA runs).
 
@@ -399,7 +401,10 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
 - `payload[12]`: `MAX_RF_ACTIVITIES` (maximum activities the remote stores, currently `32`; `0` from
   older remotes). When non-zero and smaller than the Hub's activity count, the Hub syncs only the
   first `payload[12]` activities (and masks `RF_MSG_ACT_PAGE` bits accordingly) so it does not
-  waste airtime pushing entries the remote would drop. Such a remote sends 13 bytes.
+  waste airtime pushing entries the remote would drop. Such a remote sends at least 13 bytes.
+- `payload[13]`: Capabilities, a third bit mask (`RF_CAP13_*`), `0` from older remotes:
+  `0x01` (`RF_CAP13_OPEN_PAGE`) takes `RF_MSG_OPEN_PAGE`; `0x02` (`RF_CAP13_TOUCH_KEYS`) takes
+  `RF_MSG_TOUCH_KEY_BIND` and sends the keys `0x0FFB` and `0x0FFC`.
 
 The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `plugin_api`, `theme_api` and `max_activities` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`, or another number of activities, `0` as 24) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
 
@@ -506,6 +511,26 @@ The app of an activity (`startApp` in the remote map, docs/API.md), one frame fo
 names one, not for Off; only to remotes that report `RF_CAP9_ACT_APPS`:
 - `payload[0]`: the activity, its place in the activity list
 - `payload[1..16]`: the app's id, NUL-padded
+
+#### `RF_MSG_OPEN_PAGE` (`0x4F`)
+Hub -> remote, for a key bound to `open_page`, and as the answer to a touch key; no ACK:
+- `payload[0]`: `0` Activities, `1` Devices, `2` Favorites, `3` Number pad, `4` Menu (`RF_PAGE_*`).
+  `0x80` (`RF_PAGE_STAR_DEFAULT`) and `0x81` (`RF_PAGE_HOME_DEFAULT`): the touch key the Hub was asked
+  about has nothing bound now, such as one bound only in a layer that is off; the remote does what
+  that key does without a binding. Any other page opens Activities, or Devices without activities.
+
+#### `RF_MSG_TOUCH_KEY_BIND` (`0x50`)
+Hub -> remote, in the config push: a begin frame, the entries, a commit frame. The remote keeps its
+bindings until the commit, which replaces them all; begin and commit alone clear them.
+- Begin and commit: `payload[0]` = `0xFF`, `payload[2]` = `0` begin, `1` commit
+- An entry: `payload[0]`: the activity, its place in the activity list, or `0xFE` for the fallback
+  entry (as for `RF_MSG_CONFIRM_KEY`), used where the activity has no entry for the key
+- `payload[1]`: bit `0` the key (`0` Star, `1` Home), bits `1..2` the press (`0` short, `1` long,
+  `2` double), `0x08` the Hub handles the key: an action only the Hub runs, or a layer binds it. The
+  remote then sends the key as `RF_MSG_BUTTON_PRESS`, and runs its default when no ACK comes in 350 ms
+- `payload[2]`: `1` a page, `2` an app, `3` the Hub; `payload[3]`: the page (`RF_PAGE_*`)
+- `payload[4..5]`: time for a double press in ms, little-endian, `0` for the default
+- `payload[6..21]`: the app's id, NUL-padded
 
 #### `RF_MSG_CONFIRM_KEY` (`0x36`)
 Hub -> remote, in the config push after `RF_MSG_ACT_FLAGS`; only to remotes that report
@@ -840,7 +865,7 @@ The remote shows its own estimate, as before, until the first of these frames co
 
 #### `RF_MSG_BUTTON_PRESS` (`0x14`)
 - Remote transmits on key events:
-  - `payload[0..1]`: 16-bit Linux input event key code (big-endian). The gesture screen of the touch remotes sends `0x0FF6` `SwipeUp`, `0x0FF7` `SwipeDown`, `0x0FF8` `SwipeLeft`, `0x0FF9` `SwipeRight` and `0x0FFA` `Tap` (`RF_KEY_SWIPE_*`, `RF_KEY_TAP`): a swipe's press when the finger has moved far enough, its hold frames while the finger stays, its release when the finger lifts; a tap's press and release together.
+  - `payload[0..1]`: 16-bit Linux input event key code (big-endian). The gesture screen of the touch remotes sends `0x0FF6` `SwipeUp`, `0x0FF7` `SwipeDown`, `0x0FF8` `SwipeLeft`, `0x0FF9` `SwipeRight` and `0x0FFA` `Tap` (`RF_KEY_SWIPE_*`, `RF_KEY_TAP`): a swipe's press when the finger has moved far enough, its hold frames while the finger stays, its release when the finger lifts; a tap's press and release together. The touch keys the Hub handles are `0x0FFB` `Star` and `0x0FFC` `Home` (`RF_KEY_STAR`, `RF_KEY_HOME`), press and release together.
   - `payload[2]`: State (`0x01` press, `0x02` hold, `0x00` release). While the key is down a hold follows the press after 300 ms and then every 140 ms: the Hub repeats a held infrared command by itself and stops when no hold arrived for 600 ms.
   - `payload[3..18]`: Short button name string (up to 16 chars).
   - `payload[19]`: Key event counter. The remote numbers every key frame it sends (press, hold and release alike): `1`..`255`, then `1` again. `0` means the remote does not count (older remotes). The counter starts at `1` when `remote_ui` starts and is not reset by a resume from suspend.
