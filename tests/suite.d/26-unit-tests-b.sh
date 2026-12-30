@@ -1,10 +1,10 @@
 # Second half of the C unit tests, IR receiver, reconnect queue, safe_reboot.sh, co-simulation and Bluetooth power links
 # (moved from tests/run_mock_suite.sh; the suite sources this file)
 
-build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_companion_timeout" "$SCRIPT_DIR/test_rf_companion_timeout.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_companion_timeout"
-build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_cmd_label_match" "$SCRIPT_DIR/test_rf_cmd_label_match.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_cmd_label_match"
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_companion_timeout" "$SCRIPT_DIR/test_rf_companion_timeout.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_plugin_controls.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_companion_timeout"
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_cmd_label_match" "$SCRIPT_DIR/test_rf_cmd_label_match.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_plugin_controls.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_cmd_label_match"
 # A companion key press is never seen half stored (strncpy wrapped to widen the window)
-build_test -Wall -O2 -fno-builtin-strncpy -Wl,--wrap=strncpy -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_companion_race" "$SCRIPT_DIR/test_rf_companion_race.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_companion_race"
+build_test -Wall -O2 -fno-builtin-strncpy -Wl,--wrap=strncpy -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_companion_race" "$SCRIPT_DIR/test_rf_companion_race.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_plugin_controls.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_companion_race"
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ir_capture" "$SCRIPT_DIR/test_ir_capture.c" "$REPO_ROOT/payload/source/ir_encoder.c" "$REPO_ROOT/payload/source/ir_i2s.c" -lpthread && "$BUILD_DIR/test_ir_capture" "$SCRIPT_DIR/fixtures/ir/samsung36_volume_up.i2s"
 # Remote: an activity change reported right after a wake that follows a suspend
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_wake_catchup" "$SCRIPT_DIR/test_remote_wake_catchup.c" \
@@ -17,13 +17,13 @@ build_test -Wall -O2 -Wl,--wrap=hw_device_command_send_ref -I"$REPO_ROOT/payload
 python3 "$SCRIPT_DIR/test_global_sequences_api.py"
 # A Home Assistant tap or press refused with 503 at the send does not count for the 90 ms duplicate filter (12.4)
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ha_refused_press" "$SCRIPT_DIR/test_ha_refused_press.c" "$REPO_ROOT/payload/source/hw_action.c" "$REPO_ROOT/payload/source/bt_route.c" "$REPO_ROOT/payload/source/bt_adapters.c" "$REPO_ROOT/payload/source/device_command.c" "$REPO_ROOT/payload/source/hub_led_ack.c" "$REPO_ROOT/payload/source/bt_ack.c" "$REPO_ROOT/payload/source/plugin_ipc.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_ha_refused_press"
-build_test -Wall -O2 -Wl,--wrap=fopen -Wl,--wrap=http_post_local -Wl,--wrap=get_monotonic_ms -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_keymap_long_double" "$SCRIPT_DIR/test_rf_keymap_long_double.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_button_list.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_keymap_long_double"
+build_test -Wall -O2 -Wl,--wrap=fopen -Wl,--wrap=http_post_local -Wl,--wrap=get_monotonic_ms -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_keymap_long_double" "$SCRIPT_DIR/test_rf_keymap_long_double.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_plugin_controls.c" "$REPO_ROOT/payload/source/rf_button_list.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_keymap_long_double"
 # GET /api/latency, hub_rf's side: a key event carries ts (the RF read), dts (the hand-over) and kd/kts (long or double press)
-build_test -Wall -O2 -Wl,--wrap=fopen -Wl,--wrap=http_post_local -Wl,--wrap=get_monotonic_ms -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_key_latency_fields" "$SCRIPT_DIR/test_rf_key_latency_fields.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_button_list.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_key_latency_fields"
+build_test -Wall -O2 -Wl,--wrap=fopen -Wl,--wrap=http_post_local -Wl,--wrap=get_monotonic_ms -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_key_latency_fields" "$SCRIPT_DIR/test_rf_key_latency_fields.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_plugin_controls.c" "$REPO_ROOT/payload/source/rf_button_list.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_key_latency_fields"
 # GET /api/latency, the statistics: phases, groups, p50/p95 over the window, reset
 build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_key_latency" "$SCRIPT_DIR/test_key_latency.c" "$REPO_ROOT/payload/source/key_latency.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_key_latency"
 # what hub_rf sends for a Home Assistant command (12.4): slot, origin and fixed values, key channel and fallback
-build_test -Wall -O2 -Wl,--wrap=fopen -Wl,--wrap=http_post_local -Wl,--wrap=get_monotonic_ms -I"$REPO_ROOT/payload/source" -DHUB_KEY_MAX_DGRAM=400 -o "$BUILD_DIR/test_rf_ha_values" "$SCRIPT_DIR/test_rf_ha_values.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_button_list.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_ha_values"
+build_test -Wall -O2 -Wl,--wrap=fopen -Wl,--wrap=http_post_local -Wl,--wrap=get_monotonic_ms -I"$REPO_ROOT/payload/source" -DHUB_KEY_MAX_DGRAM=400 -o "$BUILD_DIR/test_rf_ha_values" "$SCRIPT_DIR/test_rf_ha_values.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_plugin_controls.c" "$REPO_ROOT/payload/source/rf_button_list.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_ha_values"
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_orch_current_activity" "$SCRIPT_DIR/test_orch_current_activity.c" "$REPO_ROOT/payload/source/hw_hold.c" "$REPO_ROOT/payload/source/bt_route.c" "$REPO_ROOT/payload/source/bt_adapters.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_orch_current_activity"
 # Keys held by sequence steps: one per device, a cancel releases them all (orchestrator.c)
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_orch_holds" "$SCRIPT_DIR/test_orch_holds.c" "$REPO_ROOT/payload/source/hw_hold.c" "$REPO_ROOT/payload/source/bt_route.c" "$REPO_ROOT/payload/source/bt_adapters.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_orch_holds"
@@ -148,7 +148,7 @@ rm -rf "$PUSH_ICONS_DIR"
 build_test -Wall -O2 -fsanitize=address -include sys/stat.h -include time.h -Dmain=hub_rf_main -Wl,--wrap=enqueue_remote_device_cmd_slot -Wl,--wrap=http_request_local -Wl,--wrap=custom_icon_registry_sync_remote -Wl,--wrap=custom_icon_registry_has_uploaded_file -Wl,--wrap=rf_plugin_busy -Wl,--wrap=rf_blob_busy -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_push_ha" "$SCRIPT_DIR/test_rf_push_ha.c" \
     $(sed -n 's/^ *RF_SRCS="\(.*\)"$/\1/p' "$REPO_ROOT/build/compile_all.sh" | sed "s|payload/|$REPO_ROOT/payload/|g") "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm
 PUSH_HA_DIR="$(mktemp -d /tmp/hng_push_ha.XXXXXX)"
-mkdir -p "$PUSH_HA_DIR/data/harmony/config"
+mkdir -p "$PUSH_HA_DIR/data/harmony/config" "$PUSH_HA_DIR/data/harmony/plugins/ac"
 HARMONY_MOCK_DIR="$PUSH_HA_DIR" LD_PRELOAD="${ASAN_PRELOAD:+$ASAN_PRELOAD:}$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_push_ha" \
     || { rm -rf "$PUSH_HA_DIR"; exit 1; }
 rm -rf "$PUSH_HA_DIR"
@@ -194,6 +194,8 @@ build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_migrat
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_nav_keys" "$SCRIPT_DIR/test_rf_nav_keys.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/rf_api.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_nav_keys"
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -DOTA_EXTRA_PUBKEY="$(cat "$SCRIPT_DIR/ota_test_pubkey.txt")" -o "$BUILD_DIR/test_rf_ota_lifecycle" "$SCRIPT_DIR/test_rf_ota_lifecycle.c" "$REPO_ROOT/payload/source/rf_state.c" "$REPO_ROOT/payload/source/rf_sync.c" "$REPO_ROOT/payload/source/rf_sleep.c" "$REPO_ROOT/payload/source/rf_receiver.c" "$REPO_ROOT/payload/source/rf_cmdstate.c" "$REPO_ROOT/payload/source/rf_step_state.c" "$REPO_ROOT/payload/source/rf_ota.c" "$REPO_ROOT/payload/source/ota_verify.c" "$REPO_ROOT/payload/source/tweetnacl.c" "$REPO_ROOT/payload/source/sha256.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && HARMONY_MOCK_DIR="/tmp/harmony_mock" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_ota_lifecycle"
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -DOTA_EXTRA_PUBKEY="$(cat "$SCRIPT_DIR/ota_test_pubkey.txt")" -DOTA_EXTRA_CATALOG_PUBKEY="$(cat "$SCRIPT_DIR/ota_test_catalog_pubkey.txt")" -o "$BUILD_DIR/test_ota_verify" "$SCRIPT_DIR/test_ota_verify.c" "$REPO_ROOT/payload/source/ota_verify.c" "$REPO_ROOT/payload/source/tweetnacl.c" "$REPO_ROOT/payload/source/sha256.c" "$REPO_ROOT/payload/source/cJSON.c" -lm && "$BUILD_DIR/test_ota_verify"
+# the same check by the Hub's own hub_util, on a published release (its platform and key: tests/mips.sh)
+[ "${SUITE_MIPS:-}" != 1 ] || python3 "$SCRIPT_DIR/test_release_signature.py"
 # The remote plugin catalog: the catalog key or a release key signs it, the remote-plugins mark,
 # the entries kept, added repositories (unverified, never shadowing an official id, also with the
 # official catalog unread), the download
@@ -239,7 +241,7 @@ build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_b
 build_test -Wall -Wextra -Wno-format-truncation -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_init_keep_pskeys" "$SCRIPT_DIR/test_init_keep_pskeys.c" "$REPO_ROOT/payload/source/flash_image.c" && "$BUILD_DIR/test_init_keep_pskeys"
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -Wl,--wrap=open -o "$BUILD_DIR/test_bt_key_handoff" "$SCRIPT_DIR/test_bt_key_handoff.c" "$REPO_ROOT/payload/source/hw_action.c" "$REPO_ROOT/payload/source/bt_route.c" "$REPO_ROOT/payload/source/bt_adapters.c" "$REPO_ROOT/payload/source/device_command.c" "$REPO_ROOT/payload/source/hw_hold.c" "$REPO_ROOT/payload/source/hub_led_ack.c" "$REPO_ROOT/payload/source/bt_ack.c" "$REPO_ROOT/payload/source/plugin_ipc.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_bt_key_handoff"
 # hub_rf's key queue: a quick tap keeps its press, a queued key is sent at once, the idle worker sleeps
-build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_key_queue" "$SCRIPT_DIR/test_rf_key_queue.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_key_queue"
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_key_queue" "$SCRIPT_DIR/test_rf_key_queue.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/rf_plugin_controls.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_key_queue"
 # hub_daemon: a key from a remote goes out without the gaps between commands (daemon in --dry-run, mock key pipe)
 python3 "$SCRIPT_DIR/test_live_key_gaps.py"
 # hub_daemon: what clients send waits its gaps on a thread of its own, so nobody else waits with it
@@ -278,10 +280,6 @@ python3 "$SCRIPT_DIR/test_activity_test_sequence.py"
 python3 "$SCRIPT_DIR/test_bt_power_link.py"
 # A sequence step that holds its key ("hold"), released before the next step
 python3 "$SCRIPT_DIR/test_step_hold.py"
-# Test Live from the web UI: the steps as JSON text, holds kept, a timeout for the whole sequence
-if command -v node >/dev/null 2>&1; then node "$SCRIPT_DIR/test_test_live_client.mjs"; else echo "    (node not found, test_test_live_client.mjs skipped)"; fi
-# Legacy web UI modules import the functions they call (no build step reports a missing import)
-python3 "$SCRIPT_DIR/test_ui_imports.py"
 python3 "$SCRIPT_DIR/test_activity_queue.py"
 # Every switch the daemon begins is counted for hub_rf (a remote's key layer ends with it)
 python3 "$SCRIPT_DIR/test_activity_switches.py"

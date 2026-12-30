@@ -259,7 +259,7 @@
   />
 {/snippet}
 
-<Sheet open title={`${t('remotes.edit_key')}: ${title}`} closeLabel={t('actions.close')} {onclose}>
+<Sheet open title={`${t('remotes.edit_key')} · ${title}`} closeLabel={t('actions.close')} {onclose}>
   <div class="stack">
     <SegmentedTabs
       label={t('remotes.edit_key')}

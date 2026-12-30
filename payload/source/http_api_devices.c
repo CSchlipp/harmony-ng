@@ -20,6 +20,7 @@
 #include "cmd_range.h"
 #include "cmd_ir_alt.h"
 #include "cmd_icon.h"
+#include "plugin_command.h"
 #include "plugin_mgr.h"
 #include "plugin_ipc.h"
 #include "net_device.h"
@@ -999,7 +1000,7 @@ static pthread_mutex_t s_capture_lock = PTHREAD_MUTEX_INITIALIZER;
  * every other command. The caller deletes them */
 static cJSON *command_control_fields(const cJSON *dev, const cJSON *cmd) {
     char plugin_id[64], code[256];
-    if (!hw_command_plugin_code(dev, cmd, plugin_id, sizeof(plugin_id), code, sizeof(code))) return NULL;
+    if (!plugin_command_code(dev, cmd, plugin_id, sizeof(plugin_id), code, sizeof(code))) return NULL;
     return plugin_mgr_control_fields(plugin_id, code);
 }
 

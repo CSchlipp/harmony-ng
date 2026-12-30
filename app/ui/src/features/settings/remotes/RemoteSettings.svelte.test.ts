@@ -223,6 +223,7 @@ describe('RemoteSettings, on the remotes’ page', () => {
       // The settings left alone go back as they were read, under every name too.
       no_screen: 0,
       btn_backlight: 1,
+      btn_backlight_level: 3,
       night_start: 16,
       touch: 1,
       key_ack_enabled: 1,

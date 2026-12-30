@@ -89,6 +89,7 @@ const bundleSections: Readonly<Record<string, SectionKind>> = {
   users: 'object',
   hub_id: 'text',
   bt_host_profiles: 'text',
+  bt_settings: 'object',
   ha_icons: 'object',
   btstack_keys: 'keys',
 };

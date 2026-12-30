@@ -106,6 +106,9 @@ int get_activity_target(char *out, size_t outlen);
 void get_activity_name_by_id(const char *act_id, char *out_name, size_t out_len);
 
 cJSON *rf_get_devices_cache(void);
+/* Counts the changes of the plugins' manifests the device list was read again for: another count, and
+ * a plugin's sliders and selects may be others. Takes rf_devices_cache_lock(). */
+unsigned rf_devices_manifest_changes(void);
 void rf_devices_cache_lock(void);
 void rf_devices_cache_unlock(void);
 cJSON *rf_get_activities_cache(void);
