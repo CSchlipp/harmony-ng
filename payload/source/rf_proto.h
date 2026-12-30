@@ -188,8 +188,9 @@
 #define RF_MSG_DEVICE_CMD_ICONS    0x46
 #define RF_DEVICE_CMD_ICONS_MAX    7
 
-/* Hub -> Remote: what the device on the remote's volume keys reports (ACK'd, rf_receiver.c); only to
- * remotes that report RF_CAP9_RECEIVER in VERSION_REPORT payload[9].
+/* Hub -> Remote: what the device on the remote's volume keys reports, or a device linked to it
+ * (ACK'd; rf_receiver.c picks it); only to remotes that report RF_CAP9_RECEIVER in VERSION_REPORT
+ * payload[9].
  *   payload[0] = part (RF_RCV_PART_*), payload[1] = seq (groups the parts of one update)
  *   LEVEL:  payload[2] = flags (RF_RCV_*), payload[3] = volume 0..100 or RF_RCV_NO_VOLUME,
  *           payload[4..7] = device id as in RF_MSG_DEVICE_LIST_CHUNK (first 4 bytes, NUL-padded),

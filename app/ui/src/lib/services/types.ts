@@ -990,7 +990,7 @@ export interface DeviceCommand {
   /**
    * What 0 and 1 of a `slider` stand for (12.2): a thermostat's target, in steps of `step`, or a
    * light's white in kelvin, without `step` and `unit`. A plugin's `slider`: its lowest and highest
-   * value, which is sent as it is.
+   * value, which is sent as it is (a white of a plugin's light in kelvin; its colour has none).
    */
   range?: number[];
   step?: number;

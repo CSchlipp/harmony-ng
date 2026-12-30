@@ -286,7 +286,7 @@ typedef struct {
     bool shown;          /* the volume device reports something */
     bool muted;
     uint8_t percent;     /* 0..100, RF_RCV_NO_VOLUME when only the texts are known */
-    char device_id[8];   /* the device the volume keys reach */
+    char device_id[8];   /* the device the Hub picked for the volume keys */
     char level[12];      /* the receiver's own scale ("45.5", "-34 dB"); empty: the percentage */
     char mode[24];       /* sound mode: "A.F.D. Multi", "Stereo" */
     char signal[24];     /* incoming format: "Dolby D+ 5.1" */
