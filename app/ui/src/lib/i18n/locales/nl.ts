@@ -2975,7 +2975,7 @@ const nl: Catalog = {
     nightly_title: 'De nightly builds volgen?',
     dev_title: 'Deze ontwikkelbuild volgen?',
     dev_warning:
-      'Ontwikkelbuilds zijn niet getest en draaien als root op de Hub. Houd een back-up; de weg terug is het stabiele kanaal.',
+      'Alleen voor testers: geen release en geen bèta. Deze builds zijn niet getest, draaien als root en kunnen het Linux-systeem van de Hub vervangen. Gaat dat mis, dan moet je de Hub misschien openen en een seriële kabel gebruiken, en is er online misschien geen weg terug naar de laatste release. Houd een back-up en gebruik geen Hub die je niet kunt missen.',
     builds: 'Gepubliceerde builds',
     builds_none: 'Er is geen pull-request- of branchbuild gepubliceerd voor deze Hub.',
     builds_failed: 'De lijst met builds kon niet worden gelezen: {error}',

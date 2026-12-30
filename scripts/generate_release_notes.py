@@ -157,6 +157,27 @@ def install_block(tag, repo_slug, assets=None):
     return lines
 
 
+def testers_block(tag):
+    """The warning on top of a test build (release.yml, input testers_only)"""
+    return "\n".join([
+        "> [!CAUTION]",
+        "> ### TEST BUILD: NOT A RELEASE, NOT A BETA",
+        "> Only for people who test nightly builds. Everyone else: stay on the latest release.",
+        ">",
+        "> - It replaces the bootloader and the Linux system of the Hub and the remote. If something goes wrong, "
+        "you may have to open the device and use a **serial cable**.",
+        "> - Do not install it on a Hub or remote you depend on. Make a backup first, and do not cut the power "
+        "during the install.",
+        "> - **There is no online way back** to an older release. Do not install an older release with its installer "
+        "app or bundle either: older releases may not know the new bootloader (U-Boot-NG), and the Hub then does not start.",
+        "> - No update channel offers this build. After the install, choose the **Nightly** channel and install the "
+        "newest nightly build on the Hub, then update the remotes.",
+        "",
+        f"Report what you find, with the version ({tag}), in the issues.",
+        "",
+    ]) + "\n"
+
+
 # GitHub refuses a release body over 125000 characters (HTTP 422 "body is too long"): the notes
 # stay under it with room to spare for an edit on the release page
 MAX_BODY_CHARS = 120000
@@ -271,6 +292,11 @@ def main():
              "and the web app's size comes from its app-ui-size.json.",
     )
     parser.add_argument(
+        "--testers-only",
+        action="store_true",
+        help="A test build for people on nightly builds: a warning comes first.",
+    )
+    parser.add_argument(
         "--repo",
         default="",
         help="GitHub repo slug (owner/repo). Detected automatically if omitted.",
@@ -299,6 +325,8 @@ def main():
     commits = get_commits_between(prev_tag, target_ref)
     categories = categorize_commits(commits)
     markdown = generate_markdown(version, prev_tag, categories, repo_slug, args.assets)
+    if args.testers_only:
+        markdown = testers_block(target_tag) + markdown
 
     if args.output:
         out_path = Path(args.output)

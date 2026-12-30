@@ -63,6 +63,19 @@ class InstallBlock(unittest.TestCase):
         job = release[release.index("  publish-release:"):]
         self.assertIn("if: ${{ !cancelled() && needs.package-release.result == 'success' }}", job)
 
+    def test_a_testers_only_build_reaches_no_update_channel(self):
+        """No OTA branch and no staging asset, which release-promote.yml would put on the stable channel"""
+        release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+        step = release[release.index("      - name: Publish to OTA Branch"):]
+        self.assertTrue(step.splitlines()[1].strip() == "if: ${{ !inputs.testers_only }}", step.splitlines()[1])
+        before = release[:release.index("      - name: Publish to OTA Branch")]
+        self.assertNotIn("ota-staging", before)
+        self.assertNotIn("publish_ota.py --", before)
+        self.assertIn("${{ inputs.testers_only && '--testers-only' || '' }}", before)
+        text = notes.testers_block("v4.9.0")
+        self.assertTrue(text.startswith("> [!CAUTION]\n> ### TEST BUILD: NOT A RELEASE, NOT A BETA"))
+        self.assertIn("serial cable", text)
+
     def test_lists_only_the_archives_there(self):
         with tempfile.TemporaryDirectory() as tmp:
             linux = package_installer.TARGETS["linux-x64"]

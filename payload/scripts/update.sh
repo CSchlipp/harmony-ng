@@ -1538,9 +1538,9 @@ do_check() {
     _lv="${LOCAL_VER#v}"
     _base=$(echo "$_lv" | cut -d. -f1-3)
     if [ "$CHANNEL_KIND" = beta ]; then
-      CHECK_MSG="v${_lv} is a development build, and the Beta channel has no release of v${_base} or newer yet: nothing is offered. Install a release with the release bundle (deploy_hub.py), or wait for v${_base}."
+      CHECK_MSG="v${_lv} is a development build, and the Beta channel has no release of v${_base} or newer yet: nothing is offered. Install v${_base} or newer with the release bundle (deploy_hub.py), or wait for v${_base}."
     else
-      CHECK_MSG="v${_lv} is a development build, and the Stable channel has no release of v${_base} or newer yet: nothing is offered. While v${_base} is a pre-release, choose the Beta channel; otherwise install a release with the release bundle (deploy_hub.py)."
+      CHECK_MSG="v${_lv} is a development build, and the Stable channel has no release of v${_base} or newer yet: nothing is offered. While v${_base} is a pre-release, choose the Beta channel; otherwise install v${_base} or newer with the release bundle (deploy_hub.py)."
     fi
     echo "[!] $CHECK_MSG" >&2
   fi

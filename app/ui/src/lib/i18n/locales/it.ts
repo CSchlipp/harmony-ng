@@ -2952,7 +2952,7 @@ const it: Catalog = {
     nightly_title: 'Seguire le build nightly?',
     dev_title: 'Seguire questa build di sviluppo?',
     dev_warning:
-      'Le build di sviluppo non sono testate e girano come root sull’Hub. Tieni un backup; il ritorno è il canale stabile.',
+      'Solo per chi fa test: non è una release né una beta. Queste build non sono testate, girano come root e possono sostituire il sistema Linux dell’Hub. Se qualcosa va storto, potresti dover aprire l’Hub e usare un cavo seriale, e potrebbe non esserci un ritorno online all’ultima release. Tieni un backup e non usare un Hub di cui hai bisogno.',
     builds: 'Build pubblicate',
     builds_none: 'Nessuna build di pull request o di branch è pubblicata per questo Hub.',
     builds_failed: 'Impossibile leggere l’elenco delle build: {error}',
