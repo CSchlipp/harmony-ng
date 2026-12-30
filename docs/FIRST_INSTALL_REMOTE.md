@@ -416,10 +416,13 @@ cannot run. The tool downloads the v4 remote bundle kept in the GitHub release `
 and checks it against that release's `sha256sums.txt`. Without internet, pass a v4 remote bundle:
 `--runtime harmony-remote-v4.x.y.tar.gz` (or its unpacked folder).
 
-### U-Boot-NG: USB recovery without a serial cable (experimental)
+### U-Boot-NG: USB recovery without a serial cable
 
-On a remote that runs the 6.18 system, `--uboot-ng` installs U-Boot-NG, a current U-Boot with
-USB fastboot recovery and the Harmony-NG logo:
+U-Boot-NG is a current U-Boot with USB fastboot recovery and the Harmony-NG logo. `install_remote.py`
+and the installer app install it by default on the 6.18 system, when the remote has none or an older
+one; `--no-uboot-ng`, or the app's "Install USB recovery" switch turned off, leaves it out. On a stock
+remote it follows the switch to 6.18, with a few more restarts: keep the remote on its cable. When it
+cannot be installed, the remote keeps its 6.18 system and the install goes on. By hand:
 
 ```bash
 BOARDS=remote bash build/build_uboot_ng.sh       # build/output/uboot_ng/u-boot-ng-remote.uImage

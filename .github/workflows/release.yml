@@ -322,8 +322,8 @@ jobs:
           ./build/build_minimal_dropbear.sh arm
           WORK="$RUNNER_TEMP/kwork" ./build/build_kernel6_remote.sh
           STAGE="$RUNNER_TEMP/rootfs" ./build/build_rootfs6_remote.sh
-          # U-Boot-NG, the USB recovery bootloader of the remotes: installed only on request
-          # (install_remote_kernel6.py --uboot-ng), and written by the installer app's remote repair
+          # U-Boot-NG, the USB recovery bootloader of the remotes: tools/install_remote.py installs it
+          # by default, and the installer app's remote repair writes it. No image: the cp below fails
           BOARDS=remote WORK="$RUNNER_TEMP/uboot-ng" ./build/build_uboot_ng.sh
           # the bundle's kernel6/: what tools/install_remote_kernel6.py takes from it
           mkdir -p build/output/kernel6_remote_asset
