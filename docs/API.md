@@ -793,13 +793,15 @@ integration is needed.
 
 - `POST /` on 8088 (body `{"id ":1,"cmd":"setup.account?getProvisionInfo","params":{}}`, the
   trailing space in `id ` is what the client sends) answers the provisioning object:
-  `{"id":1,"code":200,"msg":"OK","data":{"activeRemoteId":"<id>","hubSwVersion":"<version>",
+  `{"id":1,"code":200,"msg":"OK","data":{"activeRemoteId":<id>,"hubSwVersion":"<version>",
   "discoveryServer":"https://svcs.myharmony.com/Discovery/Discovery.svc","hubName":"<hub_name>",
-  "accountId":"0","email":""}}`. `activeRemoteId` is the client's unique id for the Hub: the stock
+  "accountId":"0","email":""}}`. `activeRemoteId` is a JSON number (matching stock 4.15.600) and
+  is the client's unique id for the Hub: the stock
   `remoteId` from `/data/luaworks/provision/preferences` when that file survived the harmony-ng
   install (a user migrating from stock keeps the core integration's entry), else a stable number
   derived from `hub_id`. A bare TCP connect without data (the client's probe) is accepted quietly.
-- `GET /description` on 8088: the UPnP device description (`deviceType`
+- `GET /description` on 8088: the UPnP device description (`URLBase`
+  `http://<ip>:<port>/`, `deviceType`
   `urn:myharmony-com:device:harmony:1`, `manufacturer` Logitech, `friendlyName` = `hub_name`,
   `modelName` Harmony Hub, `UDN` `uuid:<v5 of hub_id>`, `serialNumber` = `hub_id`). Any other
   path is `404`.
@@ -817,7 +819,7 @@ integration is needed.
   | `...?holdAction` (`status` `press`, `hold` or `release`; `hold` is the held key's heartbeat, as `"action": "hold"` of 5.1; any other value counts as a new press; `action` with `::` for `:`) | no reply on success; `code` 500 reply on error; `code` 403 for a command of a `HomeAssistant` device or an `ha` command of a Combined device (12.1), nothing sent. Same press, hold and release path as `send_command` on 8089 |
   | `harmony.engine?changeChannel` (`channel` digits) | `{}`; the digits go to the first device of the running activity with digit commands, 200 ms apart; `500` without one; `403` when a digit is an `ha` command of that device (a Combined device, 12.1), nothing sent |
   | `setup.sync?None` | `{}` |
-  | `vnd.logitech.connect/vnd.logitech.statedigest?get` | the digest: `activityId`, `activityStatus` (0 idle, 1 starting, 2 running, 3 stopping), `configVersion` (changes when the inventory changes), `syncStatus` 0, `hubSwVersion`, `runningActivityList`, and the other stock fields |
+  | `vnd.logitech.connect/vnd.logitech.statedigest?get` | the digest: `activityId`, `activityStatus` (0 idle, 1 starting, 2 running, 3 stopping), `configVersion` (changes when the inventory changes), `syncStatus` 0, `hubSwVersion`, `runningActivityList`, `updates` (`[]`, matching stock 4.15.600), and the other stock fields |
   | `connect.discoveryinfo?get` | `friendlyName`, `remoteId`, `hubId`, `current_fw_version`, `protocolVersion` |
 
 - Activity start sequence for a `runactivity` request whose `id` is M (the request's id, not the
@@ -831,13 +833,17 @@ integration is needed.
   (`activityStatus` 2, or 0 after a power off) to every 8088 client. Switches made elsewhere (the
   remote, the web UI, 8089 clients, MQTT) produce the notifications only, so stock clients follow
   them. A config change produces a digest notify (new `configVersion`) so clients refetch.
-- SSDP: `M-SEARCH` for `ssdp:all`, `upnp:rootdevice` or `urn:myharmony-com:device:harmony:1` on
-  239.255.255.250:1900 is answered with `LOCATION: http://<ip>:8088/description`, `ST`, `USN:
-  uuid:<uuid>::urn:myharmony-com:device:harmony:1`, `CACHE-CONTROL: max-age=1800`; `NOTIFY
+- SSDP: `M-SEARCH` for `ssdp:all`, `upnp:rootdevice`, `uuid:<uuid>` or
+  `urn:myharmony-com:device:harmony:1` on
+  239.255.255.250:1900 is answered with `LOCATION: http://<ip>:8088/description`, `ST`, `USN`,
+  `CACHE-CONTROL: max-age=1800`; `NOTIFY
   ssdp:alive` on enable, on an IP change (polled every 10 s) and every 900 s, `ssdp:byebye` on
   disable and at shutdown. A search for `upnp:rootdevice` gets `USN:
-  uuid:<uuid>::upnp:rootdevice`; one for `ssdp:all` is answered with the
-  `urn:myharmony-com:device:harmony:1` `ST`. Only searches from a private address are answered;
+  uuid:<uuid>::upnp:rootdevice`; one for `uuid:<uuid>` (case-insensitive) gets bare `USN:
+  uuid:<uuid>` (no `::` suffix, per UPnP 1.0); one for `urn:myharmony-com:device:harmony:1` gets
+  `USN: uuid:<uuid>::urn:myharmony-com:device:harmony:1`; one for `ssdp:all` receives all three
+  unicast responses (`upnp:rootdevice`, `uuid:<uuid>`, and `urn:myharmony-com:device:harmony:1`).
+  Only searches from a private address are answered;
   one from a public address gets no reply.
 
 ### 1.13 Key Latency
