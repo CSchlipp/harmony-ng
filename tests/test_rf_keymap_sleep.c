@@ -131,6 +131,15 @@ static void note_open_app(uint8_t slot, const char *app) {
     snprintf(s_open_app_id, sizeof(s_open_app_id), "%s", app);
 }
 
+static int s_open_page_calls;
+static uint8_t s_open_page_slot;
+static uint8_t s_open_page_id;
+static void note_open_page(uint8_t slot, uint8_t page) {
+    s_open_page_calls++;
+    s_open_page_slot = slot;
+    s_open_page_id = page;
+}
+
 int main(void) {
     printf("[*] test_rf_keymap_sleep\n");
     snprintf(s_dir, sizeof(s_dir), "/tmp/hng_keymap_sleep.XXXXXX");
@@ -306,6 +315,139 @@ int main(void) {
            "the key layer comes first");
     expect(rf_keymap_layer_set(1, 0, NULL) == RF_API_OK && rf_keymap_volume_device(1, "10", vol, sizeof(vol)) && strcmp(vol, "4") == 0,
            "and with the layer off the activity's own binding is back");
+
+    /* open_page on hard keys: activity, layer, Off, long/double press, unknown page, client API */
+    use_map("{\"activities\":{\"10\":{"
+            "\"Red\":{\"action\":\"open_page\",\"page\":\"favorites\"},"
+            "\"Green\":{\"action\":\"open_page\",\"page\":\"unknown\"},"
+            "\"Blue\":{\"action\":\"open_page\",\"page\":\"numpad\","
+            "\"longPress\":{\"action\":\"open_page\",\"page\":\"menu\"},"
+            "\"doublePress\":{\"action\":\"open_page\",\"page\":\"devices\"}},"
+            "\"Menu\":{\"type\":\"open_page\",\"page\":\"activities\"}},"
+            "\"-1\":{\"Info\":{\"action\":\"open_page\",\"page\":\"devices\"}}},"
+            "\"layers\":{\"10\":{\"Red\":{\"action\":\"open_page\",\"page\":\"menu\"}}}}");
+    s_open_page_calls = 0;
+    s_open_page_slot = 0;
+    s_open_page_id = 0xFF;
+    reset_counts();
+    dispatch_remote_button(1, "Red", "press", NULL);
+    expect(s_open_page_calls == 0, "open_page with no callback set: nothing happens");
+    rf_keymap_on_open_page(note_open_page);
+    dispatch_remote_button(1, "Red", "press", NULL);
+    dispatch_remote_button(1, "Red", "hold", NULL);
+    dispatch_remote_button(1, "Red", "release", NULL);
+    expect(s_open_page_calls == 1 && s_open_page_slot == 1 && s_open_page_id == RF_PAGE_FAVORITES && s_cmd_posts == 0,
+           "open_page fires once on press and sends no command");
+    dispatch_remote_button(1, "Green", "press", NULL);
+    expect(s_open_page_calls == 1, "unknown page sends no request");
+    dispatch_remote_button(1, "Menu", "press", NULL);
+    expect(s_open_page_calls == 2 && s_open_page_id == RF_PAGE_ACTIVITIES, "open_page named by type works");
+    dispatch_remote_button(1, "Info", "press", NULL);
+    expect(s_open_page_calls == 3 && s_open_page_id == RF_PAGE_DEVICES, "open_page from Off works in an activity");
+    write_file(s_act_path, "-1\n");
+    dispatch_remote_button(1, "Info", "press", NULL);
+    expect(s_open_page_calls == 4 && s_open_page_id == RF_PAGE_DEVICES, "open_page works while Off");
+    write_file(s_act_path, "10\n");
+    expect(rf_keymap_layer_set(1, 1, NULL) == RF_API_OK, "layer on for open_page");
+    dispatch_remote_button(1, "Red", "press", NULL);
+    expect(s_open_page_calls == 5 && s_open_page_id == RF_PAGE_MENU, "open_page works in a key layer");
+    rf_keymap_layer_set(1, 0, NULL);
+    dispatch_remote_button(1, "Red", "release", NULL);
+    reason = rf_keymap_api_key(1, "Red", "press", &pressed);
+    expect(reason == RF_API_UNBOUND && s_open_page_calls == 5, "a client's API press opens no page and returns unbound");
+    /* long/double press */
+    s_now_ms = 1000;
+    dispatch_remote_button(1, "Blue", "press", NULL);
+    s_now_ms += 600;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 6 && s_open_page_id == RF_PAGE_MENU, "open_page long press works");
+    dispatch_remote_button(1, "Blue", "release", NULL);
+    s_now_ms += 1000;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 6, "long press did not also fire short press");
+    for (int i = 0; i < 2; i++) {
+        dispatch_remote_button(1, "Blue", "press", NULL);
+        s_now_ms += 60;
+        dispatch_remote_button(1, "Blue", "release", NULL);
+        s_now_ms += 60;
+    }
+    s_now_ms += 1000;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 7 && s_open_page_id == RF_PAGE_DEVICES, "open_page double press works");
+    dispatch_remote_button(1, "Blue", "press", NULL);
+    s_now_ms += 60;
+    dispatch_remote_button(1, "Blue", "release", NULL);
+    s_now_ms += 1000;
+    rf_keymap_tick_disambig();
+    expect(s_open_page_calls == 8 && s_open_page_id == RF_PAGE_NUMPAD, "open_page short press works on multi-press key");
+    s_now_ms = 0;
+
+    /* A touch key bound only in a layer: with the layer off the remote is told to run the key's default */
+    use_map("{\"activities\":{\"10\":{\"Home\":{},\"Red\":{\"action\":\"open_page\",\"page\":\"menu\"}}},"
+            "\"layers\":{\"10\":{\"Star\":{\"action\":\"open_page\",\"page\":\"numpad\"}}}}");
+    s_open_page_calls = 0;
+    dispatch_remote_button(1, "Star", "press", NULL);
+    dispatch_remote_button(1, "Star", "release", NULL);
+    expect(s_open_page_calls == 1 && s_open_page_id == RF_PAGE_STAR_DEFAULT, "layer off: Star runs its default, once");
+    dispatch_remote_button(1, "Home", "press", NULL);
+    dispatch_remote_button(1, "Home", "release", NULL);
+    dispatch_remote_button(1, "Green", "press", NULL);
+    dispatch_remote_button(1, "Green", "release", NULL);
+    expect(s_open_page_calls == 1, "a touch key bound to {} and another key without a binding do nothing");
+    expect(rf_keymap_layer_set(1, 1, NULL) == RF_API_OK, "layer on for Star");
+    dispatch_remote_button(1, "Star", "press", NULL);
+    dispatch_remote_button(1, "Star", "release", NULL);
+    expect(s_open_page_calls == 2 && s_open_page_id == RF_PAGE_NUMPAD, "layer on: Star runs the layer's binding");
+    rf_keymap_layer_set(1, 0, NULL);
+
+    /* activity screen buttons with open_app (#1380) */
+    use_map("{\"activities\":{\"10\":{\"screen_buttons\":["
+            "{\"label\":\"Sonos\",\"action\":\"open_app\",\"app\":\"sonos\"},"
+            "{\"label\":\"Bad\",\"action\":\"open_app\",\"app\":\"Bad/Id\",\"deviceId\":\"1\",\"command\":\"Mute\"},"
+            "{\"label\":\"Missing\",\"action\":\"open_app\",\"deviceId\":\"1\",\"command\":\"Mute\"},"
+            "{\"label\":\"Type\",\"type\":\"open_app\",\"app\":\"roon\"}"
+            "],\"favorites\":[{\"label\":\"FavApp\",\"action\":\"open_app\",\"app\":\"weather\"}]}}}");
+    s_open_app_calls = 0;
+    s_open_app_slot = 0;
+    s_open_app_id[0] = '\0';
+    reset_counts();
+    expect(rf_keymap_screen_button_action(1, "10", 0) && s_open_app_calls == 1 &&
+           s_open_app_slot == 1 && strcmp(s_open_app_id, "sonos") == 0,
+           "activity screen button open_app opens the app on the tapped remote");
+    expect(rf_keymap_screen_button_action(1, "10", 1) && s_open_app_calls == 1 && s_cmd_posts == 0,
+           "invalid open_app on screen button is handled and never runs an AV command");
+    expect(rf_keymap_screen_button_action(1, "10", 2) && s_open_app_calls == 1 && s_cmd_posts == 0,
+           "missing app id on screen button is handled and never runs an AV command");
+    expect(rf_keymap_screen_button_action(1, "10", 3) && s_open_app_calls == 2 &&
+           strcmp(s_open_app_id, "roon") == 0,
+           "open_app named by type also works on screen button");
+    expect(!rf_keymap_favorite_button_action(1, "10", 0) && s_open_app_calls == 2,
+           "favorites do not run open_app");
+
+    /* press + hold + release via the keymap worker opens once and never repeats on hold */
+    s_open_app_calls = 0;
+    reset_counts();
+    pthread_t th;
+    g_running = true;
+    expect(pthread_create(&th, NULL, dispatch_worker, NULL) == 0, "start dispatch_worker");
+    enqueue_remote_screen_button(1, "10", 0, 0, "press");
+    usleep(20000);
+    enqueue_remote_screen_button(1, "10", 0, 0, "hold");
+    usleep(20000);
+    enqueue_remote_screen_button(1, "10", 0, 0, "hold");
+    usleep(20000);
+    enqueue_remote_screen_button(1, "10", 0, 0, "release");
+    for (int i = 0; i < 100 && s_open_app_calls < 1; i++) usleep(5000);
+    usleep(30000);
+    expect(s_open_app_calls == 1 && strcmp(s_open_app_id, "sonos") == 0 && s_cmd_posts == 0,
+           "holding an open_app screen button opens the app once and does not repeat");
+    /* favorite open_app through worker does nothing */
+    enqueue_remote_screen_button(1, "10", 0, 1, "tap");
+    usleep(30000);
+    expect(s_open_app_calls == 1 && s_cmd_posts == 0,
+           "favorite tap with open_app opens nothing via worker");
+    g_running = false;
+    pthread_detach(th);
 
     /* and what decides when another device of the activity takes its place */
     expect(!rf_device_reports_state("4") && !rf_activity_has_device("10", "4"), "no configuration: no reported state, no devices");

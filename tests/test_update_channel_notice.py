@@ -889,7 +889,8 @@ class PublishOta(unittest.TestCase):
     def test_release_uses_the_project_name(self):
         # the official name is "Harmony-NG": release title and the heading of the release notes
         text = (REPO_DIR / ".github" / "workflows" / "release.yml").read_text()
-        self.assertIn('--title "Harmony-NG v${VERSION}"', text)
+        self.assertIn('TITLE="Harmony-NG v${VERSION}"', text)
+        self.assertIn('--title "$TITLE"', text)
         self.assertNotIn("HarmonyNG", text)
         sys.path.insert(0, str(REPO_DIR / "scripts"))
         import generate_release_notes

@@ -418,6 +418,10 @@ export interface RfSlot {
   /** The remote learns IR codes (Settings > System > Learn infrared). */
   ir_rx?: boolean;
   device_icons?: boolean;
+  /** The remote takes RF_MSG_OPEN_PAGE (0x4F) from a key bound to `open_page`. */
+  open_page?: boolean;
+  /** The remote takes RF_MSG_TOUCH_KEY_BIND (0x50) for Star (364) and Home (102). */
+  touch_keys?: boolean;
   supports_ota?: boolean;
   active: boolean;
   in_sync?: boolean;
@@ -883,6 +887,8 @@ export interface RemoteBindingAction {
   minutes?: number;
   /** The app of an `open_app` key (docs/API.md 7.6), by its id. */
   app?: string;
+  /** The remote page of an `open_page` key (docs/API.md 7.6). */
+  page?: string;
   layer?: string;
   on?: { deviceId?: string; command?: string; value?: number | string; by?: number };
   off?: { deviceId?: string; command?: string; value?: number | string; by?: number };
@@ -965,6 +971,13 @@ export interface DeviceCommand {
   httpHeaders?: HttpHeader[];
   tcpPayload?: string;
   tcpFormat?: string;
+  mqttTopic?: string;
+  mqttPayload?: string;
+  mqttOffPayload?: string;
+  mqttMode?: 'publish' | 'pulse';
+  mqttPulseMs?: number;
+  mqttQos?: 0 | 1;
+  mqttRetain?: boolean;
   irKeyCode?: string;
   irWhen?: string;
   /**
@@ -1047,6 +1060,8 @@ export interface Device {
   btAutoReconnect?: number;
   btReconnectDurationSec?: number;
   btReconnectDelaySec?: number;
+  /** Per-device Bluetooth HID tap hold duration (10 to 1000 ms; default 40 ms, docs/API.md 3.2). */
+  btKeyHoldMs?: number;
   btTriggerDeviceId?: string;
   btTriggerCommandName?: string;
   /** Identity the Hub advertises to this host: Device ID SDP record and Bluetooth name (docs/API.md 3.2). */
@@ -1778,6 +1793,13 @@ export interface PluginDefaultCommand {
   range?: number[];
   irKeyCode?: string;
   irWhen?: string;
+  mqttTopic?: string;
+  mqttPayload?: string;
+  mqttOffPayload?: string;
+  mqttMode?: 'publish' | 'pulse';
+  mqttPulseMs?: number;
+  mqttQos?: 0 | 1;
+  mqttRetain?: boolean;
 }
 
 /** The device type a plugin adds (docs/PLUGINS.md, manifest `device_definition`). */

@@ -166,6 +166,7 @@ use it to decide whether an install or update fits.
     the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6),
     `global_sequences` (sequences over several devices and the `sequenceId` of a binding, 5.6),
     `open_app_key` (a key bound to `open_app` opens an app on its remote, 7.6),
+    `open_page_key` (a key bound to `open_page` opens a page on its remote, 7.6),
     `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
     `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
     `docs/PLUGINS.md`), `plugin_light_color` (a plugin's slider may be a light's white or colour: `stateField`
@@ -1531,9 +1532,15 @@ A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` 
   63 bytes of printable text (outer spaces trimmed); the default is `Harmony Keyboard`, or the
   name the last pairing named the Hub with (`POST /api/bt-pairing`). In the web app's pairing form
   a device's `btName` is offered as the pairing name.
+- `btKeyHoldMs`: how long `hub_btstack` holds each Bluetooth HID tap (keyboard, consumer, PS3,
+  mouse click, and raw `press|release` / `A101`–`A103` pipe taps) before sending its release report,
+  an integer (or numeric string) from `10` to `1000` ms. Default when absent, `null`, or `""` is
+  `40` ms. `hub_btstack` reads it from `devices.json` on file change (no restart needed). Explicit
+  holds (`KEYDOWN`, `KBD_DOWN`, `CONSUMER_DOWN`, `PS3_DOWN`) still stay down up to `10 s`. A value
+  outside `10` to `1000` or of the wrong type answers `400`.
 
 `null` or `""` on `btName` removes it, so the default applies again; `null` or `""` on
-`btVendorId` or `btProductId` does the same for its default. A value that cannot be used answers
+`btVendorId`, `btProductId` or `btKeyHoldMs` does the same for its default. A value that cannot be used answers
 `400`. A device template sends these fields through its `bt.settings` (`vendor_id`, `product_id`,
 `name`, harmony-ng-plugins `devices/README.md`); the Hub checks them like any save. A host usually keeps the SDP records it
 read while pairing: after changing them, pair the host again (or make it read the records again).
@@ -2000,16 +2007,20 @@ Deletes a command by `commandId` or name from a device.
   1,000,000 bytes or more (3.6); the stored devices are kept.
 
 ### 3.8 Device MQTT Test
-Publishes the MQTT pulse of a device once, the way a command to an MQTT-type device does (8.1,
-"MQTT-type devices"): `"1"` on the resolved topic, then `"0"` after the pulse.
+Publishes an MQTT message or pulse once, the way a command to an MQTT-type device does (8.1,
+"MQTT-type devices"): single publish when `mode` is `"publish"` (or when `payload` is provided
+without `mode`), or a pulse of `payload` (default `"1"`) followed by `offPayload` (default `"0"`)
+after `pulseMs`.
 
 #### `POST /api/device-mqtt-test`
-- **Request Body**: `{"deviceId": "3", "device": "Plug", "command": "PowerToggle", "topic": "{base_topic}/button/{device}/{command}", "pulseMs": 1000}`.
-  `topic` (also `mqttTopic`) overrides the device's `mqttTopic`. `pulseMs` (also `mqttPulse`)
-  defaults to 1000: the device's stored `mqttPulseMs` is not used by this route. `device` is the
-  text put in place of `{device}`; it defaults to the device id (`deviceId`, also `id`), not the
-  device's name. `command` defaults to `PowerToggle`.
-- **Response `200 OK`**: `{"ok": true, "pulseMs": 1000, "topic": "harmony/hub/button/Plug/PowerToggle", "message": "MQTT test publish sent"}`.
+- **Request Body**: `{"deviceId": "3", "commandId": "c_1", "device": "Plug", "command": "PowerToggle", "topic": "{base_topic}/button/{device}/{command}", "payload": "suspend", "offPayload": "0", "mode": "publish", "pulseMs": 1000, "qos": 0, "retain": false}`.
+  Aliases: `mqttTopic`, `mqttPayload`, `mqttOffPayload`, `mqttMode`, `mqttPulseMs`/`mqttPulse`,
+  `mqttQos`, `mqttRetain`. Any omitted field falls back to the matching saved command on
+  `deviceId` (matched by `commandId`, else `command`), then to the device's `mqttTopic` and
+  default `1000` ms pulse. `device` defaults to `deviceId` (also `id`). `command` defaults to
+  `PowerToggle`.
+- **Response `200 OK`**: `{"ok": true, "pulseMs": 0, "topic": "harmony/hub/button/Plug/PowerToggle", "mode": "publish", "payload": "suspend", "qos": 0, "retain": false, "message": "MQTT test publish sent"}` (`offPayload` is included and `pulseMs` is non-zero in `"pulse"` mode).
+- **Response `400`**: invalid `topic`, `payload`, `offPayload`, `mode`, `pulseMs`, `qos` or `retain`.
 - **Response `503`**: `{"ok": false, "error": "MQTT broker not connected"}`: MQTT is disabled or the broker is not connected.
 
 ### 3.9 HTTP and TCP Devices
@@ -5239,7 +5250,9 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
 - **Remote Model Awareness**: Mappings apply to any paired remote in that slot: a Harmony touchscreen remote (Elite, Ultimate), Harmony Companion, or Harmony Smart Control.
 - **Which mapping a key uses**: the running activity's entry under `activities`. A key that activity does not map, or any key while nothing runs, uses the `"-1"` entry, then `"default"`, then the map's only activity when the map has exactly one. With several activities and neither `"-1"` nor `"default"`, the key is not sent. The "only activity" counts the non-empty entries in the map. A `"-1"` or `"default"` entry, or a key binding, that is not an object (`null` in a hand-edited map) binds nothing and ends the search. This also covers `activity_start` bindings: a Companion or Smart Control activity key bound in one activity's entry starts nothing from Off or from the other activities; put keys meant for every activity and for Off under `"-1"`. `PowerOffActivity` (Off) is looked up the same way on the remotes that send it (Companion, Smart Control, Smart Keyboard): see Off below; a touchscreen remote ends the activity itself. A key pressed while the remote browses a device uses that device's entry under `devices`, then the device command with the button's name.
 - **Sleep timer binding**: a key, or an entry of an activity's `screen_buttons` or `favorites`, bound as `{"action": "sleep_timer"}` opens the remote's Sleep Timer screen, where the user picks a duration or Cancel (4.4a); on a remote without that screen the press does nothing. `{"action": "sleep_timer", "minutes": 30}` starts the timer for the running activity directly on the press, `"minutes": 0` cancels it. A screen button or favourite bound this way has a `label` and an `icon` like the others, and no `deviceId` or `command`.
-- **Open an app**: a key, or its `longPress` or `doublePress`, bound as `{"action": "open_app", "app": "weather"}` (capability `open_app_key`) opens that app on the remote whose key it is, as the Apps screen does, with or without an activity running. `app` is the id of an app installed there (docs/REMOTE_PLUGINS.md). Another app that runs on the remote is closed first, unless that app takes the key (`keys` in its manifest, docs/REMOTE_PLUGINS.md): then the press is the app's. The same app comes to the front. A menu, Help, the Sleep Timer screen or the Apps picker open on the remote closes. With two such keys pressed quickly, the last one counts. On a remote without apps, or one the app is not installed on, the press does nothing. For `POST /api/activity-key` such a key is `unbound` (4.12): there is no remote to show the app on. It is an action of keys, not of a screen button or favourite.
+- **Open an app**: a key, its `longPress` or `doublePress`, or an entry of an activity's `screen_buttons` (not `favorites` or a device page's buttons), bound as `{"action": "open_app", "app": "weather"}` (capability `open_app_key`) opens that app on the remote whose key or screen button it is, as the Apps screen does, with or without an activity running. `app` is the id of an app installed there (docs/REMOTE_PLUGINS.md). Another app that runs on the remote is closed first, unless that app takes the key (`keys` in its manifest, docs/REMOTE_PLUGINS.md): then the press is the app's. The same app comes to the front. A menu, Help, the Sleep Timer screen or the Apps picker open on the remote closes. Holding an `open_app` screen button opens the app once and does not repeat. With two such keys pressed quickly, the last one counts. On a remote without apps, or one the app is not installed on, the press does nothing and never runs a command. For `POST /api/activity-key` such a key is `unbound` (4.12): there is no remote to show the app on.
+- **Open a page**: a key, or its `longPress` or `doublePress`, bound as `{"action": "open_page", "page": "favorites"}` (capability `open_page_key`) opens a page on the remote whose key it is, in an activity, in a key layer or in Off (`"-1"`). `page` is one of `activities`, `devices`, `favorites`, `numpad`, or `menu`. The remote advertises support with `RF_CAP13_OPEN_PAGE` in `VERSION_REPORT payload[13]`; older remotes receive no `RF_MSG_OPEN_PAGE` (`0x4F`) request. Opening a page closes the menu, Help, the Sleep Timer screen, the Apps picker, an open picture and an open app. When a target page is unavailable (for example, Favourites with no favourites, a disabled page, or an unknown page), the remote falls back to Activities (or Devices when no activity is configured). On a screenless copy, `open_page` presses are dropped. For `POST /api/activity-key` such a key is `unbound` (4.12).
+- **Touch keys (`Star` and `Home`)**: on touchscreen remotes advertising `RF_CAP13_TOUCH_KEYS` in `VERSION_REPORT payload[13]`, the capacitive keys below the screen have RF key names `Star` (`0x0FFB`, code 364) and `Home` (`0x0FFC`, code 102) and are bound per activity, per layer and in Off in the same map. Bindings with only `open_page` and/or `open_app` run locally on the remote (no Hub required); any other action (or a layer binding) marks the key as Hub-handled and sends `RF_KEY_STAR` / `RF_KEY_HOME` to the Hub (falling back to default immediately if the link is lost, or after 350 ms without ACK). A key bound only in a layer does what it does without a binding while that layer is off. A Hub-handled `Home` sends its press and its release as the finger goes down and up, so the Hub times its `longPress` as for any key. Holding `Star` always opens the menu on the remote (its `longPress` cannot be bound). Bindings are pushed atomically via `RF_MSG_TOUCH_KEY_BIND` (`0x50`), stored in `/data/harmony/touch_keys.cfg` with a checksum, and removed on unpair.
 - **Event only**: a key, or its `longPress` or `doublePress`, bound as `{"action": "event_only"}` runs nothing: the Hub only sends the `button` event (10.13). On `longPress` or `doublePress` it makes the Hub tell the presses apart, so the events carry `pressType`. A press alone gives `press` and `release` without a `pressType`, as an unbound key does, but it keeps the key from the fallback entry's binding, and `PowerOffActivity` from ending the activity. For `POST /api/activity-key` such a press is `unbound` (4.12). A screen button or favourite sends no event for it.
 - **Screen remote options of an activity** (sent only to remotes whose software reports them):
   `numpadDisabled` (true: no number pad in this activity), `startPage` (the page the remote opens
@@ -5776,19 +5789,35 @@ Help's repair of the running activity, send their Home Assistant steps (12.1). A
 discovery announces the sleep button of every slot.
 
 #### MQTT-type devices
-A device of type `MQTT` (or with `mqttEnabled`) is driven through the broker instead of IR or
+A device of type `MQTT` (or with `mqttEnabled`), a `Combined` device's `mqtt` command, or any
+command with `keyCode` starting with `G:MQTT` is driven through the broker instead of IR or
 Bluetooth: a command to it (an activity sequence, `POST /api/ir-send`, the remote, the command
-channel) publishes `"1"` on its topic, then `"0"` after `mqttPulseMs` (default 1000), and raises the
-`button` event (10.13) as well. The topic comes from the device's `mqttTopic` template
-(default `{base_topic}/button/{device}/{command}`; placeholders `{base_topic}`, `{baseTopic}`,
+channel) publishes on its topic and raises the `button` event (10.13) as well.
+
+By default it publishes `"1"`, then `"0"` after the device's `mqttPulseMs` (default `1000`).
+An individual command may override this with optional fields (all accepted by `command-save`,
+`commands-batch`, and `device-save`; `null` removes any field):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `mqttTopic` | string (1–255 B) | Topic template override (no control chars or `+`/`#`). `""` or `null` clears it. |
+| `mqttPayload` | string (0–2048 B) | Exact payload template (`\t`, `\r`, `\n` allowed; `""` is a valid zero-byte payload; `null` clears it). |
+| `mqttMode` | `"publish"` \| `"pulse"` | Defaults to `"publish"` when `mqttPayload` is set, else `"pulse"`. `"publish"` sends one message only (no `"0"` follow-up). |
+| `mqttOffPayload` | string (0–2048 B) | Release payload for `"pulse"` mode (default `"0"`; `""` is valid; `null` clears it). |
+| `mqttPulseMs` | integer (1–60000) | Per-command pulse duration in ms (`0` or `null` reverts to device's `mqttPulseMs`). |
+| `mqttQos` | `0` \| `1` | QoS for publish and both on/off pulse messages (default `0`; QoS `2` is rejected with `400`). |
+| `mqttRetain` | boolean | Retain flag for publish and both on/off pulse messages (default `false`). |
+
+The topic comes from the command's `mqttTopic`, else the device's `mqttTopic` template
+(default `{base_topic}/button/{device}/{command}`). Placeholders `{base_topic}`, `{baseTopic}`,
 `{base}` or `{root}` for the base topic, `{device}`, `{device_id}`, `{deviceId}` or `{deviceName}`
-for the device, all four replaced by the device's name, not its id (the id only when the device has
-no name), and `{command}` or `{button}`;
-a template starting with `/` is appended to the base topic). `POST /api/device-save` stores `mqttTopic` and `mqttPulseMs`;
-`POST /api/device-mqtt-test` (3.8) publishes one pulse. While the broker is down nothing is
-published and the command's `device_command` event says `failed` (14.3); the sender is still answered
-`ok`, as before. A step of an activity on a Hub with no broker set up does not fail: its event says
-`sent`, because the `button` event carries the command.
+for the device (its name, or its id when it has no name), and `{command}` or `{button}` are
+expanded in both topic and payload(s). A topic template starting with `/` is appended to the base
+topic; payloads starting with `/` are never prefixed. `POST /api/device-save` stores `mqttTopic`
+and `mqttPulseMs`; `POST /api/device-mqtt-test` (3.8) tests one publish or pulse. While the broker
+is down nothing is published and the command's `device_command` event says `failed` (14.3); the
+sender is still answered `ok`, as before. A step of an activity on a Hub with no broker set up does
+not fail: its event says `sent`, because the `button` event carries the command.
 
 #### Home Assistant discovery
 With `haDiscovery` on, the Hub publishes retained discovery configs under
