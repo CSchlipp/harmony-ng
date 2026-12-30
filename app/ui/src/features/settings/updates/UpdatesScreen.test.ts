@@ -35,7 +35,7 @@ const current = (version: string, extra: Partial<HubUpdateStatus> = {}): HubUpda
 });
 const hubOffers = current('4.0.0', { update_available: true, remote_version: '4.1.0' });
 
-async function setup(status: HubUpdateStatus) {
+async function setup(status: HubUpdateStatus, rfStatus = remoteOffered) {
   const http = mockHubHttp(
     async (path: string): Promise<unknown> => {
       if (path === '/api/update-status') return status;
@@ -52,8 +52,8 @@ async function setup(status: HubUpdateStatus) {
   const update = new HubUpdate(http, new LocalStorageStore(null), { show: vi.fn() });
   await update.read();
   const hub = {
-    rfStatus: remoteOffered,
-    snapshot: { hub: { hub_name: 'Living room' } } as HubSnapshot,
+    rfStatus,
+    snapshot: { hub: { hub_name: 'Living room', version: status.current_version } } as HubSnapshot,
   };
   const updates = new Updates(
     http,
@@ -127,6 +127,17 @@ describe('UpdatesScreen', () => {
 
     await userEvent.click(group('3 · Plugins').getByRole('button', { name: 'Update' }));
     expect(one).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'plugin:demo-tv' }));
+  });
+
+  it('does not call a remote newer than the Hub up to date', async () => {
+    const newer = { ...ultimate, sw_version: '4.2.0', ota_available: false };
+    await setup(current('4.1.3'), { ...rfStatusFixture, slots: [newer, companion] });
+
+    const remotes = group('2 · Remotes');
+    expect(remotes.getByText('Harmony Ultimate · slot 1')).toBeInTheDocument();
+    expect(remotes.getByText(/update the Hub to 4\.2\.0 or later/)).toBeInTheDocument();
+    expect(remotes.queryByText('All remotes are up to date.')).toBeNull();
+    expect(screen.queryByText('Everything is up to date.')).toBeNull();
   });
 
   it('shows where Update all stopped and offers to carry on', async () => {

@@ -1796,6 +1796,9 @@ const nl: Catalog = {
       'Deze afstandsbediening heeft eerst haar nieuwe Linux 6.18-systeem nodig: sluit haar via USB aan op een computer en schakel over met install_remote_kernel6.py. Draait zij al op Linux 6.18, installeer dan eenmaal met deploy_remote.py. Daarna komen de updates via RF.',
     update_available_version: 'Update beschikbaar: {version}',
     update_usb: 'Ouder dan 2.4.0: installeer één update via USB, daarna komen de updates via RF.',
+    newer_than_hub: 'Nieuwer dan de Hub: {version}',
+    newer_than_hub_hint:
+      'Sommige functies van deze afstandsbediening werken misschien niet: werk de Hub bij naar {version} of nieuwer.',
     update_same_build:
       'De afstandsbediening meldt {version}. RF draagt maar drie versievelden, dus ook een ontwikkelversie die via USB is geïnstalleerd, verschijnt als {version}: deze update installeert misschien dezelfde versie opnieuw.',
     update_title: '{name} bijwerken?',

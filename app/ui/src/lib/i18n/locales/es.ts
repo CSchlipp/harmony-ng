@@ -1785,6 +1785,9 @@ const es: Catalog = {
     update_available_version: 'Actualización disponible: {version}',
     update_usb:
       'Anterior a 2.4.0: instala una actualización por USB; las siguientes llegan por RF.',
+    newer_than_hub: 'Más reciente que el Hub: {version}',
+    newer_than_hub_hint:
+      'Puede que algunas funciones de este mando no vayan: actualiza el Hub a {version} o posterior.',
     update_same_build:
       'El mando indica {version}. La RF solo transmite tres campos de versión, así que una compilación de desarrollo instalada por USB también aparece como {version}: esta actualización puede volver a instalar la misma compilación.',
     update_title: '¿Actualizar {name}?',

@@ -1758,6 +1758,9 @@ const en = {
       'This remote needs its new Linux 6.18 system first: connect it by USB to a computer and switch it with install_remote_kernel6.py. If it already runs Linux 6.18, install once with deploy_remote.py. After that, updates come over RF.',
     update_available_version: 'Update available: {version}',
     update_usb: 'Older than 2.4.0: install one update over USB, then the next ones come over RF.',
+    newer_than_hub: 'Newer than the Hub: {version}',
+    newer_than_hub_hint:
+      'Some features of this remote may not work: update the Hub to {version} or later.',
     update_same_build:
       'The remote reports {version}. RF carries three version fields, so a development build installed over USB also shows as {version}: this update may install the same build again.',
     update_title: 'Update {name}?',

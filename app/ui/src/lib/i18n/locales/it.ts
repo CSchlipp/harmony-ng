@@ -1784,6 +1784,9 @@ const it: Catalog = {
     update_available_version: 'Aggiornamento disponibile: {version}',
     update_usb:
       'Precedente alla 2.4.0: installa un aggiornamento via USB, poi i successivi arrivano via RF.',
+    newer_than_hub: 'Più recente dell’Hub: {version}',
+    newer_than_hub_hint:
+      'Alcune funzioni di questo telecomando potrebbero non andare: aggiorna l’Hub alla {version} o successiva.',
     update_same_build:
       'Il telecomando indica {version}. La RF trasmette solo tre campi di versione, quindi anche una build di sviluppo installata via USB appare come {version}: questo aggiornamento potrebbe reinstallare la stessa build.',
     update_title: 'Aggiornare {name}?',

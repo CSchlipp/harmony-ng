@@ -1810,6 +1810,9 @@ const fr: Catalog = {
     update_available_version: 'Mise à jour disponible : {version}',
     update_usb:
       'Antérieure à 2.4.0 : installez une mise à jour par USB, les suivantes passent ensuite par RF.',
+    newer_than_hub: 'Plus récente que le Hub : {version}',
+    newer_than_hub_hint:
+      'Certaines fonctions de cette télécommande peuvent ne pas marcher : mettez le Hub à jour en {version} ou plus récent.',
     update_same_build:
       'La télécommande indique {version}. La RF ne transmet que trois champs de version : un build de développement installé par USB s’affiche aussi en {version}, et cette mise à jour peut réinstaller le même build.',
     update_title: 'Mettre à jour {name} ?',

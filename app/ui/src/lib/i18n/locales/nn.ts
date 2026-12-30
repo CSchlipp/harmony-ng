@@ -1782,6 +1782,9 @@ const nn: Catalog = {
       'Denne fjernkontrollen treng først det nye Linux 6.18-systemet: kopla han til ei datamaskin med USB og byt med install_remote_kernel6.py. Om han alt køyrer Linux 6.18, installer éin gong med deploy_remote.py. Deretter kjem oppdateringane over RF.',
     update_available_version: 'Oppdatering tilgjengeleg: {version}',
     update_usb: 'Eldre enn 2.4.0: installer éi oppdatering over USB, så kjem dei neste over RF.',
+    newer_than_hub: 'Nyare enn huben: {version}',
+    newer_than_hub_hint:
+      'Nokre funksjonar på denne fjernkontrollen verkar kanskje ikkje: oppdater huben til {version} eller nyare.',
     update_same_build:
       'Fjernkontrollen rapporterer {version}. RF har tre versjonsfelt, så eit utviklingsbygg installert over USB blir òg vist som {version}: denne oppdateringa kan installere det same bygget på nytt.',
     update_title: 'Oppdatere {name}?',
