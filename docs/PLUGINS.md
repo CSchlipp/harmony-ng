@@ -489,6 +489,33 @@ When the Hub is built with capability `now_playing` (`HARMONY_NOW_PLAYING_V2=1`,
 
 **The reported `input` is checked against the device's inputs** (`docs/API.md` 3.2, capability `device_inputs`). When the device has an input list, `input` must be one of its names, compared without case for ASCII letters, and it is stored as the list spells it. Any other name is dropped: the entry is applied with `input` null, `power` and the display fields as reported (the Hub logs the device and the reason, `"input is not one of the device's inputs"`; a datagram gets no answer). An `input` that is empty, longer than 63 bytes or not UTF-8 text still rejects that device's whole entry: the device goes to `unknown` until a report the Hub takes. A device without a list takes any name of 1 to 63 bytes. The user sets the names, so a plugin reads them instead of assuming its own: `GET http://127.0.0.1:8089/api/inventory` gives each device with its `inputs` (`[{"name", "command"}]`). A request from `127.0.0.1` needs no token, with or without authentication. Map the device's own input to one of those names (for example by the command the entry names), and send `"input": null` when none of them matches; read the list at each plugin start, and again when the configuration changes (the WebSocket event `config_changed`, `docs/API.md` 10.10, or the [plugin event](#events-from-the-hub) of that name).
 
+#### Optional MQTT Publish Datagram (to `HARMONY_HUB_SOCKET`)
+A running device plugin can publish arbitrary MQTT messages through the Hub's broker connection by sending a JSON datagram to `HARMONY_HUB_SOCKET` (`/tmp/plugins/hub.sock`):
+
+```json
+{
+  "action": "mqtt_publish",
+  "reporter": "my-plugin",
+  "topic": "homeassistant/button/pc/sleep/set",
+  "payload": "PRESS",
+  "mode": "publish",
+  "offPayload": "0",
+  "pulseMs": 1000,
+  "qos": 0,
+  "retain": false
+}
+```
+
+- `reporter` (required): the plugin's own ID (safe characters only).
+- `topic` (required): 1 to 255 bytes, no control characters, no `+`/`#` wildcards. Topics the Hub itself subscribes to (e.g., `<base>/cmd`, `harmony/ir/pronto`) are refused to avoid feedback loops.
+- `payload` / `offPayload` (optional): strings up to 2048 bytes (`\t`, `\r`, `\n` allowed; `""` is a valid zero-byte payload). Sent literally without `{base_topic}`/`{device}`/`{command}` expansion.
+- `mode` (optional): `"publish"` (default on IPC) or `"pulse"`.
+- `pulseMs` (optional): 1 to 60000 ms (default `1000`, pulse mode only).
+- `qos` (optional): `0` (default) or `1`.
+- `retain` (optional): boolean (default `false`).
+
+Plugins may also declare `transport: "mqtt"` commands in `device_definition.default_commands` / `optional_commands` with the `mqttTopic`, `mqttPayload`, `mqttOffPayload`, `mqttMode`, `mqttPulseMs`, `mqttQos`, and `mqttRetain` fields documented in `docs/API.md` section 8.1.
+
 #### Events from the Hub
 A plugin that needs to know what happens on the Hub names the events in its manifest, and the Hub sends them to the plugin's own socket. There is nothing to subscribe to and nothing to renew. Capability `plugin_events` (`docs/API.md` 1.2).
 

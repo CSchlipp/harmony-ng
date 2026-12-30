@@ -15,6 +15,7 @@
 #include "cmd_range.h"
 #include "cmd_ir_alt.h"
 #include "cmd_icon.h"
+#include "cmd_mqtt.h"
 #include "net_device.h"
 #include "ble_adv_payload.h"
 #include "ir_encoder.h"
@@ -925,6 +926,20 @@ static void sanitize_net_command(const cJSON *src, cJSON *ccmd, int kind, const 
         if (max_steps > 1000) max_steps = 1000;
         cJSON_AddNumberToObject(ccmd, "holdMaxSteps", max_steps);
     }
+}
+
+static void sanitize_mqtt_command(const cJSON *src, cJSON *ccmd, const char *name) {
+    const cJSON *ckc = cJSON_GetObjectItemCaseSensitive(ccmd, "keyCode");
+    const cJSON *craw = cJSON_GetObjectItemCaseSensitive(ccmd, "raw");
+    int no_kc = !ckc || !cJSON_IsString(ckc) || !ckc->valuestring[0];
+    int no_raw = !craw || !cJSON_IsString(craw) || !craw->valuestring[0];
+    if (no_kc && no_raw && name && name[0]) {
+        char kc[160];
+        snprintf(kc, sizeof(kc), "G:MQTT:%s", name);
+        set_string(ccmd, "keyCode", kc);
+        set_string(ccmd, "raw", kc);
+    }
+    cmd_mqtt_copy(ccmd, src);
 }
 
 /* GET /api/devices and /api/inventory: stored secrets as "" plus has* flags. Returns the
@@ -1994,6 +2009,11 @@ static int sanitize_devices_json_impl(cJSON *root, int for_import) {
                 cmd_range_copy(ccmd, c);
                 cmd_icon_copy(ccmd, c);
                 if (cmd_net && !(cmacro && cJSON_IsTrue(cmacro))) sanitize_net_command(c, ccmd, cmd_net, cmd_name);
+                int cmd_mqtt = combined ? (ctr == DEV_TR_MQTT)
+                                        : (is_mqtt || strncmp(kc_val, "G:MQTT", 6) == 0 ||
+                                           (cJSON_IsString(cJSON_GetObjectItemCaseSensitive(c, "transport")) &&
+                                            strcasecmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(c, "transport")), "mqtt") == 0));
+                if (cmd_mqtt && !(cmacro && cJSON_IsTrue(cmacro))) sanitize_mqtt_command(c, ccmd, cmd_name);
 
                 cJSON_AddItemToArray(clean_cmds, ccmd);
             }

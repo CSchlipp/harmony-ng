@@ -41,6 +41,14 @@ describe('commandForm', () => {
       httpHeaders: '',
       tcpPayload: '',
       tcpFormat: 'text',
+      mqttTopic: '',
+      mqttMode: 'auto',
+      mqttCustomPayload: false,
+      mqttPayload: '',
+      mqttOffPayload: '',
+      mqttPulseMs: '',
+      mqttQos: '0',
+      mqttRetain: false,
     });
   });
 
