@@ -62,7 +62,12 @@ export function mqttTopicProblem(topic: string): MessageKey | null {
   if (topic === '') return null;
   if (utf8Bytes(topic) > MQTT_MAX_BYTES.topic) return 'command_add.mqtt_topic_too_long';
   if (/[+#]/.test(topic)) return 'command_add.mqtt_topic_wildcard';
-  if ([...topic].some((ch) => { const c = ch.charCodeAt(0); return c < 0x20 || c === 0x7f; })) {
+  if (
+    [...topic].some((ch) => {
+      const c = ch.charCodeAt(0);
+      return c < 0x20 || c === 0x7f;
+    })
+  ) {
     return 'command_add.mqtt_bad_chars';
   }
   return null;
@@ -71,10 +76,12 @@ export function mqttTopicProblem(topic: string): MessageKey | null {
 /** Validation message for an optional MQTT payload or off-payload. */
 export function mqttPayloadProblem(payload: string): MessageKey | null {
   if (utf8Bytes(payload) > MQTT_MAX_BYTES.payload) return 'command_add.mqtt_payload_too_long';
-  if ([...payload].some((ch) => {
-    const c = ch.charCodeAt(0);
-    return c === 0x7f || (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d);
-  })) {
+  if (
+    [...payload].some((ch) => {
+      const c = ch.charCodeAt(0);
+      return c === 0x7f || (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d);
+    })
+  ) {
     return 'command_add.mqtt_bad_chars';
   }
   return null;

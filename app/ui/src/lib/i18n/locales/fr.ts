@@ -787,14 +787,16 @@ const fr: Catalog = {
     mqtt_topic: 'Topic',
     mqtt_payload: 'Contenu 1, puis 0 après {ms} ms',
     mqtt_topic_override: 'Remplacer le topic (optionnel)',
-    mqtt_topic_override_hint: 'Laisser vide pour utiliser le topic de l’appareil. Accepte {base_topic}, {device}, {command}.',
+    mqtt_topic_override_hint:
+      'Laisser vide pour utiliser le topic de l’appareil. Accepte {base_topic}, {device}, {command}.',
     mqtt_mode: 'Mode d’envoi',
     mqtt_mode_auto: 'Automatique',
     mqtt_mode_publish: 'Publier une fois',
     mqtt_mode_pulse: 'Impulsion',
     mqtt_payload_custom: 'Utiliser un contenu personnalisé',
     mqtt_payload_label: 'Contenu',
-    mqtt_payload_hint: 'Laisser vide pour un message MQTT vide. Accepte {base_topic}, {device}, {command}.',
+    mqtt_payload_hint:
+      'Laisser vide pour un message MQTT vide. Accepte {base_topic}, {device}, {command}.',
     mqtt_off_payload_label: 'Contenu d’arrêt (optionnel)',
     mqtt_off_payload_hint: 'Envoyé après la durée de l’impulsion. Laisser vide pour envoyer 0.',
     mqtt_pulse_ms: 'Durée de l’impulsion (ms, optionnel)',

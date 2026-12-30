@@ -780,14 +780,16 @@ const nn: Catalog = {
     mqtt_topic: 'Emne',
     mqtt_payload: 'Nyttelast 1, deretter 0 etter {ms} ms',
     mqtt_topic_override: 'Overstyr emne (valfritt)',
-    mqtt_topic_override_hint: 'La stå tom for å bruke eininga sitt emne. Støttar {base_topic}, {device}, {command}.',
+    mqtt_topic_override_hint:
+      'La stå tom for å bruke eininga sitt emne. Støttar {base_topic}, {device}, {command}.',
     mqtt_mode: 'Leveringsmodus',
     mqtt_mode_auto: 'Automatisk',
     mqtt_mode_publish: 'Publiser éin gong',
     mqtt_mode_pulse: 'Puls',
     mqtt_payload_custom: 'Bruk eigendefinert nyttelast',
     mqtt_payload_label: 'Nyttelast',
-    mqtt_payload_hint: 'La stå tom for ei tom MQTT-nyttelast. Støttar {base_topic}, {device}, {command}.',
+    mqtt_payload_hint:
+      'La stå tom for ei tom MQTT-nyttelast. Støttar {base_topic}, {device}, {command}.',
     mqtt_off_payload_label: 'Av-nyttelast (valfritt)',
     mqtt_off_payload_hint: 'Vert send etter pulsvarigheita. La stå tom for å sende 0.',
     mqtt_pulse_ms: 'Pulsvarigheit (ms, valfritt)',
@@ -795,7 +797,8 @@ const nn: Catalog = {
     mqtt_qos: 'QoS',
     mqtt_retain: 'Hald på melding',
     mqtt_preview_publish: 'Publiserer «{payload}» éin gong (QoS {qos}{retain})',
-    mqtt_preview_pulse: 'Publiserer «{payload}», deretter «{off}» etter {ms} ms (QoS {qos}{retain})',
+    mqtt_preview_pulse:
+      'Publiserer «{payload}», deretter «{off}» etter {ms} ms (QoS {qos}{retain})',
     mqtt_preview_retain: ', halden på',
     mqtt_topic_too_long: 'Emnet må vere 255 byte eller mindre.',
     mqtt_topic_wildcard: 'Publiseringsemne kan ikkje innehalde + eller # jokerteikn.',

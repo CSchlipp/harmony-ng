@@ -777,14 +777,16 @@ const es: Catalog = {
     mqtt_topic: 'Topic',
     mqtt_payload: 'Contenido 1, luego 0 tras {ms} ms',
     mqtt_topic_override: 'Anular topic (opcional)',
-    mqtt_topic_override_hint: 'Déjalo vacío para usar el topic del dispositivo. Admite {base_topic}, {device}, {command}.',
+    mqtt_topic_override_hint:
+      'Déjalo vacío para usar el topic del dispositivo. Admite {base_topic}, {device}, {command}.',
     mqtt_mode: 'Modo de envío',
     mqtt_mode_auto: 'Automático',
     mqtt_mode_publish: 'Publicar una vez',
     mqtt_mode_pulse: 'Pulso',
     mqtt_payload_custom: 'Usar contenido personalizado',
     mqtt_payload_label: 'Contenido',
-    mqtt_payload_hint: 'Déjalo vacío para enviar un contenido vacío. Admite {base_topic}, {device}, {command}.',
+    mqtt_payload_hint:
+      'Déjalo vacío para enviar un contenido vacío. Admite {base_topic}, {device}, {command}.',
     mqtt_off_payload_label: 'Contenido de apagado (opcional)',
     mqtt_off_payload_hint: 'Se envía tras la duración del pulso. Déjalo vacío para enviar 0.',
     mqtt_pulse_ms: 'Duración del pulso (ms, opcional)',

@@ -780,14 +780,16 @@ const nl: Catalog = {
     mqtt_topic: 'Topic',
     mqtt_payload: 'Inhoud 1, daarna 0 na {ms} ms',
     mqtt_topic_override: 'Topic overschrijven (optioneel)',
-    mqtt_topic_override_hint: 'Laat leeg om het apparaattopic te gebruiken. Ondersteunt {base_topic}, {device}, {command}.',
+    mqtt_topic_override_hint:
+      'Laat leeg om het apparaattopic te gebruiken. Ondersteunt {base_topic}, {device}, {command}.',
     mqtt_mode: 'Verzendmodus',
     mqtt_mode_auto: 'Automatisch',
     mqtt_mode_publish: 'Eenmalig publiceren',
     mqtt_mode_pulse: 'Puls',
     mqtt_payload_custom: 'Aangepaste inhoud gebruiken',
     mqtt_payload_label: 'Inhoud',
-    mqtt_payload_hint: 'Laat leeg voor een lege MQTT-inhoud. Ondersteunt {base_topic}, {device}, {command}.',
+    mqtt_payload_hint:
+      'Laat leeg voor een lege MQTT-inhoud. Ondersteunt {base_topic}, {device}, {command}.',
     mqtt_off_payload_label: 'Uit-inhoud (optioneel)',
     mqtt_off_payload_hint: 'Verzonden na de pulsduur. Laat leeg om 0 te verzenden.',
     mqtt_pulse_ms: 'Pulsduur (ms, optioneel)',

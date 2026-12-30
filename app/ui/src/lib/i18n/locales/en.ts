@@ -775,14 +775,16 @@ const en = {
     mqtt_topic: 'Topic',
     mqtt_payload: 'Payload 1, then 0 after {ms} ms',
     mqtt_topic_override: 'Topic override (optional)',
-    mqtt_topic_override_hint: 'Leave blank to use the device topic. Supports {base_topic}, {device}, {command}.',
+    mqtt_topic_override_hint:
+      'Leave blank to use the device topic. Supports {base_topic}, {device}, {command}.',
     mqtt_mode: 'Delivery mode',
     mqtt_mode_auto: 'Auto',
     mqtt_mode_publish: 'Publish once',
     mqtt_mode_pulse: 'Pulse',
     mqtt_payload_custom: 'Use custom payload',
     mqtt_payload_label: 'Payload',
-    mqtt_payload_hint: 'Leave empty for a zero-byte MQTT payload. Supports {base_topic}, {device}, {command}.',
+    mqtt_payload_hint:
+      'Leave empty for a zero-byte MQTT payload. Supports {base_topic}, {device}, {command}.',
     mqtt_off_payload_label: 'Off payload (optional)',
     mqtt_off_payload_hint: 'Sent after the pulse duration. Leave blank to send 0.',
     mqtt_pulse_ms: 'Pulse duration (ms, optional)',

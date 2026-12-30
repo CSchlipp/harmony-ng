@@ -793,14 +793,16 @@ const de: Catalog = {
     mqtt_topic: 'Topic',
     mqtt_payload: 'Inhalt 1, dann 0 nach {ms} ms',
     mqtt_topic_override: 'Topic überschreiben (optional)',
-    mqtt_topic_override_hint: 'Leer lassen für das Geräte-Topic. Unterstützt {base_topic}, {device}, {command}.',
+    mqtt_topic_override_hint:
+      'Leer lassen für das Geräte-Topic. Unterstützt {base_topic}, {device}, {command}.',
     mqtt_mode: 'Sendemodus',
     mqtt_mode_auto: 'Automatisch',
     mqtt_mode_publish: 'Einmal senden',
     mqtt_mode_pulse: 'Impuls',
     mqtt_payload_custom: 'Eigenen Inhalt verwenden',
     mqtt_payload_label: 'Inhalt',
-    mqtt_payload_hint: 'Leer lassen für einen leeren MQTT-Inhalt. Unterstützt {base_topic}, {device}, {command}.',
+    mqtt_payload_hint:
+      'Leer lassen für einen leeren MQTT-Inhalt. Unterstützt {base_topic}, {device}, {command}.',
     mqtt_off_payload_label: 'Aus-Inhalt (optional)',
     mqtt_off_payload_hint: 'Wird nach der Impulsdauer gesendet. Leer lassen für 0.',
     mqtt_pulse_ms: 'Impulsdauer (ms, optional)',
