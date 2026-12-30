@@ -2373,6 +2373,9 @@ const de: Catalog = {
     repeat_per_hold: 'Einmal pro Halten schalten',
     repeat_per_hold_detail:
       'Eine gehaltene Taste sendet den Befehl bei jedem Takt der Fernbedienung erneut, mit einer Pause dazwischen, statt eines durchgehenden Signals. Für Lautstärke, die beim Halten zu schnell steigt.',
+    volume_jumps:
+      'Springt die Lautstärke? Versuchen Sie „{frames}“ auf 0 und „{hold}“ eingeschaltet. Ein Druck sendet dann nur einen Rahmen: Verpasst ihn das Gerät, geht der Druck verloren, auch bei Ein/Aus und Eingängen.',
+    volume_jumps_take: 'Diese Einstellungen versuchen',
     state: 'Zustand',
     state_source: 'Woher sein Zustand kommt',
     state_assumed: 'Keine: Der Hub leitet ihn aus dem Gesendeten ab',

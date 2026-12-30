@@ -2331,6 +2331,9 @@ const nn: Catalog = {
     repeat_per_hold: 'Eitt steg per hald',
     repeat_per_hold_detail:
       'Ein tast som blir halden inne, sender kommandoen på nytt ved kvart slag frå fjernkontrollen, med ein pause imellom, i staden for eit samanhengande signal. For lydstyrke som stig for fort når tasten blir halden inne.',
+    volume_jumps:
+      'Hoppar lydstyrken? Prøv «{frames}» på 0 og «{hold}» på. Eit trykk sender då berre éi ramme: Går eininga glipp av ho, er trykket tapt, også for av/på og inngangar.',
+    volume_jumps_take: 'Prøv desse innstillingane',
     state: 'Tilstand',
     state_source: 'Kvar tilstanden kjem frå',
     state_assumed: 'Ingen: huben går ut frå det han sende',

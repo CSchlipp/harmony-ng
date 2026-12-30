@@ -2335,6 +2335,9 @@ const it: Catalog = {
     repeat_per_hold: 'Un passo per pressione prolungata',
     repeat_per_hold_detail:
       'Un tasto tenuto premuto invia di nuovo il comando a ogni battito del telecomando, con una pausa in mezzo, invece di un segnale continuo. Per un volume che sale troppo in fretta tenendo premuto.',
+    volume_jumps:
+      'Il volume fa salti? Prova «{frames}» a 0 e «{hold}» attivo. Una pressione invia allora una sola trama: se il dispositivo non la riceve, la pressione va persa, anche per accensione e ingressi.',
+    volume_jumps_take: 'Prova queste impostazioni',
     state: 'Stato',
     state_source: 'Da dove viene il suo stato',
     state_assumed: 'Nessuna: l’Hub lo deduce da ciò che ha inviato',

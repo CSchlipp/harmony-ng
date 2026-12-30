@@ -2354,6 +2354,9 @@ const nl: Catalog = {
     repeat_per_hold: 'Eén stap per vasthouden',
     repeat_per_hold_detail:
       'Een vastgehouden toets stuurt het commando bij elke tik van de afstandsbediening opnieuw, met een pauze ertussen, in plaats van een doorlopend signaal. Voor volume dat te snel oploopt bij vasthouden.',
+    volume_jumps:
+      'Springt het volume? Probeer ‘{frames}’ op 0 en ‘{hold}’ aan. Een druk stuurt dan maar één frame: mist het apparaat dat, dan gaat de druk verloren, ook voor aan/uit en ingangen.',
+    volume_jumps_take: 'Deze instellingen proberen',
     state: 'Status',
     state_source: 'Waar de status vandaan komt',
     state_assumed: 'Geen: de Hub leidt die af uit wat hij stuurde',
