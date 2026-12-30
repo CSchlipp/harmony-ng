@@ -354,6 +354,8 @@ jobs:
         env:
           SUITE_GROUP: ${{ matrix.group }}
           SUITE_GROUPS: 6
+          # test group files at the same time; the runner has 4 CPUs (tests/suite_parallel.sh)
+          SUITE_JOBS: 2
         run: |
           # in every group: a matrix that leaves a group out must not also leave this check out
           sh tests/test_suite_groups.sh

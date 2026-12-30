@@ -2,6 +2,7 @@
 # tests/suite_groups.sh: every firmware test file runs in exactly one CI group, the groups follow
 # the times in tests/suite.d/times.txt, and the CI matrix runs every group.
 set -u
+unset SUITE_JOBS SUITE_PART SUITE_SANITIZE SUITE_MIPS # of the run this test is part of
 TESTS="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$TESTS/.." && pwd)"
 work=$(mktemp -d)
@@ -76,6 +77,25 @@ for pair in "1:" ":2" "3:2" "0:2" "1:x"; do
     if SUITE_GROUP=${pair%%:*} SUITE_GROUPS=${pair##*:} bash "$work/run/tests/run_mock_suite.sh" >/dev/null 2>&1; then bad "run_mock_suite.sh SUITE_GROUP='${pair%%:*}' SUITE_GROUPS='${pair##*:}' accepted"; else ok "run_mock_suite.sh SUITE_GROUP='${pair%%:*}' SUITE_GROUPS='${pair##*:}' refused"; fi
 done
 if SUITE_GROUP=5 SUITE_GROUPS=5 bash "$work/run/tests/run_mock_suite.sh" >/dev/null 2>&1; then bad "run_mock_suite.sh passed a group without files"; else ok "run_mock_suite.sh refuses a group without files"; fi
+# SUITE_JOBS: every file once, two at a time (10-a and 10-ab each wait for the other), a failed file
+# fails the run. A stand-in for sudo runs the file without the namespaces, which need root
+mkdir "$work/sudo"
+cp "$TESTS/suite_parallel.sh" "$work/run/tests/"
+printf 'def build_hub_daemon_test(): pass\ndef build_hub_fetch_test(): pass\n' > "$work/run/tests/hub_harness.py"
+cat > "$work/sudo/sudo" <<'S'
+#!/bin/bash
+while [ $# -gt 0 ] && [ "$1" != --inside ]; do [ "$1" = rm ] && exec "$@"; case "$1" in */suite_parallel.sh) script=$1 ;; esac; shift; done
+exec bash "$script" --run "$2" "$3"
+S
+chmod +x "$work/sudo/sudo"
+for n in 10-a:10-ab 10-ab:10-a; do
+    echo "touch \"\$BUILD_DIR/${n%:*}.up\"; for i in \$(seq 100); do [ -e \"\$BUILD_DIR/${n#*:}.up\" ] && break; sleep 0.1; done; [ -e \"\$BUILD_DIR/${n#*:}.up\" ]; echo ${n%:*} >> \"\$BUILD_DIR/ran.txt\"" > "$work/run/tests/suite.d/${n%:*}.sh"
+done
+rm -f "$ran"; PATH="$work/sudo:$PATH" RUNNER_TEMP="$work" SUITE_JOBS=2 bash "$work/run/tests/run_mock_suite.sh" >"$work/jobs.log" 2>&1; rc=$?; r=$(LC_ALL=C sort "$ran" 2>/dev/null | tr '\n' ' ')
+if [ "$rc" -eq 0 ] && [ "$r" = "10-a 10-ab 20-b 30-c " ]; then ok "SUITE_JOBS=2 runs every file once, two at a time"; else bad "SUITE_JOBS=2 ran '$r' ($rc)"; cat "$work/jobs.log"; fi
+echo "false" > "$work/run/tests/suite.d/20-b.sh"
+if PATH="$work/sudo:$PATH" RUNNER_TEMP="$work" SUITE_JOBS=2 bash "$work/run/tests/run_mock_suite.sh" >"$work/jobs.log" 2>&1; then bad "SUITE_JOBS=2 passed although a file failed"; elif grep -q 'FAILED test groups: 20-b$' "$work/jobs.log"; then ok "SUITE_JOBS=2 fails with the file that failed"; else bad "SUITE_JOBS=2 does not name the failed file"; cat "$work/jobs.log"; fi
+if SUITE_JOBS=0 bash "$work/run/tests/run_mock_suite.sh" >/dev/null 2>&1; then bad "SUITE_JOBS=0 accepted"; else ok "SUITE_JOBS=0 refused"; fi
 printf '#!/bin/sh\nexit 1\n' > "$work/bin/awk"; chmod +x "$work/bin/awk"
 if PATH="$work/bin:$PATH" SUITE_GROUP=1 SUITE_GROUPS=2 bash "$work/run/tests/run_mock_suite.sh" >/dev/null 2>&1; then bad "run_mock_suite.sh passed although suite_groups.sh failed"; else ok "run_mock_suite.sh stops when suite_groups.sh fails"; fi
 
