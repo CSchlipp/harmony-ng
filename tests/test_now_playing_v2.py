@@ -873,7 +873,8 @@ def main():
                 "cover": ok_url,
                 "controls": ["Play", "Pause"],
             })
-            ws.ask({"action": "media_watch", "device": media_id, "on": True})
+            ans_mw, _ = ws.ask({"action": "media_watch", "device": media_id, "active": True})
+            check(ans_mw and ans_mw.get("ok") is True, "PR2 cover E2E: media_watch accepted", ans_mw)
             chash = None
             deadline = time.time() + 10.0
             while time.time() < deadline:
