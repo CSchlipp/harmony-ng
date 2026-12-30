@@ -1663,6 +1663,37 @@ const de: Catalog = {
     check_again: 'Erneut prüfen',
     details: 'Details',
   },
+  stock_import: {
+    title: 'Originale Logitech-Sicherung importieren',
+    hint: 'Laden Sie DeviceList.json hoch, bei Bedarf mit ActivityList.json, MapList.json und Context.json. Der Hub konvertiert sie direkt auf dem Gerät.',
+    mode_label: 'Importmodus',
+    mode_replace: 'Ersetzen',
+    mode_merge: 'Zusammenführen',
+    mode_replace_hint:
+      'Ersetzt die Geräte, Aktivitäten und Fernbedienungsbelegungen des Hubs durch die Originalsicherung. Home-Assistant-Geräte bleiben.',
+    mode_merge_hint:
+      'Behält vorhandene Geräte und Aktivitäten und fügt nur neue aus der Originalsicherung hinzu.',
+    choose_files: 'Originale JSON-Dateien wählen',
+    selected_files: 'Ausgewählte originale JSON-Dateien',
+    duplicate_files: 'Von jeder Art wird nur eine Datei verwendet. Nicht verwendet: {files}',
+    ignored_files: 'Nicht erkannte Dateien übersprungen: {files}',
+    need_devices: 'DeviceList.json ist für den Import erforderlich.',
+    kind_devices: 'Geräte',
+    kind_activities: 'Aktivitäten',
+    kind_maps: 'Fernbedienungsbelegungen',
+    kind_context: 'Kontext',
+    no_timezone: 'Keine Zeitzone',
+    import_button: 'Originalsicherung importieren',
+    confirm_title: 'Originalsicherung importieren?',
+    confirm_replace:
+      'Dies ersetzt die Geräte, Aktivitäten und Fernbedienungsbelegungen des Hubs, auch die von Bluetooth-Fernbedienungen und der Web-Fernbedienung, und löscht seine globalen Sequenzen. Home-Assistant-Geräte bleiben. Das lässt sich nicht rückgängig machen: Laden Sie zuerst eine Sicherung des Hubs herunter.',
+    confirm_merge:
+      'Dies behält vorhandene Einträge und fügt neue Geräte und Aktivitäten aus den Originaldateien hinzu.',
+    done: '{added_devices} Geräte, {added_activities} Aktivitäten und {remote_maps} Fernbedienungsbelegung(en) importiert.',
+    skipped: 'Vorhandene Einträge behalten: {devices} Geräte, {activities} Aktivitäten.',
+    timezone_applied: 'Zeitzone auf {timezone} gesetzt.',
+    warnings_title: '{count} Warnung(en)',
+  },
   backup_part: {
     bundle: 'Vollständige Sicherung',
     devices: 'Geräte',

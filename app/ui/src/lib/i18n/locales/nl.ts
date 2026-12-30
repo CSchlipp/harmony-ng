@@ -1641,6 +1641,37 @@ const nl: Catalog = {
     check_again: 'Opnieuw controleren',
     details: 'Details',
   },
+  stock_import: {
+    title: 'Originele Logitech-back-up importeren',
+    hint: 'Upload DeviceList.json samen met optionele ActivityList.json, MapList.json en Context.json. De Hub zet ze op het apparaat zelf om.',
+    mode_label: 'Importmodus',
+    mode_replace: 'Vervangen',
+    mode_merge: 'Samenvoegen',
+    mode_replace_hint:
+      'Vervangt de apparaten, activiteiten en toetsindelingen van de Hub door de originele back-up. Home Assistant-apparaten blijven.',
+    mode_merge_hint:
+      'Behoudt bestaande apparaten en activiteiten en voegt alleen nieuwe uit de originele back-up toe.',
+    choose_files: 'Kies originele JSON-bestanden',
+    selected_files: 'Geselecteerde originele JSON-bestanden',
+    duplicate_files: 'Van elke soort wordt één bestand gebruikt. Niet gebruikt: {files}',
+    ignored_files: 'Niet-herkende bestanden overgeslagen: {files}',
+    need_devices: 'DeviceList.json is vereist om te importeren.',
+    kind_devices: 'Apparaten',
+    kind_activities: 'Activiteiten',
+    kind_maps: 'Afstandsbedieningsindelingen',
+    kind_context: 'Context',
+    no_timezone: 'Geen tijdzone',
+    import_button: 'Originele back-up importeren',
+    confirm_title: 'Originele back-up importeren?',
+    confirm_replace:
+      'Dit vervangt de apparaten, activiteiten en toetsindelingen van de Hub, ook die van Bluetooth-afstandsbedieningen en de webafstandsbediening, en verwijdert de globale reeksen. Home Assistant-apparaten blijven. Dit is niet ongedaan te maken: download eerst een back-up van de Hub.',
+    confirm_merge:
+      'Dit behoudt bestaande items en voegt nieuwe apparaten en activiteiten uit de originele bestanden toe.',
+    done: '{added_devices} apparaten, {added_activities} activiteiten en {remote_maps} afstandsbedieningsindeling(en) geïmporteerd.',
+    skipped: 'Bestaande items behouden: {devices} apparaten, {activities} activiteiten.',
+    timezone_applied: 'Tijdzone ingesteld op {timezone}.',
+    warnings_title: '{count} waarschuwing(en)',
+  },
   backup_part: {
     bundle: 'Volledige back-up',
     devices: 'Apparaten',

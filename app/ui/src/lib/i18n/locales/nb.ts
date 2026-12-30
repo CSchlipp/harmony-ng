@@ -1628,6 +1628,37 @@ const nb: Catalog = {
     check_again: 'Sjekk igjen',
     details: 'Detaljer',
   },
+  stock_import: {
+    title: 'Importer original Logitech-sikkerhetskopi',
+    hint: 'Last opp DeviceList.json sammen med valgfrie ActivityList.json, MapList.json og Context.json. Huben konverterer dem på enheten.',
+    mode_label: 'Importmodus',
+    mode_replace: 'Erstatt',
+    mode_merge: 'Slå sammen',
+    mode_replace_hint:
+      'Erstatter enhetene, aktivitetene og fjernkontrolloppsettene på huben med den originale sikkerhetskopien. Home Assistant-enheter blir værende.',
+    mode_merge_hint:
+      'Beholder eksisterende enheter og aktiviteter og legger bare til nye fra den originale sikkerhetskopien.',
+    choose_files: 'Velg originale JSON-filer',
+    selected_files: 'Valgte originale JSON-filer',
+    duplicate_files: 'Bare én fil av hver type brukes. Ikke brukt: {files}',
+    ignored_files: 'Ukjente filer hoppet over: {files}',
+    need_devices: 'DeviceList.json kreves for import.',
+    kind_devices: 'Enheter',
+    kind_activities: 'Aktiviteter',
+    kind_maps: 'Fjernkontrolloppsett',
+    kind_context: 'Kontekst',
+    no_timezone: 'Ingen tidssone',
+    import_button: 'Importer original sikkerhetskopi',
+    confirm_title: 'Importere original sikkerhetskopi?',
+    confirm_replace:
+      'Dette erstatter enhetene, aktivitetene og fjernkontrolloppsettene på huben, også for Bluetooth-fjernkontroller og nettfjernkontrollen, og sletter de globale sekvensene. Home Assistant-enheter blir værende. Det kan ikke angres: last ned en sikkerhetskopi av huben først.',
+    confirm_merge:
+      'Dette beholder eksisterende oppføringer og legger til nye enheter og aktiviteter fra de originale filene.',
+    done: 'Importerte {added_devices} enheter, {added_activities} aktiviteter og {remote_maps} fjernkontrolloppsett.',
+    skipped: 'Beholdt eksisterende oppføringer: {devices} enheter, {activities} aktiviteter.',
+    timezone_applied: 'Tidssone satt til {timezone}.',
+    warnings_title: '{count} advarsel(er)',
+  },
   backup_part: {
     bundle: 'Full sikkerhetskopi',
     devices: 'Enheter',

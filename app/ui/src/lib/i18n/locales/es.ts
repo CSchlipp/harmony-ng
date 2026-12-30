@@ -1634,6 +1634,37 @@ const es: Catalog = {
     check_again: 'Volver a comprobar',
     details: 'Detalles',
   },
+  stock_import: {
+    title: 'Importar copia de seguridad original de Logitech',
+    hint: 'Sube DeviceList.json junto con ActivityList.json, MapList.json y Context.json opcionales. El Hub los convierte en el propio dispositivo.',
+    mode_label: 'Modo de importación',
+    mode_replace: 'Reemplazar',
+    mode_merge: 'Combinar',
+    mode_replace_hint:
+      'Reemplaza los dispositivos, las actividades y los mapas de mando del Hub con la copia original. Los dispositivos de Home Assistant se conservan.',
+    mode_merge_hint:
+      'Conserva los dispositivos y actividades existentes y añade solo los nuevos de la copia original.',
+    choose_files: 'Elegir archivos JSON originales',
+    selected_files: 'Archivos JSON originales seleccionados',
+    duplicate_files: 'Solo se usa un archivo de cada tipo. No usados: {files}',
+    ignored_files: 'Archivos no reconocidos omitidos: {files}',
+    need_devices: 'DeviceList.json es obligatorio para importar.',
+    kind_devices: 'Dispositivos',
+    kind_activities: 'Actividades',
+    kind_maps: 'Mapas de mando',
+    kind_context: 'Contexto',
+    no_timezone: 'Sin zona horaria',
+    import_button: 'Importar copia original',
+    confirm_title: '¿Importar copia de seguridad original?',
+    confirm_replace:
+      'Esto reemplaza los dispositivos, las actividades y los mapas de mando del Hub, también los de mandos Bluetooth y del mando web, y elimina sus secuencias globales. Los dispositivos de Home Assistant se conservan. No se puede deshacer: descarga antes una copia del Hub.',
+    confirm_merge:
+      'Esto conserva los elementos existentes y añade nuevos dispositivos y actividades desde los archivos originales.',
+    done: 'Se importaron {added_devices} dispositivos, {added_activities} actividades y {remote_maps} mapa(s) de mando.',
+    skipped: 'Entradas existentes conservadas: {devices} dispositivos, {activities} actividades.',
+    timezone_applied: 'Zona horaria establecida en {timezone}.',
+    warnings_title: '{count} aviso(s)',
+  },
   backup_part: {
     bundle: 'Copia de seguridad completa',
     devices: 'Dispositivos',

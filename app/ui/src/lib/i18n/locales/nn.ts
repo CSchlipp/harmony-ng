@@ -1632,6 +1632,37 @@ const nn: Catalog = {
     check_again: 'Sjekk igjen',
     details: 'Detaljar',
   },
+  stock_import: {
+    title: 'Importer original Logitech-tryggleikskopi',
+    hint: 'Last opp DeviceList.json saman med valfrie ActivityList.json, MapList.json og Context.json. Huben konverterer dei på eininga.',
+    mode_label: 'Importmodus',
+    mode_replace: 'Erstatt',
+    mode_merge: 'Slå saman',
+    mode_replace_hint:
+      'Erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben med den originale tryggleikskopien. Home Assistant-einingar blir verande.',
+    mode_merge_hint:
+      'Behald eksisterande einingar og aktivitetar og legg berre til nye frå den originale tryggleikskopien.',
+    choose_files: 'Vel originale JSON-filer',
+    selected_files: 'Valde originale JSON-filer',
+    duplicate_files: 'Berre éi fil av kvar type blir brukt. Ikkje brukt: {files}',
+    ignored_files: 'Ukjende filer hoppa over: {files}',
+    need_devices: 'DeviceList.json er påkravd for import.',
+    kind_devices: 'Einingar',
+    kind_activities: 'Aktivitetar',
+    kind_maps: 'Fjernkontrolloppsett',
+    kind_context: 'Kontekst',
+    no_timezone: 'Inga tidssone',
+    import_button: 'Importer original tryggleikskopi',
+    confirm_title: 'Importere original tryggleikskopi?',
+    confirm_replace:
+      'Dette erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben, også for Bluetooth-fjernkontrollar og nettfjernkontrollen, og slettar dei globale sekvensane. Home Assistant-einingar blir verande. Det kan ikkje angrast: last ned ein tryggleikskopi av huben først.',
+    confirm_merge:
+      'Dette held fram med eksisterande oppføringar og legg til nye einingar og aktivitetar frå dei originale filene.',
+    done: 'Importerte {added_devices} einingar, {added_activities} aktivitetar og {remote_maps} fjernkontrolloppsett.',
+    skipped: 'Behaldt eksisterande oppføringar: {devices} einingar, {activities} aktivitetar.',
+    timezone_applied: 'Tidssone sett til {timezone}.',
+    warnings_title: '{count} åtvaring(ar)',
+  },
   backup_part: {
     bundle: 'Full tryggingskopi',
     devices: 'Einingar',
