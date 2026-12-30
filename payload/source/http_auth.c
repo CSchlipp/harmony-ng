@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "http_auth.h"
 #include "http_util.h"
 #include "sha256.h"
@@ -191,7 +192,6 @@ struct auth_rate_limit_entry {
     time_t lock_until;
     time_t last_attempt;
 };
-#define MAX_RATE_LIMIT_ENTRIES 32
 static struct auth_rate_limit_entry g_rate_limits[MAX_RATE_LIMIT_ENTRIES];
 static pthread_mutex_t g_rate_limit_mutex = PTHREAD_MUTEX_INITIALIZER;
 
@@ -623,7 +623,7 @@ int load_user_accounts(struct user_account *users, int max_users, int *auth_enab
     /* users.json present but unreadable or broken (cut by a power loss, full partition) must not
      * read as "authentication off": fail closed unless the legacy file still has accounts. */
     int users_file_broken = (access(path, F_OK) == 0);
-    char *json_txt = read_file_text_alloc(path, 65536, &flen);
+    char *json_txt = read_file_text_alloc(path, CONFIG_USERS_READ_MAX_BYTES, &flen);
     if (json_txt) {
         cJSON *root = cJSON_Parse(json_txt);
         free(json_txt);
@@ -1069,6 +1069,7 @@ int http_auth_is_user_role_permitted(const char *method, const char *clean_path)
             strcmp(clean_path, "/api/auth/me") == 0 ||
             strcmp(clean_path, "/api/auth/tokens") == 0 || /* own tokens only (the handler filters) */
             strcmp(clean_path, "/api/activities") == 0 ||
+            (strcmp(clean_path, "/api/sequences") == 0 && strcmp(method, "GET") == 0) ||
             strcmp(clean_path, "/api/activity") == 0 ||
             strcmp(clean_path, "/api/current_activity") == 0 ||
             strcmp(clean_path, "/api/devices") == 0 ||
@@ -1119,6 +1120,7 @@ int http_auth_is_user_role_permitted(const char *method, const char *clean_path)
             strcmp(clean_path, "/api/poweroff") == 0 ||
             strcmp(clean_path, "/api/sleep-timer") == 0 || /* start or cancel the sleep timer */
             strcmp(clean_path, "/api/activity-cancel") == 0 ||
+            strcmp(clean_path, "/api/sequences/run") == 0 ||
             strcmp(clean_path, "/api/device-power") == 0 || /* power one device (4.4b) */
             strcmp(clean_path, "/api/activity/help/fix") == 0 || /* one device's Help fix (4.11) */
             strcmp(clean_path, "/api/activity/step-answer") == 0 || /* what to do about a failed step (4.3a) */

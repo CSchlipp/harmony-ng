@@ -29,7 +29,7 @@ REPO = os.path.dirname(TESTS_DIR)
 SRC = os.path.join(REPO, "payload", "source")
 BUILD = os.path.join(REPO, "build", "tmp", "test_host")
 sys.path.insert(0, TESTS_DIR)
-from hub_harness import build_hub_fetch_test  # noqa: E402
+from hub_harness import BIN_DIR, build_hub_fetch_test  # noqa: E402
 
 SEEN = []
 
@@ -304,6 +304,7 @@ class Fetch(unittest.TestCase):
 SANITIZE = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-DHUB_BUILD_DATE_UTC=20260101"]
 
 
+@unittest.skipIf(BIN_DIR, "needs builds of its own (sanitizers, another build date), not the Hub's program")
 class Tunnel(unittest.TestCase):
     """hub_fetch --tunnel: fd 0 is the TCP connection to the server, fd 1 the caller's socket"""
 

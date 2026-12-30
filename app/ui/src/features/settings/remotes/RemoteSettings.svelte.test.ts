@@ -28,6 +28,7 @@ function setup({
       if (path === '/api/rf/status') return rfStatusFixture;
       if (path === '/api/activities') return { activities: [] };
       if (path === '/api/ha-bridge/icons') return { ok: true, icons: {} };
+      if (path === '/api/sequences') return { ok: true, sequences: [] };
       if (path.startsWith('/api/rf-mapping')) return { activities: { '-1': { Guide: {} } } };
       const next = answers.length > 1 ? answers.shift()! : answers[0]!;
       if (next instanceof Error) throw next;

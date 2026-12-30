@@ -6,7 +6,7 @@
 
 **Requests from web pages.** Port 8089 refuses requests and WebSocket upgrades that a browser sends on behalf of another web site: an `Origin` header that is not the Hub's own clients answers `403`, and so does a request without `Origin` that the browser marks `Sec-Fetch-Site: cross-site` or `same-site`. A WebSocket upgrade refused this way gets no answer: the connection is closed. Allowed origins: the Hub itself (the `Origin` host matches the request's `Host`, or `X-Forwarded-Host` behind a reverse proxy), `http://` and `https://` with `localhost`, `127.0.0.1` or `[::1]` on any port (the Android app, local development servers), `capacitor://localhost` and `ionic://localhost`. Clients outside a browser (the Home Assistant integration, scripts, `curl`) send neither header and are not affected. One route is let through: `GET /api/auth/oidc/callback`, where an OpenID Connect provider sends the browser back (11.7). A CORS preflight (`OPTIONS`) from any other origin is answered `403`. On port 8088 (Logitech protocol) only the WebSocket upgrade is checked: one with an `Origin` other than the request's own `Host` is answered `403`; its two HTTP routes (1.12) are not checked.
 
-**Request size.** A request body may be at most 64 KB, except `POST /api/rf-mapping-save`, `POST /api/remote-mapping-save` and `POST /api/ui-remote-layout` (a whole button map or the web remote layouts, up to 256 KB), and `POST /import`, `POST /api/custom-icons` and `POST /api/plugins/install` (up to 2 MB; the icon image itself may be at most 16 KB, see 1.8). A larger `Content-Length` is answered `413` before the body is read.
+**Request size.** A request body may be at most 64 KB, except `POST /api/rf-mapping-save`, `POST /api/remote-mapping-save` and `POST /api/ui-remote-layout` (a whole button map or the web remote layouts, up to 256 KB), and `POST /import`, `POST /api/backup/import-stock`, `POST /api/custom-icons` and `POST /api/plugins/install` (up to 2 MB; the icon image itself may be at most 16 KB, see 1.8). A larger `Content-Length` is answered `413` before the body is read.
 
 **Other platforms.** On the Harmony Hub every route below is offered. A build of this firmware for other hardware (see `payload/source/platform.h`) may leave the network, the hostname, the clock, updates and the factory reset to its operating system: a route it does not offer answers `501` with `{"ok": false, "error": "Not available on this platform: the operating system manages it"}`, and `GET /api/system-info` names the platform (1.3).
 
@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "open_app_key", "plugin_controls"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "global_sequences", "open_app_key", "plugin_controls"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -164,6 +164,7 @@ use it to decide whether an install or update fits.
     `device_state_audio` (`volumeText`, `soundMode` and `signal` on `device_state` entries, 13.4 and 13.5),
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
     the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6),
+    `global_sequences` (sequences over several devices and the `sequenceId` of a binding, 5.6),
     `open_app_key` (a key bound to `open_app` opens an app on its remote, 7.6),
     `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
     `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
@@ -238,6 +239,39 @@ Returns the flash space of `/data` (of root `/` when `/data` cannot be read) and
     "cache_shared": false
   }
   ```
+
+### 1.4a Limits
+#### `GET /api/limits`
+The limits this Hub applies. Most are the same on every Hub. The sizes of the configuration files,
+of a restore and of the custom icons depend on the storage and the memory: `storage_large` is `true`
+with more than 1 GiB in `/data`. A Hub with 32 MB of RAM keeps the configuration sizes of a small
+Hub, whatever stick it has.
+- **Response `200 OK`** (shortened):
+  ```json
+  {
+    "ok": true,
+    "platform": "hub",
+    "storage_large": false,
+    "storage_total_bytes": 10485760,
+    "storage_threshold_bytes": 1073741824,
+    "ram_mb": 32,
+    "effective": {
+      "config_file_max_bytes": 1000000,
+      "remote_map_file_max": 262144,
+      "custom_icon_max_count": 128,
+      "max_ir_devices": 96,
+      "max_activities": 32,
+      "max_activity_steps": 64
+    },
+    "hard_ceilings": {"rf_max_activities": 32, "rf_cmd_max": 255},
+    "configured": {"custom_icon_max_bytes": 0, "custom_icon_max_count": 0, "custom_icon_max_total_bytes": 0},
+    "warnings": []
+  }
+  ```
+- `hard_ceilings`: what the radio protocol and the remotes cannot go past, in any build.
+- `configured`: the custom icon settings as stored (1.9; `0` is the default); `warnings` names each
+  one that is above what this storage allows.
+- `ram_mb` is left out when the Hub does not know it.
 
 ### 1.5 Network Status
 #### `GET /api/network-status`
@@ -575,14 +609,15 @@ Returns global hub settings from `/data/harmony/config/settings.json`.
     "icon_archive_keep": false
   }
   ```
-  - `custom_icon_max_bytes` (default `16384`, bounds `4096..262144`), `custom_icon_max_count`
+  - `custom_icon_max_bytes` (default `16384`, bounds `4096..16384`), `custom_icon_max_count`
     (default `128`, bounds `16..2048`), `custom_icon_max_total_bytes` (default `524288`, bounds
-    `131072..67108864`): custom icon upload limits (3.11 / `/api/custom-icons`). Values above the
-    internal flash defaults require the data on a USB stick (a stick system, `harmony.usb=` in the
-    kernel arguments, or the old data-on-stick mode until it is converted); otherwise
-    `POST /api/settings` refuses them with `400`, and uploads fall back to the flash defaults on a
-    flash boot. RF remotes still enforce `RF_ICON_MAX_BYTES = 16384` (16 KB) per icon,
-    so larger icons only display in the web UI.
+    `131072..67108864`): custom icon upload limits (3.11 / `/api/custom-icons`). Individual custom
+    icons are hard-capped at `16384` bytes (`RF_ICON_MAX_BYTES`) everywhere because larger icons
+    cannot be displayed on remote screens; `POST /api/settings` refuses values above `16384` with
+    `400`, and legacy configs above `16384` are clamped at runtime. Count and total values above the
+    internal flash defaults need the data on a USB stick of any size, or more than 1 GiB of storage
+    (a Linux host); otherwise `POST /api/settings` refuses them with `400`, and runtime limits fall
+    back to the flash defaults. All limits in force: `GET /api/limits` (1.4a).
   - `update_repo_default`: the official stable branch of the Hub's platform: `ota4` on a v4 Hub,
     `ota4-time64` on a v4-time64 Hub (uClibc-ng 1.0.59, which refuses the `ota4` manifests). A
     client that reads the update source itself reads this branch (and `ota-beta` or
@@ -1748,6 +1783,7 @@ scanned: the web remote drops buttons of a device that no longer exists by itsel
     "users": [
       {"type": "activity", "id": "10", "name": "Watch TV", "fields": ["startSequence", "stopSequence"]},
       {"type": "device", "id": "5", "name": "Receiver", "field": "btTriggerDeviceId"},
+      {"type": "sequence", "id": "seq_1", "name": "Movie night"},
       {"type": "remote_map", "slot": 1, "count": 2, "keys": ["activities/10/VolumeUp", "activities/10/VolumeDown"],
        "groups": [{"type": "activity", "id": "10", "name": "Watch TV", "count": 2}]},
       {"type": "bt_remote_map", "count": 1, "keys": ["activities/10/OK"],
@@ -2195,7 +2231,7 @@ them at it, and deletes them, in one request. Admin only.
   command name the source did not have stays as it is. The sources' own pages in the maps
   (`devices/<id>`) become one page of the new device: the first source's key wins, the others
   add the keys it does not have. Of the layouts `device_<id>` and `web_device_<id>`, the first
-  source's become the new device's.
+  source's become the new device's. The steps of the global sequences (5.6) move as well.
 - **Links** (3.12): the new device is linked to every device a source was linked to. Links between
   the sources go.
 - **Refused** with `400` and an `error`, nothing changed: fewer than 2 or more than 8 sources, one
@@ -2227,9 +2263,9 @@ them at it, and deletes them, in one request. Admin only.
    "transports": ["ir", "bt"], "commands": [{"id": "c_1", "name": "PowerOn", "transport": "ir"}]},
    "renamed": [{"deviceId": "3", "from": "PowerOn", "to": "PowerOn (Soundbar)"}],
    "inputs": [{"deviceId": "3", "from": "HDMI 1", "to": "HDMI 1 (Soundbar)"}], "inputSteps": 1,
-   "powerSteps": 1, "activities": 2, "devices": 1, "maps": [{"file": "remote_slot1_map.json", "changes": 4}]}
+   "powerSteps": 1, "activities": 2, "devices": 1, "sequences": 1, "maps": [{"file": "remote_slot1_map.json", "changes": 4}]}
   ```
-  `activities` and `devices`: how many of them changed; `maps`: the files that changed. With
+  `activities`, `devices` and `sequences`: how many of them changed; `maps`: the files that changed. With
   `preview`, `"preview": true` as well. `device` holds no connection secrets.
 
 ### 3.12 Linked Devices
@@ -3251,6 +3287,8 @@ turned on and off with it, whichever branch runs. One that only a condition name
   conditions in one `If`;
 - in a sequence with an `If`: more than 64 steps with the `If` steps and those of every branch, or more than 127 with each
   device macro counted step by step;
+- in a sequence without an `If`: more than 64 steps, on a save only. One stored longer (a restore keeps it, 9.2)
+  starts with its first 64;
 - an `If` in a device's `powerOnSequence` or `powerOffSequence` (3.2) and in a test sequence (4.8). An import (9.2)
   leaves it out of a power sequence, as any step it does not know there.
 
@@ -3516,13 +3554,14 @@ a script) sends what the remote sends without copying the key map's rules. Capab
   answered here when it is handed to the bridge; the WebSocket and MQTT actions (10.7f) wait for
   its result. Off (`PowerOffActivity`) and Help with no activity running are `no_activity`.
 - **Response `200 OK`** (what the key resolved to; `kind` `command`, `activity_start`,
-  `activity_stop`, `help`, `sleep_timer`, `layer`, or `none` for a `hold` or `release` that
+  `activity_stop`, `help`, `sleep_timer`, `layer`, `sequence` (5.6), or `none` for a `hold` or `release` that
   sends nothing (no key held, a late `hold`, a `release` more than 10 s late, a press that sent
   no command) and for a layer toggle during an activity switch):
   ```json
   {"ok": true, "slot": 1, "button": "VolumeUp", "kind": "command", "deviceId": "4", "command": "VolumeUp"}
   {"ok": true, "slot": 1, "button": "Red", "kind": "activity_start", "activity": "2"}
   {"ok": true, "slot": 1, "button": "Yellow", "kind": "sleep_timer", "minutes": 30}
+  {"ok": true, "slot": 1, "button": "Blue", "kind": "sequence", "sequenceId": "seq_1"}
   ```
 - **Errors** `{"ok": false, "reason": "...", "error": "..."}`, `reason` for programs, `error` for
   people:
@@ -3930,12 +3969,13 @@ in `payload/source/hub_key_channel.h`.
   }
   ```
   The body must be JSON. `pulseMs` and `topic`, fields of the old layer, are accepted and ignored.
-- **Response `200 OK`**: `{"ok": true, "button": "VolumeUp"}` (the MQTT pulse topics of the old
+  An optional `sequenceId` runs the matching global sequence from `/data/harmony/sequences.json`
+  on `press`, `tap`, or empty `action` (returning `404` if not found, `400` if invalid, `409` if
+  the sequence runner queue is full).
+- **Response `200 OK`**: `{"ok": true, "button": "VolumeUp"}` (plus `sequenceId` when run; the MQTT pulse topics of the old
   layer are gone, see 8.1).
 - **Error `400`**: `{"ok": false, "error": "Missing command parameter"}` without `button` and
   `command`.
-
----
 
 ### 5.4 Raw Infrared
 #### `POST /api/ir-raw`
@@ -3994,6 +4034,44 @@ Behaviour:
 - Every change of the state (on, off, `ir_capture_error` set or cleared) is pushed as an
   `ir_capture` event (10.13c) to WebSocket clients, and the retained MQTT `<base>/hub` is
   published again with it, whoever made the change (REST, WebSocket, MQTT).
+
+### 5.6 Global Multi-Device Sequences (`/api/sequences`)
+Reusable multi-device command chains stored atomically in `/data/harmony/sequences.json` (max 64
+sequences, max 32 steps each, 256 KB for the file, no nesting of macros or sequences). Backups include this file as
+section `sequences`, and deleting a device referenced by any sequence returns `409` naming the
+sequence in `users`. Remote button-map bindings (hard keys, display keys, favorites, long/double
+press) can reference a sequence via `"sequenceId": "<id>"` (optional `"action": "sequence"`) with
+no RF protocol change; `hub_rf` forwards `sequenceId` over the local key channel and `hub_daemon`
+runs it through `hw_macro`. Capability `global_sequences`.
+
+A sequence runs with the origin of whoever started it: over MQTT without a broker login its Home
+Assistant steps are refused as the command itself is (12.1), and from a remote's key they carry that
+remote's origin and slot (12.4). A held key starts it once. It goes on when the activity is turned
+off, as a device's own sequence does. A file that cannot be read as a list of sequences is kept beside
+it as `sequences.json.corrupt-<time>`, and the Hub starts with an empty list.
+
+- **`GET /api/sequences`** (optional `?id=<id>`, user role allowed):
+  Returns `{"ok": true, "version": 1, "sequences": [...]}` or `{"ok": true, "sequence": {...}}`
+  (`404` if `?id=` is not found).
+- **`POST /api/sequences`** (admin only):
+  Creates or updates a sequence. Body: `{"id"?: string, "name": string, "steps": [...]}` where each
+  step is either `{"type": "delay", "delay": 0..60000}` or
+  `{"type": "command", "deviceId": string, "command": string, "commandId"?: string, "transport"?: string, "plugin"?: string, "holdMs"?: 0..10000, "stopOnError"?: bool}`.
+  Returns `{"ok": true, "id": "...", "sequence": {...}}`, `400` on validation errors (including
+  nested macros or missing device/command), or `409` when 64 sequences already
+  exist, when the file would grow past 256 KB, or while the remote maps are being changed (try again).
+- **`DELETE /api/sequences?id=<id>`** or **`POST /api/sequences/delete`** (admin only):
+  Deletes a sequence and its `sequenceId` references in the remote key maps. A key, screen button or
+  favorite that did nothing else goes with it (a key then has its Off and idle bindings again).
+  Returns `{"ok": true, "id": "...", "removedBindings": N}`, `404`, or `409` while the remote maps are
+  being changed or a Home Assistant catalog is being applied (try again).
+- **`POST /api/sequences/run`** (user role allowed):
+  Body: `{"id": "<id>"}`. A Hub process on loopback can add `origin` (`remote`, `bt_remote`),
+  `slot` and `button`, as for `POST /api/ir-send` (5.1). Starts the sequence asynchronously via `hw_macro_start_global()`.
+  Returns `{"ok": true, "id": "..."}`, `404` if not found, `400` if empty/invalid, or `409` if
+  the macro runner queue is full. `500` when `sequences.json` cannot be read, also for `?id=` above.
+
+---
 
 ### 5.2b Infrared from a Screen Remote ("RF remote")
 A Harmony Elite or Ultimate running Harmony-NG on Linux 6.18 can send IR from its own emitter
@@ -5896,9 +5974,9 @@ Exports complete hub configuration bundle or individual configuration elements.
   - `bundle` (Full JSON snapshot of devices, activities, settings, MQTT, network, mappings, keys:
     one object with `version` (1), `timestamp`, one member per target below whose file exists,
     under the target's name (`devices`, `activities`, `settings` and `mqtt` are always there, empty
-    when the file is missing), `hub_id` when the Hub has that file, `ha_icons` (the icons chosen
-    for the Home Assistant levels, 12.6) when there are some and `bt_settings` (6.11) once it was
-    saved. The passwords and keys are
+    when the file is missing), `sequences` (the global sequences, 5.6) when there are some, `hub_id`
+    when the Hub has that file, `ha_icons` (the icons chosen for the Home Assistant levels, 12.6)
+    when there are some and `bt_settings` (6.11) once it was saved. The passwords and keys are
     left out unless the request asks for them ("Secrets" below); with them it also has `wifi`,
     `auth`, `users`, `bt_host_profiles` (what each Bluetooth host paired the Hub as, text) when
     they exist, and `btstack_keys`, the Bluetooth link keys as base64. The header `X-Checksum-CRC32` carries the CRC32 of the body)
@@ -6024,7 +6102,8 @@ file, give the device another id in the file (and in the sections that name it),
 - Restored `settings` and `mqtt`, alone or in a bundle, apply at once, as after their own saves (1.9,
   8.1): no restart is needed, and the Hub connects to the MQTT broker again.
 - Every section is checked before anything is written: `devices` must be an object with a `devices`
-  array, and the `inputs` of a device the import writes (not one it leaves out, such as a device of
+  array, `sequences` one with a `sequences` array (each with its own `id`, a `name` and 1 to 32 steps, 5.6),
+  and the `inputs` of a device the import writes (not one it leaves out, such as a device of
   type `HomeAssistant` without `ha.key`, 12.3) must follow the rules of a save (3.2): one that a save would
   refuse refuses the import (`400`, `"Import refused, nothing was changed: device 3: inputs[1]
   \"X\": command \"Nope\" is not a command of the device"`); a valid list is stored in its checked
@@ -6039,6 +6118,16 @@ file, give the device another id in the file (and in the sections that name it),
   `"auth_enabled": false`, which is accepted). `network`, `wifi`, `auth` and `hub_id` are
   text files and are written as sent. An empty `devices` or `activities` list in a bundle (what an
   export holds when the file could not be read) is skipped.
+- **More than the Hub uses**: a file with more activities (32), devices (96), steps in a sequence
+  (64), commands of a device (255 on a remote) or accounts (16) than the limits (1.4a), or with
+  icon limits this storage does not allow, is restored in full: a Hub that is over a limit can
+  restore its own backup. The answer then has `warnings`, a text for each:
+  `"warnings": ["40 activities: the Hub runs the steps of the first 32"]`. The exception is the
+  accounts, of which only the first 16 stay.
+- **`POST /import?dry_run=1`** runs every check of the import and writes nothing. It answers `200`
+  with `{"ok": true, "dry_run": true, "fit": true, "warnings": []}` when the import would be
+  accepted, else `"fit": false` and in `error` the text the import would answer. A busy Hub (`409`)
+  and an unknown `target` (`400`) answer as the import does.
 - The new files are written under temporary names first and then renamed into place.
 - `stateSource` and `stateProbe` of the imported devices are not checked as a save checks them
   (3.2). The loader checks them when it reads the new `devices.json` (13.1): a device whose source
@@ -6050,10 +6139,10 @@ file, give the device another id in the file (and in the sections that name it),
   An unknown `target`, or a single target without `payload`, answers
   `{"ok": false, "message": "Import failed"}`.
 - **Response `413`**: the `devices` or `activities` section would be 1,000,000 bytes or more as the
-  Hub writes it (3.6, measured after the Hub's own clean-up, which for example stores every code
+  Hub writes it (`config_file_max_bytes` of 1.4a, more with a large storage; 3.6, measured after the Hub's own clean-up, which for example stores every code
   as both `keyCode` and `raw`), or a `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map` or
   `ui_remote_layout` section 262144 bytes or more as written (the limit of their saves, 7.6, and
-  of their readers); nothing was written, and no other section of a bundle is applied.
+  of their readers), or a `settings`, `mqtt` or `users` section 64 KB or more; nothing was written, and no other section of a bundle is applied.
   `devices` and `activities` are written in the Hub's own layout (indented, as every later save
   writes them), the map and layout sections compact, also one sent as (indented) text: a map
   exported on its own (9.1) that is over the limit only because it was stored indented restores.
@@ -6144,6 +6233,53 @@ wrong passphrase (a file made with an earlier one: give that one), `404`, `502`.
 envelope of a 2 MB bundle). `400` for a file that is no envelope (or of a newer `version`), or a
 passphrase of fewer than 8 or more than 256 characters (also for `restore`), `422` for a wrong
 passphrase.
+
+---
+
+### 9.4 Import Stock Logitech JSON Files
+
+`POST /api/backup/import-stock` (admin, body limit 2 MB)
+
+Converts the JSON files of a stock Logitech Hub into the Hub's own devices, activities, remote maps (`remote_slot1..6_map.json`) and time zone, by the same rules as `tools/migrate_hub_configs.py`. The Hub runs the new setup at once, as after `POST /import` (9.2).
+
+**Request body:**
+```json
+{
+  "mode": "replace",
+  "device_list": { "DevicesWithFeatures": [] },
+  "activity_list": { "Activities": [] },
+  "map_list": { "ButtonMaps": [] },
+  "context": { "Locale": { "UserTimeZone": "europe/rome" } }
+}
+```
+- `device_list` (required): stock `DeviceList.json` object.
+- `activity_list` (optional): stock `ActivityList.json` object. Without it no activities and no remote maps are imported.
+- `map_list` (optional): stock `MapList.json` object.
+- `context` (optional): stock `Context.json` object (`Locale.UserTimeZone` / `Locale.TimeZone`).
+- `mode` (optional):
+  - `"replace"` (default): the imported setup takes the place of the Hub's. Its activities go, and so do the global sequences (5.6) and all remote maps the import does not write: the other slots, `bt_remote_map.json` and `web_remote_layouts.json`. Their ids would now name other devices. The Home Assistant devices (12.3) stay.
+  - `"merge"`: the Hub's devices, activities, map entries and time zone stay, and what is new is added with new ids. A stock device or activity with the name of one on the Hub (without case) is that one. Two of the same name in the stock files are two devices.
+- A device with the name of a Home Assistant device gets a number behind its name, with a warning.
+
+**Response (`200 OK`):**
+```json
+{
+  "ok": true,
+  "mode": "merge",
+  "devices": 5,
+  "activities": 3,
+  "added_devices": 2,
+  "added_activities": 1,
+  "skipped_devices": 3,
+  "skipped_activities": 2,
+  "remote_maps": 2,
+  "timezone": "Europe/Rome",
+  "dropped_commands": 1,
+  "warnings": []
+}
+```
+- `devices` counts the devices of the result without those of Home Assistant. `warnings` names what was left out or changed, each dropped command too (at most 200 warnings).
+- `400`: a file is missing or not valid, or has no devices. `413`: the devices or activities would take `config_file_max_bytes` (1.4a, 1 MB on a Hub) or more, or a remote map 256 KB or more (as 9.2). `409` "catalog being applied" (12.1). `500`: out of memory, or a file could not be written. Nothing is changed by a refused import.
 
 ---
 
@@ -6931,7 +7067,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "open_app_key", "plugin_controls"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "global_sequences", "open_app_key", "plugin_controls"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},
@@ -7194,8 +7330,8 @@ With authentication on, each request is checked before its route runs:
 
   | Method | Paths |
   | --- | --- |
-  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/assets/...` |
-  | `POST` | `/api/auth/logout`, `/api/auth/tokens` (11.6, own tokens only), `/api/activity`, `/api/activity-start`, `/api/activity-stop`, `/api/activity-restart` (4.3b), `/api/poweroff`, `/api/activity-cancel`, `/api/activity/step-answer` (4.3a), `/api/device-power` (4.4b), `/api/activity/help/fix` (4.11), `/api/sleep-timer` (4.4a), `/api/ir-send`, `/ir/send`, `/api/ir-raw`, `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`, `/api/v1/bt/mouse`, `/api/rf/layer`, `/api/activity-key`, `/api/favorite` |
+  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/assets/...` |
+  | `POST` | `/api/auth/logout`, `/api/auth/tokens` (11.6, own tokens only), `/api/activity`, `/api/activity-start`, `/api/activity-stop`, `/api/activity-restart` (4.3b), `/api/poweroff`, `/api/activity-cancel`, `/api/activity/step-answer` (4.3a), `/api/device-power` (4.4b), `/api/activity/help/fix` (4.11), `/api/sleep-timer` (4.4a), `/api/sequences/run`, `/api/ir-send`, `/ir/send`, `/api/ir-raw`, `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`, `/api/v1/bt/mouse`, `/api/rf/layer`, `/api/activity-key`, `/api/favorite` |
   | `DELETE` | `/api/auth/tokens` (11.6, own tokens only), `/api/sleep-timer` (4.4a) |
 
   `/api/bt-key` and `/api/bt-text` are not REST routes: the two entries only decide whether a

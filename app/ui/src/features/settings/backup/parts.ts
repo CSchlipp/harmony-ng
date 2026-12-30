@@ -5,6 +5,7 @@ const partKeys: Readonly<Record<string, MessageKey>> = {
   bundle: 'backup_part.bundle',
   devices: 'backup_part.devices',
   activities: 'backup_part.activities',
+  sequences: 'backup_part.sequences',
   settings: 'backup_part.settings',
   mqtt: 'backup_part.mqtt',
   network: 'backup_part.network',
