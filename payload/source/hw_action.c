@@ -2328,8 +2328,8 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
             } else if (hid_parsed) {
                 if (page == 0x07) {
                     /* KBD_DOWN keeps the key pressed until RELEASE; a raw report
-                     * is released by hub_btstack after 30 ms, so a held key never
-                     * repeated on the host. */
+                     * is released by hub_btstack after the device's btKeyHoldMs
+                     * (40 ms by default), so a held key never repeated on the host. */
                     if (action == HW_BTN_ACTION_PRESS) {
                         snprintf(pipe_cmd, sizeof(pipe_cmd), "KBD_DOWN %X\n", usage);
                     } else if (action == HW_BTN_ACTION_RELEASE) {
