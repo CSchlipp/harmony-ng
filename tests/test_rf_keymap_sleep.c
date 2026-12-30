@@ -273,6 +273,55 @@ int main(void) {
     expect(rf_keymap_layer_set(1, 0, NULL) == RF_API_OK && rf_keymap_volume_device(1, "10", vol, sizeof(vol)) && strcmp(vol, "4") == 0,
            "and with the layer off the activity's own binding is back");
 
+    /* activity screen buttons with open_app (#1380) */
+    use_map("{\"activities\":{\"10\":{\"screen_buttons\":["
+            "{\"label\":\"Sonos\",\"action\":\"open_app\",\"app\":\"sonos\"},"
+            "{\"label\":\"Bad\",\"action\":\"open_app\",\"app\":\"Bad/Id\",\"deviceId\":\"1\",\"command\":\"Mute\"},"
+            "{\"label\":\"Missing\",\"action\":\"open_app\",\"deviceId\":\"1\",\"command\":\"Mute\"},"
+            "{\"label\":\"Type\",\"type\":\"open_app\",\"app\":\"roon\"}"
+            "],\"favorites\":[{\"label\":\"FavApp\",\"action\":\"open_app\",\"app\":\"weather\"}]}}}");
+    s_open_app_calls = 0;
+    s_open_app_slot = 0;
+    s_open_app_id[0] = '\0';
+    reset_counts();
+    expect(rf_keymap_screen_button_action(1, "10", 0) && s_open_app_calls == 1 &&
+           s_open_app_slot == 1 && strcmp(s_open_app_id, "sonos") == 0,
+           "activity screen button open_app opens the app on the tapped remote");
+    expect(rf_keymap_screen_button_action(1, "10", 1) && s_open_app_calls == 1 && s_cmd_posts == 0,
+           "invalid open_app on screen button is handled and never runs an AV command");
+    expect(rf_keymap_screen_button_action(1, "10", 2) && s_open_app_calls == 1 && s_cmd_posts == 0,
+           "missing app id on screen button is handled and never runs an AV command");
+    expect(rf_keymap_screen_button_action(1, "10", 3) && s_open_app_calls == 2 &&
+           strcmp(s_open_app_id, "roon") == 0,
+           "open_app named by type also works on screen button");
+    expect(!rf_keymap_favorite_button_action(1, "10", 0) && s_open_app_calls == 2,
+           "favorites do not run open_app");
+
+    /* press + hold + release via the keymap worker opens once and never repeats on hold */
+    s_open_app_calls = 0;
+    reset_counts();
+    pthread_t th;
+    g_running = true;
+    expect(pthread_create(&th, NULL, dispatch_worker, NULL) == 0, "start dispatch_worker");
+    enqueue_remote_screen_button(1, "10", 0, 0, "press");
+    usleep(20000);
+    enqueue_remote_screen_button(1, "10", 0, 0, "hold");
+    usleep(20000);
+    enqueue_remote_screen_button(1, "10", 0, 0, "hold");
+    usleep(20000);
+    enqueue_remote_screen_button(1, "10", 0, 0, "release");
+    for (int i = 0; i < 100 && s_open_app_calls < 1; i++) usleep(5000);
+    usleep(30000);
+    expect(s_open_app_calls == 1 && strcmp(s_open_app_id, "sonos") == 0 && s_cmd_posts == 0,
+           "holding an open_app screen button opens the app once and does not repeat");
+    /* favorite open_app through worker does nothing */
+    enqueue_remote_screen_button(1, "10", 0, 1, "tap");
+    usleep(30000);
+    expect(s_open_app_calls == 1 && s_cmd_posts == 0,
+           "favorite tap with open_app opens nothing via worker");
+    g_running = false;
+    pthread_detach(th);
+
     unlink(s_map_path);
     unlink(s_act_path);
     rmdir(s_dir);
