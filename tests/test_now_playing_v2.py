@@ -548,7 +548,7 @@ def main():
             ak_results = []
             for act_name in ("press", "hold", "hold", "release"):
                 st_v, r_v = call("POST", "/api/activity-key",
-                                 {"slot": 1, "button": "VolumeUp", "cmdAction": act_name}, session)
+                                 {"slot": 1, "button": "VolumeUp", "action": act_name}, session)
                 ak_results.append((st_v, (r_v or {}).get("kind"), (r_v or {}).get("command")))
             got = p_media.wait_cmds(mk, 4)
             check(all(x == (200, "media_control", "VolumeUp") for x in ak_results)
@@ -607,7 +607,7 @@ def main():
             rest_box = {}
             def run_rest_vol():
                 rest_box["res"] = call("POST", "/api/activity-key",
-                                       {"slot": 1, "button": "VolumeUp", "cmdAction": "press"}, session)
+                                       {"slot": 1, "button": "VolumeUp", "action": "press"}, session)
             th = threading.Thread(target=run_rest_vol, daemon=True)
             th.start()
             time.sleep(0.3)

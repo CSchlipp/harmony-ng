@@ -9754,7 +9754,7 @@
     "device_links.none",
     "device_links.full",
     "device_links.other_full",
-"commands.macro_badge",
+    "commands.macro_badge",
     "commands.no_base_commands",
     "commands.macro_steps_hint",
     "commands.add_delay_step",
