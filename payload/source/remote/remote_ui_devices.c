@@ -338,7 +338,8 @@ void screen_btn_touch_tick(uint64_t now_ms) {
             }
             g_screen_dirty = true;
         }
-    } else if (now_ms >= s_touch_btn.last_repeat_ms + KEY_HOLD_INTERVAL_MS) {
+    } else if (now_ms >= s_touch_btn.last_repeat_ms +
+                          (s_touch_btn.pulse ? KEY_HOLD_REPEAT_MS : KEY_HOLD_FIRST_MS)) {
         s_touch_btn.last_repeat_ms = now_ms;
         s_touch_btn.pulse++;
         if (s_touch_btn.is_browser) {

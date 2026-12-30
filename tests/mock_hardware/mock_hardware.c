@@ -336,6 +336,27 @@ int __lxstat(int ver, const char *pathname, struct stat *st) {
     return mock_lstat_impl(pathname, st, ver);
 }
 
+/* realpath() does not come through the lstat() above: the C library calls its own */
+char *realpath(const char *pathname, char *out) {
+    static char *(*real_realpath)(const char *, char *) = NULL;
+#ifndef __UCLIBC__ /* which has no symbol versions */
+    if (!real_realpath) real_realpath = dlvsym(RTLD_NEXT, "realpath", "GLIBC_2.3");
+#endif
+    if (!real_realpath) real_realpath = dlsym(RTLD_NEXT, "realpath");
+    char resolved[512];
+    int special_type = 0;
+    const char *target = pathname;
+    if (pathname && (strncmp(pathname, "/data/", 6) == 0 || strncmp(pathname, "/cache/", 7) == 0)) {
+        target = resolve_mock_path(pathname, resolved, sizeof(resolved), &special_type);
+    }
+    return real_realpath(target, out);
+}
+
+char *__realpath_chk(const char *pathname, char *out, size_t out_len) {
+    (void)out_len;
+    return realpath(pathname, out);
+}
+
 int unlink(const char *pathname) {
     init_real_functions();
     char resolved[512];

@@ -91,8 +91,8 @@ void rf_keymap_layer_file_remove(void) {
  * up in a layer or an activity the press did not see. */
 #define HELD_KEYS_PER_SLOT 4
 /* A press is over once no frame of the key came for this long: its release was lost, and a
- * hold or a release that comes later belongs to a press that was lost too. A remote sends a
- * hold at least every 300 ms. An API key (rf_keymap_api_key()) is not a radio frame: its late
+ * hold or a release that comes later belongs to a press that was lost too. A remote's holds
+ * are never more than 350 ms apart. An API key (rf_keymap_api_key()) is not a radio frame: its late
  * hold repeats nothing, but its release still sends the release of the command its press
  * stored, up to HW_HOLD_MAX_MS after its last press or hold (a Bluetooth key stays held on its
  * host until that release or hub_btstack's own limit). */
@@ -170,7 +170,7 @@ static void held_keep_unlocked(uint8_t slot, const char *button, const char *dev
         }
     }
     /* full of presses whose release never came: the one with the oldest frame goes (a remote's
-     * held key has a frame at least every 300 ms; an API key held by its press alone may go, and
+     * held key has a frame at least every 350 ms; an API key held by its press alone may go, and
      * its release then sends nothing) */
     if (!h) {
         h = &s_held[slot][0];

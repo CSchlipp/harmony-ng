@@ -1622,9 +1622,8 @@ it). The command fields are saved with `POST /api/command-save` (3.5) or a `comm
   holds. A hold counts only once the transmitter has been quiet for at least the length of one
   step since the last frame; a hold that comes sooner (while a frame is on air, or just after
   it) is dropped, not kept for later, and still keeps the key held. So every step follows at
-  least a step's length of silence, whatever the remote's beat: a touch remote's holds every
-  300 ms step at each hold for a step of up to 150 ms; the 140 ms holds of a Companion or BLE
-  remote step at every other hold for a step of 70 to 140 ms, and the web UI's 180 ms holds for
+  least a step's length of silence, whatever the remote's beat: the 140 ms holds of a touch,
+  Companion or BLE remote step at every other hold for a step of 70 to 140 ms, and the web UI's 180 ms holds for
   one of 90 to 180 ms (most codes' frames are 100 to 140 ms). A receiver that takes a
   frame after a gap as a new press (an AV receiver's volume) then moves one step per step sent
   instead of running its own fast auto-repeat. A code with a toggle bit (RC5 "Toggle", Microsoft,
@@ -2037,6 +2036,12 @@ TLS (BearSSL, TLS 1.0 to 1.2) checks the certificate by `netTlsVerify`:
 
 A clock that is not set yet (before the build date) is taken as the build date for the
 certificate dates.
+
+`hub_fetch` keeps TLS sessions and the parsed CA bundle for its next run in `/tmp/hub_tls` (RAM,
+root only; a restart of the Hub clears it). A device that supports resumption by session ID then
+answers without a new key exchange or certificate, so a changed or expired certificate can go
+unnoticed for up to one hour after the last full check. A session is only used for the same host,
+port, `netTlsVerify`, pinned key and CA bundle.
 
 #### `POST /api/device-net-test`
 Runs a command of an HTTP or TCP device now and waits for it (up to about 4 times
@@ -3794,7 +3799,7 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   `hold` arrives, as a stock Hub does at `min_repeat` 0: a release, or no `hold` within 600 ms
   of the press (900 ms for a code without a repeat sequence), ends it with the frame alone. A code without a repeat sequence then goes out
   once per `hold`, not back to back, as a stock Hub sends it once more for each heartbeat of the
-  remote (a hard key of the remote: every 300 ms). Such a key waits 900 ms for each `hold`, the
+  remote (a touch remote: after 300 ms, then every 140 ms). Such a key waits 900 ms for each `hold`, the
   first one too, not 600 ms, so one lost `hold` costs one frame and does not end the key. So a client that holds such a key must send `hold`
   (above): a `press` and a late `release` alone send the frame once, as on a stock Hub, where the
   remote's heartbeat starts the repeats (the web UI's repeating buttons send `hold` every
@@ -8959,7 +8964,7 @@ texts of a Bluetooth `NACK` with its reason word (`no_host`, `link_closed`, `que
 ### 14.4 Taps, presses, releases and held keys
 
 - A `tap` gives one event. A `press` gives one event, and its `release` one more.
-- A held key gives no event while it is held: not for the remote's holds (one every 300 ms;
+- A held key gives no event while it is held: not for the remote's holds (every 140 ms after the first;
   the web UI's repeating buttons send one every 180 ms, 5.1), not for the frames the infrared
   repeat player sends (about 9 per second for an NEC code, 5.1), not for the hold ticks of a
   timed hold (one every 300 ms, `HW_HOLD_BEAT_MS`), not for the ticks a held `HomeAssistant`
