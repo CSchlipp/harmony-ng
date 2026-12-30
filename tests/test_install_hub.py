@@ -1257,7 +1257,8 @@ class Prompts(Base):
         self.assertNotIn("install_kernel6.py", self.tools())
 
     def test_wrong_answers_are_ignored(self):
-        self.run_json(answers=[{"id": "other", "value": "lan"}, {"id": "method", "value": "bluetooth"},
+        self.run_json("--no-uboot-ng",   # no warning of its own about a missing image
+                      answers=[{"id": "other", "value": "lan"}, {"id": "method", "value": "bluetooth"},
                                {"id": "method", "value": "usb"}, {"id": "wifi_setup", "value": "yes"},
                                {"id": "wifi_setup", "value": False}, {"id": "battery", "value": True}])
         self.assertEqual(self.result["status"], "ok")

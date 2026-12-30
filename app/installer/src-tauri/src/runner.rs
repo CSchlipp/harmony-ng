@@ -759,7 +759,10 @@ mod tests {
             &python(),
             &remote,
             Some(bundle.path()),
-            &StartOptions::Remote { skip_backup: false },
+            &StartOptions::Remote {
+                skip_backup: false,
+                uboot_ng: true,
+            },
         );
         assert_eq!(
             launch.path_end,
