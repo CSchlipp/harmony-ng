@@ -2,6 +2,7 @@
 #include "json_number.h"
 #include "rf_keymap.h"
 #include "rf_button_list.h"
+#include "rf_plugin_controls.h"
 #include "hub_key_channel.h"
 #include "hub_log.h"
 #include "key_disambig.h"
@@ -25,6 +26,8 @@ static cJSON *g_remote_map_cache[MAX_PAIRED_REMOTES];
 pthread_mutex_t g_map_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static cJSON *g_rf_devices_cache = NULL;
+static rf_plugin_manifest_t *s_devices_manifests; /* those its sliders and selects came from */
+static unsigned s_manifest_changes; /* rf_devices_manifest_changes() */
 static pthread_mutex_t g_rf_devices_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static cJSON *g_rf_activities_cache = NULL;
@@ -352,13 +355,18 @@ void rf_keymap_invalidate_map(uint8_t slot) {
 
 /* The caller holds rf_devices_cache_lock(). hub_daemon saves the devices (a Home Assistant
  * catalog, an edit) without telling hub_rf: a new file (saved by rename) reloads the list, as
- * get_remote_map_unlocked() does for the maps. */
+ * get_remote_map_unlocked() does for the maps. So does a changed manifest of a plugin: its sliders
+ * and selects are in the list. */
 cJSON *rf_get_devices_cache(void) {
     static struct stat s_devs_st;
     struct stat st;
     if (g_rf_devices_cache && stat("/data/harmony/config/devices.json", &st) == 0 &&
         (st.st_ino != s_devs_st.st_ino || st.st_mtime != s_devs_st.st_mtime ||
          st.st_mtim.tv_nsec != s_devs_st.st_mtim.tv_nsec || st.st_size != s_devs_st.st_size)) {
+        cJSON_Delete(g_rf_devices_cache);
+        g_rf_devices_cache = NULL;
+    }
+    if (g_rf_devices_cache && rf_plugin_manifests_changed(s_devices_manifests)) {
         cJSON_Delete(g_rf_devices_cache);
         g_rf_devices_cache = NULL;
     }
@@ -375,11 +383,22 @@ cJSON *rf_get_devices_cache(void) {
                 buf[n] = '\0';
                 g_rf_devices_cache = cJSON_Parse(buf);
                 free(buf);
+                if (rf_plugin_manifests_changed(s_devices_manifests)) s_manifest_changes++;
+                rf_plugin_manifests_free(s_devices_manifests);
+                s_devices_manifests = rf_plugin_controls_add(g_rf_devices_cache);
             }
             fclose(fd);
         }
     }
     return g_rf_devices_cache;
+}
+
+unsigned rf_devices_manifest_changes(void) {
+    rf_devices_cache_lock();
+    rf_get_devices_cache(); /* reads the list again when a manifest changed */
+    unsigned changes = s_manifest_changes;
+    rf_devices_cache_unlock();
+    return changes;
 }
 
 /* The caller holds rf_activities_cache_lock() */
@@ -1167,6 +1186,8 @@ static void lookup_hard_key_disambig_info_at(uint8_t slot, const char *button_na
     if (out_double_ms) *out_double_ms = dms;
 }
 
+static rf_open_app_cb_t s_open_app_cb;
+
 static int binding_has_explicit_short(const cJSON *b) {
     if (!b || !cJSON_IsObject(b)) return 0;
     const cJSON *ja = cJSON_GetObjectItemCaseSensitive(b, "action");
@@ -1335,6 +1356,7 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
     char cmd_id_buf[32] = {0}, tr_buf[16] = {0}, plug_buf[64] = {0}, target_act_id_buf[64] = {0};
     char value_buf[RF_VALUE_MAX] = {0};
     char numpad_dev[64] = {0};
+    char app_buf[RF_PLUGIN_ID_MAX + 1] = {0};
     int sleep_minutes = -1;
     int layer_on = 0, layer_turned = 0;
 
@@ -1401,6 +1423,9 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
             snprintf(target_act_id_buf, sizeof(target_act_id_buf), "%s", dev_id_buf);
         }
         sleep_minutes = rf_sleep_binding_minutes(btn_cfg);
+        cJSON *j_app = cJSON_GetObjectItemCaseSensitive(btn_cfg, "app");
+        if (cJSON_IsString(j_app) && rf_plugin_id_valid(j_app->valuestring))
+            snprintf(app_buf, sizeof(app_buf), "%s", j_app->valuestring);
     }
     if (stage == KD_STAGE_SHORT && numpad_dev[0] && cmd_buf[0]) {
         snprintf(dev_id_buf, sizeof(dev_id_buf), "%s", numpad_dev);
@@ -1472,6 +1497,9 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
         } else {
             printf("[*] RF Dispatch: %s opens the Sleep Timer screen on remotes that have it\n", button_name);
         }
+    } else if (is_press && strcmp(act_type_buf, "open_app") == 0) {
+        /* on the remote whose key it is: a client's press (res) has no screen to show it on */
+        if (!res && app_buf[0] && s_open_app_cb) s_open_app_cb(slot, app_buf);
     } else if (layer_turned > 0 && res) {
         res->kind = RF_KEY_LAYER;
     } else if (layer_turned < 0 && res) {
@@ -1814,6 +1842,8 @@ emit_screen:
         api->switching = 1;
     }
 }
+
+void rf_keymap_on_open_app(rf_open_app_cb_t cb) { s_open_app_cb = cb; }
 
 static rf_long_press_cb_t s_long_press_cb;
 void rf_keymap_on_long_press(rf_long_press_cb_t cb) { s_long_press_cb = cb; }

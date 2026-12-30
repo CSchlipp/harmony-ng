@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appSnackbar } from '../../../lib/components/snackbar.svelte.js';
 import { routerContext } from '../../../lib/router/context';
 import { createRouter } from '../../../lib/router/router.svelte';
+import { HubError } from '../../../lib/services/http';
 import { LocalStorageStore } from '../../../lib/services/storage';
 import type {
   HubSnapshot,
@@ -34,7 +35,7 @@ const current = (version: string, extra: Partial<HubUpdateStatus> = {}): HubUpda
 });
 const hubOffers = current('4.0.0', { update_available: true, remote_version: '4.1.0' });
 
-async function setup(status: HubUpdateStatus) {
+async function setup(status: HubUpdateStatus, rfStatus = remoteOffered) {
   const http = mockHubHttp(
     async (path: string): Promise<unknown> => {
       if (path === '/api/update-status') return status;
@@ -51,8 +52,8 @@ async function setup(status: HubUpdateStatus) {
   const update = new HubUpdate(http, new LocalStorageStore(null), { show: vi.fn() });
   await update.read();
   const hub = {
-    rfStatus: remoteOffered,
-    snapshot: { hub: { hub_name: 'Living room' } } as HubSnapshot,
+    rfStatus,
+    snapshot: { hub: { hub_name: 'Living room', version: status.current_version } } as HubSnapshot,
   };
   const updates = new Updates(
     http,
@@ -128,6 +129,17 @@ describe('UpdatesScreen', () => {
     expect(one).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'plugin:demo-tv' }));
   });
 
+  it('does not call a remote newer than the Hub up to date', async () => {
+    const newer = { ...ultimate, sw_version: '4.2.0', ota_available: false };
+    await setup(current('4.1.3'), { ...rfStatusFixture, slots: [newer, companion] });
+
+    const remotes = group('2 · Remotes');
+    expect(remotes.getByText('Harmony Ultimate · slot 1')).toBeInTheDocument();
+    expect(remotes.getByText(/update the Hub to 4\.2\.0 or later/)).toBeInTheDocument();
+    expect(remotes.queryByText('All remotes are up to date.')).toBeNull();
+    expect(screen.queryByText('Everything is up to date.')).toBeNull();
+  });
+
   it('shows where Update all stopped and offers to carry on', async () => {
     const { updates } = await setup(current('4.1.0'));
     updates.finished = {
@@ -159,9 +171,49 @@ describe('UpdatesScreen', () => {
       group('1 · Hub').getByText(/Development build: pull request #317, commit abc1234/),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Check' }));
-    expect(http.post).toHaveBeenCalledWith('/api/update-check', {});
+    expect(http.post).toHaveBeenCalledWith('/api/update-check', {}, expect.anything());
     expect(http.get).toHaveBeenCalledWith('/api/plugins/marketplace?refresh=1', expect.anything());
     await waitFor(() => expect(appSnackbar().current?.message).toBe('No update found.'));
+  });
+
+  it('checks with the token of a private source', async () => {
+    const { http } = await setup(current('4.1.0'));
+    await userEvent.type(screen.getByLabelText('GitHub token'), ' ghp_x ');
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(http.post).toHaveBeenCalledWith(
+      '/api/update-check',
+      { token: 'ghp_x' },
+      expect.anything(),
+    );
+    await waitFor(() => expect(appSnackbar().current?.message).toBe('No update found.'));
+  });
+
+  it('says that the check failed when the Hub could not read its update source', async () => {
+    const failed = 'The Hub could not check for updates: The update source could not be read.';
+    const { http } = await setup(current('4.1.0', { last_check: 1_000 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await waitFor(() => expect(appSnackbar().current?.message).toBe(failed));
+
+    // A Hub that says so itself, in English: its reason is shown for a development channel only.
+    for (const [channel, reason, shown] of [
+      ['stable', 'Could not fetch remote version from https://example.invalid/ota', failed],
+      ['beta', 'Could not fetch remote version from https://example.invalid/ota', failed],
+      [
+        'pr',
+        'No build published for the pr:317 channel',
+        'The Hub could not check for updates: No build published for the pr:317 channel',
+      ],
+    ]) {
+      appSnackbar().clear();
+      vi.mocked(http.post).mockRejectedValueOnce(
+        new HubError('http', reason, {
+          status: 502,
+          data: { ok: false, status: 'source_unread', channel },
+        }),
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+      await waitFor(() => expect(appSnackbar().current?.message).toBe(shown));
+    }
   });
 
   it('carries on a run kept over the reload once the state it plans from is read', async () => {

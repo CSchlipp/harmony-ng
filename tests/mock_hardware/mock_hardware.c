@@ -204,7 +204,7 @@ static const char *resolve_mock_path(const char *pathname, char *resolved, size_
         return resolved;
     }
     if (strstr(pathname, "/sys/class/leds/") != NULL) {
-        snprintf(resolved, max_len, "%s/sysfs/leds", md);
+        snprintf(resolved, max_len, "%s/sysfs/%s", md, strstr(pathname, "/max_brightness") ? "leds_max" : "leds");
         return resolved;
     }
     if (strstr(pathname, "/powersource") != NULL) {

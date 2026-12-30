@@ -1147,6 +1147,7 @@ const de: Catalog = {
       'Öffnet sich über dieser Seite, wenn die Aktivität auf dieser Fernbedienung gestartet wird, und schließt sich mit der Aktivität.',
     start_app_none: 'Keine',
     start_app_missing: '{app} (nicht auf dieser Fernbedienung)',
+    action_open_app: 'App öffnen',
     numpad_device: 'Zifferntasten gehen an',
     numpad_device_hint:
       'Eine hier belegte Taste hat Vorrang; die anderen senden den gleichnamigen Befehl des Geräts.',
@@ -1677,6 +1678,7 @@ const de: Catalog = {
     users: 'Benutzer',
     hub_id: 'Hub-ID',
     bt_host_profiles: 'Bluetooth-Hostprofile',
+    bt_settings: 'Bluetooth-Optionen',
     ha_icons: 'Home-Assistant-Symbole',
     btstack_keys: 'Bluetooth-Verbindungsschlüssel',
   },
@@ -1814,6 +1816,9 @@ const de: Catalog = {
     update_available_version: 'Aktualisierung verfügbar: {version}',
     update_usb:
       'Älter als 2.4.0: Einmal per USB aktualisieren, danach kommen die Aktualisierungen per RF.',
+    newer_than_hub: 'Neuer als der Hub: {version}',
+    newer_than_hub_hint:
+      'Einige Funktionen dieser Fernbedienung gehen möglicherweise nicht: Aktualisieren Sie den Hub auf {version} oder neuer.',
     update_same_build:
       'Die Fernbedienung meldet {version}. RF überträgt nur drei Versionsfelder, daher erscheint auch ein per USB installierter Entwicklungs-Build als {version}: Diese Aktualisierung installiert womöglich denselben Build erneut.',
     update_title: '{name} aktualisieren?',
@@ -1887,6 +1892,9 @@ const de: Catalog = {
     backlight_off: 'Immer aus',
     backlight_awake: 'An, solange die Fernbedienung wach ist',
     backlight_night: 'Nur nachts',
+    backlight_level: 'Helligkeit der Tastenbeleuchtung',
+    backlight_level_less: 'Tasten dunkler',
+    backlight_level_more: 'Tasten heller',
     night_start: 'Nacht beginnt',
     night_end: 'Nacht endet',
     theme: 'Design',
@@ -2286,6 +2294,9 @@ const de: Catalog = {
     name: 'Name des Eingangs',
     command: 'Befehl',
     command_choose: 'Befehl wählen',
+    command_macro: '{name} (Sequenz)',
+    macro_hint:
+      'Ein Eingang, der mehrere Befehle braucht (InputTuner, dann InputFM), nennt eine Sequenz des Geräts: Erstellen Sie sie mit {button}.',
     add: 'Eingang hinzufügen',
     remove: 'Eingang {n} entfernen',
     too_many: 'Höchstens {max} Eingänge.',
@@ -2368,6 +2379,9 @@ const de: Catalog = {
     repeat_per_hold: 'Einmal pro Halten schalten',
     repeat_per_hold_detail:
       'Eine gehaltene Taste sendet den Befehl bei jedem Takt der Fernbedienung erneut, mit einer Pause dazwischen, statt eines durchgehenden Signals. Für Lautstärke, die beim Halten zu schnell steigt.',
+    volume_jumps:
+      'Springt die Lautstärke? Versuchen Sie „{frames}“ auf 0 und „{hold}“ eingeschaltet. Ein Druck sendet dann nur einen Rahmen: Verpasst ihn das Gerät, geht der Druck verloren, auch bei Ein/Aus und Eingängen.',
+    volume_jumps_take: 'Diese Einstellungen versuchen',
     state: 'Zustand',
     state_source: 'Woher sein Zustand kommt',
     state_assumed: 'Keine: Der Hub leitet ihn aus dem Gesendeten ab',
@@ -2908,6 +2922,7 @@ const de: Catalog = {
     check: 'Prüfen',
     found: 'Version {version} ist verfügbar.',
     check_failed: 'Der Hub konnte nicht nach Updates suchen: {error}',
+    source_unread: 'Die Update-Quelle konnte nicht gelesen werden.',
     auto_check: 'Täglich nach Updates suchen',
     auto_check_hint:
       'Einmal am Tag und einige Minuten nach dem Start liest der Hub eine kleine öffentliche Datei von seiner Update-Quelle, um zu sehen, ob eine neue Version erschienen ist. Er sendet nichts über sich und installiert nichts von selbst.',
@@ -3361,6 +3376,35 @@ const de: Catalog = {
     saved: 'MQTT-Einstellungen gespeichert: Der Hub verbindet sich neu.',
     save_failed: 'Nicht gespeichert: {error}',
     load_failed: 'Der Hub hat seine MQTT-Einstellungen nicht gesendet: {error}',
+    tls: 'TLS verwenden',
+    tls_hint: 'Verschlüsselt die Verbindung. Broker nutzen dafür Port 8883.',
+    tls_check: 'Zertifikatsprüfung',
+    check_verify: 'Vertrauenswürdige Zertifizierungsstelle',
+    check_ca: 'Mein eigenes Zertifikat',
+    check_insecure: 'Keine Prüfung (nur Verschlüsselung)',
+    check_insecure_hint:
+      'Ein anderes Gerät im Netzwerk kann sich als der Broker ausgeben und das Passwort lesen. Nur für einen kurzen Test verwenden.',
+    ca: 'Zertifikat (PEM)',
+    ca_hint:
+      'Das Zertifikat der Stelle, die das des Brokers signiert hat (oft ca.crt), oder das des Brokers selbst. Das Zertifikat des Brokers muss die Adresse oben nennen.',
+    trust_hint_tls:
+      'Wer an den Broker veröffentlichen kann, steuert den Hub: Geben Sie nur Personen und Geräten ein Konto, denen Sie vertrauen.',
+    error_ca: 'Fügen Sie ein ganzes Zertifikat ein, von BEGIN CERTIFICATE bis END CERTIFICATE.',
+    error_ca_key: 'Dieser Text enthält einen privaten Schlüssel: Fügen Sie nur das Zertifikat ein.',
+    fail_unresolved: 'Der Hub findet den Namen des Brokers nicht im Netzwerk.',
+    fail_refused: 'Auf diesem Port des Brokers antwortet nichts: Prüfen Sie den Port.',
+    fail_timeout: 'Der Broker antwortet nicht: Prüfen Sie seine Adresse.',
+    fail_no_mqtt:
+      'Der Broker antwortet auf diesem Port nicht mit MQTT. Ein Port für TLS braucht „TLS verwenden“.',
+    fail_login: 'Der Broker hat den Benutzernamen oder das Passwort abgelehnt.',
+    fail_not_tls: 'Der Broker spricht auf diesem Port kein TLS: Prüfen Sie den Port, meist 8883.',
+    fail_tls_version: 'Der Broker akzeptiert TLS 1.2 nicht, das der Hub verwendet.',
+    fail_cert_untrusted:
+      'Dem Zertifikat des Brokers wird nicht vertraut. Wählen Sie für einen eigenen Broker „Mein eigenes Zertifikat“.',
+    fail_cert_expired: 'Das Zertifikat des Brokers ist abgelaufen oder noch nicht gültig.',
+    fail_cert_name: 'Das Zertifikat des Brokers gilt für eine andere Adresse als die oben.',
+    fail_clock:
+      'Die Uhr des Hubs ist noch nicht gestellt, er kann das Zertifikat nicht prüfen. Er versucht es von selbst erneut.',
   },
   ha: {
     title: 'Home Assistant',
@@ -3654,6 +3698,13 @@ const de: Catalog = {
     log_pin_refused: '{name} hat den Code 0000 abgelehnt',
     log_remote_connected: 'Bluetooth-Fernbedienung verbunden',
     log_remote_disconnected: 'Bluetooth-Fernbedienung getrennt',
+    options: 'Optionen',
+    disable_sniff: 'Classic-Bluetooth-Sniff-Modus deaktivieren',
+    disable_sniff_hint:
+      'Verringert die Verzögerung beim ersten Tastendruck auf Geräten wie NVIDIA SHIELD; kann den Stromverbrauch im Leerlauf bei Akkugeräten leicht erhöhen.',
+    disable_sniff_saved: 'Einstellung für Bluetooth-Sniff-Modus gespeichert.',
+    disable_sniff_pending:
+      'Gespeichert, aber Bluetooth hat nicht geantwortet: Die Einstellung gilt nach dem Neustart von Bluetooth.',
   },
   b25: {
     typing: 'Ziel der BLE-Tastatur',
@@ -3997,8 +4048,6 @@ const de: Catalog = {
     support: 'Hilfe',
     support_hint: 'Fragen und Fehlerberichte, auf GitHub',
     design_credit: 'Design basiert auf Melodious',
-    legacy_ui: 'Alte Weboberfläche',
-    legacy_ui_hint: 'Die bisherige Oberfläche des Hubs, bis diese App sie ersetzt',
   },
   hold_ui: {
     section_title: 'Halteverhalten',

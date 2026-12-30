@@ -26,6 +26,7 @@ MIPS_LIST=(
     # hub_util and hub_fetch
     test_release_signature.py   # a published release against the release key: Ed25519, SHA-256
     test_tls_fetch.py           # HTTPS with the BearSSL library of the Hub, cut to the functions used
+                                # (not its Tunnel tests: they need builds of their own)
     # C tests: byte order, 32-bit sizes, alignment
     test_ota_verify             # Ed25519 (64-bit sums on 32 bit), SHA-256, damaged signatures
     test_flash_image            # the kernel image's header and checksums, before a flash write
