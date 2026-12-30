@@ -295,13 +295,12 @@ void *key_repeat_thread(void *arg) {
         uint64_t since = s_held_rf_since_ms;
         pthread_mutex_unlock(&g_repeat_mutex);
 
-        /* The hold is the Hub's sign that the key is still down: sent KEY_HOLD_INTERVAL_MS
-         * after the press and then at that rate, as the stock remote does. The Hub repeats a
-         * held infrared command by itself and only needs these to go on; they were sent after
-         * 450 ms and then every 150 ms, when each one was one more send of the command.
+        /* The hold is the Hub's sign that the key is still down: the first KEY_HOLD_FIRST_MS after
+         * the press, then every KEY_HOLD_REPEAT_MS. The Hub repeats a held infrared command by itself
+         * and only needs these to go on; a command that runs once per hold runs at this rate.
          * Counted from this press: the thread may still have slept through the one before it. */
         uint64_t slept = get_monotonic_ms() - since;
-        if (slept < KEY_HOLD_INTERVAL_MS) usleep((useconds_t)(KEY_HOLD_INTERVAL_MS - slept) * 1000);
+        if (slept < KEY_HOLD_FIRST_MS) usleep((useconds_t)(KEY_HOLD_FIRST_MS - slept) * 1000);
 
         uint64_t held_since = get_monotonic_ms();
         while (g_running && same_press_held(key, since, false)) {
@@ -315,7 +314,7 @@ void *key_repeat_thread(void *arg) {
             if (!same_press_held(key, since, true)) break;
             g_screen_dirty = true;
             rf_send_button_event(key, 2);
-            usleep(KEY_HOLD_INTERVAL_MS * 1000);
+            usleep(KEY_HOLD_REPEAT_MS * 1000);
         }
     }
     return NULL;

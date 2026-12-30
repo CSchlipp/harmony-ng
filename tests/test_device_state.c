@@ -1773,7 +1773,7 @@ static void test_report_assumed(void) {
           "power unknown and input null, whatever the report says");
     char *text = ds_cmd_file_text_locked();
     cJSON *audio = ds_audio_locked();
-    CHECK(text && !text[0] && cJSON_GetArraySize(audio) == 0, "hub_rf, which cannot mark them, gets none (%s)", text ? text : "NULL");
+    CHECK(text && !text[0] && cJSON_GetArraySize(audio) == 0, "the state marks and the volume line, which cannot mark them, get none (%s)", text ? text : "NULL");
     free(text);
     cJSON_Delete(audio);
 
