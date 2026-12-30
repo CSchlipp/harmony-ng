@@ -8,8 +8,8 @@ command stops the suite as usual (`set -e`).
 Every file name starts with two digits; the suite stops on one that does not. The digits set the
 order the full suite runs the files in.
 
-CI runs the files in six groups on separate machines at the same time (`SUITE_GROUP=<g>` with
-`SUITE_GROUPS=6`), and in each group two files at a time (`SUITE_JOBS=2`, see below). `tests/suite_groups.sh` deals the files into the groups by the seconds each
+CI runs the files in three groups on separate machines at the same time (`SUITE_GROUP=<g>` with
+`SUITE_GROUPS=3`), and in each group four files at a time (`SUITE_JOBS=4`, see below). `tests/suite_groups.sh` deals the files into the groups by the seconds each
 takes on a CI machine, listed in `times.txt` here: longest first, each to the group with the least
 so far, so the groups end about the same length. A file not in `times.txt` counts as 60 s, so a
 new file needs no line there; add one (or update one) when a file takes much longer than that.

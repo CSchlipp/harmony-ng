@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Run the C tests under the sanitizers
-        run: SUITE_JOBS=2 SUITE_SANITIZE=1 bash tests/run_mock_suite.sh
+        run: SUITE_JOBS=4 SUITE_SANITIZE=1 bash tests/run_mock_suite.sh
 
   cppcheck:
     name: Static Analysis (cppcheck)
