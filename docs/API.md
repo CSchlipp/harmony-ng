@@ -1981,8 +1981,8 @@ device with `netTls` closes at once. `POST /api/device-net-test` already waits f
 does not hold the connection; it and a connection check first close one held for the device.
 
 TLS (BearSSL, TLS 1.0 to 1.2) checks the certificate by `netTlsVerify`:
-- `verify`: it must chain to a CA in `/data/harmony/cacert.pem` and name `netHost` (a certificate
-  for an IP address is not supported: use `pin` for one);
+- `verify`: it must chain to a CA in `/data/harmony/cacert.pem` and name `netHost` (a DNS name or an
+  IPv4 address);
 - `pin`: the first key the device shows is kept in `config/tls_pins.json` (by `host:port`), and
   a connection with another key is refused until the pin is forgotten (below);
 - `insecure`: any certificate (encryption only).
@@ -5483,8 +5483,8 @@ discovery entities, the inbound command topics of the first MQTT layer and the p
 devices are kept (below).
 
 **The broker is trusted as admin.** Commands that arrive over MQTT run with the admin role, including
-`update_apply`, and the connection is plain TCP (user name and password in clear text). Anyone who
-can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
+`update_apply`, and without `tls` the connection is plain TCP (user name and password in clear text).
+Anyone who can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
 account and ACLs that only the Hub and trusted clients have, on a trusted network. The global topic
 `harmony/ir/pronto` sends any Pronto code it receives.
 
@@ -5500,11 +5500,17 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
     "baseTopic": "harmony/hub",
     "clientId": "harmony_hub_35959123456",
     "discoveryPrefix": "homeassistant",
-    "haDiscovery": true
+    "haDiscovery": true,
+    "tls": true,
+    "tlsVerify": "ca",
+    "tlsCa": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
   }
   ```
   - `enabled`: when neither the request nor the stored file has it, the save turns MQTT on.
-  - `port`: a value of 0 or less is stored as 1883.
+  - `port`: a value of 0 or less is stored as 1883, also with `tls` (brokers mostly use 8883 for it: send it).
+  - `tls` (default false), `tlsVerify` and `tlsCa`: see TLS below. `400` when `tlsVerify` is unknown,
+    when `tlsCa` is no PEM certificate, holds a private key or is over 16 KB, and for `tlsVerify` `ca`
+    without a `tlsCa`. An empty `tlsCa` removes the stored one.
   - `password`: a typed password replaces the stored one; an absent or empty one keeps it. A
     password is stored only while a user name is set (sent with it or already stored): saving an
     empty `username` also removes the stored password.
@@ -5530,8 +5536,42 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
   `<base>/remote/<slot>/button`.
 - **Response `200 OK`**: `{"ok": true, "message": "MQTT settings saved"}`; the client reconnects.
 
+#### TLS
+With `tls` the Hub speaks TLS 1.2 to the broker. When the handshake fails nothing is sent, neither the
+user name nor the password, and the Hub never falls back to plain TCP. `tlsVerify` says how it checks the broker's certificate:
+- `verify` (the default): it must chain to a CA in `/data/harmony/cacert.pem`, the public authorities;
+- `ca`: it must chain to a certificate in `tlsCa` (PEM, one or more), or be one of them. For a broker
+  with a certificate of its own: paste the CA that signed it (often `ca.crt`), or the certificate
+  itself when it is self-signed. The public authorities are not trusted then;
+- `insecure`: any certificate, also TLS 1.0 and 1.1. The connection is encrypted, but whoever stands
+  between the Hub and the broker can pretend to be the broker and read the password.
+
+`verify` and `ca` also check that the certificate names `host`: a DNS name, or an IPv4 address (as
+`IP:` or `DNS:` in its subject alternative names, or as its common name). Client certificates are not
+supported. The Hub tries again after 5, 10, 20, 40, then every 60 s, as without TLS.
+
+An older firmware does not know `tls`: after going back to one, it connects to the same port in clear.
+Turn MQTT off first if that matters.
+
 #### `GET /api/mqtt-status`
-`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none.
+`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "tls": false, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none. `tls` says whether the connection
+uses TLS (false while MQTT is off; missing on a Hub without this feature). `tlsCa` is in `config`: a
+certificate is not secret.
+
+While the Hub cannot connect, `error` is the reason of the last attempt and `errorMessage` says it in
+English; both are missing otherwise:
+
+| `error` | Meaning |
+| --- | --- |
+| `unresolved`, `refused`, `timeout`, `network` | The broker's name is unknown, its port closed, it does not answer, another network error |
+| `no_mqtt` | Connected, but no MQTT answer (a TLS port without `tls`) |
+| `login`, `rejected` | The broker refused the user name or password, or the client for another reason |
+| `not_tls` | The handshake got no TLS answer (most often a port without TLS) |
+| `tls_version` | The broker has no TLS 1.2 |
+| `cert_untrusted`, `cert_name`, `cert_expired` | The certificate comes from an unknown CA, names another host, has expired or is not valid yet |
+| `clock` | The Hub's clock is not set yet and the certificate starts after the firmware's build date |
+| `ca_file` | No certificate could be read from `tlsCa` |
+| `tls` | Another TLS error, see `errorMessage` |
 
 #### Topics
 `<base>` is `baseTopic` (default `harmony/hub`). Payloads are JSON objects with `type`. The event
@@ -6859,11 +6899,12 @@ One event per command the Hub sends to a device, whatever started it, with its o
 
 #### 10.13a MQTT Status
 The broker connection state, pushed when hub_daemon starts, when the client connects or loses the
-broker, and after `POST /api/mqtt-save`. `broker` is empty while MQTT is disabled. Both web UIs
+broker, after `POST /api/mqtt-save`, and when the reason it cannot connect changes (`error` and
+`errorMessage`, 8.1; missing otherwise). `broker` is empty while MQTT is disabled. Both web UIs
 update the MQTT page's badge from it.
 ```json
 {"type": "mqtt_status", "seq": 23, "ts": 1762387200, "enabled": true, "connected": true,
- "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true}
+ "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true, "tls": false}
 ```
 
 #### 10.14 Snapshot

@@ -3360,6 +3360,36 @@ const fr: Catalog = {
     saved: 'Réglages MQTT enregistrés : le Hub se reconnecte.',
     save_failed: 'Non enregistré : {error}',
     load_failed: 'Le Hub n’a pas envoyé ses réglages MQTT : {error}',
+    tls: 'Utiliser TLS',
+    tls_hint: 'Chiffre la connexion. Les brokers utilisent le port 8883 pour cela.',
+    tls_check: 'Vérification du certificat',
+    check_verify: 'Autorité de certification reconnue',
+    check_ca: 'Mon propre certificat',
+    check_insecure: 'Aucune vérification (chiffrement seul)',
+    check_insecure_hint:
+      'Un autre appareil du réseau peut se faire passer pour le broker et lire le mot de passe. À réserver à un court essai.',
+    ca: 'Certificat (PEM)',
+    ca_hint:
+      'Le certificat de l’autorité qui a signé celui du broker (souvent ca.crt), ou celui du broker lui-même. Le certificat du broker doit nommer l’adresse ci-dessus.',
+    trust_hint_tls:
+      'Quiconque peut publier sur le broker contrôle le Hub : ne donnez de compte qu’aux personnes et aux appareils de confiance.',
+    error_ca: 'Collez un certificat entier, de BEGIN CERTIFICATE à END CERTIFICATE.',
+    error_ca_key: 'Ce texte contient une clé privée : collez seulement le certificat.',
+    fail_unresolved: 'Le Hub ne trouve pas le nom du broker sur le réseau.',
+    fail_refused: 'Rien ne répond sur ce port du broker : vérifiez le port.',
+    fail_timeout: 'Le broker ne répond pas : vérifiez son adresse.',
+    fail_no_mqtt:
+      'Le broker ne répond pas en MQTT sur ce port. Un port pour TLS demande « Utiliser TLS ».',
+    fail_login: 'Le broker a refusé le nom d’utilisateur ou le mot de passe.',
+    fail_not_tls:
+      'Le broker ne parle pas TLS sur ce port : vérifiez le port, le plus souvent 8883.',
+    fail_tls_version: 'Le broker n’accepte pas TLS 1.2, que le Hub utilise.',
+    fail_cert_untrusted:
+      'Le certificat du broker n’est pas reconnu. Pour votre propre broker, choisissez « Mon propre certificat ».',
+    fail_cert_expired: 'Le certificat du broker a expiré ou n’est pas encore valable.',
+    fail_cert_name: 'Le certificat du broker est fait pour une autre adresse que celle ci-dessus.',
+    fail_clock:
+      'L’horloge du Hub n’est pas encore à l’heure, il ne peut pas vérifier le certificat. Il réessaie tout seul.',
   },
   ha: {
     title: 'Home Assistant',

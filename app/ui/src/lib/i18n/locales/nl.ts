@@ -3345,6 +3345,35 @@ const nl: Catalog = {
     saved: 'MQTT-instellingen opgeslagen: de Hub maakt opnieuw verbinding.',
     save_failed: 'Niet opgeslagen: {error}',
     load_failed: 'De Hub heeft zijn MQTT-instellingen niet gestuurd: {error}',
+    tls: 'TLS gebruiken',
+    tls_hint: 'Versleutelt de verbinding. Brokers gebruiken daarvoor poort 8883.',
+    tls_check: 'Certificaatcontrole',
+    check_verify: 'Vertrouwde certificeringsinstantie',
+    check_ca: 'Mijn eigen certificaat',
+    check_insecure: 'Geen controle (alleen versleuteling)',
+    check_insecure_hint:
+      'Een ander apparaat op het netwerk kan zich voordoen als de broker en het wachtwoord lezen. Gebruik dit alleen voor een korte test.',
+    ca: 'Certificaat (PEM)',
+    ca_hint:
+      'Het certificaat van de instantie die dat van de broker ondertekende (vaak ca.crt), of dat van de broker zelf. Het certificaat van de broker moet het adres hierboven noemen.',
+    trust_hint_tls:
+      'Wie naar de broker kan publiceren, bestuurt de Hub: geef alleen mensen en apparaten die je vertrouwt een account.',
+    error_ca: 'Plak een heel certificaat, van BEGIN CERTIFICATE tot END CERTIFICATE.',
+    error_ca_key: 'Deze tekst bevat een privésleutel: plak alleen het certificaat.',
+    fail_unresolved: 'De Hub vindt de naam van de broker niet op het netwerk.',
+    fail_refused: 'Niets antwoordt op deze poort van de broker: controleer de poort.',
+    fail_timeout: 'De broker antwoordt niet: controleer het adres.',
+    fail_no_mqtt:
+      'De broker antwoordt niet met MQTT op deze poort. Een poort voor TLS heeft “TLS gebruiken” nodig.',
+    fail_login: 'De broker weigerde de gebruikersnaam of het wachtwoord.',
+    fail_not_tls: 'De broker spreekt geen TLS op deze poort: controleer de poort, meestal 8883.',
+    fail_tls_version: 'De broker accepteert TLS 1.2 niet, dat de Hub gebruikt.',
+    fail_cert_untrusted:
+      'Het certificaat van de broker wordt niet vertrouwd. Kies voor een eigen broker “Mijn eigen certificaat”.',
+    fail_cert_expired: 'Het certificaat van de broker is verlopen of nog niet geldig.',
+    fail_cert_name: 'Het certificaat van de broker is voor een ander adres dan dat hierboven.',
+    fail_clock:
+      'De klok van de Hub staat nog niet goed, dus kan hij het certificaat niet controleren. Hij probeert het vanzelf opnieuw.',
   },
   ha: {
     title: 'Home Assistant',
