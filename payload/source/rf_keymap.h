@@ -106,6 +106,9 @@ int get_activity_target(char *out, size_t outlen);
 void get_activity_name_by_id(const char *act_id, char *out_name, size_t out_len);
 
 cJSON *rf_get_devices_cache(void);
+/* Counts the changes of the plugins' manifests the device list was read again for: another count, and
+ * a plugin's sliders and selects may be others. Takes rf_devices_cache_lock(). */
+unsigned rf_devices_manifest_changes(void);
 void rf_devices_cache_lock(void);
 void rf_devices_cache_unlock(void);
 cJSON *rf_get_activities_cache(void);
@@ -187,6 +190,11 @@ typedef enum {
  * NULL for an on-screen button. Set it before dispatch_worker starts; NULL (the default) for none. */
 typedef void (*rf_long_press_cb_t)(uint8_t slot, const char *button);
 void rf_keymap_on_long_press(rf_long_press_cb_t cb);
+
+/* Called when a key of slot bound to {"action": "open_app", "app": id} is pressed on the remote (from
+ * the dispatch thread: it must not wait for the remote's answer). app: a valid app id. Set as above. */
+typedef void (*rf_open_app_cb_t)(uint8_t slot, const char *app);
+void rf_keymap_on_open_app(rf_open_app_cb_t cb);
 
 /* "ok", "invalid_slot", "bad_request", "no_map", "no_activity", "unbound", "unknown_favorite" */
 const char *rf_api_reason_str(rf_api_reason_t r);

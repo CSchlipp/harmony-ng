@@ -1142,6 +1142,7 @@ const fr: Catalog = {
       "S'ouvre par-dessus cette page quand l'activité est lancée sur cette télécommande, et se ferme avec l'activité.",
     start_app_none: 'Aucune',
     start_app_missing: '{app} (absente de cette télécommande)',
+    action_open_app: 'Ouvrir une application',
     numpad_device: 'Les touches numériques vont à',
     numpad_device_hint:
       "Une touche affectée ici l'emporte ; les autres envoient la commande du même nom de l'appareil.",
@@ -1668,6 +1669,7 @@ const fr: Catalog = {
     users: 'Utilisateurs',
     hub_id: 'Identifiant du Hub',
     bt_host_profiles: 'Profils d’hôtes Bluetooth',
+    bt_settings: 'Options Bluetooth',
     ha_icons: 'Icônes Home Assistant',
     btstack_keys: 'Clés de liaison Bluetooth',
   },
@@ -1808,6 +1810,9 @@ const fr: Catalog = {
     update_available_version: 'Mise à jour disponible : {version}',
     update_usb:
       'Antérieure à 2.4.0 : installez une mise à jour par USB, les suivantes passent ensuite par RF.',
+    newer_than_hub: 'Plus récente que le Hub : {version}',
+    newer_than_hub_hint:
+      'Certaines fonctions de cette télécommande peuvent ne pas marcher : mettez le Hub à jour en {version} ou plus récent.',
     update_same_build:
       'La télécommande indique {version}. La RF ne transmet que trois champs de version : un build de développement installé par USB s’affiche aussi en {version}, et cette mise à jour peut réinstaller le même build.',
     update_title: 'Mettre à jour {name} ?',
@@ -1881,6 +1886,9 @@ const fr: Catalog = {
     backlight_off: 'Toujours éteint',
     backlight_awake: 'Allumé quand la télécommande est éveillée',
     backlight_night: 'La nuit seulement',
+    backlight_level: 'Intensité du rétroéclairage des boutons',
+    backlight_level_less: 'Boutons moins lumineux',
+    backlight_level_more: 'Boutons plus lumineux',
     night_start: 'Début de la nuit',
     night_end: 'Fin de la nuit',
     theme: 'Thème',
@@ -2279,6 +2287,9 @@ const fr: Catalog = {
     name: 'Nom de l’entrée',
     command: 'Commande',
     command_choose: 'Choisir une commande',
+    command_macro: '{name} (séquence)',
+    macro_hint:
+      'Une entrée atteinte par plusieurs commandes (InputTuner, puis InputFM) désigne une séquence de l’appareil : créez-la avec {button}.',
     add: 'Ajouter une entrée',
     remove: 'Retirer l’entrée {n}',
     too_many: '{max} entrées au plus.',
@@ -2364,6 +2375,9 @@ const fr: Catalog = {
     repeat_per_hold: 'Un pas par maintien',
     repeat_per_hold_detail:
       'Une touche maintenue renvoie la commande à chaque battement de la télécommande, avec une pause entre deux, au lieu d’un signal continu. Pour un volume qui monte trop vite quand on maintient la touche.',
+    volume_jumps:
+      'Le volume fait des bonds ? Essayez « {frames} » à 0 et « {hold} » activé. Un appui n’envoie alors qu’une seule trame : si l’appareil la manque, l’appui est perdu, aussi pour l’alimentation et les entrées.',
+    volume_jumps_take: 'Essayer ces réglages',
     state: 'État',
     state_source: 'D’où vient son état',
     state_assumed: 'Aucune : le Hub le déduit de ce qu’il a envoyé',
@@ -2901,6 +2915,7 @@ const fr: Catalog = {
     check: 'Vérifier',
     found: 'La version {version} est disponible.',
     check_failed: 'Le Hub n’a pas pu chercher de mise à jour : {error}',
+    source_unread: 'La source des mises à jour n’a pas pu être lue.',
     auto_check: 'Rechercher les mises à jour chaque jour',
     auto_check_hint:
       'Une fois par jour, et quelques minutes après son démarrage, le Hub lit un petit fichier public sur sa source de mise à jour pour savoir si une nouvelle version est sortie. Il n’envoie rien sur lui-même et n’installe rien de lui-même.',
@@ -3353,6 +3368,36 @@ const fr: Catalog = {
     saved: 'Réglages MQTT enregistrés : le Hub se reconnecte.',
     save_failed: 'Non enregistré : {error}',
     load_failed: 'Le Hub n’a pas envoyé ses réglages MQTT : {error}',
+    tls: 'Utiliser TLS',
+    tls_hint: 'Chiffre la connexion. Les brokers utilisent le port 8883 pour cela.',
+    tls_check: 'Vérification du certificat',
+    check_verify: 'Autorité de certification reconnue',
+    check_ca: 'Mon propre certificat',
+    check_insecure: 'Aucune vérification (chiffrement seul)',
+    check_insecure_hint:
+      'Un autre appareil du réseau peut se faire passer pour le broker et lire le mot de passe. À réserver à un court essai.',
+    ca: 'Certificat (PEM)',
+    ca_hint:
+      'Le certificat de l’autorité qui a signé celui du broker (souvent ca.crt), ou celui du broker lui-même. Le certificat du broker doit nommer l’adresse ci-dessus.',
+    trust_hint_tls:
+      'Quiconque peut publier sur le broker contrôle le Hub : ne donnez de compte qu’aux personnes et aux appareils de confiance.',
+    error_ca: 'Collez un certificat entier, de BEGIN CERTIFICATE à END CERTIFICATE.',
+    error_ca_key: 'Ce texte contient une clé privée : collez seulement le certificat.',
+    fail_unresolved: 'Le Hub ne trouve pas le nom du broker sur le réseau.',
+    fail_refused: 'Rien ne répond sur ce port du broker : vérifiez le port.',
+    fail_timeout: 'Le broker ne répond pas : vérifiez son adresse.',
+    fail_no_mqtt:
+      'Le broker ne répond pas en MQTT sur ce port. Un port pour TLS demande « Utiliser TLS ».',
+    fail_login: 'Le broker a refusé le nom d’utilisateur ou le mot de passe.',
+    fail_not_tls:
+      'Le broker ne parle pas TLS sur ce port : vérifiez le port, le plus souvent 8883.',
+    fail_tls_version: 'Le broker n’accepte pas TLS 1.2, que le Hub utilise.',
+    fail_cert_untrusted:
+      'Le certificat du broker n’est pas reconnu. Pour votre propre broker, choisissez « Mon propre certificat ».',
+    fail_cert_expired: 'Le certificat du broker a expiré ou n’est pas encore valable.',
+    fail_cert_name: 'Le certificat du broker est fait pour une autre adresse que celle ci-dessus.',
+    fail_clock:
+      'L’horloge du Hub n’est pas encore à l’heure, il ne peut pas vérifier le certificat. Il réessaie tout seul.',
   },
   ha: {
     title: 'Home Assistant',
@@ -3646,6 +3691,13 @@ const fr: Catalog = {
     log_pin_refused: '{name} a refusé le code 0000',
     log_remote_connected: 'Télécommande Bluetooth connectée',
     log_remote_disconnected: 'Télécommande Bluetooth déconnectée',
+    options: 'Options',
+    disable_sniff: 'Désactiver le mode Sniff Bluetooth classique',
+    disable_sniff_hint:
+      'Réduit la latence de réveil de la première touche sur des hôtes comme NVIDIA SHIELD ; peut augmenter légèrement la consommation au repos sur les appareils sur batterie.',
+    disable_sniff_saved: 'Paramètre du mode Sniff Bluetooth enregistré.',
+    disable_sniff_pending:
+      'Enregistré, mais le Bluetooth n’a pas répondu : le réglage s’appliquera au redémarrage du Bluetooth.',
   },
   b25: {
     typing: 'Le clavier Bluetooth écrit sur',
@@ -3989,8 +4041,6 @@ const fr: Catalog = {
     support: 'Aide',
     support_hint: 'Questions et signalements de bugs, sur GitHub',
     design_credit: 'Design basé sur Melodious',
-    legacy_ui: 'Ancienne interface web',
-    legacy_ui_hint: 'L’interface précédente du Hub, conservée le temps que cette app la remplace',
   },
   hold_ui: {
     section_title: 'Comportement d’appui long',

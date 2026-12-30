@@ -264,7 +264,7 @@ pub struct Timing {
 }
 
 /// How long to wait for a route that answers only when its work is done; `None` for the others.
-fn long_wait(path: &str, body: &Value) -> Option<Duration> {
+pub(crate) fn long_wait(path: &str, body: &Value) -> Option<Duration> {
     let secs = match path {
         // The Hub downloads for up to 120 s, then unpacks.
         "/api/plugins/install" | "/api/plugins/pull" => 130,
@@ -273,6 +273,8 @@ fn long_wait(path: &str, body: &Value) -> Option<Duration> {
         "/api/activity-test-sequence" => {
             12 + (body["steps"].as_array().map_or(0, Vec::len) as u64 * 23).min(323)
         }
+        // The Hub answers once it has read its update source: 16 s measured on a beta Hub.
+        "/api/update-check" => 60,
         _ => return None,
     };
     Some(Duration::from_secs(secs))
@@ -987,6 +989,7 @@ fn sanitize_binding(v: &Value) -> Value {
         "width",
         "iconOnly",
         "minutes",
+        "app",
         "confirm",
         "longPressMs",
         "doublePressMs",
@@ -2482,7 +2485,17 @@ pub(crate) fn execute(hub: &Hub, api: &impl Api, op: Operation) -> Reply {
                 }));
             }
             // No custom repo or token overrides permitted through MCP.
-            let resp = api.post("/api/update-check", json!({}))?;
+            let resp = api.post("/api/update-check", json!({})).map_err(|e| {
+                // 502: the Hub works, its update source did not answer.
+                match e.detail.as_ref().map(|d| &d["status"]) {
+                    Some(status) if status == 502 => ToolError::new(
+                        Code::HubError,
+                        "The Hub could not read its update source, so nothing was checked. Check the Hub's internet connection and its update channel.",
+                    )
+                    .with_detail(json!({"status": 502})),
+                    _ => e,
+                }
+            })?;
             Ok(json!({
                 "ok": resp["ok"].as_bool().unwrap_or(true),
                 "current_version": text(&resp["current_version"]),
@@ -2514,6 +2527,7 @@ pub(crate) fn execute(hub: &Hub, api: &impl Api, op: Operation) -> Reply {
                 "cap_buttons_enabled": cfg["capButtonsEnabled"].as_bool().or_else(|| cfg["cap_buttons"].as_bool()),
                 "gyro_enabled": cfg["gyroEnabled"].as_bool().or_else(|| cfg["gyro"].as_bool()),
                 "btn_backlight": cfg["btnBacklight"].as_u64().or_else(|| cfg["btn_backlight"].as_u64()),
+                "btn_backlight_level": cfg["btnBacklightLevel"].as_u64().or_else(|| cfg["btn_backlight_level"].as_u64()),
                 "night_start": cfg["nightStart"].as_u64().or_else(|| cfg["night_start"].as_u64()),
                 "night_end": cfg["nightEnd"].as_u64().or_else(|| cfg["night_end"].as_u64()),
                 "confirm_activity": cfg["confirmActivity"].as_bool().or_else(|| cfg["confirm_act"].as_bool()),
@@ -2779,6 +2793,7 @@ pub(crate) fn execute(hub: &Hub, api: &impl Api, op: Operation) -> Reply {
                     "capButtonsEnabled",
                     "gyroEnabled",
                     "btnBacklight",
+                    "btnBacklightLevel",
                     "nightStart",
                     "nightEnd",
                     "navToggleKey",
