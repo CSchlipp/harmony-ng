@@ -987,6 +987,7 @@ fn sanitize_binding(v: &Value) -> Value {
         "width",
         "iconOnly",
         "minutes",
+        "app",
         "confirm",
         "longPressMs",
         "doublePressMs",

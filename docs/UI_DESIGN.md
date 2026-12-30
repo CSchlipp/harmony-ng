@@ -102,9 +102,11 @@ the running card; text on primary, on primary container and on the power contain
 5.8:1; `--live`, `--warning` and `--error` as text on a card are above 5:1. `--outline` on
 canvas is 4.1:1 (dark) and 4.5:1 (light), enough for borders, not used for text.
 
-Targets: at least 4.5:1 for text, 3:1 for borders and marks. A theme imported from a file is checked
-against them before it is applied, on the pairs the app draws (`theme-contrast.ts`, which Dark and
-Light pass). Below a target the app names the parts that are hard to read, and the user decides.
+Targets: at least 4.5:1 for text, 3:1 for borders and marks. A theme imported from a file, or a
+plugin's theme picked in the list, is checked against them before it is applied, on the pairs the app
+draws (`theme-contrast.ts`, which Dark and Light pass). Below a target the app names the parts that
+are hard to read, and the user decides. A theme already chosen is not checked again, neither at
+start-up nor when its plugin is updated.
 
 ### 3.2 Rules
 
@@ -502,7 +504,7 @@ A list of groups; each row has an icon tile, a title, one line of status and a c
 | Backup | "Last backup 3 days ago" | download, restore, rolling backups |
 | System | "Uptime 4 d · 2 MB free" | status, storage, services, logs, reboot |
 | Hubs | "Living room" | known Hubs, discover, switch (wrapped apps and multi-Hub users) |
-| App | theme, language | theme (system, dark, light, Signature, then the Hub's app theme plugins and one theme imported from a file, docs/PLUGINS.md), language, phone home screen, control layout, about (version, licences, support, legacy web UI); haptics once the native shell offers them |
+| App | theme, language | theme (system, dark, light, Signature, then the Hub's app theme plugins and one theme imported from a file, docs/PLUGINS.md), language, phone home screen, control layout, about (version, licences, support); haptics once the native shell offers them |
 
 **The remotes' page** ("Edit remotes", `#/settings/remotes/<slot>/buttons/<activity>`): one tab per
 paired remote, the Bluetooth remote's included, which keeps the activity. Each has a remote icon, so
@@ -745,8 +747,9 @@ need USB or SSH and exist only in the desktop app.
 
 - Everything the web app needs is on the Hub: one page, its scripts and stylesheets,
   icons inline. Targets, compressed and checked on every change: under 250 KiB for the first
-  load (the page, what it loads and one language), under 850 KiB for the whole app with
-  every translation, which the Hub stores gzipped on its flash.
+  load (the page, what it loads and one language), under 1,024 KiB (1 MiB) for the whole app with
+  every translation, which the Hub stores gzipped on its flash (raised from 850 KiB after retiring
+  the legacy UI and keeping only used stock icons; capped for 32 MB Hub `/tmp` update headroom).
 - A visit loads one language, asked for once the app's script runs: one more round trip before
   the first screen, in English too, for a smaller first load in every language.
 - Views load on demand; the Remote tab is usable before the Settings code is loaded.
@@ -770,9 +773,8 @@ need USB or SSH and exist only in the desktop app.
    Python scripts into the Rust library one at a time, each tested on a Hub and a remote before
    its script is retired.
 
-The new app is the Hub's default web UI: `/` is redirected to `/app/`. The legacy web UI stays
-at `/index.html` (and at `/` on a Hub without the app) until the new app has every function it
-has, then it is retired.
+The new app is the Hub's default web UI: `/` is redirected to `/app/`, and so
+is `/index.html`, the address of the old web UI, which is retired.
 
 ## 18. Do and don't
 

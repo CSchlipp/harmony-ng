@@ -2043,6 +2043,7 @@ fn a_slot_map_read_and_saved_back_keeps_every_field() {
                     "longPress": {"action":"start_activity","targetActivity":"13"},
                     "doublePress": {"action":"sleep_timer","minutes":30}},
                 "Red": {"action":"device_cmd","deviceId":"23","command":"Input","value":"HDMI 2"},
+                "Blue": {"action":"open_app","app":"weather"},
                 "Guide": {"action":"layer_toggle","layer":"amp",
                     "on": {"deviceId":"23","command":"Level","value":40}, "off": {"deviceId":"3","command":"Blue"}},
                 "Dvr": null,

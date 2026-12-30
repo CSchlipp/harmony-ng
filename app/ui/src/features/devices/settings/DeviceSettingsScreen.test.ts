@@ -273,7 +273,7 @@ describe('DeviceSettingsScreen', () => {
 
   it('stores the power steps of the mode chosen, and the custom steps edited', async () => {
     const { http } = setup('2001');
-    await userEvent.click(await screen.findByRole('radio', { name: /Discrete/ }));
+    await userEvent.click(await screen.findByRole('radio', { name: /Separate commands/ }));
     await userEvent.click(save());
 
     expect(http.post).toHaveBeenCalledWith('/api/device-save', {
@@ -282,7 +282,9 @@ describe('DeviceSettingsScreen', () => {
       powerOffSequence: [{ type: 'Command', deviceId: '2001', command: 'PowerOff' }],
     });
     // The stored steps read back as the mode they are, with nothing left to save.
-    await waitFor(() => expect(screen.getByRole('radio', { name: /Discrete/ })).toBeChecked());
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /Separate commands/ })).toBeChecked(),
+    );
     expect(screen.getByRole('radio', { name: /Toggle/ })).toBeDisabled();
     expect(save()).toBeDisabled();
 
@@ -290,7 +292,7 @@ describe('DeviceSettingsScreen', () => {
     const steps = screen.getByRole('list', { name: 'Turn on' });
     expect(within(steps).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /Switched/ })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Add a delay' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add a wait' }));
     await userEvent.click(save());
 
     expect(http.post).toHaveBeenLastCalledWith('/api/device-save', {
@@ -689,6 +691,27 @@ describe('DeviceSettingsScreen', () => {
       expect(within(inputs()).getByText('TV')).toBeVisible();
       expect(within(inputs()).queryByRole('button', { name: 'Add input' })).toBeNull();
       expect(within(inputs()).queryByRole('textbox')).toBeNull();
+    });
+
+    it('marks sequence commands and shows the sequence hint', async () => {
+      setup('2001', undefined, (device) => ({
+        ...device,
+        commands: [...device.commands, { name: 'InputFM', transport: 'macro', isMacro: true }],
+      }));
+      expect(
+        await screen.findByText(
+          'An input reached by several commands (InputTuner, then InputFM) names a sequence of the device: create it with New sequence.',
+        ),
+      ).toBeVisible();
+      await userEvent.click(within(inputs()).getByRole('button', { name: 'Add input' }));
+      expect(
+        within(row(1)).getByRole('option', { name: 'InputFM (sequence)' }),
+      ).toBeInTheDocument();
+      // a normal command has no mark
+      const marked = within(row(1))
+        .getAllByRole('option')
+        .filter((option) => option.textContent?.includes('(sequence)'));
+      expect(marked).toHaveLength(1);
     });
   });
 

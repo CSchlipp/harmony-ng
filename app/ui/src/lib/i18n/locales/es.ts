@@ -515,7 +515,7 @@ const es: Catalog = {
     sso_label: 'Texto del botón',
     sso_role_claim: 'Claim de roles',
     sso_admin_values: 'Valores para administrador (separados por comas)',
-    sso_user_values: 'Valores para operador (separados por comas)',
+    sso_user_values: 'Valores para usuario (separados por comas)',
     sso_username_claim: 'Claim del nombre de usuario',
     sso_scopes: 'Scopes adicionales',
     sso_saved: 'Ajustes de inicio de sesión único guardados',
@@ -1125,6 +1125,7 @@ const es: Catalog = {
       'Se abre sobre esa página cuando la actividad se inicia en este mando, y se cierra con la actividad.',
     start_app_none: 'Ninguna',
     start_app_missing: '{app} (no está en este mando)',
+    action_open_app: 'Abrir una aplicación',
     numpad_device: 'Las teclas numéricas van a',
     numpad_device_hint:
       'Una tecla asignada aquí tiene prioridad; las demás envían el comando del mismo nombre del dispositivo.',
@@ -1721,7 +1722,7 @@ const es: Catalog = {
     pairing_open: 'Abierto durante 30 segundos',
     pairing_open_slot: 'Abierto durante 30 segundos: el próximo mando entra en la ranura {slot}',
     pairing_help:
-      'En un mando con pantalla, abre Ajustes y luego Emparejar mando. En un Companion, mantén pulsados sus botones de emparejamiento.',
+      'En un mando con pantalla táctil, toca «Vincular al Hub», o abre Ajustes, Sistema, Vinculación y toca «Iniciar vinculación». En un Companion, mantén pulsados sus botones de emparejamiento.',
     cancel_pairing: 'Cancelar el emparejamiento',
     unknown: 'Desconocido',
     none: 'Ninguna',
@@ -2245,6 +2246,9 @@ const es: Catalog = {
     name: 'Nombre de la entrada',
     command: 'Comando',
     command_choose: 'Elija un comando',
+    command_macro: '{name} (secuencia)',
+    macro_hint:
+      'Una entrada que necesita varios comandos (InputTuner y luego InputFM) indica una secuencia del dispositivo: créela con {button}.',
     add: 'Añadir entrada',
     remove: 'Quitar la entrada {n}',
     too_many: 'Como máximo {max} entradas.',
@@ -2867,6 +2871,7 @@ const es: Catalog = {
     check: 'Comprobar',
     found: 'La versión {version} está disponible.',
     check_failed: 'El Hub no pudo buscar actualizaciones: {error}',
+    source_unread: 'No se pudo leer la fuente de actualizaciones.',
     auto_check: 'Buscar actualizaciones cada día',
     auto_check_hint:
       'Una vez al día, y unos minutos después de arrancar, el Hub lee un pequeño archivo público de su fuente de actualizaciones para saber si hay una versión nueva. No envía nada sobre sí mismo y no instala nada por su cuenta.',
@@ -3945,8 +3950,6 @@ const es: Catalog = {
     support: 'Ayuda',
     support_hint: 'Preguntas e informes de errores, en GitHub',
     design_credit: 'Diseño basado en Melodious',
-    legacy_ui: 'Interfaz web anterior',
-    legacy_ui_hint: 'La interfaz anterior del Hub, mientras esta app la sustituye',
   },
   hold_ui: {
     section_title: 'Comportamiento al mantener',

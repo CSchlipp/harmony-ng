@@ -515,7 +515,7 @@ const nl: Catalog = {
     sso_label: 'Knoptekst',
     sso_role_claim: 'Claim met de rollen',
     sso_admin_values: "Waarden voor beheerder (gescheiden door komma's)",
-    sso_user_values: "Waarden voor operator (gescheiden door komma's)",
+    sso_user_values: 'Waarden voor gebruiker (gescheiden door komma’s)',
     sso_username_claim: 'Claim met de gebruikersnaam',
     sso_scopes: 'Extra scopes',
     sso_saved: 'Instellingen voor single sign-on opgeslagen',
@@ -1132,6 +1132,7 @@ const nl: Catalog = {
       'Opent over die pagina als de activiteit op deze afstandsbediening wordt gestart, en sluit met de activiteit.',
     start_app_none: 'Geen',
     start_app_missing: '{app} (niet op deze afstandsbediening)',
+    action_open_app: 'App openen',
     numpad_device: 'Cijfertoetsen gaan naar',
     numpad_device_hint:
       'Een hier toegewezen toets gaat voor; de andere sturen het gelijknamige commando van het apparaat.',
@@ -1730,7 +1731,7 @@ const nl: Catalog = {
     pairing_open: '30 seconden open',
     pairing_open_slot: '30 seconden open: de volgende afstandsbediening komt in slot {slot}',
     pairing_help:
-      'Open op een afstandsbediening met scherm Instellingen en dan Afstandsbediening koppelen. Houd bij een Companion de koppelknoppen ingedrukt.',
+      'Tik op een afstandsbediening met aanraakscherm op ‘Koppelen met Hub’, of open Instellingen, Systeem, Koppelen en tik op ‘Koppelen met Hub’. Houd bij een Companion de koppelknoppen ingedrukt.',
     cancel_pairing: 'Koppelen annuleren',
     unknown: 'Onbekend',
     none: 'Geen',
@@ -2265,6 +2266,9 @@ const nl: Catalog = {
     name: 'Naam van de ingang',
     command: 'Commando',
     command_choose: 'Kies een commando',
+    command_macro: '{name} (reeks)',
+    macro_hint:
+      'Een ingang die meerdere opdrachten nodig heeft (InputTuner, dan InputFM) noemt een reeks van het apparaat: maak die met {button}.',
     add: 'Ingang toevoegen',
     remove: 'Ingang {n} verwijderen',
     too_many: 'Hoogstens {max} ingangen.',
@@ -2893,6 +2897,7 @@ const nl: Catalog = {
     check: 'Controleren',
     found: 'Versie {version} is beschikbaar.',
     check_failed: 'De Hub kon niet naar updates zoeken: {error}',
+    source_unread: 'De updatebron kon niet worden gelezen.',
     auto_check: 'Elke dag naar updates zoeken',
     auto_check_hint:
       'Eén keer per dag, en een paar minuten na het opstarten, leest de Hub één klein openbaar bestand van zijn updatebron om te zien of er een nieuwe versie is. Hij stuurt niets over zichzelf en installeert niets uit zichzelf.',
@@ -3973,8 +3978,6 @@ const nl: Catalog = {
     support: 'Hulp',
     support_hint: 'Vragen en foutmeldingen, op GitHub',
     design_credit: 'Ontwerp gebaseerd op Melodious',
-    legacy_ui: 'Oude webinterface',
-    legacy_ui_hint: 'De vorige interface van de Hub, bewaard zolang deze app hem vervangt',
   },
   hold_ui: {
     section_title: 'Vasthoudgedrag',

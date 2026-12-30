@@ -188,7 +188,8 @@ def make_rf_server():
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
             if self.path == "/api/rf/key-run":
                 btn = body.get("button", "")
-                if btn == "Guide":
+                act = body.get("action", "tap")
+                if btn == "Guide" or act in ("hold", "release"):
                     out = {"ok": True, "kind": "none"}
                 else:
                     out = {"ok": False, "reason": "unbound"}
@@ -228,7 +229,10 @@ def send_ha_state(br, dev_id, seq, **fields):
 
 def main():
     print("[-] Building hub_daemon_test with -DHARMONY_NOW_PLAYING_V2=1...")
-    build_hub_daemon_test(extra_cflags=["-DHARMONY_NOW_PLAYING_V2=1"], out=NP_BIN)
+    build_hub_daemon_test(
+        extra_cflags=["-DHARMONY_NOW_PLAYING_V2=1", "-DNP_WATCH_KEY_MS=600LL", "-DNP_WATCH_TAIL_MS=600LL"],
+        out=NP_BIN,
+    )
 
     tmp = tempfile.mkdtemp(prefix="np_v2_")
     log = os.path.join(tmp, "hub.log")
@@ -538,6 +542,111 @@ def main():
             check(st_bp == 200 and got and got[0].get("control") == "Mute",
                   "Point 4: POST /api/button-press with unbound=true routes VolumeMute to Mute",
                   "%s %s" % (st_bp, got))
+
+            # ---- Second review Point 1: held VolumeUp via activity_key gets press/hold/hold/release
+            mk = p_media.mark()
+            ak_results = []
+            for act_name in ("press", "hold", "hold", "release"):
+                st_v, r_v = call("POST", "/api/activity-key",
+                                 {"slot": 1, "button": "VolumeUp", "cmdAction": act_name}, session)
+                ak_results.append((st_v, (r_v or {}).get("kind"), (r_v or {}).get("command")))
+            got = p_media.wait_cmds(mk, 4)
+            check(all(x == (200, "media_control", "VolumeUp") for x in ak_results)
+                  and [c.get("action") for c in got] == ["press", "repeat", "repeat", "release"],
+                  "Review2 Point 1: held activity_key VolumeUp delivers press/repeat/repeat/release",
+                  "res=%s cmds=%s" % (ak_results, got))
+
+            # Helper to enter held-session quiet time (unwatched + null playing report)
+            media_seq = [10]
+            def enter_held_quiet():
+                time.sleep(1.5)  # allow 600 ms key + 600 ms tail to go quiet
+                media_seq[0] += 1
+                p_media.send_state(media_seq[0], {
+                    "device": media_id, "available": True, "power": "on",
+                    "volume": 0.4, "muted": False,
+                    "playing": "playing", "app": "Spotify",
+                    "title": "Held Song", "artist": "Artist A", "album": "Album X",
+                    "elapsed": 20, "duration": 200,
+                    "controls": ["Play", "Pause", "PlayPause", "Stop", "Next", "SeekTo",
+                                 "VolumeUp", "VolumeDown", "Mute"],
+                })
+                time.sleep(0.35)
+                media_seq[0] += 1
+                p_media.send_state(media_seq[0], {
+                    "device": media_id, "available": True, "power": "on",
+                    "playing": None,
+                })
+                time.sleep(0.35)
+
+            # ---- Second review Point 3: WS waiting key answers AFTER report arrives (not 409 unbound)
+            enter_held_quiet()
+            mk = p_media.mark()
+            ws_box = {}
+            def run_ws_pause():
+                ws_box["ans"], _ = ws.ask({"action": "activity_key", "button": "Pause"})
+            th = threading.Thread(target=run_ws_pause, daemon=True)
+            th.start()
+            time.sleep(0.3)
+            media_seq[0] += 1
+            p_media.send_state(media_seq[0], {
+                "device": media_id, "available": True, "power": "on",
+                "playing": "playing", "title": "Held Song",
+                "controls": ["Play", "Pause", "VolumeUp"],
+            })
+            th.join(5)
+            got = p_media.wait_cmds(mk, 1)
+            ans3 = ws_box.get("ans") or {}
+            check(ans3.get("ok") is True and ans3.get("kind") == "media_control"
+                  and ans3.get("command") == "Pause" and got and got[0].get("control") == "Pause",
+                  "Review2 Point 3: WS waiting key answers ok/media_control after report arrives",
+                  "ans=%s cmds=%s" % (ans3, got))
+
+            # ---- Second review Point 4: waiting VolumeUp press goes out as tap (not press)
+            enter_held_quiet()
+            mk = p_media.mark()
+            rest_box = {}
+            def run_rest_vol():
+                rest_box["res"] = call("POST", "/api/activity-key",
+                                       {"slot": 1, "button": "VolumeUp", "cmdAction": "press"}, session)
+            th = threading.Thread(target=run_rest_vol, daemon=True)
+            th.start()
+            time.sleep(0.3)
+            media_seq[0] += 1
+            p_media.send_state(media_seq[0], {
+                "device": media_id, "available": True, "power": "on",
+                "playing": "playing", "title": "Held Song",
+                "controls": ["Play", "Pause", "VolumeUp"],
+            })
+            th.join(5)
+            got = p_media.wait_cmds(mk, 1)
+            st4, r4 = rest_box.get("res", (0, {}))
+            check(st4 == 200 and (r4 or {}).get("kind") == "media_control"
+                  and got and got[0].get("control") == "VolumeUp" and got[0].get("action") == "tap",
+                  "Review2 Point 4: waiting VolumeUp press is dispatched as tap",
+                  "st=%s r=%s cmds=%s" % (st4, r4, got))
+
+            # ---- Second review Point 5: waiting Play when device reports idle -> 409 unbound, nothing sent
+            enter_held_quiet()
+            mk = p_media.mark()
+            idle_box = {}
+            def run_rest_play():
+                idle_box["res"] = call("POST", "/api/activity-key", {"slot": 1, "button": "Play"}, session)
+            th = threading.Thread(target=run_rest_play, daemon=True)
+            th.start()
+            time.sleep(0.3)
+            media_seq[0] += 1
+            p_media.send_state(media_seq[0], {
+                "device": media_id, "available": True, "power": "on",
+                "playing": "idle",
+                "controls": ["Play", "Pause", "VolumeUp"],
+            })
+            th.join(5)
+            time.sleep(0.25)
+            got = p_media.since(mk)
+            st5, r5 = idle_box.get("res", (0, {}))
+            check(st5 == 409 and not got,
+                  "Review2 Point 5: waiting Play on idle report returns 409 unbound and sends nothing",
+                  "st=%s r=%s cmds=%s" % (st5, r5, got))
 
             cmdc.close()
             ws.close()

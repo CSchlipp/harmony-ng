@@ -46,6 +46,82 @@ static char g_last_seek_dev[64];
 static long long g_last_seek_ms;
 static int g_last_seek_pos;
 
+#define NP_MAX_HELD_KEYS 16
+#define NP_HELD_KEY_TTL_MS 60000LL
+
+typedef struct {
+    int active;
+    int slot;
+    char button[64];
+    char device[64];
+    int ctl;
+    long long last_ms;
+} np_held_key_t;
+
+static np_held_key_t g_held_keys[NP_MAX_HELD_KEYS];
+
+static void held_key_record(int slot, const char *button, const char *device, int ctl, long long now_ms) {
+    if (!button || !button[0] || !device || !device[0] || ctl < 0) return;
+    pthread_mutex_lock(&g_media_lock);
+    int idx = -1;
+    int oldest = 0;
+    for (int i = 0; i < NP_MAX_HELD_KEYS; i++) {
+        if (g_held_keys[i].active && g_held_keys[i].slot == slot &&
+            strcmp(g_held_keys[i].button, button) == 0) {
+            idx = i;
+            break;
+        }
+        if (!g_held_keys[i].active && idx < 0) idx = i;
+        if (g_held_keys[i].last_ms < g_held_keys[oldest].last_ms) oldest = i;
+    }
+    if (idx < 0) idx = oldest;
+    g_held_keys[idx].active = 1;
+    g_held_keys[idx].slot = slot;
+    snprintf(g_held_keys[idx].button, sizeof(g_held_keys[idx].button), "%s", button);
+    snprintf(g_held_keys[idx].device, sizeof(g_held_keys[idx].device), "%s", device);
+    g_held_keys[idx].ctl = ctl;
+    g_held_keys[idx].last_ms = now_ms;
+    pthread_mutex_unlock(&g_media_lock);
+}
+
+static void held_key_clear(int slot, const char *button) {
+    if (!button || !button[0]) return;
+    pthread_mutex_lock(&g_media_lock);
+    for (int i = 0; i < NP_MAX_HELD_KEYS; i++) {
+        if (g_held_keys[i].active && g_held_keys[i].slot == slot &&
+            strcmp(g_held_keys[i].button, button) == 0) {
+            g_held_keys[i].active = 0;
+        }
+    }
+    pthread_mutex_unlock(&g_media_lock);
+}
+
+static int held_key_lookup(int slot, const char *button, const char *action_str, long long now_ms,
+                           char *out_dev, size_t dev_sz, int *out_ctl) {
+    if (!button || !button[0] || !action_str) return 0;
+    int is_release = (strcmp(action_str, "release") == 0);
+    if (!is_release && strcmp(action_str, "hold") != 0) return 0;
+    int found = 0;
+    pthread_mutex_lock(&g_media_lock);
+    for (int i = 0; i < NP_MAX_HELD_KEYS; i++) {
+        if (!g_held_keys[i].active) continue;
+        if (now_ms - g_held_keys[i].last_ms > NP_HELD_KEY_TTL_MS) {
+            g_held_keys[i].active = 0;
+            continue;
+        }
+        if (g_held_keys[i].slot == slot && strcmp(g_held_keys[i].button, button) == 0) {
+            snprintf(out_dev, dev_sz, "%s", g_held_keys[i].device);
+            *out_ctl = g_held_keys[i].ctl;
+            if (is_release) g_held_keys[i].active = 0;
+            else g_held_keys[i].last_ms = now_ms;
+            found = 1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_media_lock);
+    return found;
+}
+
 static long long media_mono_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -436,6 +512,12 @@ int http_api_media_control_exec_ctx(const cJSON *params, media_control_ctx_t *mc
 
     snprintf(mctx->resolved_device, sizeof(mctx->resolved_device), "%s", target);
     snprintf(mctx->resolved_control, sizeof(mctx->resolved_control), "%s", ctl_name);
+    if (mctx->done_device && mctx->done_device_sz) {
+        snprintf(mctx->done_device, mctx->done_device_sz, "%s", target);
+    }
+    if (mctx->done_control && mctx->done_control_sz) {
+        snprintf(mctx->done_control, mctx->done_control_sz, "%s", ctl_name);
+    }
 
     int is_live = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "live"));
     int btn_act = action_code(rr.action);
@@ -794,6 +876,8 @@ static int resolve_unbound_key(const char *btn, const char *dev_id,
                                int has_duration, int duration, long long now_ms,
                                int *out_ctl, int *out_has_val, int *out_val) {
     if (!btn || !out_ctl || !out_has_val || !out_val) return 0;
+    /* Section 3: unbound keys route to the media device only while playing or paused. */
+    if (playing != 1 && playing != 2) return 0;
     *out_has_val = 0;
     *out_val = -1;
 
@@ -867,6 +951,9 @@ static int dispatch_media_key(const char *dev_id, const char *button, const char
     cJSON_AddStringToObject(p, "control", cname);
     if (has_val) cJSON_AddNumberToObject(p, "value", (double)val);
     cJSON_AddStringToObject(p, "action", eff_act);
+    if (origin == HA_ORIGIN_REMOTE || origin == HA_ORIGIN_BT_REMOTE) {
+        cJSON_AddBoolToObject(p, "live", 1);
+    }
 
     media_control_ctx_t mctx;
     init_default_mctx(&mctx);
@@ -897,11 +984,35 @@ static int dispatch_media_key(const char *dev_id, const char *button, const char
     return MEDIA_KEY_UNBOUND;
 }
 
+int http_api_media_continue_held_key(int slot, const char *button, const char *action_str,
+                                     int origin, int mqtt_login,
+                                     char *out_device, size_t dev_sz,
+                                     const char **out_control) {
+    long long now = media_mono_ms();
+    char hdev[64] = {0};
+    int hctl = -1;
+    if (!held_key_lookup(slot, button, action_str, now, hdev, sizeof(hdev), &hctl)) {
+        return MEDIA_KEY_UNBOUND;
+    }
+    return dispatch_media_key(hdev, button, action_str, hctl, 0, -1,
+                              origin, mqtt_login, slot, now,
+                              out_device, dev_sz, out_control);
+}
+
 int http_api_media_try_unbound_key_ex(const char *button, const char *action_str,
                                       int origin, int mqtt_login, int slot, int wait_for_hold,
                                       char *out_device, size_t dev_sz,
                                       const char **out_control) {
     if (!is_media_hard_key(button)) return MEDIA_KEY_UNBOUND;
+    long long now = media_mono_ms();
+    if (action_str && (strcmp(action_str, "hold") == 0 || strcmp(action_str, "release") == 0)) {
+        int cont = http_api_media_continue_held_key(slot, button, action_str, origin, mqtt_login,
+                                                    out_device, dev_sz, out_control);
+        if (cont == MEDIA_KEY_SENT) return cont;
+    }
+    if (action_str && strcmp(action_str, "press") == 0) {
+        held_key_clear(slot, button);
+    }
     char aid[64], mdev[64], dids[32][64];
     const char *dptrs[32];
     int nd = 0;
@@ -910,7 +1021,6 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
         return MEDIA_KEY_UNBOUND;
     }
     ds_np_hold_t ov;
-    long long now = media_mono_ms();
     pthread_mutex_lock(&g_media_lock);
     media_ensure_init_locked();
     build_hold_overlay_locked(&ov);
@@ -978,7 +1088,8 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
 
         if (final_st == NP_KEY_DROPPED) return MEDIA_KEY_DROPPED;
         if (final_st == NP_KEY_SEND && rctl >= 0 && rdev[0]) {
-            return dispatch_media_key(rdev, button, action_str, rctl, rhas, rval,
+            /* Section 5: a key that waited for a report always fires as one tap (even if pressed). */
+            return dispatch_media_key(rdev, button, "tap", rctl, rhas, rval,
                                       origin, mqtt_login, slot, media_mono_ms(),
                                       out_device, dev_sz, out_control);
         }
@@ -993,9 +1104,14 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
                              &ctl, &has_val, &val)) {
         return MEDIA_KEY_UNBOUND;
     }
-    return dispatch_media_key(sel.device, button, action_str, ctl, has_val, val,
-                              origin, mqtt_login, slot, now,
-                              out_device, dev_sz, out_control);
+    int sent = dispatch_media_key(sel.device, button, action_str, ctl, has_val, val,
+                                  origin, mqtt_login, slot, now,
+                                  out_device, dev_sz, out_control);
+    if (sent == MEDIA_KEY_SENT && action_str && strcmp(action_str, "press") == 0 &&
+        media_control_holdable(ctl)) {
+        held_key_record(slot, button, sel.device, ctl, now);
+    }
+    return sent;
 }
 
 int http_api_media_try_unbound_key(const char *button, const char *action_str,
@@ -1142,6 +1258,13 @@ void http_api_media_tick(void) {
                                             watch_active, now);
                 }
                 pthread_mutex_unlock(&g_media_lock);
+            } else {
+                /* Section 5: selecting a different (non-media_source) device ends any held session. */
+                pthread_mutex_lock(&g_media_lock);
+                if (g_hold.active && strcmp(g_hold.device, sel.device) != 0) {
+                    np_hold_clear(&g_hold);
+                }
+                pthread_mutex_unlock(&g_media_lock);
             }
         } else {
             pthread_mutex_lock(&g_media_lock);
@@ -1171,12 +1294,15 @@ void http_api_media_tick(void) {
         pthread_mutex_unlock(&g_media_lock);
 
         ds_media_view_t mv;
-        int got = device_state_get_media_view(wdev, &mv) && mv.playing != 0 && mv.controls_known;
+        int have_mv = device_state_get_media_view(wdev, &mv);
+        int decided_idle = have_mv && (!mv.available || mv.playing == 3);
+        int got = decided_idle || (have_mv && (mv.playing == 1 || mv.playing == 2) && mv.controls_known);
         int rctl = -1, rhas = 0, rval = -1;
-        int resolved = got && resolve_unbound_key(wbtn, wdev, mv.playing, mv.controls_mask,
-                                                  mv.has_elapsed, mv.elapsed, mv.elapsed_mono_ms,
-                                                  mv.has_duration, mv.duration, now,
-                                                  &rctl, &rhas, &rval);
+        int resolved = got && !decided_idle &&
+                       resolve_unbound_key(wbtn, wdev, mv.playing, mv.controls_mask,
+                                           mv.has_elapsed, mv.elapsed, mv.elapsed_mono_ms,
+                                           mv.has_duration, mv.duration, now,
+                                           &rctl, &rhas, &rval);
 
         pthread_mutex_lock(&g_media_lock);
         if (g_wait_key.pending && g_wait_key.seq == wseq) {

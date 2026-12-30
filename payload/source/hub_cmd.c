@@ -696,7 +696,7 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
                                                          mqtt ? HA_ORIGIN_MQTT : HA_ORIGIN_API,
                                                          mqtt && hub_mqtt_broker_has_login(),
                                                          slot,
-                                                         origin == HUB_CMD_ORIGIN_NONE,
+                                                         1,
                                                          mdev, sizeof(mdev), &mctl);
             if (mres == MEDIA_KEY_SENT) {
                 cJSON *kr = ack(req, action, 1, 200, NULL);
@@ -735,6 +735,30 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
     const char *kind = json_str(res, "kind", NULL, NULL);
 #if HARMONY_NOW_PLAYING_V2
     http_api_media_on_key_press();
+    if (!is_fav && (!kind || strcmp(kind, "none") == 0) &&
+        (strcmp(ka, "hold") == 0 || strcmp(ka, "release") == 0)) {
+        char mdev[64] = {0};
+        const char *mctl = NULL;
+        int mqtt = (origin == HUB_CMD_ORIGIN_MQTT);
+        if (http_api_media_continue_held_key(slot, name, ka,
+                                             mqtt ? HA_ORIGIN_MQTT : HA_ORIGIN_API,
+                                             mqtt && hub_mqtt_broker_has_login(),
+                                             mdev, sizeof(mdev), &mctl) == MEDIA_KEY_SENT) {
+            cJSON *kr = ack(req, action, 1, 200, NULL);
+            if (kr) {
+                cJSON_AddNumberToObject(kr, "slot", slot);
+                cJSON_AddStringToObject(kr, "button", name);
+                cJSON_AddStringToObject(kr, "kind", "media_control");
+                cJSON_AddStringToObject(kr, "deviceId", mdev);
+                if (mctl) cJSON_AddStringToObject(kr, "command", mctl);
+            }
+            if (strcmp(ka, "hold") != 0) {
+                http_api_remotes_button_event(slot, name, ka, "activity_key", mdev, mctl);
+            }
+            cJSON_Delete(res);
+            return kr;
+        }
+    }
 #endif
     cJSON *keyrep = cJSON_CreateObject();
     if (keyrep) {
@@ -937,7 +961,12 @@ typedef struct {
 
 /* Actions that send: always on the thread */
 static int action_sends(const char *a) {
-    static const char *const sends[] = { "send_command", "ir_send", "ir_raw", "activity_key", "favorite" };
+    static const char *const sends[] = {
+        "send_command", "ir_send", "ir_raw", "activity_key", "favorite"
+#if HARMONY_NOW_PLAYING_V2
+        , "media_control"
+#endif
+    };
     for (size_t i = 0; i < sizeof(sends) / sizeof(sends[0]); i++) if (strcmp(a, sends[i]) == 0) return 1;
     return 0;
 }
@@ -1251,9 +1280,12 @@ static cJSON *execute(const cJSON *req, int role, int origin) {
             /* a value a Home Assistant slider or select does not take (1.5, an unknown option),
              * also when it is not an integer: as POST /api/ir-send answers */
             if (rc == HW_ERR_VALUE_RANGE) return ack(req, action, 0, 400, "value out of range");
-            /* a value that is not an integer, sent to no Home Assistant command (an unknown device
-             * or command too): 400 as before 12.4, nothing went out */
-            if (rc != 0 && hctx.value_not_int) return ack(req, action, 0, 400, "value must be an integer");
+            /* a value that is not an integer, sent to a command that takes none (an unknown device
+             * or command too): 400 as before 12.4, nothing went out. For a slider or select the
+             * value was good, and the send failed for another reason */
+            if (rc != 0 && hctx.value_not_int &&
+                hw_device_command_needs_value_ref(dev_buf, 0, req_cmd_id, cmd_list[0], req_tr, req_plug) != 2)
+                return ack(req, action, 0, 400, "value must be an integer");
             if (rc == -5) return ack(req, action, 0, 404, "Device not found");
             if (rc == -6) return ack(req, action, 0, 404, "Command not found");
             if (rc == HW_ERR_VALUE_MISSING) return ack(req, action, 0, 400, "value required (the command has a range)");
@@ -1443,14 +1475,16 @@ static cJSON *execute(const cJSON *req, int role, int origin) {
             mctx.wait = HA_WAIT_CALLBACK;
             mctx.done = ha_media_done;
             mctx.done_arg = d;
+            mctx.done_device = d->media_device;
+            mctx.done_device_sz = sizeof(d->media_device);
+            mctx.done_control = d->media_control;
+            mctx.done_control_sz = sizeof(d->media_control);
         }
         cJSON *body = NULL;
         int code = http_api_media_control_exec_ctx(req, &mctx, &body);
         if (mctx.waiting && d) {
-            snprintf(d->media_device, sizeof(d->media_device), "%s", mctx.resolved_device);
-            snprintf(d->media_control, sizeof(d->media_control), "%s", mctx.resolved_control);
             cJSON_Delete(body);
-            return NULL; /* ha_media_done replies */
+            return NULL; /* ha_media_done replies; d was populated before the send */
         }
         if (d) {
             cJSON_Delete(d->req);

@@ -522,7 +522,7 @@ const de: Catalog = {
     sso_label: 'Text der Schaltfläche',
     sso_role_claim: 'Claim mit den Rollen',
     sso_admin_values: 'Werte für Admin (durch Komma getrennt)',
-    sso_user_values: 'Werte für Bediener (durch Komma getrennt)',
+    sso_user_values: 'Werte für Benutzer (durch Komma getrennt)',
     sso_username_claim: 'Claim mit dem Benutzernamen',
     sso_scopes: 'Zusätzliche Scopes',
     sso_saved: 'Einstellungen für Single Sign-on gespeichert',
@@ -1147,6 +1147,7 @@ const de: Catalog = {
       'Öffnet sich über dieser Seite, wenn die Aktivität auf dieser Fernbedienung gestartet wird, und schließt sich mit der Aktivität.',
     start_app_none: 'Keine',
     start_app_missing: '{app} (nicht auf dieser Fernbedienung)',
+    action_open_app: 'App öffnen',
     numpad_device: 'Zifferntasten gehen an',
     numpad_device_hint:
       'Eine hier belegte Taste hat Vorrang; die anderen senden den gleichnamigen Befehl des Geräts.',
@@ -1750,7 +1751,7 @@ const de: Catalog = {
     pairing_open: '30 Sekunden lang offen',
     pairing_open_slot: '30 Sekunden lang offen: Die nächste Fernbedienung kommt in Slot {slot}',
     pairing_help:
-      'Auf einer Fernbedienung mit Bildschirm Einstellungen und dann Fernbedienung koppeln öffnen. Bei einer Companion die Kopplungstasten gedrückt halten.',
+      'Auf einer Fernbedienung mit Touchscreen „Mit Hub koppeln“ antippen, oder Einstellungen, System, Kopplung öffnen und „Mit Hub koppeln“ antippen. Bei einer Companion die Kopplungstasten gedrückt halten.',
     cancel_pairing: 'Kopplung abbrechen',
     unknown: 'Unbekannt',
     none: 'Keine',
@@ -2286,6 +2287,9 @@ const de: Catalog = {
     name: 'Name des Eingangs',
     command: 'Befehl',
     command_choose: 'Befehl wählen',
+    command_macro: '{name} (Sequenz)',
+    macro_hint:
+      'Ein Eingang, der mehrere Befehle braucht (InputTuner, dann InputFM), nennt eine Sequenz des Geräts: Erstellen Sie sie mit {button}.',
     add: 'Eingang hinzufügen',
     remove: 'Eingang {n} entfernen',
     too_many: 'Höchstens {max} Eingänge.',
@@ -2914,6 +2918,7 @@ const de: Catalog = {
     check: 'Prüfen',
     found: 'Version {version} ist verfügbar.',
     check_failed: 'Der Hub konnte nicht nach Updates suchen: {error}',
+    source_unread: 'Die Update-Quelle konnte nicht gelesen werden.',
     auto_check: 'Täglich nach Updates suchen',
     auto_check_hint:
       'Einmal am Tag und einige Minuten nach dem Start liest der Hub eine kleine öffentliche Datei von seiner Update-Quelle, um zu sehen, ob eine neue Version erschienen ist. Er sendet nichts über sich und installiert nichts von selbst.',
@@ -4003,8 +4008,6 @@ const de: Catalog = {
     support: 'Hilfe',
     support_hint: 'Fragen und Fehlerberichte, auf GitHub',
     design_credit: 'Design basiert auf Melodious',
-    legacy_ui: 'Alte Weboberfläche',
-    legacy_ui_hint: 'Die bisherige Oberfläche des Hubs, bis diese App sie ersetzt',
   },
   hold_ui: {
     section_title: 'Halteverhalten',

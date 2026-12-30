@@ -36,6 +36,10 @@ typedef struct {
     int wait;                   /* HA_WAIT_NONE, HA_WAIT_REST, HA_WAIT_CALLBACK */
     ha_done_fn done;            /* HA_WAIT_CALLBACK */
     void *done_arg;
+    char *done_device;          /* optional: written BEFORE callback-armed send */
+    size_t done_device_sz;
+    char *done_control;         /* optional: written BEFORE callback-armed send */
+    size_t done_control_sz;
     int waiting;                /* out: 1 when HA_WAIT_CALLBACK was armed */
     char resolved_device[64];   /* out: target device id */
     char resolved_control[32];  /* out: control name */
@@ -62,6 +66,12 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
 int http_api_media_try_unbound_key(const char *button, const char *action_str,
                                    char *out_device, size_t dev_sz,
                                    const char **out_control);
+
+/* Continue a hold or release for a (slot, button) whose press was routed to a media control. */
+int http_api_media_continue_held_key(int slot, const char *button, const char *action_str,
+                                     int origin, int mqtt_login,
+                                     char *out_device, size_t dev_sz,
+                                     const char **out_control);
 
 /* Append unbound media-control keys for the running activity to GET /api/activity-keys. */
 void http_api_media_augment_activity_keys(cJSON *res, const char *activity, int detail);
@@ -98,6 +108,14 @@ static inline int http_api_media_try_unbound_key(const char *button, const char 
                                                  char *out_device, size_t dev_sz,
                                                  const char **out_control) {
     (void)button; (void)action_str; (void)out_device; (void)dev_sz; (void)out_control;
+    return MEDIA_KEY_UNBOUND;
+}
+static inline int http_api_media_continue_held_key(int slot, const char *button, const char *action_str,
+                                                   int origin, int mqtt_login,
+                                                   char *out_device, size_t dev_sz,
+                                                   const char **out_control) {
+    (void)slot; (void)button; (void)action_str; (void)origin; (void)mqtt_login;
+    (void)out_device; (void)dev_sz; (void)out_control;
     return MEDIA_KEY_UNBOUND;
 }
 static inline void http_api_media_augment_activity_keys(cJSON *res, const char *activity, int detail) {

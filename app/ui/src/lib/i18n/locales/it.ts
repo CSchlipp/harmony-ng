@@ -518,7 +518,7 @@ const it: Catalog = {
     sso_label: 'Testo del pulsante',
     sso_role_claim: 'Claim dei ruoli',
     sso_admin_values: 'Valori per admin (separati da virgole)',
-    sso_user_values: 'Valori per operatore (separati da virgole)',
+    sso_user_values: 'Valori per utente (separati da virgole)',
     sso_username_claim: 'Claim del nome utente',
     sso_scopes: 'Scope aggiuntivi',
     sso_saved: 'Impostazioni single sign-on salvate',
@@ -1128,6 +1128,7 @@ const it: Catalog = {
       "Si apre sopra quella pagina quando l'attività viene avviata su questo telecomando, e si chiude con l'attività.",
     start_app_none: 'Nessuna',
     start_app_missing: '{app} (non presente su questo telecomando)',
+    action_open_app: "Apri un'app",
     numpad_device: 'I tasti numerici vanno a',
     numpad_device_hint:
       'Un tasto assegnato qui ha la precedenza; gli altri inviano il comando del dispositivo con il nome del tasto.',
@@ -1718,7 +1719,7 @@ const it: Catalog = {
     pairing_open: 'Aperta per 30 secondi',
     pairing_open_slot: 'Aperta per 30 secondi: il prossimo telecomando entra nello slot {slot}',
     pairing_help:
-      'Su un telecomando con schermo, apri Impostazioni, poi Associa telecomando. Su un Companion, tieni premuti i tasti di associazione.',
+      'Su un telecomando con touchscreen, tocca «Abbina all’Hub», oppure apri Impostazioni, Sistema, Abbinamento e tocca «Avvia abbinamento». Su un Companion, tieni premuti i tasti di associazione.',
     cancel_pairing: 'Annulla l’associazione',
     unknown: 'Sconosciuto',
     none: 'Nessuno',
@@ -2246,6 +2247,9 @@ const it: Catalog = {
     name: 'Nome dell’ingresso',
     command: 'Comando',
     command_choose: 'Scegli un comando',
+    command_macro: '{name} (sequenza)',
+    macro_hint:
+      'Un ingresso che richiede più comandi (InputTuner, poi InputFM) indica una sequenza del dispositivo: creala con {button}.',
     add: 'Aggiungi ingresso',
     remove: 'Rimuovi l’ingresso {n}',
     too_many: 'Al massimo {max} ingressi.',
@@ -2871,6 +2875,7 @@ const it: Catalog = {
     check: 'Controlla',
     found: 'È disponibile la versione {version}.',
     check_failed: 'L’Hub non è riuscito a cercare aggiornamenti: {error}',
+    source_unread: 'Impossibile leggere la sorgente degli aggiornamenti.',
     auto_check: 'Cerca aggiornamenti ogni giorno',
     auto_check_hint:
       'Una volta al giorno, e qualche minuto dopo l’avvio, l’Hub legge un piccolo file pubblico dalla sua fonte di aggiornamento per sapere se è uscita una nuova versione. Non invia nulla su di sé e non installa nulla da solo.',
@@ -3946,8 +3951,6 @@ const it: Catalog = {
     support: 'Assistenza',
     support_hint: 'Domande e segnalazioni di bug, su GitHub',
     design_credit: 'Design basato su Melodious',
-    legacy_ui: 'Interfaccia web precedente',
-    legacy_ui_hint: 'L’interfaccia precedente dell’Hub, mantenuta finché questa app la sostituisce',
   },
   hold_ui: {
     section_title: 'Comportamento tenendo premuto',

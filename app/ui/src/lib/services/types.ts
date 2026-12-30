@@ -2,9 +2,8 @@
  * Wire types for the Hub REST API and its WebSocket event stream.
  *
  * The shapes come from docs/API.md and docs/openapi.yaml (`x-websocket-messages`). Where those
- * documents abbreviate an object with `"...": "..."`, the fields were checked against the legacy
- * client in android-app/src/api/ (read-only reference) and only the fields a client reads are
- * declared here.
+ * documents abbreviate an object with `"...": "..."`, the fields were checked against the retired
+ * legacy client, and only the fields a client reads are declared here.
  */
 
 import type { HaBridgeStatus } from './ha-bridge';
@@ -548,6 +547,11 @@ export interface DeviceStateEntry {
   available: boolean;
   power: 'on' | 'off' | 'unknown';
   input: string | null;
+  /**
+   * The values are what a plugin last sent and the device never confirmed (docs/API.md 13.4, capability
+   * `plugin_controls`); left out otherwise. `power` is then `unknown` and `input` null.
+   */
+  assumed?: true;
   /** 0 to 1. */
   volume?: number | null;
   muted?: boolean | null;
@@ -836,6 +840,8 @@ export interface RemoteBindingAction {
   activityId?: string;
   targetActivity?: string;
   minutes?: number;
+  /** The app of an `open_app` key (docs/API.md 7.6), by its id. */
+  app?: string;
   layer?: string;
   on?: { deviceId?: string; command?: string; value?: number | string; by?: number };
   off?: { deviceId?: string; command?: string; value?: number | string; by?: number };
@@ -927,13 +933,17 @@ export interface DeviceCommand {
   class?: string;
   /** A Home Assistant command's text for the UIs (docs/API.md 12.2). */
   label?: string;
-  /** A Home Assistant command's control: `button`, `switch`, `slider` or `select` (12.2). */
+  /**
+   * A Home Assistant command's control: `button`, `switch`, `slider` or `select` (12.2). A plugin's
+   * command has it for a `slider` or `select`, with the fields below, from its manifest (3.1).
+   */
   kind?: string;
   /** A `select` command's choices (12.2). */
   options?: string[];
   /**
    * What 0 and 1 of a `slider` stand for (12.2): a thermostat's target, in steps of `step`, or a
-   * light's white in kelvin, without `step` and `unit`.
+   * light's white in kelvin, without `step` and `unit`. A plugin's `slider`: its lowest and highest
+   * value, which is sent as it is.
    */
   range?: number[];
   step?: number;
@@ -1710,6 +1720,8 @@ export interface PluginDefaultCommand {
   transport?: string;
   commandClass?: CommandClass;
   macroSteps?: MacroStep[];
+  /** `slider` or `select`; a plain button has none (docs/PLUGINS.md, Sliders and selects). */
+  kind?: string;
   range?: number[];
   irKeyCode?: string;
   irWhen?: string;

@@ -20,8 +20,8 @@
 #### `GET /health` or `GET /`
 Returns service status. `/health` needs no credentials. `GET /` gives this answer only on a Hub
 without a web UI. The new app (`app/ui`) is served at `/app/` (`/app` is redirected there), and
-`/` is redirected there too (`302`, with `Cache-Control: no-store`) when the Hub has it. The
-legacy web UI is at `/index.html`, and at `/` on a Hub without the new app.
+`/` and `/index.html` (the address of the old web UI) are redirected there too (`302`, with
+`Cache-Control: no-store`) when the Hub has it.
 - **Response `200 OK`**:
   ```json
   {
@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "open_app_key", "plugin_controls"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -163,7 +163,11 @@ use it to decide whether an install or update fits.
     12.2, and the fields `mode`, `fan_mode` and `temperature` on `device_state` entries, 13.4 and 13.5),
     `device_state_audio` (`volumeText`, `soundMode` and `signal` on `device_state` entries, 13.4 and 13.5),
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
-    the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6), `backup_secrets` (exports leave the
+    the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6),
+    `open_app_key` (a key bound to `open_app` opens an app on its remote, 7.6),
+    `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
+    `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
+    `docs/PLUGINS.md`), `backup_secrets` (exports leave the
     passwords and keys out unless `?secrets=1` asks for them, and an import keeps the Hub's, 9.1 and 9.2),
     `fsm` (the steps of a sequence take `complete`, `verify` and `on_fail`, 4.6, and a command `class`, 3.5;
     the device state leaves steps out, 4.6b;
@@ -455,7 +459,7 @@ Returns tail (up to 12KB) of requested daemon or system log.
   ```
 
 **Log levels.** One scale for hub_daemon and hub_rf (`payload/source/hub_log.h`), set with the
-`log_level` action of `POST /system` (1.10), the web app (Settings, System, Log detail) or the legacy UI: `0` errors and warnings, `1` default
+`log_level` action of `POST /system` (1.10), the web app (Settings, System, Log detail): `0` errors and warnings, `1` default
 (start and stop, activity switch steps and who asked for them, links, battery reports, errors; no line per key), `2`
 developer (also a line per key press, MQTT and HBUS details), `3` debug (also the
 radio frames and sync requests of hub_rf, and the debug flag below). hub_btstack only follows the
@@ -1136,8 +1140,7 @@ newer of branch `ota-beta`, the pre-releases and drafts, which are tested less, 
 or a development channel (2.4): `{"channel": "nightly"}`, `{"channel": "pr", "pr": 317}`,
 `{"channel": "branch", "branch": "fix-x"}`, or the value itself, `{"channel": "pr:317"}`.
 A pre-release of another major version on `ota-beta` is never followed (`ota-beta` carries the
-v4 pre-releases; v3 releases, on branch `ota`, have no beta); the legacy web UI shows the
-channel select from v4 on. The channel applies to the
+v4 pre-releases; v3 releases, on branch `ota`, have no beta). The channel applies to the
 default source only: a custom source is followed as it is (not on a development channel: 2.4). A
 change clears the stored latest version, the update flag, `last_check` (2.1) and the last check (`update_state.conf`,
 whose source the remote update and the remote commands read). Answers `{"ok": true, "channel":
@@ -1300,7 +1303,7 @@ system. So programs, root file system and remote image change together, once, by
   a test Hub with 4.4 MB free was refused ("Nothing was changed", nothing left behind) and crossed
   once the archive was removed by hand (`build/deploy_hub.py` puts it back). Its check also keeps no
   reserve for JFFS2, so a crossing it lets through at the margin can still stop when the programs
-  are staged (`failed`, the old programs stay, the update is offered again). Its legacy web UI
+  are staged (`failed`, the old programs stay, the update is offered again). Its old web UI
   sends its own version with Check and reads only the v4 branch, so it never shows the
   crossing, and a Check there clears an `update_available` the Hub found itself; the new web UI
   and Home Assistant show it. On a Hub with 32 MB of RAM the crossing by update can run out of
@@ -1423,7 +1426,7 @@ Returns all registered devices and basic commands from `/data/harmony/config/dev
   `inputs` made from the `options` of its input `select` (12.2), in the same shape, so a client
   reads one format for every device. A device without a list has no `inputs` field.
   Any kind of device has `linkedDevices` when it is linked to others (3.12).
-  Planned (capability `plugin_controls`, #1246): a command of a plugin device whose manifest entry has a
+  Capability `plugin_controls` (#1246): a command of a plugin device whose manifest entry has a
   `kind` (docs/PLUGINS.md, "Sliders and selects") gets its `kind`, `stateField`, `range`, `step`, `unit`
   and `options` from the manifest here and in `GET /api/devices`, those the entry has. They are not stored:
   a save that sends them back leaves them out, and while the plugin is not installed they are missing.
@@ -1432,7 +1435,7 @@ Returns all registered devices and basic commands from `/data/harmony/config/dev
 #### `GET /api/devices`
 Returns `devices.json` as stored (`{"devices": [...]}`), `404` when it cannot be read. The
 credentials of HTTP devices are hidden and the `inputs` of `HomeAssistant` devices added as in
-`GET /api/inventory` (planned: also the fields of a plugin's sliders and selects).
+`GET /api/inventory`, and so are the fields of a plugin's sliders and selects.
 
 ### 3.2 Save Device
 #### `POST /api/device-save` or `POST /ir/device`
@@ -1583,7 +1586,7 @@ it). The command fields are saved with `POST /api/command-save` (3.5) or a `comm
 - `inputs` (every kind of device; design section 5 of `docs/ACTIVITY_FSM_DESIGN.md`): the
   device's inputs in menu order, each a `name` and an optional `command` that selects it directly,
   as `[{"name": "HDMI 2", "command": "InputHdmi2"}, {"name": "TV"}]`, or that
-  list as JSON text (a form post, as the legacy web UI sends it). At most 32 entries. A `name` is 1
+  list as JSON text (a form post, as the old web UI sent it). At most 32 entries. A `name` is 1
   to 63 bytes of UTF-8 text without control characters (U+0000 to U+001F, U+007F to U+009F; `<`
   and `>` are allowed, unlike in device and command names: they are text, and every client that
   shows a name escapes them), does not start or end with a space, and is unique
@@ -2619,7 +2622,7 @@ its activity, or with another activity queued, powers nothing off.
   docs/HARMONY_RF_PROTOCOL.md, `RF_MSG_SLEEP_REQUEST`). With `"minutes": N` it starts the timer
   directly (`0` cancels it), also on remotes without that screen. `minutes` is a whole number
   0..240 or a string holding one; any other value (`null`, `"abc"`, `500`) counts as no
-  `minutes`, so a binding never cancels the timer by mistake. The legacy web UI offers it as
+  `minutes`, so a binding never cancels the timer by mistake. The old web UI offered it as
   "Sleep Timer" in the key editor and as the "Sleep Timer" target of a screen button, and next
   to Power Off in its activity bar: a list of durations while an activity runs, the time left
   while a timer runs.
@@ -3658,7 +3661,7 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   the range the device's command of that name had, `null` or `[]` removes it (a removed range
   stays removed), and a command the device did not have gets the one of the plugin manifest's
   `default_commands` or `optional_commands` entry of the same name.
-  *Planned, capability `plugin_controls`* (docs/PLUGINS.md, "Sliders and selects"; #1246): a plugin
+  *Capability `plugin_controls`* (docs/PLUGINS.md, "Sliders and selects"; #1246): a plugin
   command whose manifest entry has a `kind` takes `"value"` as a Home Assistant one does (12.4), a
   number for a `slider` and one of the `options` as text for a `select`. Two things differ: the number
   is in the slider's own unit (`21.5`, not 0 to 1), and the plugin gets the text of a select as the
@@ -3753,7 +3756,7 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   ```
   - `port`: Port bitmask (`1` = Front Hub blaster, `2` = Jack 1, `4` = Jack 2, `7` = All emitters). Default 7.
   - `repeats`: N of the press (above), 0 to 20 (higher is 20); left out, 3, as for a device
-    without `pressMinRepeats`. The Test buttons of the web UI, the legacy UI and the Android app
+    without `pressMinRepeats`. The Test buttons of the web app
     send the device's `pressMinRepeats`, 0 included, on the device's `controlPort`, so a test
     sends what a tap of the saved command sends. A number or its text; anything else counts as
     left out.
@@ -5083,6 +5086,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
 - **Remote Model Awareness**: Mappings apply to any paired remote in that slot: a Harmony touchscreen remote (Elite, Ultimate), Harmony Companion, or Harmony Smart Control.
 - **Which mapping a key uses**: the running activity's entry under `activities`. A key that activity does not map, or any key while nothing runs, uses the `"-1"` entry, then `"default"`, then the map's only activity when the map has exactly one. With several activities and neither `"-1"` nor `"default"`, the key is not sent. The "only activity" counts the non-empty entries in the map. A `"-1"` or `"default"` entry, or a key binding, that is not an object (`null` in a hand-edited map) binds nothing and ends the search. This also covers `activity_start` bindings: a Companion or Smart Control activity key bound in one activity's entry starts nothing from Off or from the other activities; put keys meant for every activity and for Off under `"-1"`. `PowerOffActivity` (Off) is looked up the same way on the remotes that send it (Companion, Smart Control, Smart Keyboard): see Off below; a touchscreen remote ends the activity itself. A key pressed while the remote browses a device uses that device's entry under `devices`, then the device command with the button's name.
 - **Sleep timer binding**: a key, or an entry of an activity's `screen_buttons` or `favorites`, bound as `{"action": "sleep_timer"}` opens the remote's Sleep Timer screen, where the user picks a duration or Cancel (4.4a); on a remote without that screen the press does nothing. `{"action": "sleep_timer", "minutes": 30}` starts the timer for the running activity directly on the press, `"minutes": 0` cancels it. A screen button or favourite bound this way has a `label` and an `icon` like the others, and no `deviceId` or `command`.
+- **Open an app**: a key, or its `longPress` or `doublePress`, bound as `{"action": "open_app", "app": "weather"}` (capability `open_app_key`) opens that app on the remote whose key it is, as the Apps screen does, with or without an activity running. `app` is the id of an app installed there (docs/REMOTE_PLUGINS.md). Another app that runs on the remote is closed first, unless that app takes the key (`keys` in its manifest, docs/REMOTE_PLUGINS.md): then the press is the app's. The same app comes to the front. A menu, Help, the Sleep Timer screen or the Apps picker open on the remote closes. With two such keys pressed quickly, the last one counts. On a remote without apps, or one the app is not installed on, the press does nothing. For `POST /api/activity-key` such a key is `unbound` (4.12): there is no remote to show the app on. It is an action of keys, not of a screen button or favourite.
 - **Event only**: a key, or its `longPress` or `doublePress`, bound as `{"action": "event_only"}` runs nothing: the Hub only sends the `button` event (10.13). On `longPress` or `doublePress` it makes the Hub tell the presses apart, so the events carry `pressType`. A press alone gives `press` and `release` without a `pressType`, as an unbound key does, but it keeps the key from the fallback entry's binding, and `PowerOffActivity` from ending the activity. For `POST /api/activity-key` such a press is `unbound` (4.12). A screen button or favourite sends no event for it.
 - **Screen remote options of an activity** (sent only to remotes whose software reports them):
   `numpadDisabled` (true: no number pad in this activity), `startPage` (the page the remote opens
@@ -5096,8 +5100,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
   drops them and `startApp`), `startApp` (the id of an app on the remote, `"roon"`: it opens over the activity's page when
   the activity was started on that remote and runs, and on a tap on it in the activity list; it is closed
   when another activity starts or Off. Not for `"-1"`. An app that is not there leaves the page, as does a
-  remote whose software predates it. The web app sets it (**App** under the number pad); the legacy web UI
-  has no field for it and keeps it),
+  remote whose software predates it. The web app sets it (**App** under the number pad)),
   `favoritesEnabled`, `favorites` (an
   array of up to 48 `{label, deviceId, command, icon}` objects, the activity's favourites grid),
   `favoritesIconOnly` (the grid without labels), `numpadDevice` (a device id: the device the
@@ -5265,8 +5268,8 @@ Copies a remote slot's button mappings, its remote settings, or both, to another
   entry has `has_screen` false, a Companion or Smart Control, has none).
 - To a destination without a screen, the mappings lose what only a screen remote uses (each
   activity's `screen_buttons`, `favorites`, `favoritesEnabled`, `favoritesIconOnly`, `navKeys`, `deviceOrder`,
-  the gesture keys `SwipeUp`..`Tap` and `icon`, the `devices` pages and the top-level
-  `deviceOrder`), and no settings are copied.
+  `startApp`, the gesture keys `SwipeUp`..`Tap` and `icon`, every press bound to `open_app`, also in
+  `layers`, the `devices` pages and the top-level `deviceOrder`), and no settings are copied.
 - A source slot without a mapping file is copied as the empty mapping `{"activities":{},"devices":{}}`. The destination slot is marked as waiting for a push (`sync_pending`, 7.1).
 - **Response `413`**: the copy would be 262144 bytes or more. The copy for a destination without a screen is printed again, compact (a number written short in the source, such as `1e9`, can come out longer). Nothing is written.
 - **Response `200 OK`**:
@@ -5554,7 +5557,7 @@ These are aliases of the command channel for existing automations and for the di
 | --- | --- | --- |
 | `<base>/activity/set` | an activity name, an activity id, `PowerOff` or `-1` | `start_activity` / `stop_activity` |
 | `<base>/send_command` | `{"device": "<name>"` or `"deviceId": "<id>", "command": "<cmd>"` or `"commands": [...]`, optional `repeats`, `delay` (s) or `delay_ms`, `hold` (s) or `hold_ms`, `action`}` (no `value`: use `<base>/cmd` with the `send_command` action, 10.3, for a plugin command that takes one) | the commands in order, `repeats` times, `delay` apart (0.25 s default for more than one) |
-| `<base>/command/<device>/<command>` | any | one command to the device (id or name); a payload that is a plain integer is the command's `value` (plugin commands); for a Home Assistant `slider` the payload is its number and for a `select` the option's text (quoted or not, a number-looking option such as `1080` too), checked as in 12.4; any other command takes no value from the payload. Planned (capability `plugin_controls`, #1246): for a `slider` or `select` of a plugin device the payload is the number in the slider's own unit (`21.5`) or the option's text (`Cool`), checked as in 5.1 |
+| `<base>/command/<device>/<command>` | any | one command to the device (id or name); a payload that is a plain integer is the command's `value` (plugin commands); for a Home Assistant `slider` the payload is its number and for a `select` the option's text (quoted or not, a number-looking option such as `1080` too), checked as in 12.4; for a `slider` or `select` of a plugin device (capability `plugin_controls`) it is the number in the slider's own unit (`21.5`) or the option's text (`Cool`), checked as in 5.1; any other command takes no value from the payload |
 | `<base>/sync` | any | republishes every retained topic and the discovery entities |
 | `<base>/remote/<n>/sleep`, `<base>/remote/sleep` (slot 1) | any | `rf_sleep` |
 | `<base>/sleep_timer/set` | minutes, `1`..`240`, or `0` | starts the sleep timer for the running activity (4.4a), `0` cancels it |
@@ -6849,7 +6852,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "open_app_key", "plugin_controls"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},
@@ -6886,8 +6889,7 @@ Harmony Hub supports a multi-tier authentication model:
 create none. Until then every client on the LAN is admin on every route of port 8089, the
 WebSocket included. To turn it on:
 - web app, Settings, Users and access: set up the administrator account, then switch on "Require
-  sign-in" (legacy web UI: System page, "User Accounts & Access Control": enter the admin user name
-  and password, tick "Require authentication" and save);
+  sign-in";
 - or `POST /api/system-action` with
   `{"action": "auth", "authUsername": "admin", "authPassword": "<password>", "authEnabled": true}`
   (refused with `400` while no admin account exists and no password is given).
@@ -6930,8 +6932,7 @@ admin (8.1), and port 8088 (1.12) is never authenticated.
   Both web UIs show the list right after the switch, with Delete per item (`DELETE /api/users`,
   `DELETE /api/auth/tokens`; deleting an account also deletes its tokens; one already gone counts as
   deleted) and Keep all; the account logged in is never offered. The switch ends every session, so
-  the list is kept until an admin is logged in: the legacy UI asks for the login and shows it then,
-  and its Users page can open the last list of the session again.
+  the list is kept until an admin is logged in.
   The new app (`app/ui`) signs in again with the admin password typed with the switch and shows
   the list on Users and access once an admin is signed in, where a banner opens it again while the
   app runs.
@@ -7015,10 +7016,9 @@ curl -X POST -H "Authorization: Bearer hht_018f..." http://192.168.1.1:8089/api/
 ### 11.3 Personal Access Tokens (PAT) for Home Automation
 Designed for Home Assistant, Homebridge, Node-RED, or automation scripts. Never requires sharing or hardcoding admin passwords.
 
-The Android app uses one too: when you log in, it creates a token named
-`Android app (<phone model>, <date>)` for your account and keeps only that token, never the
-password. Logging out (or deleting the Hub profile) deletes the token on the Hub when the Hub can
-be reached.
+The retired Android app used one too: at the login it created a token named
+`Android app (<phone model>, <date>)` for the account and kept only that token, never the
+password. If you no longer use the app, delete that token.
 
 ```bash
 # 1. Generate new Personal Access Token (an operator gets role user, see 11.1)
@@ -7857,8 +7857,7 @@ on the main loop blocks at all:
   while it is off): the field says the press sends nothing until the device offers it again, and its
   "No value" entry clears it. They keep no value when the binding names another command, and save
   the binding without one while the field is empty or holds a value
-  out of range, saying under the field that it sends nothing. The legacy web UI sets none, and
-  keeps a value it reads while the binding names the same command. One saved without a value is
+  out of range, saying under the field that it sends nothing. One saved without a value is
   saved, and at a press it sends nothing and is logged "value required" once; one whose value left
   the `options` in a later catalog sends nothing and is logged, like a command that is not
   exported. A value on a binding to any other command (not a Home Assistant slider or select) is
@@ -7869,7 +7868,7 @@ on the main loop blocks at all:
   input step: the activity engine sends the input command with the activity's chosen option as the
   value. The integration may still export each input as its own `button` with class `input`
   instead.
-  Planned (capability `plugin_controls`, #1246): a `slider` or `select` of a plugin device (5.1) takes a
+  Capability `plugin_controls` (#1246): a `slider` or `select` of a plugin device (5.1) takes a
   fixed `value` in all these places too: for a `slider` the number in its own unit, `{"action":
   "device_cmd", "deviceId": "4", "command": "Temperature", "value": 21.5}`, for a `select` one of its
   `options` as text, `{"action": "device_cmd", "deviceId": "4", "command": "Mode", "value": "Cool"}`.
@@ -8294,7 +8293,7 @@ A reporter sends the state of every device it reports in one object:
 | `color_temp`, `hue` | 0 to 1 each (capability `ha_light_color`), a light's white (0 the warmest, 1 the coldest) and colour (0 to 1 for 0 to 360 degrees); each may be null or left out. A light shows one of them: the reporter fills in the one its `color_mode` names and sends null for the other, since Home Assistant can give an `hs_color` for a light in white too. A light with only colours names no white: there a colour close to a white Home Assistant mixes is sent as that `color_temp`. A colour without saturation has no `hue`: null |
 | `mode`, `fan_mode` | string of 1 to 31 bytes each (capability `ha_climate`), a thermostat's mode and fan speed: one of the `options` of its `select` with that `stateField` (12.2); each may be null or left out. A thermostat whose mode is off reports `power` `off`; one with any other mode reports `on` |
 | `temperature` | a number from -999 to 9999 (capability `ha_climate`), the temperature a thermostat measures, in the `unit` of its target; may be null or left out |
-| `assumed` | bool, optional, `false` when left out. **Planned** (capability `plugin_controls`, #1246), for a plugin reporter only: `true` says that the values of this entry are what the reporter last sent and that the device never confirmed them (rule 2) |
+| `assumed` | bool, optional, `false` when left out (capability `plugin_controls`), for a plugin reporter only, ignored from `ha`: `true` says that the values of this entry are what the reporter last sent and that the device never confirmed them (rule 2) |
 | `commands` | object or null, optional: the state of single commands of the device, by command name, for a device that is a group of things switched one command each (the lights of a room behind one MQTT device, for example). Each value is `"on"`, `"off"`, `"unknown"`, or `{"power": ..., "level": 0 to 1 or null}`. A level is kept in whole percent (0.455 is given out as 0.46). Names are 1 to 63 bytes of UTF-8 text without control characters, each once per device (without case for ASCII letters), at most 24 per device; a name the device does not have is kept and shown nowhere. `commands` never rejects the entry: what cannot be kept is left out and listed in `commands_dropped` (below). The name is that of the command on the Hub: after a command is renamed there, the reporter must send the new name. A device whose `available` is false has every command `unknown`; a device left out of a report, or whose reporter went silent for 90 s, loses its command states. A plugin reporter may send them too. `GET /api/device-state` and the `device_state` event list them under `commands` (power and level), only for a device that has some. The remotes that report `RF_CAP_UI_STATE` draw them on the on-screen buttons, favourites and device page rows that send that command, compared without case for ASCII letters, at most 256 per remote, the buttons first (`docs/HARMONY_RF_PROTOCOL.md`, `RF_MSG_UI_STATE`) |
 
 `input`, `app`, `title`, `artist`, `album`, `mode` and `fan_mode` are UTF-8 text without control characters (U+0000 to U+001F, U+007F to
@@ -8401,12 +8400,13 @@ Rules (design section 5.2):
 2. **Never invent state.** A field the reporter cannot read is `unknown` or null, never `off`. An
    entry with `available` false has `power` `unknown`; the Hub stores it that way whatever the
    entry says.
-   Planned (capability `plugin_controls`, #1246): a plugin whose device cannot confirm anything, such as an
+   Capability `plugin_controls` (#1246): a plugin whose device cannot confirm anything, such as an
    infrared one, may report the values it last sent in an entry with `"assumed": true`. The Hub stores such
    an entry with `power` `unknown` and `input` null whatever the entry says, since the activity engine uses
    them (rule 8). `available` then means that the plugin can send. `GET /api/device-state`, the
    `device_state` event and the MQTT list (13.5) give `"assumed": true` for it and leave the field out
-   otherwise, and the interfaces mark the values as assumed. Rule 3 holds for it like for any other entry.
+   otherwise. An interface that shows such values marks them as assumed; one that cannot, such as the
+   remotes today, shows none. Rule 3 holds for it like for any other entry.
 3. **Freshness on the Hub's clock.** A reporter sends a report at least every 30 s even when
    nothing changed. When the Hub has accepted nothing from a reporter for 90 s (measured on its
    own monotonic clock), every device of that reporter goes to `unknown`. The reporter's own

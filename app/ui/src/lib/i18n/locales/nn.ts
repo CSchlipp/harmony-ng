@@ -518,7 +518,7 @@ const nn: Catalog = {
     sso_label: 'Knappetekst',
     sso_role_claim: 'Rolle-claim',
     sso_admin_values: 'Verdiar for admin (kommaseparert)',
-    sso_user_values: 'Verdiar for operatør (kommaseparert)',
+    sso_user_values: 'Verdiar for brukar (kommaseparert)',
     sso_username_claim: 'Brukarnamn-claim',
     sso_scopes: 'Ekstra scopes',
     sso_saved: 'Innstillingar for enkel pålogging lagra',
@@ -1131,6 +1131,7 @@ const nn: Catalog = {
       'Opnast over den sida når aktiviteten blir starta på denne fjernkontrollen, og blir lukka saman med aktiviteten.',
     start_app_none: 'Ingen',
     start_app_missing: '{app} (ikkje på denne fjernkontrollen)',
+    action_open_app: 'Opne ein app',
     numpad_device: 'Taltastane går til',
     numpad_device_hint:
       'Ein tast som er tilordna her, vinn; dei andre sender kommandoen til eininga med same namn.',
@@ -1719,7 +1720,7 @@ const nn: Catalog = {
     pairing_open: 'Open i 30 sekund',
     pairing_open_slot: 'Open i 30 sekund: neste fjernkontroll kjem på plass {slot}',
     pairing_help:
-      'På ein fjernkontroll med berøringsskjerm opnar du Innstillingar og deretter Par fjernkontroll. På ein Companion held du inne paringsknappane.',
+      'På ein fjernkontroll med berøringsskjerm trykkjer du på «Pair with Hub», eller opnar Settings, System, Hub pairing og trykkjer på «Start pairing». På ein Companion held du inne paringsknappane.',
     cancel_pairing: 'Avbryt paring',
     unknown: 'Ukjend',
     none: 'Ingen',
@@ -2243,6 +2244,9 @@ const nn: Catalog = {
     name: 'Namn på inngang',
     command: 'Kommando',
     command_choose: 'Vel ein kommando',
+    command_macro: '{name} (sekvens)',
+    macro_hint:
+      'Ein inngang som treng fleire kommandoar (InputTuner, så InputFM) peikar på ein sekvens for eininga: lag han med {button}.',
     add: 'Legg til inngang',
     remove: 'Fjern inngang {n}',
     too_many: 'Høgst {max} inngangar.',
@@ -2858,6 +2862,7 @@ const nn: Catalog = {
     check: 'Sjå etter',
     found: 'Versjon {version} er tilgjengeleg.',
     check_failed: 'Huben kunne ikkje sjå etter oppdateringar: {error}',
+    source_unread: 'Kunne ikkje lese oppdateringskjelda.',
     auto_check: 'Sjå etter oppdateringar kvar dag',
     auto_check_hint:
       'Éin gong om dagen, og nokre minutt etter oppstart, les huben éi lita offentleg fil frå oppdateringskjelda si for å sjå om ein ny versjon er ute. Han sender ingenting om seg sjølv og installerer ingenting på eiga hand.',
@@ -3926,9 +3931,6 @@ const nn: Catalog = {
     support: 'Støtte',
     support_hint: 'Spørsmål og feilrapportar, på GitHub',
     design_credit: 'Design basert på Melodious',
-    legacy_ui: 'Gammalt nettgrensesnitt',
-    legacy_ui_hint:
-      'Det tidlegare grensesnittet til huben, halde på medan denne appen erstattar det',
   },
   hold_ui: {
     section_title: 'Haldeåtferd',
