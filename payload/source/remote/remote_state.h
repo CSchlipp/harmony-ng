@@ -602,6 +602,7 @@ int get_active_dev_cmd_item(int filtered_idx, char *out_label, size_t label_len,
 #define TOUCH_KEY_DEFAULT_DOUBLE_MS 280
 #define TOUCH_KEY_LONG_MS 500
 #define TOUCH_KEY_HUB_TIMEOUT_MS 350
+#define TOUCH_KEY_FETCH_MS 25 /* in that wait: a frame that fetches the ACK (RF_MSG_FETCH) this often */
 
 typedef struct {
     uint8_t action;                       /* RF_TK_* */

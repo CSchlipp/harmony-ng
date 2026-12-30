@@ -502,6 +502,7 @@ void remote_request_open_page(uint8_t page);
 void remote_process_pending_open_page(void);
 /* Touch-key (Star / Home) runtime timers & Guard 6 ACK tracking. */
 void remote_touch_keys_tick(uint64_t now_ms);
+int remote_touch_keys_wait_ms(uint64_t now_ms); /* until the tick has something to do, -1: nothing */
 void remote_touch_key_note_ack(uint8_t seq);
 bool remote_touch_key_consume_late_reply(void);
 bool ui_key_hint_dismiss(void);

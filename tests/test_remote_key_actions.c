@@ -7,6 +7,8 @@
  *   - Guard 2: holding Star opens menu and runs no Hub action.
  *   - Guard 6: Hub unreachable runs default immediately; missing ACK times out once and
  *     drops a late Hub reply; ACK in time cancels fallback.
+ *   - A Home key the Hub handles goes down and up with the finger, so the Hub times its long press.
+ *   - RF_MSG_FETCH: while the ACK is missing, once after it, and after a key's release.
  *   - Guard 7: unpaired Star/Home open VIEW_NOT_PAIRED; holding Star still opens menu.
  *   - Guard 8: missing/disabled/unknown page or removed app falls back (never silent).
  *   - Guard 9: incomplete push keeps prior bindings; damaged file dropped as a whole.
@@ -52,6 +54,21 @@ static int count_button_frames(int fd, uint16_t want_code, int want_state) {
         if ((want_code == 0 || code == want_code) && (want_state < 0 || st == want_state)) n++;
     }
     return n;
+}
+
+/* The frames sent since the last look: RF_MSG_FETCH, and presses and releases of key code */
+typedef struct { int fetches, presses, releases; } sent_t;
+static sent_t sent_frames(int fd, uint16_t code) {
+    uint8_t buf[32];
+    sent_t s = { 0, 0, 0 };
+    while (read(fd, buf, sizeof(buf)) == 32) {
+        if (buf[0] != 0x20) continue;
+        if (buf[5] == RF_MSG_FETCH) s.fetches++;
+        if (buf[5] != RF_MSG_BUTTON_PRESS || (((uint16_t)buf[7] << 8) | buf[8]) != code) continue;
+        if (buf[9] == 1) s.presses++;
+        if (buf[9] == 0) s.releases++;
+    }
+    return s;
 }
 
 /* The radio thread of a fast Hub: acknowledges the press as soon as it is out, with the 4 bits of
@@ -341,6 +358,51 @@ int main(void) {
     remote_request_open_page(RF_PAGE_STAR_DEFAULT);
     remote_process_pending_open_page();
     check(g_current_view == VIEW_ACTIVITIES, "the Hub's answer 'nothing bound' runs the Star default");
+
+    /* A Home key the Hub handles: the press goes out when the finger goes down and the release when
+     * it goes up, so the Hub can time a long press. Fetches bring the ACK, and one more what follows. */
+    push_touch_begin();
+    push_touch_entry(0, RF_TOUCH_KEY_HOME, RF_TOUCH_STAGE_LONG, true, RF_TK_HUB, 0, 0, NULL);
+    push_touch_commit();
+    remote_touch_keys_tick(get_monotonic_ms() + 1000); /* the fetches of the keys before */
+    drain_fd(p[0]);
+    g_current_view = VIEW_DEVICE_BROWSER;
+    g_tx_seq = 0x2A;
+    handle_navigation_key(102, 1);
+    sent_t sf = sent_frames(p[0], RF_KEY_HOME);
+    check(sf.presses == 1 && sf.releases == 0, "held Home: the press alone goes out");
+    uint64_t t0 = get_monotonic_ms();
+    int wait_ms = remote_touch_keys_wait_ms(t0);
+    check(wait_ms >= 0 && wait_ms <= TOUCH_KEY_FETCH_MS, "held Home: the main loop wakes for the fetch");
+    remote_touch_keys_tick(t0 + 30);
+    remote_touch_keys_tick(t0 + 60);
+    check(sent_frames(p[0], RF_KEY_HOME).fetches == 2, "a missing ACK is fetched");
+    remote_touch_key_note_ack(0x0B);
+    remote_touch_keys_tick(t0 + 90);
+    remote_touch_keys_tick(t0 + 120);
+    sf = sent_frames(p[0], RF_KEY_HOME);
+    check(sf.fetches == 1 && sf.releases == 0, "one more fetch after the ACK, and Home is still down");
+    handle_navigation_key(102, 0);
+    sf = sent_frames(p[0], RF_KEY_HOME);
+    check(sf.presses == 0 && sf.releases == 1, "held Home: the release goes out with the finger");
+    remote_touch_keys_tick(get_monotonic_ms() + 1000);
+    check(sent_frames(p[0], RF_KEY_HOME).fetches == 2, "two fetches after the release");
+    check(remote_touch_keys_wait_ms(get_monotonic_ms()) == -1, "and nothing is left to do");
+    /* No ACK: the default runs and the Hub is told that the key is up, once */
+    handle_navigation_key(102, 1);
+    remote_touch_keys_tick(get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS + 50);
+    handle_navigation_key(102, 0);
+    sf = sent_frames(p[0], RF_KEY_HOME);
+    check(sf.presses == 1 && sf.releases == 1, "Home without an ACK is released once");
+    remote_touch_key_consume_late_reply();
+    /* A hard key: the page of its short press can come after the release */
+    remote_touch_keys_tick(get_monotonic_ms() + 1000);
+    drain_fd(p[0]);
+    rf_send_button_event(0x00E9, 1);
+    rf_send_button_event(0x00E9, 0);
+    remote_touch_keys_tick(get_monotonic_ms() + 1000);
+    sf = sent_frames(p[0], 0x00E9);
+    check(sf.releases == 1 && sf.fetches == 2, "a hard key's release is followed by two fetches");
 
     /* 6. Guard 7: unpaired Star/Home open VIEW_NOT_PAIRED. */
     set_paired(2);

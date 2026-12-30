@@ -803,6 +803,12 @@ int main(int argc, char **argv) {
             tv.tv_sec = (!is_docked && in_deep) ? 30 : 2;
             tv.tv_usec = 0;
         }
+        /* wake for a fetch of the Hub's answer to a key, and for the timers of the touch keys */
+        int tk_ms = remote_touch_keys_wait_ms(get_monotonic_ms());
+        if (tk_ms >= 0 && tk_ms < tv.tv_sec * 1000 + tv.tv_usec / 1000) {
+            tv.tv_sec = tk_ms / 1000;
+            tv.tv_usec = (suseconds_t)(tk_ms % 1000) * 1000;
+        }
         int sel = select(max_fd + 1, &rfds, NULL, NULL, &tv);
         if (sel < 0) {
             if (errno == EINTR) continue;

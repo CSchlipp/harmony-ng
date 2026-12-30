@@ -527,10 +527,33 @@ void remote_rf_note_key_ack(uint8_t seq) {
 }
 
 /* An empty frame the Hub does not answer: it fetches one frame the Hub has queued (RF_MSG_FETCH) */
-static void rf_send_fetch(void) {
+void rf_send_fetch(void) {
     rf_frame_t f;
     rf_build_frame(&f, g_remote_slot, RF_MSG_FETCH, 0, 0, NULL, 0);
     rf_send_frame(&f);
+}
+
+/* A key with a long or double press runs its short press at the release or when the time for a second
+ * press is over, and no later frame of the key brings what the Hub sends then (RF_MSG_OPEN_PAGE).
+ * One fetch for each; with a longer double press set, the next sync query brings it. Main loop only. */
+static uint64_t s_key_fetch_ms[2];
+
+static void key_fetch_after_release(void) {
+    uint64_t now = get_monotonic_ms();
+    s_key_fetch_ms[0] = now + KEY_FETCH_MARGIN_MS;
+    s_key_fetch_ms[1] = now + TOUCH_KEY_DEFAULT_DOUBLE_MS + KEY_FETCH_MARGIN_MS;
+}
+
+void remote_rf_fetch_tick(uint64_t now_ms) {
+    for (int i = 0; i < 2; i++) {
+        if (!s_key_fetch_ms[i] || now_ms < s_key_fetch_ms[i]) continue;
+        s_key_fetch_ms[i] = 0;
+        if (g_rf_link_connected && !g_is_ota_updating && !g_is_syncing_config) rf_send_fetch();
+    }
+}
+
+uint64_t remote_rf_fetch_next_ms(void) {
+    return s_key_fetch_ms[0] ? s_key_fetch_ms[0] : s_key_fetch_ms[1];
 }
 
 void rf_send_button_event(uint16_t key_code, int value) {
@@ -585,6 +608,7 @@ void rf_send_button_event(uint16_t key_code, int value) {
     /* The bars light now; the UI loop draws them, the frame doesn't wait for that */
     link_tx_sent(value, want_ack, get_monotonic_ms());
     rf_send_frame(&f);
+    if (value == 0) key_fetch_after_release();
     if (want_ack) {
         /* The radio hands over the ACK only with the next frame the remote sends (RF_PM_ACTIVE,
            docs/HARMONY_RF_PROTOCOL.md 4.2): without the fetches this wait ran out on nearly every
@@ -627,25 +651,20 @@ void rf_send_button_event(uint16_t key_code, int value) {
            counter);
 }
 
-bool rf_send_touch_key_tap(uint16_t key_code, uint8_t *seq_out) {
+bool rf_send_touch_key(uint16_t key_code, uint8_t state, uint8_t *seq_out) {
     if (key_code == 0 || g_rf_fd < 0 || !g_rf_link_connected) return false;
-    const char *short_name = rf_short_button_name(key_code);
     uint8_t payload[25] = {0};
     payload[0] = (uint8_t)(key_code >> 8);
     payload[1] = (uint8_t)(key_code & 0xFF);
-    strncpy((char *)&payload[3], short_name, 16);
+    payload[2] = state;
+    strncpy((char *)&payload[3], rf_short_button_name(key_code), 16);
 
-    rf_frame_t fp, fr;
-    payload[2] = 0x01; /* press */
-    uint8_t pseq = ++g_tx_seq;
-    rf_build_frame(&fp, g_remote_slot, RF_MSG_BUTTON_PRESS, pseq, RF_FLAG_ACK_REQ, payload, sizeof(payload));
-    payload[2] = 0x00; /* release */
-    uint8_t rseq = ++g_tx_seq;
-    rf_build_frame(&fr, g_remote_slot, RF_MSG_BUTTON_PRESS, rseq, 0, payload, sizeof(payload));
-    if (seq_out) *seq_out = pseq;
-    if (rf_send_frame(&fp) != 32) return false;
-    rf_send_frame(&fr);
-    return true;
+    rf_frame_t f;
+    uint8_t seq = ++g_tx_seq;
+    rf_build_frame(&f, g_remote_slot, RF_MSG_BUTTON_PRESS, seq, state == 0x01 ? RF_FLAG_ACK_REQ : 0, payload, sizeof(payload));
+    if (seq_out) *seq_out = seq;
+    if (state == 0x00) key_fetch_after_release();
+    return rf_send_frame(&f) == 32;
 }
 
 void rf_send_activity_request(const char *act_id, uint8_t flags) {

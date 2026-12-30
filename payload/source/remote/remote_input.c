@@ -703,7 +703,12 @@ void handle_screen_touch_tap(int x, int y) {
 
 static void nav_step(int code);
 static void touch_key_default(uint8_t key_idx);
+static void home_hub_release(void);
 static uint64_t s_home_down_ms = 0;
+/* Home is down and the Hub handles it: the Hub gets its holds and its release, and times the press */
+static uint64_t s_home_hub_down_ms = 0;
+static uint64_t s_home_hub_hold_ms = 0; /* the next hold frame */
+static uint64_t s_tk_fetch_ms = 0;      /* the next RF_MSG_FETCH for the answer to a touch key */
 static bool s_home_long_fired = false;
 static uint64_t s_tk_dbl_deadline_ms[RF_TOUCH_KEY_COUNT] = { 0, 0 };
 static bool s_tk_dbl_pending[RF_TOUCH_KEY_COUNT] = { false, false };
@@ -754,6 +759,7 @@ void handle_navigation_key(int code, int value) {
         return;
     }
     if (code == 102 && value == 0) {
+        home_hub_release();
         if (s_home_down_ms == 0) return;
         bool short_press = !s_home_long_fired;
         s_home_down_ms = 0;
@@ -823,9 +829,12 @@ void handle_navigation_key(int code, int value) {
             return;
         }
         touch_key_entry_t e;
-        if (remote_touch_keys_lookup(RF_TOUCH_KEY_HOME, g_active_activity_id, &e) && !e.hub_handled &&
-            (e.stages[RF_TOUCH_STAGE_LONG].action != RF_TK_NONE ||
-             e.stages[RF_TOUCH_STAGE_DOUBLE].action != RF_TK_NONE)) {
+        bool bound = remote_touch_keys_lookup(RF_TOUCH_KEY_HOME, g_active_activity_id, &e);
+        if (bound && e.hub_handled) {
+            s_home_hub_down_ms = get_monotonic_ms();
+            s_home_hub_hold_ms = s_home_hub_down_ms + KEY_HOLD_FIRST_MS;
+        } else if (bound && (e.stages[RF_TOUCH_STAGE_LONG].action != RF_TK_NONE ||
+                             e.stages[RF_TOUCH_STAGE_DOUBLE].action != RF_TK_NONE)) {
             s_home_down_ms = get_monotonic_ms();
             s_home_long_fired = false;
             return;
@@ -1400,6 +1409,13 @@ static void touch_key_run_local(uint8_t key_idx, const touch_key_stage_t *st) {
     touch_key_default(key_idx);
 }
 
+/* Ends the press of a Home key the Hub handles; does nothing when none is down */
+static void home_hub_release(void) {
+    if (!s_home_hub_down_ms) return;
+    s_home_hub_down_ms = 0;
+    rf_send_touch_key(RF_KEY_HOME, 0, NULL);
+}
+
 static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
     if (!is_remote_paired()) {
         ui_menu_close();
@@ -1417,17 +1433,24 @@ static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
         /* Guard 6: link known lost -> default immediately; else wait up to TOUCH_KEY_HUB_TIMEOUT_MS. */
         uint16_t code = (key_idx == RF_TOUCH_KEY_STAR) ? RF_KEY_STAR : RF_KEY_HOME;
         uint8_t seq = 0;
-        /* The lock is held while the frames go out: the ACK can arrive on the radio thread before
-         * the release is sent, and remote_touch_key_note_ack() then waits for the number. */
+        /* The lock is held while the press goes out: the ACK can arrive on the radio thread at
+         * once, and remote_touch_key_note_ack() then waits for the number. */
         pthread_mutex_lock(&s_tk_wait_lock);
         s_tk_late_drop_until_ms = 0;
-        s_tk_hub_waiting = g_rf_link_connected && rf_send_touch_key_tap(code, &seq);
+        s_tk_hub_waiting = rf_send_touch_key(code, 1, &seq);
         s_tk_hub_seq = seq;
         s_tk_hub_key = key_idx;
         s_tk_hub_deadline_ms = get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS;
         bool sent = s_tk_hub_waiting;
         pthread_mutex_unlock(&s_tk_wait_lock);
-        if (!sent) touch_key_default(key_idx);
+        bool held = key_idx == RF_TOUCH_KEY_HOME && s_home_hub_down_ms;
+        if (!sent) {
+            if (held) s_home_hub_down_ms = 0;
+            touch_key_default(key_idx);
+            return;
+        }
+        s_tk_fetch_ms = get_monotonic_ms() + TOUCH_KEY_FETCH_MS;
+        if (!held) rf_send_touch_key(code, 0, NULL); /* Star's hold is the menu, a tap has no hold */
         return;
     }
     if (stage >= RF_TOUCH_STAGE_COUNT) stage = RF_TOUCH_STAGE_SHORT;
@@ -1464,6 +1487,17 @@ void remote_touch_keys_tick(uint64_t now_ms) {
             touch_key_fire((uint8_t)k, RF_TOUCH_STAGE_SHORT);
         }
     }
+    remote_rf_fetch_tick(now_ms);
+    if (s_home_hub_down_ms && now_ms >= s_home_hub_hold_ms) {
+        /* the kernel's key state ends it too: a release that was never read would hold the key */
+        if ((!fd_keys_down(g_touch_fd, 102, 102) && !remote_hard_key_down(102)) ||
+            now_ms - s_home_hub_down_ms > KEY_REPEAT_MAX_MS) {
+            home_hub_release();
+        } else {
+            rf_send_touch_key(RF_KEY_HOME, 2, NULL);
+            s_home_hub_hold_ms = now_ms + KEY_HOLD_REPEAT_MS;
+        }
+    }
     bool timed_out = false;
     uint8_t key_idx = 0;
     pthread_mutex_lock(&s_tk_wait_lock);
@@ -1473,6 +1507,28 @@ void remote_touch_keys_tick(uint64_t now_ms) {
         s_tk_late_drop_until_ms = now_ms + 2000;
         timed_out = true;
     }
+    bool waiting = s_tk_hub_waiting;
     pthread_mutex_unlock(&s_tk_wait_lock);
-    if (timed_out) touch_key_default(key_idx);
+    if (timed_out) {
+        s_tk_fetch_ms = 0;
+        /* the default ran for this press: a hold would make the Hub run the key as well */
+        if (key_idx == RF_TOUCH_KEY_HOME) home_hub_release();
+        touch_key_default(key_idx);
+    } else if (s_tk_fetch_ms && now_ms >= s_tk_fetch_ms) {
+        /* The radio hands over the Hub's ACK only with a frame the remote sends (RF_PM_ACTIVE,
+         * docs/HARMONY_RF_PROTOCOL.md 4.2). One more after the ACK: a page can follow it. */
+        s_tk_fetch_ms = waiting ? now_ms + TOUCH_KEY_FETCH_MS : 0;
+        rf_send_fetch();
+    }
+}
+
+int remote_touch_keys_wait_ms(uint64_t now_ms) {
+    uint64_t due[] = { remote_rf_fetch_next_ms(), s_tk_fetch_ms, s_home_hub_down_ms ? s_home_hub_hold_ms : 0 };
+    int wait = -1;
+    for (size_t i = 0; i < sizeof(due) / sizeof(due[0]); i++) {
+        if (!due[i]) continue;
+        int ms = due[i] > now_ms ? (int)(due[i] - now_ms) : 0;
+        if (wait < 0 || ms < wait) wait = ms;
+    }
+    return wait;
 }
