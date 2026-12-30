@@ -1648,6 +1648,7 @@ const it: Catalog = {
     users: 'Utenti',
     hub_id: 'ID dell’Hub',
     bt_host_profiles: 'Profili host Bluetooth',
+    bt_settings: 'Opzioni Bluetooth',
     ha_icons: 'Icone di Home Assistant',
     btstack_keys: 'Chiavi di collegamento Bluetooth',
   },
@@ -3602,6 +3603,13 @@ const it: Catalog = {
     log_pin_refused: '{name} ha rifiutato il codice 0000',
     log_remote_connected: 'Telecomando Bluetooth connesso',
     log_remote_disconnected: 'Telecomando Bluetooth disconnesso',
+    options: 'Opzioni',
+    disable_sniff: 'Disattiva modalità Sniff Bluetooth classico',
+    disable_sniff_hint:
+      'Riduce il ritardo di attivazione del primo tasto su host come NVIDIA SHIELD; può aumentare leggermente il consumo a riposo nei dispositivi a batteria.',
+    disable_sniff_saved: 'Impostazione modalità Sniff Bluetooth salvata.',
+    disable_sniff_pending:
+      'Salvato, ma il Bluetooth non ha risposto: l’impostazione vale dal riavvio del Bluetooth.',
   },
   b25: {
     typing: 'Destinazione della tastiera BLE',

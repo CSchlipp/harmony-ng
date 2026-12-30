@@ -214,6 +214,14 @@ export interface BtStatusEvent extends BtStatus, HubEventEnvelope {
   type: 'bt_status';
 }
 
+/** Hub-wide Classic Bluetooth settings (`GET` / `POST /api/bt/settings`, docs/API.md 6.11). */
+export interface BtSettings {
+  ok?: boolean;
+  disable_sniff: boolean;
+  /** The answer of a save: false when a running adapter did not take it, until it restarts. */
+  applied?: boolean;
+}
+
 /** The jobs of the Bluetooth adapters (docs/API.md 6.10), in the Hub's order. */
 export const BT_ROLES = ['ble_remote', 'hid_host', 'page', 'adv'] as const;
 

@@ -3942,6 +3942,61 @@ paths:
         '400':
           description: target is not a Bluetooth address (XX:XX:XX:XX:XX:XX)
 
+  /api/bt/settings:
+    get:
+      tags:
+        - Bluetooth HID
+      summary: Hub-wide Classic Bluetooth settings (admin)
+      responses:
+        "200":
+          description: The settings (docs/API.md 6.11); defaults when none were saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  disable_sniff:
+                    type: boolean
+                    description: Classic Bluetooth hosts may not use Sniff mode
+              example:
+                ok: true
+                disable_sniff: false
+        "403":
+          description: A user account
+    post:
+      tags:
+        - Bluetooth HID
+      summary: Save the Hub-wide Classic Bluetooth settings (admin)
+      description: Running adapters apply them at once, to connected hosts too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - disable_sniff
+              properties:
+                disable_sniff:
+                  type: boolean
+      responses:
+        "200":
+          description: Saved. applied is false when a running adapter did not take the change; it applies when that adapter restarts.
+          content:
+            application/json:
+              example:
+                ok: true
+                disable_sniff: true
+                applied: true
+        "400":
+          description: The body is not a JSON object, or disable_sniff is not a boolean
+        "403":
+          description: A user account
+        "500":
+          description: bt_settings.json could not be saved
+
   /api/bt-status:
     get:
       tags:
@@ -6485,7 +6540,7 @@ paths:
         rf_slot_map, which are text/plain. bundle returns one JSON object with version, timestamp and a
         section per stored file: devices, activities, settings, mqtt, network, wifi, bluetooth,
         bt_remote_map, remote_slot1_map to remote_slot6_map, rf_slot_map, ui_remote_layout, auth, users, hub_id,
-        bt_host_profiles, ha_icons, plus btstack_keys (the Bluetooth key store, base64). Its reply carries the
+        bt_host_profiles, bt_settings, ha_icons, plus btstack_keys (the Bluetooth key store, base64). Its reply carries the
         header X-Checksum-CRC32.
 
         bundle, devices and mqtt leave the passwords and keys out unless secrets=1 asks for them:

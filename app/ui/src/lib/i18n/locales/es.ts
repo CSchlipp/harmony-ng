@@ -1651,6 +1651,7 @@ const es: Catalog = {
     users: 'Usuarios',
     hub_id: 'ID del Hub',
     bt_host_profiles: 'Perfiles de host Bluetooth',
+    bt_settings: 'Opciones de Bluetooth',
     ha_icons: 'Iconos de Home Assistant',
     btstack_keys: 'Claves de enlace Bluetooth',
   },
@@ -3601,6 +3602,13 @@ const es: Catalog = {
     log_pin_refused: '{name} rechazó el código 0000',
     log_remote_connected: 'Mando Bluetooth conectado',
     log_remote_disconnected: 'Mando Bluetooth desconectado',
+    options: 'Opciones',
+    disable_sniff: 'Desactivar el modo Sniff de Bluetooth clásico',
+    disable_sniff_hint:
+      'Reduce el retraso de activación de la primera tecla en equipos como NVIDIA SHIELD; puede aumentar ligeramente el consumo en reposo en dispositivos con batería.',
+    disable_sniff_saved: 'Ajuste del modo Sniff de Bluetooth guardado.',
+    disable_sniff_pending:
+      'Guardado, pero Bluetooth no respondió: el ajuste se aplica cuando Bluetooth se reinicie.',
   },
   b25: {
     typing: 'Destino del teclado BLE',
