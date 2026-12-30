@@ -16,11 +16,12 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "harmony_limits.h"
 #define FLAG_FILE "/data/harmony/rf_sync_pending.flag"
 #define DETAILS_FILE "/data/harmony/rf_sync_pending_details.json"
 #define PUSHED_FILE "/data/harmony/rf_pushed.json"
 #define PUSHED_FORMAT 1 /* raise it when a hash is made another way: the old file is then not used */
-#define CONFIG_MAX_BYTES 1000000 /* as config_push_once() */
+#define CONFIG_MAX_BYTES ((long)harmony_effective_config_max()) /* as config_push_once() */
 #define NAME_MAX_BYTES 64
 
 /* A snapshot, also the format of PUSHED_FILE:

@@ -166,7 +166,8 @@ int hw_ir_code_encodes(const char *code);
  */
 #define HW_HOLD_BEAT_MS 300
 /* hub_btstack releases a held key by itself after HOST_KEY_HOLD_MAX_MS (bt_hid.c): keep the two equal */
-#define HW_HOLD_MAX_MS 10000
+#include "harmony_limits.h"
+/* HW_HOLD_MAX_MS lives in harmony_limits.h. */
 
 typedef struct {
     int active;

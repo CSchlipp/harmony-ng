@@ -1619,6 +1619,7 @@ const it: Catalog = {
     refused: 'L’Hub ha rifiutato il ripristino: non è stato modificato nulla.',
     failed:
       'Il ripristino non è riuscito e potrebbe aver modificato parte della configurazione. Qui sotto trovi cosa contiene ora l’Hub.',
+    restored_over_limits: 'È stato ripristinato tutto. È più di quanto usa questo Hub:',
     restored_checked: 'Ripristinato: l’Hub salva ciò che contiene il file.',
     restored_differs: 'Ripristinato, ma l’Hub salva alcune parti in modo diverso dal file.',
     restored_unchecked:
@@ -1631,10 +1632,42 @@ const it: Catalog = {
     check_again: 'Ricontrolla',
     details: 'Dettagli',
   },
+  stock_import: {
+    title: 'Importa backup originale Logitech',
+    hint: 'Carica DeviceList.json insieme a ActivityList.json, MapList.json e Context.json facoltativi. L’Hub li converte sul dispositivo.',
+    mode_label: 'Modalità di importazione',
+    mode_replace: 'Sostituisci',
+    mode_merge: 'Unisci',
+    mode_replace_hint:
+      'Sostituisce i dispositivi, le attività e le mappe dei telecomandi dell’Hub con il backup originale. I dispositivi di Home Assistant restano.',
+    mode_merge_hint:
+      'Mantiene dispositivi e attività esistenti e aggiunge solo quelli nuovi dal backup originale.',
+    choose_files: 'Scegli file JSON originali',
+    selected_files: 'File JSON originali selezionati',
+    duplicate_files: 'Viene usato un solo file per tipo. Non usati: {files}',
+    ignored_files: 'File non riconosciuti ignorati: {files}',
+    need_devices: 'DeviceList.json è obbligatorio per l’importazione.',
+    kind_devices: 'Dispositivi',
+    kind_activities: 'Attività',
+    kind_maps: 'Mappe telecomando',
+    kind_context: 'Contesto',
+    no_timezone: 'Nessun fuso orario',
+    import_button: 'Importa backup originale',
+    confirm_title: 'Importare il backup originale?',
+    confirm_replace:
+      'Questo sostituisce i dispositivi, le attività e le mappe dei telecomandi dell’Hub, anche quelle dei telecomandi Bluetooth e del telecomando web, ed elimina le sue sequenze globali. I dispositivi di Home Assistant restano. Non si può annullare: scarica prima un backup dell’Hub.',
+    confirm_merge:
+      'Questo mantiene gli elementi esistenti e aggiunge nuovi dispositivi e attività dai file originali.',
+    done: 'Importati {added_devices} dispositivi, {added_activities} attività e {remote_maps} mappa/e telecomando.',
+    skipped: 'Elementi esistenti mantenuti: {devices} dispositivi, {activities} attività.',
+    timezone_applied: 'Fuso orario impostato su {timezone}.',
+    warnings_title: '{count} avviso/i',
+  },
   backup_part: {
     bundle: 'Backup completo',
     devices: 'Dispositivi',
     activities: 'Attività',
+    sequences: 'Sequenze globali',
     settings: 'Impostazioni dell’Hub',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2483,6 +2516,7 @@ const it: Catalog = {
     field_power: 'passi di alimentazione',
     bt_trigger: 'Riconnessione Bluetooth di {name}',
     ha_commands: 'Comandi Home Assistant di {name}',
+    sequence: 'Sequenza globale {name}',
     slot: 'Telecomando nello slot {slot}: {keys}',
     bt_remote: 'Telecomando Bluetooth: {keys}',
     keys: {
@@ -2982,6 +3016,7 @@ const it: Catalog = {
     remote_stopped: 'Il trasferimento si è interrotto prima della fine. Riprova per riprenderlo.',
     remote_lost: 'Il telecomando non è tornato con la nuova versione: controllalo e riprova.',
     part_hub: 'l’Hub',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} telecomando',
       other: '{count} telecomandi',
@@ -2989,6 +3024,10 @@ const it: Catalog = {
     part_plugins: {
       one: '{count} plugin',
       other: '{count} plugin',
+    },
+    found_summary: {
+      one: 'Aggiornamento disponibile: {list}.',
+      other: 'Aggiornamenti disponibili: {list}.',
     },
     summary: 'Da installare: {list}, in quest’ordine.',
     running: 'Aggiornamento in ordine',
@@ -3928,6 +3967,7 @@ const it: Catalog = {
     new_device: '{commands} comandi · {transports}',
     moves:
       'Attività: {activities} · Altri dispositivi: {devices} · Mappe del telecomando e layout: {maps}',
+    sequences: 'Sequenze globali: {count}',
     renamed: '«{from}» diventa «{to}»',
     confirm_title: {
       one: 'Combinare {count} dispositivo?',
@@ -4163,6 +4203,36 @@ const it: Catalog = {
     generic: 'Qualcosa è andato storto: {error}',
     hub_unreachable: 'Hub irraggiungibile',
     hub_sign_in: 'Accesso richiesto su questo Hub',
+  },
+  sequences: {
+    title: 'Sequenze globali',
+    link_subtitle: 'Catene di comandi multi-dispositivo riutilizzabili per i tasti',
+    intro: 'Crea sequenze riutilizzabili che inviano comandi a qualsiasi dispositivo con pause.',
+    empty: 'Nessuna sequenza globale al momento.',
+    new_title: 'Nuova sequenza globale',
+    edit_title: 'Modifica sequenza globale',
+    name_label: 'Nome della sequenza',
+    name_placeholder: 'Luci serata cinema',
+    steps_hint:
+      'Fino a 32 comandi o pause (0 a 60000 ms). La sequenza propria di un dispositivo non può essere un passaggio.',
+    step_device_label: 'Dispositivo',
+    stop_on_error: 'Ferma se questo passaggio fallisce',
+    no_commands: 'Nessun dispositivo ha un comando da inviare.',
+    need_name_and_step: 'Inserisci un nome e aggiungi almeno un passaggio.',
+    saved: 'Sequenza salvata.',
+    deleted: 'Sequenza eliminata.',
+    delete_title: 'Eliminare {name}?',
+    delete_message: 'I tasti e i pulsanti dei telecomandi che la eseguono la perdono subito.',
+    discard_message: 'Le modifiche a questa sequenza non sono ancora salvate.',
+    run: 'Esegui',
+    run_started: 'Sequenza avviata.',
+    action_label: 'Sequenza globale',
+    pick_label: 'Sequenza',
+    pick_one: 'Scegli una sequenza.',
+    step_count: {
+      one: '{count} passaggio',
+      other: '{count} passaggi',
+    },
   },
 };
 

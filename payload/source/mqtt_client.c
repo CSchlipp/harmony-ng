@@ -1,3 +1,4 @@
+#include "harmony_limits.h"
 #include "mqtt_client.h"
 
 #include <arpa/inet.h>
@@ -18,11 +19,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MQTT_BUF_SIZE 4096
-/* Larger packets (an inventory index of a big setup) are built in a heap buffer */
-#define MQTT_MAX_PACKET (64 * 1024)
+/* Larger packets (an inventory index of a big setup) are built in a heap buffer (MQTT_MAX_PACKET, harmony_limits.h) */
 #define MQTT_KEEPALIVE_SEC 30
-#define MQTT_MAX_SUBS 32
 
 typedef struct {
     char topic[128];

@@ -106,6 +106,7 @@ export interface ActivityProgressEvent extends HubEventEnvelope {
 export const CONFIG_FILE_NAMES = [
   'devices',
   'activities',
+  'sequences',
   'settings',
   'remote_map',
   'remote_layouts',
@@ -338,6 +339,8 @@ export interface BtKeyBinding {
   by?: number;
   /** The layer a `layer_toggle` turns over; none for the activity's own. */
   layer?: string;
+  /** The global sequence a `sequence` key runs (docs/API.md 5.6). */
+  sequenceId?: string;
   /** The command a `layer_toggle` sends when its layer comes on, and when it goes off. */
   on?: BtKeyBinding;
   off?: BtKeyBinding;
@@ -841,6 +844,30 @@ export interface MacroStep {
   stopOnError?: boolean;
 }
 
+export interface GlobalSequenceStep {
+  type?: 'command' | 'delay';
+  deviceId?: string;
+  command?: string;
+  commandId?: string;
+  transport?: string;
+  plugin?: string;
+  delay?: number;
+  holdMs?: number;
+  stopOnError?: boolean;
+}
+
+export interface GlobalSequence {
+  id: string;
+  name: string;
+  steps: GlobalSequenceStep[];
+}
+
+export interface SequencesResponse {
+  ok?: boolean;
+  version?: number;
+  sequences?: GlobalSequence[];
+}
+
 export interface RemoteBindingAction {
   type?: string;
   action?: string;
@@ -850,6 +877,7 @@ export interface RemoteBindingAction {
   commandId?: string;
   transport?: string;
   plugin?: string;
+  sequenceId?: string;
   activityId?: string;
   targetActivity?: string;
   minutes?: number;
@@ -1071,6 +1099,7 @@ export type StateProbe = { host: string; port: number } | { url: string };
 export type DeviceUser =
   | { type: 'activity'; id: string; name?: string; fields?: string[] }
   | { type: 'device'; id: string; name?: string; field?: string }
+  | { type: 'sequence'; id: string; name?: string }
   | {
       type: 'remote_map' | 'bt_remote_map';
       slot?: number;
@@ -1864,6 +1893,8 @@ export interface ImportResponse {
   ok: boolean;
   message?: string;
   warning?: string;
+  /** What the Hub does not use of the restored files: more than its limits (docs/API.md 9.2). */
+  warnings?: string[];
   /** What the import did with the passwords and keys (docs/API.md 9.2), when it had any to settle. */
   secrets?: RestoredSecrets;
   /** The import turned sign-in on: the accounts and tokens to check (docs/API.md 11.1). */

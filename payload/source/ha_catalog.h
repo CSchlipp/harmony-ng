@@ -19,6 +19,7 @@
  */
 
 #include "cJSON.h"
+#include "harmony_limits.h"
 #include "media_control.h"
 #include <stddef.h>
 
@@ -27,9 +28,7 @@ extern "C" {
 #endif
 
 #define HA_DEVICE_TYPE "HomeAssistant"
-#define HA_MAX_DEVICES 64        /* HomeAssistant devices the Hub keeps, exported or not */
-#define HA_MAX_COMMANDS 24       /* commands of one catalog entry */
-#define HA_MAX_OPTIONS 16
+/* HA_MAX_DEVICES, HA_MAX_COMMANDS, HA_MAX_OPTIONS, HA_RETIRED_MAX live in harmony_limits.h. */
 #define HA_KEY_MAX 64            /* entry and command keys */
 #define HA_GROUP_MAX 32
 #define HA_TEXT_MAX 63           /* names, labels, area, the instance name (bytes) */
@@ -37,7 +36,6 @@ extern "C" {
 #define HA_UNIT_MAX 15           /* the unit of a level's range (bytes) */
 #define HA_RANGE_MIN (-999)      /* and its ends */
 #define HA_RANGE_MAX 9999
-#define HA_RETIRED_MAX 256       /* haRetiredIds keeps the last 256 */
 #define HA_ERR_MAX 256
 #define HA_ID_MAX 2000000000L    /* higher device ids are not counted: max + 1 stays in a 32-bit long */
 

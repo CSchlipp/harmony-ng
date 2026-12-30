@@ -60,8 +60,9 @@ static void publish_ha_bridge_state(void);
 #include <pthread.h>
 #include <sys/stat.h>
 
+#include "harmony_limits.h"
 #define MQTT_V2_MARKER "/data/harmony/mqtt_v2_migrated"
-#define MAX_INVENTORY_DEVICES 64
+#define MAX_INVENTORY_DEVICES MAX_IR_DEVICES
 /* A device's topic without its "inputs" is kept under this (split by command names), so it fits
  * the client's 4 KB packet buffer with the topic and headers. "inputs" goes on top, whole, in the
  * device's topic or its part 1: at most 32 entries of a 63-byte name and a 127-byte command name,
@@ -212,7 +213,7 @@ static char *read_text(const char *path, size_t *len_out) {
     fseek(f, 0, SEEK_END);
     long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (sz < 0 || sz > 1024 * 1024) {
+    if (sz < 0 || (size_t)sz > harmony_effective_config_max()) {
         fclose(f);
         return NULL;
     }

@@ -1620,6 +1620,7 @@ const nn: Catalog = {
     refused: 'Huben avviste gjenopprettinga: ingenting vart endra.',
     failed:
       'Gjenopprettinga mislukkast og kan ha endra delar av konfigurasjonen. Nedanfor ser du kva huben har no.',
+    restored_over_limits: 'Alt vart gjenoppretta. Det er meir enn denne huben brukar:',
     restored_checked: 'Gjenoppretta: huben lagrar det fila inneheld.',
     restored_differs: 'Gjenoppretta, men huben lagrar nokre delar annleis enn fila.',
     restored_unchecked:
@@ -1632,10 +1633,42 @@ const nn: Catalog = {
     check_again: 'Sjekk igjen',
     details: 'Detaljar',
   },
+  stock_import: {
+    title: 'Importer original Logitech-tryggleikskopi',
+    hint: 'Last opp DeviceList.json saman med valfrie ActivityList.json, MapList.json og Context.json. Huben konverterer dei på eininga.',
+    mode_label: 'Importmodus',
+    mode_replace: 'Erstatt',
+    mode_merge: 'Slå saman',
+    mode_replace_hint:
+      'Erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben med den originale tryggleikskopien. Home Assistant-einingar blir verande.',
+    mode_merge_hint:
+      'Behald eksisterande einingar og aktivitetar og legg berre til nye frå den originale tryggleikskopien.',
+    choose_files: 'Vel originale JSON-filer',
+    selected_files: 'Valde originale JSON-filer',
+    duplicate_files: 'Berre éi fil av kvar type blir brukt. Ikkje brukt: {files}',
+    ignored_files: 'Ukjende filer hoppa over: {files}',
+    need_devices: 'DeviceList.json er påkravd for import.',
+    kind_devices: 'Einingar',
+    kind_activities: 'Aktivitetar',
+    kind_maps: 'Fjernkontrolloppsett',
+    kind_context: 'Kontekst',
+    no_timezone: 'Inga tidssone',
+    import_button: 'Importer original tryggleikskopi',
+    confirm_title: 'Importere original tryggleikskopi?',
+    confirm_replace:
+      'Dette erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben, også for Bluetooth-fjernkontrollar og nettfjernkontrollen, og slettar dei globale sekvensane. Home Assistant-einingar blir verande. Det kan ikkje angrast: last ned ein tryggleikskopi av huben først.',
+    confirm_merge:
+      'Dette held fram med eksisterande oppføringar og legg til nye einingar og aktivitetar frå dei originale filene.',
+    done: 'Importerte {added_devices} einingar, {added_activities} aktivitetar og {remote_maps} fjernkontrolloppsett.',
+    skipped: 'Behaldt eksisterande oppføringar: {devices} einingar, {activities} aktivitetar.',
+    timezone_applied: 'Tidssone sett til {timezone}.',
+    warnings_title: '{count} åtvaring(ar)',
+  },
   backup_part: {
     bundle: 'Full tryggingskopi',
     devices: 'Einingar',
     activities: 'Aktivitetar',
+    sequences: 'Globale sekvensar',
     settings: 'Hub-innstillingar',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2477,6 +2510,7 @@ const nn: Catalog = {
     field_power: 'straumsteg',
     bt_trigger: 'Ny Bluetooth-tilkopling for {name}',
     ha_commands: 'Home Assistant-kommandoar for {name}',
+    sequence: 'Global sekvens {name}',
     slot: 'Fjernkontroll på plass {slot}: {keys}',
     bt_remote: 'Bluetooth-fjernkontroll: {keys}',
     keys: {
@@ -2972,6 +3006,7 @@ const nn: Catalog = {
     remote_lost:
       'Fjernkontrollen har ikkje kome tilbake med den nye versjonen: sjekk han og prøv igjen.',
     part_hub: 'huben',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} fjernkontroll',
       other: '{count} fjernkontrollar',
@@ -2979,6 +3014,10 @@ const nn: Catalog = {
     part_plugins: {
       one: '{count} programtillegg',
       other: '{count} programtillegg',
+    },
+    found_summary: {
+      one: 'Oppdatering tilgjengeleg: {list}.',
+      other: 'Oppdateringar tilgjengelege: {list}.',
     },
     summary: 'Skal installerast: {list}, i denne rekkjefølgja.',
     running: 'Oppdaterer i rekkjefølgje',
@@ -3911,6 +3950,7 @@ const nn: Catalog = {
     preview_title: 'Dette vert endra',
     new_device: '{commands} kommandoar · {transports}',
     moves: 'Aktivitetar: {activities} · Andre einingar: {devices} · Tastoppsett og oppsett: {maps}',
+    sequences: 'Globale sekvensar: {count}',
     renamed: '«{from}» vert «{to}»',
     confirm_title: { one: 'Kombinere {count} eining?', other: 'Kombinere {count} einingar?' },
     confirm_message:
@@ -4140,6 +4180,37 @@ const nn: Catalog = {
     generic: 'Noko gjekk gale: {error}',
     hub_unreachable: 'Huben kan ikkje nåast',
     hub_sign_in: 'Innlogging krevst på denne huben',
+  },
+  sequences: {
+    title: 'Globale sekvensar',
+    link_subtitle: 'Gjenbrukbare kommandokjeder på tvers av einingar',
+    intro: 'Lag gjenbrukbare sekvensar som sender kommandoar til valfri eining med pausar.',
+    empty: 'Ingen globale sekvensar enno.',
+    new_title: 'Ny global sekvens',
+    edit_title: 'Rediger global sekvens',
+    name_label: 'Namn på sekvensen',
+    name_placeholder: 'Filmkveld lys',
+    steps_hint:
+      'Opptil 32 kommandoar eller pausar (0 til 60000 ms). Den eigne sekvensen til ei eining kan ikkje vere eit steg.',
+    step_device_label: 'Eining',
+    stop_on_error: 'Stopp dersom dette steget feilar',
+    no_commands: 'Inga eining har ein kommando å sende.',
+    need_name_and_step: 'Skriv inn eit namn og legg til minst eitt steg.',
+    saved: 'Sekvens lagra.',
+    deleted: 'Sekvens sletta.',
+    delete_title: 'Slette {name}?',
+    delete_message:
+      'Tastar og knappar på fjernkontrollane som køyrer han, mistar han med ein gong.',
+    discard_message: 'Endringane i denne sekvensen er ikkje lagra enno.',
+    run: 'Køyr',
+    run_started: 'Sekvens starta.',
+    action_label: 'Global sekvens',
+    pick_label: 'Sekvens',
+    pick_one: 'Vel ein sekvens.',
+    step_count: {
+      one: '{count} steg',
+      other: '{count} steg',
+    },
   },
 };
 

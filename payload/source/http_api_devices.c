@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "http_api_devices.h"
 #include <errno.h>
 #include "hub_cmd.h"
@@ -9,6 +10,7 @@
 #include "resource_cache.h"
 #include "hw_action.h"
 #include "hw_macro.h"
+#include "sequence_store.h"
 #include "bt_script.h"
 #include "ha_command.h"
 #include "ir_i2s.h"
@@ -496,8 +498,7 @@ static int device_delay_fields_in_range(const cJSON *p) {
 }
 
 /* Device references: what still uses a device, so that a delete can be refused (a deleted device
- * left its steps, key bindings and trigger behind, and they were skipped in silence). */
-#define DEVICE_USER_KEYS_MAX 32
+ * left its steps, key bindings and trigger behind, and they were skipped in silence). (DEVICE_USER_KEYS_MAX, harmony_limits.h) */
 
 /* j (string or number) names the device id */
 static int names_device(const cJSON *j, const char *dev_id) {
@@ -828,6 +829,7 @@ static int device_config_users(const char *dev_id, cJSON *users) {
         cJSON_AddItemToArray(users, u);
     }
     cJSON_Delete(acts_root);
+    sequence_store_device_users(dev_id, users);
     return 1;
 }
 
@@ -3137,7 +3139,7 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                     config_store_unlock();
                     cJSON *err = cJSON_CreateObject();
                     cJSON_AddBoolToObject(err, "ok", 0);
-                    cJSON_AddStringToObject(err, "error", "Device is in use: remove it from these activities, devices and remote keys first");
+                    cJSON_AddStringToObject(err, "error", "Device is in use: remove it from these activities, sequences, devices and remote keys first");
                     cJSON_AddStringToObject(err, "deviceId", dev_id);
                     cJSON_AddItemToObject(err, "users", users);
                     cJSON_Delete(p);

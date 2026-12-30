@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "harmony_limits.h"
 #include "config_store.h"
 #include "platform.h"
 #include "orchestrator.h"
@@ -7,6 +8,7 @@
 #include "ir_i2s.h"
 #include "hw_action.h"
 #include "hw_macro.h"
+#include "sequence_store.h"
 #include "bt_script.h"
 #include "http_server.h"
 #include "plugin_events.h"
@@ -83,7 +85,6 @@ static void write_pid(void) {
     }
 }
 
-#define MAX_HTTP_CLIENT_THREADS 8
 static int g_active_http_threads = 0;
 static pthread_mutex_t g_http_thread_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -245,6 +246,10 @@ static void client_work_cancelled(int switches) {
     hub_mqtt_queue_clear();
 }
 
+static void on_sequences_changed(void) {
+    state_watch_notify_config_changed("sequences");
+}
+
 int main(int argc, char **argv) {
     /* hub_fetch (run for every TLS download and HTTPS device command) and the plugins load
      * libbearssl.so.0 from here: the stock ld-uClibc ignores rpath. Set before any thread. */
@@ -364,6 +369,7 @@ int main(int argc, char **argv) {
     hw_set_bt_script_handler(bt_script_start_to);
     hw_set_remote_ir_handler(hub_cmd_remote_ir_send); /* "RF remote" commands (IR_PORT_REMOTE) */
     hw_macro_set_mqtt_login(hub_mqtt_broker_has_login);
+    sequence_store_set_change_listener(on_sequences_changed);
     orch_set_mqtt_login(hub_mqtt_broker_has_login);
     ir_i2s_init();
     ir_i2s_set_capture_state_listener(hub_cmd_ir_capture_state_changed, NULL);

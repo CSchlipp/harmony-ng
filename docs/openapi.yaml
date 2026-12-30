@@ -253,7 +253,7 @@ paths:
             description: First frame after the upgrade and the reply to get_snapshot
             example:
               type: snapshot
-              hub: {hub_id: "20140101120000-000001", hub_name: Living Room Hub, version: 2.2.0, api_version: 2, capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, open_app_key, plugin_controls], ir_outputs: 3, auth_enabled: false, uptime_sec: 34821, boot_time: 1762352379, legacy_enabled: false, mdns_enabled: false, ir_capture: false, updating: false, update_state: idle, update_available: false, remote_version: v2.2.0, last_check: 1762380000}
+              hub: {hub_id: "20140101120000-000001", hub_name: Living Room Hub, version: 2.2.0, api_version: 2, capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls], ir_outputs: 3, auth_enabled: false, uptime_sec: 34821, boot_time: 1762352379, legacy_enabled: false, mdns_enabled: false, ir_capture: false, updating: false, update_state: idle, update_available: false, remote_version: v2.2.0, last_check: 1762380000}
               activity_state: {type: activity_state, activity: "-1", state: 0, stateName: idle, busy: false, sending: false, queued: null, seq: 3, ts: 1762387100}
               bt_status: null
               rf_status: null
@@ -294,7 +294,7 @@ paths:
                 version: 2.2.0
                 commit: abc1234
                 api_version: 2
-                capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, open_app_key, plugin_controls]
+                capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls]
                 legacy_enabled: false
                 mdns_enabled: true
                 ir_capture: false
@@ -360,6 +360,53 @@ paths:
                 log_level_name: default
                 debug_logging: false
                 network_details: "=== Network Interfaces (/proc/net/dev) ===\n..."
+
+  /api/limits:
+    get:
+      tags:
+        - System & Status
+      summary: Active platform limits and hard ceilings
+      description: >-
+        Returns the Hub's active limits (from harmony_limits.h, gated on total /data capacity > 1 GiB
+        and Hub RAM class), hard wire/structural ceilings, user-configured custom icon values, and any
+        clamping warnings.
+      responses:
+        '200':
+          description: Active platform limits
+          content:
+            application/json:
+              example:
+                ok: true
+                platform: hub
+                storage_large: false
+                storage_total_bytes: 10485760
+                storage_threshold_bytes: 1073741824
+                ram_mb: 32
+                effective:
+                  config_file_max_bytes: 1000000
+                  remote_map_file_max: 262144
+                  custom_icon_max_bytes: 16384
+                  custom_icon_max_count: 128
+                  custom_icon_max_total_bytes: 524288
+                  max_ir_devices: 96
+                  max_activities: 32
+                  rf_max_activities: 32
+                  rf_max_devices: 32
+                  rf_cmd_max: 255
+                  max_activity_steps: 64
+                  max_http_users: 16
+                hard_ceilings:
+                  rf_max_activities: 32
+                  rf_button_list_max: 255
+                  rf_cmd_max: 255
+                  rf_icon_max_bytes: 16384
+                  max_activity_steps: 255
+                  remote_slot_max: 6
+                configured:
+                  custom_icon_max_bytes: 0
+                  custom_icon_max_count: 0
+                  custom_icon_max_total_bytes: 0
+                warnings: []
 
   /api/disk-space:
     get:
@@ -1510,9 +1557,9 @@ paths:
                 legacy_enabled: {type: boolean, default: false, description: "Logitech protocol shim on port 8088 (never authenticated) and its SSDP responder; takes effect at once, off closes every 8088 client"}
                 auto_update_check: {type: boolean, default: true, description: "The Hub checks by itself for a new release, once a day at a time of its own and a few minutes after it starts (docs/API.md 2.2). It reads one small public file from the update source and sends nothing about the Hub; it never installs anything. Off: the Hub checks only when a client asks."}
                 update_repo: {type: string, default: "", description: "Update source for update-check, update-apply, the remote OTA and Ethernet driver downloads: an http(s):// URL with only letters, digits and - _ . / : @ ~. Empty means the official source (update_repo_default in the reply). A request's own repo parameter still wins."}
-                custom_icon_max_bytes: {type: integer, default: 16384, minimum: 4096, maximum: 262144, description: "Max bytes per uploaded custom icon (0 resets to 16384). Values above 16384 require active USB storage; RF remotes only accept icons up to 16384 bytes."}
-                custom_icon_max_count: {type: integer, default: 128, minimum: 16, maximum: 2048, description: "Max number of uploaded custom icons (0 resets to 128). Values above 128 require active USB storage."}
-                custom_icon_max_total_bytes: {type: integer, default: 524288, minimum: 131072, maximum: 67108864, description: "Max total bytes for uploaded custom icons (0 resets to 524288). Values above 524288 require active USB storage."}
+                custom_icon_max_bytes: {type: integer, default: 16384, minimum: 4096, maximum: 16384, description: "Max bytes per uploaded custom icon (0 resets to 16384). Hard-capped at 16384 bytes everywhere because larger icons cannot be displayed on remote screens."}
+                custom_icon_max_count: {type: integer, default: 128, minimum: 16, maximum: 2048, description: "Max number of uploaded custom icons (0 resets to 128). Values above 128 need the data on a USB stick or more than 1 GiB of storage (Linux)."}
+                custom_icon_max_total_bytes: {type: integer, default: 524288, minimum: 131072, maximum: 67108864, description: "Max total bytes for uploaded custom icons (0 resets to 524288). Values above 524288 need the data on a USB stick or more than 1 GiB of storage (Linux)."}
                 icon_archive_keep: {type: boolean, default: false, description: "Keep the Logitech icon archive (writes /data/harmony/icons_keep). false removes the mark and starts the trim at once: the stock icons in use are kept as files in /data/harmony/stock_icons and the archive is removed (docs/API.md 1.8). The replies also report icon_archive_installed and icon_archive_bytes, which a save ignores."}
             example:
               hub_name: Living Room Hub
@@ -1898,6 +1945,7 @@ paths:
                 powerSteps: 1
                 activities: 2
                 devices: 1
+                sequences: 1
                 maps: [{file: remote_slot1_map.json, changes: 4}]
         '400': {description: Devices that cannot be combined; nothing changed}
         '409': {description: An activity runs, a catalog is applied, or a remote map could not be written; nothing changed}
@@ -3826,6 +3874,7 @@ paths:
                 device: {type: string, description: "Ignored"}
                 button: {type: string, description: "Physical key name (hub_rf). When present, command is the device command the key was mapped to."}
                 command: {type: string}
+                sequenceId: {type: string, description: "Optional global sequence id to run on press, tap, or omitted action"}
                 source: {type: string, description: "Copied into the event; api when left out"}
                 action: {type: string, enum: [press, hold, release], description: "press and release give a button event on the WebSocket; hold repeats do not"}
                 topic: {type: string, description: "Ignored (kept for old clients)"}
@@ -3843,7 +3892,96 @@ paths:
                 ok: true
                 button: VolumeUp
         '400':
-          description: Neither button nor command given (Missing command parameter)
+          description: Neither button nor command given (Missing command parameter), or invalid sequence
+        '404':
+          description: sequenceId not found
+
+  /api/sequences:
+    get:
+      tags:
+        - Hardware & IR
+      summary: List global multi-device sequences or fetch one by id
+      parameters:
+        - name: id
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200':
+          description: Sequence list or single sequence
+        '404':
+          description: Sequence not found
+        '500':
+          description: sequences.json could not be read
+    post:
+      tags:
+        - Hardware & IR
+      summary: Create or update a global multi-device sequence (admin only)
+      responses:
+        '200':
+          description: Sequence saved
+        '400':
+          description: Validation error (missing device/command, nested macro, >32 steps, bad delay/hold)
+        '409':
+          description: Maximum of 64 sequences or 256 KB reached, or the remote maps are being changed
+    delete:
+      tags:
+        - Hardware & IR
+      summary: Delete a global sequence and clean dangling remote map bindings (admin only)
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Sequence deleted
+        '404':
+          description: Sequence not found
+        '409':
+          description: The remote maps are being changed or a Home Assistant catalog is being applied (try again)
+
+  /api/sequences/delete:
+    post:
+      tags:
+        - Hardware & IR
+      summary: Delete a global sequence by JSON body id (admin only)
+      responses:
+        '200':
+          description: Sequence deleted
+        '404':
+          description: Sequence not found
+        '409':
+          description: The remote maps are being changed or a Home Assistant catalog is being applied (try again)
+
+  /api/sequences/run:
+    post:
+      tags:
+        - Hardware & IR
+      summary: Run a global multi-device sequence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: string, description: Id of the sequence}
+                origin: {type: string, enum: [remote, bt_remote], description: "Who asks, for the Home Assistant steps (docs/API.md 12.4); only taken from a Hub process on loopback"}
+                slot: {type: integer, minimum: 1, maximum: 6, description: "Slot of the remote, with origin remote"}
+                button: {type: string, description: "Name of the pressed key or button, with an origin"}
+      responses:
+        '200':
+          description: Sequence started
+        '400':
+          description: Missing id or unrunnable sequence
+        '404':
+          description: Sequence not found
+        '409':
+          description: Runner queue full
+        '500':
+          description: sequences.json could not be read
 
   /api/bt-mouse:
     post:
@@ -6734,11 +6872,66 @@ paths:
         '200': {description: "{ok: true, bundle: {...}}"}
         '400': {description: Not an encrypted Harmony-NG backup}
         '422': {description: Wrong passphrase, or the file was changed}
+  /api/backup/import-stock:
+    post:
+      tags:
+        - Backup & Restore
+      summary: Import the JSON files of a stock Logitech Hub
+      description: |
+        Converts the stock files into devices, activities, remote maps and the time zone, which run at
+        once (docs/API.md 9.4). Admin role only; body up to 2 MB. replace removes the Hub's own
+        activities, devices, remote maps and global sequences, but keeps the Home Assistant devices; merge keeps
+        everything and adds what is new, by name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: {type: string, enum: [replace, merge], default: replace}
+                device_list: {type: object, description: DeviceList.json}
+                activity_list: {type: object, description: "ActivityList.json; without it no activities and no remote maps"}
+                map_list: {type: object, description: MapList.json}
+                context: {type: object, description: "Context.json, for the time zone"}
+              required: [device_list]
+      responses:
+        '200':
+          description: Imported. warnings names what was left out or changed.
+          content:
+            application/json:
+              example:
+                ok: true
+                mode: merge
+                devices: 5
+                activities: 3
+                added_devices: 2
+                added_activities: 1
+                skipped_devices: 3
+                skipped_activities: 2
+                remote_maps: 2
+                timezone: Europe/Rome
+                dropped_commands: 1
+                warnings: []
+        '400':
+          description: A file is missing or not valid, or has no devices; nothing was changed
+        '409':
+          description: 'Another import or export is still running, or "catalog being applied" (docs/API.md 12.1)'
+        '413':
+          description: Body over 2 MB, devices or activities of 1 MB or more, or a remote map of 256 KB or more; nothing was changed
+        '500':
+          description: Out of memory, or a file could not be written
+
   /import:
     post:
       tags:
         - Backup & Restore
       summary: Import configuration bundle or section
+      parameters:
+        - name: dry_run
+          in: query
+          schema: {type: string, enum: ['1', 'true']}
+          description: Run every check of the import and write nothing. The answer has fit, and warnings or the error the import would answer.
       description: |
         target is required (there is no default): bundle, or one of devices, activities,
         settings, mqtt, network (ethernet), wifi, bluetooth, bt_remote_map (remote-mapping),
@@ -6747,7 +6940,9 @@ paths:
         an import that changes it. For bundle the payload may be the bundle object, the bundle as a JSON string, or left
         out: the body itself is then taken as the bundle. A users section that turns authentication on
         needs an admin account that can sign in. Every section is checked first; when
-        one is not valid nothing is changed. The body may be up to 2 MB. A file with
+        one is not valid nothing is changed. The body limit follows GET /api/limits (2 MB on flash,
+        up to 4 MB on > 1 GiB storage / >= 64 MB RAM). More activities, devices or steps than the Hub
+        uses are restored in full, and named in warnings. A file with
         secrets_left_out keeps the Hub's own passwords and keys, except those of a device or broker
         whose address changed (docs/API.md 9.2). Restored settings and mqtt sections apply at once,
         without a restart.
@@ -6771,10 +6966,12 @@ paths:
       responses:
         '200':
           description: >-
-            Configuration imported and applied. When an import of the accounts turns authentication
-            on, the reply also carries auth_enabled and "to_check" (every account and access token,
-            as POST /api/users). secrets, when there is anything to say, lists the passwords and
-            keys the Hub kept, those to be entered again (missing) and those that went away (removed).
+            Configuration imported and applied (or the result of the checks with dry_run=1).
+            warnings, when present, says what the Hub does not use of the file (docs/API.md 9.2). When
+            an import of the accounts turns authentication on, the reply also carries auth_enabled
+            and "to_check" (every account and access token, as POST /api/users). secrets, when there
+            is anything to say, lists the passwords and keys the Hub kept, those to be entered
+            again (missing) and those that went away (removed).
           content:
             application/json:
               example:

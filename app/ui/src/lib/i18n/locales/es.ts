@@ -1622,6 +1622,7 @@ const es: Catalog = {
     refused: 'El Hub ha rechazado la restauración: no se ha cambiado nada.',
     failed:
       'La restauración ha fallado y puede haber cambiado parte de la configuración. Abajo está lo que tiene ahora el Hub.',
+    restored_over_limits: 'Se ha restaurado todo. Es más de lo que usa este Hub:',
     restored_checked: 'Restaurado: el Hub guarda lo que contiene el archivo.',
     restored_differs: 'Restaurado, pero el Hub guarda algunas partes de forma distinta al archivo.',
     restored_unchecked:
@@ -1634,10 +1635,42 @@ const es: Catalog = {
     check_again: 'Volver a comprobar',
     details: 'Detalles',
   },
+  stock_import: {
+    title: 'Importar copia de seguridad original de Logitech',
+    hint: 'Sube DeviceList.json junto con ActivityList.json, MapList.json y Context.json opcionales. El Hub los convierte en el propio dispositivo.',
+    mode_label: 'Modo de importación',
+    mode_replace: 'Reemplazar',
+    mode_merge: 'Combinar',
+    mode_replace_hint:
+      'Reemplaza los dispositivos, las actividades y los mapas de mando del Hub con la copia original. Los dispositivos de Home Assistant se conservan.',
+    mode_merge_hint:
+      'Conserva los dispositivos y actividades existentes y añade solo los nuevos de la copia original.',
+    choose_files: 'Elegir archivos JSON originales',
+    selected_files: 'Archivos JSON originales seleccionados',
+    duplicate_files: 'Solo se usa un archivo de cada tipo. No usados: {files}',
+    ignored_files: 'Archivos no reconocidos omitidos: {files}',
+    need_devices: 'DeviceList.json es obligatorio para importar.',
+    kind_devices: 'Dispositivos',
+    kind_activities: 'Actividades',
+    kind_maps: 'Mapas de mando',
+    kind_context: 'Contexto',
+    no_timezone: 'Sin zona horaria',
+    import_button: 'Importar copia original',
+    confirm_title: '¿Importar copia de seguridad original?',
+    confirm_replace:
+      'Esto reemplaza los dispositivos, las actividades y los mapas de mando del Hub, también los de mandos Bluetooth y del mando web, y elimina sus secuencias globales. Los dispositivos de Home Assistant se conservan. No se puede deshacer: descarga antes una copia del Hub.',
+    confirm_merge:
+      'Esto conserva los elementos existentes y añade nuevos dispositivos y actividades desde los archivos originales.',
+    done: 'Se importaron {added_devices} dispositivos, {added_activities} actividades y {remote_maps} mapa(s) de mando.',
+    skipped: 'Entradas existentes conservadas: {devices} dispositivos, {activities} actividades.',
+    timezone_applied: 'Zona horaria establecida en {timezone}.',
+    warnings_title: '{count} aviso(s)',
+  },
   backup_part: {
     bundle: 'Copia de seguridad completa',
     devices: 'Dispositivos',
     activities: 'Actividades',
+    sequences: 'Secuencias globales',
     settings: 'Ajustes del Hub',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2480,6 +2513,7 @@ const es: Catalog = {
     field_power: 'pasos de alimentación',
     bt_trigger: 'Reconexión Bluetooth de {name}',
     ha_commands: 'Comandos de Home Assistant de {name}',
+    sequence: 'Secuencia global {name}',
     slot: 'Mando de la ranura {slot}: {keys}',
     bt_remote: 'Mando Bluetooth: {keys}',
     keys: {
@@ -2979,6 +3013,7 @@ const es: Catalog = {
       'La transferencia se detuvo antes del final. Vuelve a intentarlo para reanudarla.',
     remote_lost: 'El mando no ha vuelto con su nueva versión: compruébalo y vuelve a intentarlo.',
     part_hub: 'el Hub',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} mando',
       other: '{count} mandos',
@@ -2986,6 +3021,10 @@ const es: Catalog = {
     part_plugins: {
       one: '{count} plugin',
       other: '{count} plugins',
+    },
+    found_summary: {
+      one: 'Actualización disponible: {list}.',
+      other: 'Actualizaciones disponibles: {list}.',
     },
     summary: 'Por instalar: {list}, en este orden.',
     running: 'Actualizando en orden',
@@ -3927,6 +3966,7 @@ const es: Catalog = {
     new_device: '{commands} comandos · {transports}',
     moves:
       'Actividades: {activities} · Otros dispositivos: {devices} · Mapas del mando y diseños: {maps}',
+    sequences: 'Secuencias globales: {count}',
     renamed: '«{from}» pasa a ser «{to}»',
     confirm_title: {
       one: '¿Combinar {count} dispositivo?',
@@ -4160,6 +4200,36 @@ const es: Catalog = {
     generic: 'Algo ha ido mal: {error}',
     hub_unreachable: 'Hub inalcanzable',
     hub_sign_in: 'Este Hub requiere iniciar sesión',
+  },
+  sequences: {
+    title: 'Secuencias globales',
+    link_subtitle: 'Cadenas de comandos reutilizables entre dispositivos para los botones',
+    intro: 'Crea secuencias reutilizables que envían comandos a cualquier dispositivo con pausas.',
+    empty: 'Aún no hay secuencias globales.',
+    new_title: 'Nueva secuencia global',
+    edit_title: 'Editar secuencia global',
+    name_label: 'Nombre de la secuencia',
+    name_placeholder: 'Luces noche de cine',
+    steps_hint:
+      'Hasta 32 comandos o pausas (0 a 60000 ms). La secuencia propia de un dispositivo no puede ser un paso.',
+    step_device_label: 'Dispositivo',
+    stop_on_error: 'Detener si este paso falla',
+    no_commands: 'Ningún dispositivo tiene un comando que enviar.',
+    need_name_and_step: 'Escriba un nombre y añada al menos un paso.',
+    saved: 'Secuencia guardada.',
+    deleted: 'Secuencia eliminada.',
+    delete_title: '¿Eliminar {name}?',
+    delete_message: 'Las teclas y botones de los mandos que la ejecutan la pierden de inmediato.',
+    discard_message: 'Los cambios de esta secuencia aún no se han guardado.',
+    run: 'Ejecutar',
+    run_started: 'Secuencia iniciada.',
+    action_label: 'Secuencia global',
+    pick_label: 'Secuencia',
+    pick_one: 'Elija una secuencia.',
+    step_count: {
+      one: '{count} paso',
+      other: '{count} pasos',
+    },
   },
 };
 

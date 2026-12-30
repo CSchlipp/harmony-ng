@@ -16,6 +16,8 @@ of the new app, [UI_INVENTORY.md](UI_INVENTORY.md) the functions of the legacy o
 - "Asserted" is about the code on a computer: daemons built for the host, scripts in a sandbox, a
   socket pair for the radio, fake devices for the tools. What only hardware shows is in
   [section 5](#5-what-a-machine-cannot-prove).
+- A few tests also run on the Hub's own MIPS programs, under QEMU: `tests/mips.sh` has the list, and
+  what each test is there for ([how to run them](../tests/suite.d/README.md#the-hubs-mips-programs)).
 
 `tests/test_coverage_map.py` fails when a test named here is gone, when a section of API.md has no
 row, and when a test file is run by no suite. So: rename or remove a test, change its name here;
@@ -56,6 +58,7 @@ The number is the section of API.md.
 | 1.2 Status | `test_status.py`, `test_boot_time.py`, `test_openapi.py` | asserted | |
 | 1.3 System information | `test_status.py`, `test_log_levels_api.py` | partly | memory, load and flash figures are not compared with a source |
 | 1.4 Disk space | `test_hub_route_checks.py` | partly | the figures |
+| 1.4a Limits | `test_harmony_limits.c`, `test_migration_limits.py` | partly | the figures of a storage over 1 GiB |
 | 1.5 Network status, USB storage, kernel packages | `test_network_status_limit.py`, `test_usb_storage.py`, `test_kernel_packages.py` | asserted | |
 | 1.6 Background services | `test_bt_api_checks.py` | partly | turning the RF service off and on (`/api/services/rf-toggle`) |
 | 1.7 Logs | `test_log_levels_api.py`, `test_hub_log.c`, `test_init_log_cap.py` | asserted | |
@@ -67,7 +70,7 @@ The number is the section of API.md.
 | 1.13 Key latency | `test_key_latency.c`, `test_key_latency_api.py`, `test_rf_key_latency_fields.c` | asserted | |
 | 2.1 Update status | `test_update_api_once.py`, `test_update_state_push.py` | asserted | |
 | 2.2 Check for updates, channels | `test_update_channel_notice.py`, `test_update_api_once.py`, `test_ota_channel.c` | asserted | |
-| 2.3 Apply an update: signature, digests, full flash, power cut | `test_update_apply.py`, `test_ota_verify.c`, `test_update_downloads.py`, `test_update_sh.py` | asserted | |
+| 2.3 Apply an update: signature, digests, full flash, power cut | `test_update_apply.py`, `test_ota_verify.c`, `test_release_signature.py`, `test_update_downloads.py`, `test_update_sh.py` | asserted | |
 | 2.3 Apply an update: kernel and root file system | `test_update_kernel6.py`, `test_flash_image.c`, `test_kernel_incomplete_gates.py` | asserted | |
 | 2.3 Apply an update: goes back when the new version does not work or cannot be put in place | `test_update_trial.py`, `test_update_state_push.py` | asserted | |
 | 2.3 Apply an update: not during an activity switch | `test_update_activity_guard.py`, `test_update_reboot_waits.py` | asserted | |
@@ -108,6 +111,7 @@ The number is the section of API.md.
 | 5.3 Button press, MQTT | `test_mqtt_device_command.py`, `test_route_alias_role.py` | asserted | |
 | 5.4 Raw infrared | `test_ir_raw.py` | asserted | |
 | 5.5 Capture mode | `test_ir_capture_mode_race.c`, `test_ir_rx_wait_cpu.c`, `test_ws_events.py` | asserted | |
+| 5.6 Global sequences | `test_global_sequences.c`, `test_global_sequences_api.py`, `test_ha_transport_review.py`, `test_activity_keys_ha.py`, `test_rf_keymap_long_double.c`, `test_device_combine_hub.py` | asserted | the Bluetooth remote's own dispatch is not |
 | 6.1 Bluetooth status | `test_ws_events.py`, `test_device_state_hub.py` | asserted | |
 | 6.2, 6.2a Host pairing, PIN | `test_bt_pairing_pin_api.py`, `test_bt_ps3_pin.c`, `test_bt_hub_btstack.c` | asserted | |
 | 6.2b Classic HID remote as an input | `test_bt_classic_input.c`, `test_plugin_device_save.py`, `test_route_alias_role.py` | asserted | |
@@ -135,10 +139,11 @@ The number is the section of API.md.
 | 8.2 Wi-Fi: scan | `test_wpa_conf.c`, `test_route_roles.py` | asserted | |
 | 8.3 Ethernet | `test_network_settings_api.py`, `test_ethernet_apply.py`, `test_network_manager_sh.py`, `test_usb_eth_ifname.c` | asserted | |
 | 9.1 Export | `test_backup_bundle_all.py`, `test_backup_busy_release.py`, `test_backup_secrets.py` | asserted | |
-| 9.2 Import: every part checked, all or nothing | `test_import_validate.py`, `test_backup_bundle_all.py`, `test_import_slot_map.py`, `test_request_body_limit.py` | asserted | |
+| 9.2 Import: every part checked, all or nothing | `test_import_validate.py`, `test_migration_limits.py`, `test_backup_bundle_all.py`, `test_import_slot_map.py`, `test_request_body_limit.py` | asserted | |
 | 9.2 Import: secrets left out are kept, and never go to another address | `test_backup_secrets.py` | asserted | |
 | 9.2 Import: does not lock the owner out (network, accounts) | `test_import_lockout.py` | partly | an `auth` text section with only a `user` account |
 | 9.3 Encrypted gist backups: sealing (PBKDF2 vectors, the AES-GCM file of Python's cryptography), the rules (10 automatic, 10 manual, unchanged skipped, schedule), setup, upload, restore, decrypt, delete, a gist gone on GitHub | `test_backup_seal.c`, `test_tls_fetch.py`, `test_backup_gist.c`, `test_backup_gist.py` | partly | the automatic run from the timer (the rules are unit-tested), GitHub over TLS |
+| 9.4 Import stock Logitech JSON backups: the same result as the Python tool, merge, replace, refusals | `test_stock_migrate.py`, `test_stock_import_route.py` | asserted | |
 | 10 WebSocket messages and events | `test_ws_events.py`, `test_ws_keepalive.py`, `test_cmd_actions.py`, `test_hub_events.c`, `test_step_contract.py` | asserted | |
 | 11.1 Accounts, Basic authentication | `test_auth_hardening.py`, `test_auth_switch_on_list.py`, `test_auth_lifecycle_metadata.py` | asserted | |
 | 11.2, 11.3 Sessions, access tokens | `test_app_token.py`, `test_auth_hardening.py` | asserted | |
@@ -163,6 +168,7 @@ Not in API.md:
 | SSH on the Hub, keys only | `test_hub_ssh_keys_only.py`, `test_ssh_ed25519_checks.py` | asserted | |
 | Accounts from the console (`hub_user.sh`) | `test_hub_user_sh.py`, `test_hub_user_tokens.py` | asserted | |
 | Clock and time zones | `test_sntp_agreement.c`, `test_sntp_reply.c`, `test_timezone_db.c` | asserted | |
+| Clean stop on SIGTERM, start again with what was saved | `test_hub_clean_stop.py` | asserted | |
 | Configuration files on a full flash or cut | `test_config_safe_writes.py`, `test_config_unreadable.py`, `test_atomic_file.c`, `test_config_snap.c` | asserted | |
 | Macros, command classes, timed holds | `test_hw_macro_and_classes.c`, `test_hw_hold.c`, `test_orch_holds.c`, `test_step_hold.py` | asserted | |
 | Plugins: install, signature, run, stop | `test_plugin_mgr.c`, `test_cmd_control.c`, `test_plugin_controls.py`, `test_plugin_datagrams.py`, `test_plugin_device_save.py`, `test_plugin_pair_listen.py` | asserted | |
