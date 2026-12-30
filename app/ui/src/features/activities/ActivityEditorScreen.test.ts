@@ -78,10 +78,12 @@ function fakeHub(
   const posts: string[] = [];
   const slotOf = (path: string) => Number(new URLSearchParams(path.split('?')[1]).get('slot'));
   const http = {
+    baseUrl: '',
     get: vi.fn(async (path: string) => {
       if (path === '/api/inventory') return inventory;
       if (path === '/api/rf/status') return rfStatusFixture;
-      if (path === '/api/icons' || path === '/api/custom-icons') return [];
+      if (path === '/api/icons') return ['212.png'];
+      if (path === '/api/custom-icons') return [];
       if (path.startsWith('/api/rf-mapping')) {
         return structuredClone(options.maps?.[slotOf(path)] ?? { activities: {} });
       }
