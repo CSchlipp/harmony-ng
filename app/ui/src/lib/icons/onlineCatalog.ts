@@ -268,6 +268,8 @@ type ManifestReadResult = {
 /**
  * The manifest from the CDN, or from GitHub when the CDN cannot give it; the indexes and their
  * relative image addresses are then read from the same place.
+ * GitHub's raw host lets a page neither send `If-None-Match` nor read `ETag` and `Retry-After`:
+ * in a browser only the CDN's ETags are ever stored, and a 429 from GitHub gives the default wait.
  */
 async function readManifest(
   doFetch: typeof fetch,
@@ -345,31 +347,24 @@ export async function loadOnlineCatalog(
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   const manifestResult = await readManifest(doFetch, options.signal, cached);
 
-  if (manifestResult.notModified && cached) {
-    retryAfterUntil = 0;
-    await writeCacheRecord({
-      ...cached,
-      fetchedAt: Date.now(),
-      manifestBase: manifestResult.base,
-      manifestEtag: manifestResult.etag,
-      retryAfterUntil: undefined,
-    });
-    return { manifest: cached.manifest, items: cached.items, fromCache: true };
-  }
-
   const { base, manifest, etag: manifestEtag } = manifestResult;
   const allItems: OnlineIconItem[] = [];
   const nextEtags: Record<string, string> = {};
   let failure: unknown;
   let maxRetryAfterMs = 0;
+  let unchanged = manifestResult.notModified;
 
+  // An unchanged manifest says nothing about the indexes: the CDN caches each file on its own.
   for (const source of SOURCES) {
     const meta = manifest.sources?.[source];
     if (!meta?.indexUrl) continue;
     const indexUrl = resolveIndexUrl(meta.indexUrl, base);
     const cachedEtag = cached?.etags?.[indexUrl];
+    // The cached items hold image addresses made with the pattern of that time.
     const cachedSourceItems =
-      cached && cached.manifestBase === base
+      cached &&
+      cached.manifestBase === base &&
+      cached.manifest?.sources?.[source]?.urlPattern === meta.urlPattern
         ? cached.items.filter((item) => item.source === source)
         : [];
     const sendEtag = cachedEtag && cachedSourceItems.length > 0 ? cachedEtag : undefined;
@@ -385,6 +380,7 @@ export async function loadOnlineCatalog(
         for (const item of cachedSourceItems) allItems.push(item);
         continue;
       }
+      unchanged = false;
       if (!res.ok) {
         if (res.status === 429) {
           maxRetryAfterMs = Math.max(
@@ -406,10 +402,11 @@ export async function loadOnlineCatalog(
     }
   }
 
-  if (maxRetryAfterMs > 0) {
-    await recordRateLimit(cached, maxRetryAfterMs);
+  if (failure && allItems.length === 0) {
+    // One limited source must not block the others, so only a load without any icons waits.
+    if (maxRetryAfterMs > 0) await recordRateLimit(cached, maxRetryAfterMs);
+    throw failure;
   }
-  if (failure && allItems.length === 0) throw failure;
   if (!failure) {
     retryAfterUntil = 0;
     await writeCacheRecord({
@@ -422,7 +419,7 @@ export async function loadOnlineCatalog(
     });
   }
 
-  return { manifest, items: allItems, fromCache: false };
+  return { manifest, items: allItems, fromCache: unchanged && !failure };
 }
 
 /** Extracts sorted unique country codes from the loaded catalog items. */

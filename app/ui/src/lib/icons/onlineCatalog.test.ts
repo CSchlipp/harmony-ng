@@ -366,17 +366,17 @@ describe('onlineCatalog', () => {
       vi.setSystemTime(laterTime);
       const seenHeaders: Array<string | null> = [];
       const revalidateFetch = vi.fn(async (url: string, init?: RequestInit) => {
-        seenHeaders.push(new Headers(init?.headers).get('If-None-Match'));
-        expect(url).toBe(ICON_CATALOG_MANIFEST_URL);
-        return new Response(null, { status: 304, headers: { ETag: '"manifest-v1"' } });
+        const etag = new Headers(init?.headers).get('If-None-Match');
+        seenHeaders.push(etag);
+        expect(etag).toBe(url === ICON_CATALOG_MANIFEST_URL ? '"manifest-v1"' : '"extra-v1"');
+        return new Response(null, { status: 304 });
       });
 
       const cachedResult = await loadOnlineCatalog({
         forceRefresh: true,
         fetchImpl: revalidateFetch as typeof fetch,
       });
-      expect(seenHeaders).toEqual(['"manifest-v1"']);
-      expect(revalidateFetch).toHaveBeenCalledTimes(1);
+      expect(seenHeaders).toEqual(['"manifest-v1"', '"extra-v1"']);
       expect(cachedResult.fromCache).toBe(true);
       expect(cachedResult.items.map((i) => i.id)).toEqual(['nintendo']);
       expect((idb.store.get('index_v2') as { fetchedAt: number }).fetchedAt).toBe(laterTime);
@@ -481,6 +481,86 @@ describe('onlineCatalog', () => {
       expect(result.items.map((i) => i.id)).toEqual(['old', 'sony']);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  /** A cached catalog of one source, with ETags, whose image addresses come from `urlPattern`. */
+  const cachedPicons = (urlPattern: string) => ({
+    index_v2: {
+      fetchedAt: Date.UTC(2026, 11, 20, 0, 0, 0),
+      manifestBase: ICON_CATALOG_BASE_URL,
+      manifestEtag: '"manifest-v1"',
+      etags: { [`${ICON_CATALOG_BASE_URL}/picons.json`]: '"picons-v1"' },
+      manifest: {
+        version: 'v1',
+        generatedAt: '',
+        sources: {
+          picons: {
+            count: 1,
+            indexUrl: 'picons.json',
+            urlPattern,
+            license: '',
+            attributionUrl: '',
+          },
+        },
+      },
+      items: [{ source: 'picons', id: 'old', name: 'Old', url: 'https://old.example.com/old.png' }],
+    },
+  });
+
+  it('reads a changed index when the manifest is unchanged', async () => {
+    stubIndexedDb(cachedPicons('https://old.example.com/{id}.png'));
+    try {
+      const result = await loadOnlineCatalog({
+        forceRefresh: true,
+        fetchImpl: (async (url: string) =>
+          url === ICON_CATALOG_MANIFEST_URL
+            ? new Response(null, { status: 304 })
+            : Response.json([{ id: 'new', name: 'New' }])) as typeof fetch,
+      });
+      expect(result.items.map((i) => i.url)).toEqual(['https://old.example.com/new.png']);
+      expect(result.fromCache).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('builds the image addresses again when the address pattern changed', async () => {
+    const stored = cachedPicons('https://old.example.com/{id}.png');
+    stubIndexedDb(stored);
+    const { manifest } = cachedPicons('https://new.example.com/{id}.png').index_v2;
+    try {
+      const result = await loadOnlineCatalog({
+        forceRefresh: true,
+        fetchImpl: (async (url: string, init?: RequestInit) => {
+          if (url === ICON_CATALOG_MANIFEST_URL) return Response.json(manifest);
+          return new Headers(init?.headers).has('If-None-Match')
+            ? new Response(null, { status: 304 })
+            : Response.json([{ id: 'old', name: 'Old' }]);
+        }) as typeof fetch,
+      });
+      expect(result.items.map((i) => i.url)).toEqual(['https://new.example.com/old.png']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('goes on showing the other sources when one of them is limited', async () => {
+    vi.resetModules();
+    const { loadOnlineCatalog: loadFresh } = await import('./onlineCatalog');
+    const fetchImpl = (async (url: string) => {
+      if (url.endsWith('/manifest.json')) {
+        return Response.json({
+          sources: { extra: { indexUrl: 'extra.json' }, picons: { indexUrl: 'picons.json' } },
+        });
+      }
+      return url.endsWith('/extra.json')
+        ? new Response('too many', { status: 429 })
+        : Response.json([{ id: 'hbo', name: 'HBO', url: 'https://example.com/hbo.png' }]);
+    }) as typeof fetch;
+    for (let opened = 0; opened < 2; opened++) {
+      const { items } = await loadFresh({ fetchImpl });
+      expect(items.map((i) => i.id)).toEqual(['hbo']);
     }
   });
 
