@@ -105,7 +105,7 @@ int main(void) {
     pthread_t th;
     pthread_create(&th, NULL, key_repeat_thread, NULL);
 
-    /* The hold frames of a held key: the first KEY_HOLD_FIRST_MS (350 ms) after the press,
+    /* The hold frames of a held key: the first KEY_HOLD_FIRST_MS (300 ms) after the press,
      * then one every KEY_HOLD_REPEAT_MS (140 ms), as for the Companion. The Hub repeats a held infrared
      * command by itself as long as they arrive. (They came after 450 ms and then every 150 ms.) */
     int at[16];
