@@ -280,12 +280,12 @@ describe('UpdatesScreen', () => {
       {
         name: 'a catalog that could not be downloaded',
         options: { rfStatus: remoteNone, catalogFailure: new HubError('http', 'no route') },
-        expected: 'The catalog could not be downloaded: no route',
+        expected: 'The catalogue could not be downloaded: no route',
       },
       {
         name: 'a remote, and a catalog that could not be downloaded',
         options: { catalogFailure: new HubError('http', 'no route') },
-        expected: 'Update available: 1 remote. The catalog could not be downloaded: no route',
+        expected: 'Update available: 1 remote. The catalogue could not be downloaded: no route',
       },
       {
         name: 'a failed Hub check, with the plugins found',
