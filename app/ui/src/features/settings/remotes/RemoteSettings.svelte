@@ -39,14 +39,7 @@
     snackbar: Pick<SnackbarService, 'show'>;
   }
 
-  let {
-    remote,
-    edited = $bindable(),
-    disabled,
-    devices,
-    http,
-    snackbar,
-  }: Props = $props();
+  let { remote, edited = $bindable(), disabled, devices, http, snackbar }: Props = $props();
 
   /** The two questions before headless mode: 1, then 2. */
   let headlessStep = $state(0);
