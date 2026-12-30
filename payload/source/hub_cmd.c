@@ -28,6 +28,7 @@
 #include "ha_bridge.h"
 #include "ha_command.h"
 #include "http_api_remotes.h"
+#include "sequence_store.h"
 #include "sleep_timer.h"
 #include <pthread.h>
 
@@ -420,9 +421,13 @@ static cJSON *ack_all(const cJSON *req, const char *action, int code, const cJSO
 /* update_check: the check, then the GET /api/update-status fields (spec 5.3) */
 static cJSON *update_check_reply(const cJSON *req) {
     cJSON *chk = ota_update_check(req);
-    if (chk && ota_reply_code(chk, 200, 200) == 403) {
-        /* a development channel while authentication is off */
-        cJSON *r = ack_with(req, "update_check", 403, chk);
+    int code = ota_reply_code(chk, 200, 502);
+    if (chk && code != 200) {
+        /* 403: a development channel while authentication is off; 502: the source was not read */
+        cJSON *r = ack_with(req, "update_check", code, chk);
+        /* ack_with copies only the error of a refusal: the status tells it apart, as over REST */
+        const cJSON *why = cJSON_GetObjectItemCaseSensitive(chk, "status");
+        if (r && why) cJSON_AddItemToObject(r, "status", cJSON_Duplicate(why, 1));
         cJSON_Delete(chk);
         return r;
     }
@@ -680,6 +685,7 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
         key_copy(keyrep, res, "deviceId");
         key_copy(keyrep, res, "command");
         key_copy(keyrep, res, "activity");
+        key_copy(keyrep, res, "sequenceId");
         key_copy(keyrep, res, "minutes");
     }
     cJSON *r = NULL;
@@ -738,6 +744,27 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
         r = ack_with(req, action, code, st);
         cJSON_Delete(st);
         sent = code == 200;
+    } else if (kind && strcmp(kind, "sequence") == 0) {
+        const char *seq_id = json_str(res, "sequenceId", NULL, NULL);
+        char err[160] = {0};
+        if (!seq_id || !seq_id[0]) {
+            r = key_refusal(req, action, 400, "bad_request", "missing sequenceId");
+            sent = 0;
+        } else {
+            /* its Home Assistant steps follow the client's route, as send_command's do (12.1) */
+            ha_send_ctx_t hctx;
+            cmd_ctx_init(&hctx, req, origin);
+            ha_send_ctx_t *hprev = ha_ctx_push(&hctx);
+            int rc = sequence_store_run(seq_id, err, sizeof(err));
+            ha_ctx_pop(hprev);
+            if (rc == 0) {
+                r = ack_with(req, action, 200, keyrep);
+            } else {
+                int code = sequence_store_run_status(rc);
+                r = key_refusal(req, action, code, rc == -1 ? "not_found" : "sequence_error", err[0] ? err : "failed to run sequence");
+                sent = 0;
+            }
+        }
     } else {
         /* a layer turned, a hold or release with nothing held, or a layer key during an activity
          * switch (kind none: bound, but nothing turned yet) */

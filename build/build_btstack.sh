@@ -168,6 +168,7 @@ payload/source/hub_btstack/bt_classic_input.c
 payload/source/hub_btstack/bt_pages.c
 payload/source/hub_btstack/bt_paths.c
 payload/source/hub_btstack/bt_instance.c
+payload/source/hub_btstack/bt_link_policy.c
 payload/source/bt_adapters.c
 "
 

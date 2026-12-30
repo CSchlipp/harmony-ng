@@ -368,10 +368,6 @@ int hw_device_command_kind(const char *target, int match_mode, const char *comma
 int hw_device_command_never_ir(const char *target, int match_mode,
                                const char *command_id, const char *command,
                                const char *transport, const char *plugin_id);
-/* Where a command of a plugin device goes: 1 with the plugin's id and the code its manifest entry
- * has (keyCode, else raw, else PLUGIN:<id>:<name>), 0 for a sequence and every other command */
-int hw_command_plugin_code(const cJSON *dev, const cJSON *cmd, char *plugin_id, size_t id_size,
-                           char *code, size_t code_size);
 /* 1 when value fits the command's "range" (or the command has none) */
 int hw_command_value_in_range(const cJSON *cmd, int value);
 /* 1 when the device's command (exact name, any case) is a plugin command with a range, so a

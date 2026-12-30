@@ -15,6 +15,7 @@
 #include "hw_action.h"
 #include "orchestrator.h"
 #include "hub_mqtt.h"
+#include "mqtt_tls.h"
 #include "hbus_server.h"
 #include "hub_ssdp.h"
 #include "harmony_version.h"
@@ -43,6 +44,11 @@
 
 extern int g_dry_run;
 
+/* A switch as clients send it: true, a number over 0, "1" or "true" */
+static int param_is_true(const cJSON *v) {
+    return cJSON_IsTrue(v) || (cJSON_IsNumber(v) && v->valueint > 0) ||
+           (cJSON_IsString(v) && (strcmp(v->valuestring, "1") == 0 || strcasecmp(v->valuestring, "true") == 0));
+}
 
 
 static void get_disk_space_kb(uint64_t *total_kb, uint64_t *free_kb) {
@@ -267,6 +273,7 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
         cJSON_AddNumberToObject(resp, "port", mport);
         cJSON_AddStringToObject(resp, "baseTopic", mbase);
         cJSON_AddBoolToObject(resp, "v2", 1);
+        hub_mqtt_add_status(resp);
         /* what a first save stores when it sends no client id: the forms show it */
         char def_cid[64];
         hub_mqtt_default_client_id(def_cid, sizeof(def_cid));
@@ -531,11 +538,8 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
 
             cJSON *p_en = cJSON_GetObjectItemCaseSensitive(params, "enabled");
             if (p_en) {
-                int is_en = (cJSON_IsTrue(p_en) ||
-                             (cJSON_IsNumber(p_en) && p_en->valueint > 0) ||
-                             (cJSON_IsString(p_en) && (strcmp(p_en->valuestring, "1") == 0 || strcasecmp(p_en->valuestring, "true") == 0)));
                 cJSON_DeleteItemFromObject(cfg, "enabled");
-                cJSON_AddBoolToObject(cfg, "enabled", is_en);
+                cJSON_AddBoolToObject(cfg, "enabled", param_is_true(p_en));
             } else if (!cJSON_GetObjectItemCaseSensitive(cfg, "enabled")) {
                 cJSON_AddBoolToObject(cfg, "enabled", 1);
             }
@@ -609,10 +613,29 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
             }
             cJSON *p_ha = cJSON_GetObjectItemCaseSensitive(params, "haDiscovery");
             if (p_ha) {
-                int ha_val = (cJSON_IsTrue(p_ha) || (cJSON_IsNumber(p_ha) && p_ha->valueint > 0) ||
-                              (cJSON_IsString(p_ha) && (strcmp(p_ha->valuestring, "1") == 0 || strcasecmp(p_ha->valuestring, "true") == 0)));
                 cJSON_DeleteItemFromObject(cfg, "haDiscovery");
-                cJSON_AddBoolToObject(cfg, "haDiscovery", ha_val);
+                cJSON_AddBoolToObject(cfg, "haDiscovery", param_is_true(p_ha));
+            }
+
+            cJSON *p_tls = cJSON_GetObjectItemCaseSensitive(params, "tls");
+            if (p_tls) {
+                cJSON_DeleteItemFromObject(cfg, "tls");
+                cJSON_AddBoolToObject(cfg, "tls", param_is_true(p_tls));
+            }
+            static const char *const k_tls_text[] = { "tlsVerify", "tlsCa" };
+            for (int i = 0; i < 2; i++) {
+                const char *v = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, k_tls_text[i]));
+                if (!v) continue;
+                cJSON_DeleteItemFromObject(cfg, k_tls_text[i]);
+                if (v[0]) cJSON_AddStringToObject(cfg, k_tls_text[i], v);
+            }
+            const char *tls_error = mqtt_tls_config_error(cfg);
+            if (tls_error) {
+                cJSON_Delete(cfg);
+                cJSON_Delete(params);
+                send_json_error(client_fd, 400, tls_error);
+                close(client_fd);
+                return 1;
             }
 
             /* Fields of the old MQTT layer that have no v2 equivalent are dropped: device name

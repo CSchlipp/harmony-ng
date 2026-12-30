@@ -70,3 +70,17 @@ python3 "$SCRIPT_DIR/test_bt_script_hub.py"
 python3 "$SCRIPT_DIR/test_bt_identity_api.py"
 # more than one Bluetooth adapter: GET/POST /api/bt/adapters, a device's btAdapter and its repair flag
 python3 "$SCRIPT_DIR/test_bt_adapters_api.py"
+# Classic Bluetooth settings (disable sniff mode): persistence, link policy, reload_settings hook
+build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
+    -o "$BUILD_DIR/test_bt_settings" "$SCRIPT_DIR/test_bt_settings.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" "$REPO_ROOT/payload/source/harmony_limits.c" -lm \
+    && "$BUILD_DIR/test_bt_settings"
+# The link policy of the Classic links (bt_link_policy.c): what is sent when the setting or a link changes
+build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
+    -o "$BUILD_DIR/test_bt_link_policy" "$SCRIPT_DIR/test_bt_link_policy.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" "$REPO_ROOT/payload/source/harmony_limits.c" -lm \
+    && "$BUILD_DIR/test_bt_link_policy"
+# Hub-wide Classic Bluetooth settings API: GET/POST /api/bt/settings, validation, backup, admin auth
+python3 "$SCRIPT_DIR/test_bt_settings_api.py"

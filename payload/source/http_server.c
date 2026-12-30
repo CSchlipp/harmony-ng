@@ -7,6 +7,7 @@
 #include "http_auth.h"
 #include "http_oidc.h"
 #include "http_api_activities.h"
+#include "http_api_sequences.h"
 #include "http_api_devices.h"
 #include "http_api_device_combine.h"
 #include "http_api_commands.h"
@@ -48,7 +49,7 @@
 _Static_assert(WS_CRED_MAX >= HTTP_AUTH_CRED_MAX, "WS_CRED_MAX must hold a credential of HTTP_AUTH_CRED_MAX bytes");
 
 #define HTTP_REQ_BUF_SIZE 8192
-/* 64 slots: the new app alone has about 25 files, next to the legacy web UI, icons and plugin pages
+/* 64 slots: the web app has about 25+ active files, next to icons and plugin pages
  * (STATIC_CACHE_*, harmony_limits.h) */
 #ifndef STATIC_CACHE_MEMINFO
 #define STATIC_CACHE_MEMINFO "/proc/meminfo"
@@ -80,8 +81,7 @@ static int static_cache_fits(size_t size) {
     return size > 0 && size <= cache_file_limit;
 }
 
-/* The new app (app/ui, roadmap 5.2) is served under /app/ and is the default: / is sent there.
- * The legacy web UI stays at /index.html, and at / on a Hub without the app */
+/* The web app (app/ui) is served under /app/ and is the default: / is sent there. */
 #define APP_PREFIX "/app/"
 #define APP_PAGE "/app/index.html"
 
@@ -291,6 +291,7 @@ static long http_body_limit(const char *req) {
     harmony_limits_compute(&lim, 0, 0, 0, hub_info_ram_mb());
     const struct { const char *route; long max; } limits[] = {
         { "POST /import", (long)lim.http_body_max_large },
+        { "POST /api/backup/import-stock", (long)lim.http_body_max_large },
         /* an encrypted backup (docs/API.md 9.3) (GIST_FILE_MAX) */
         { "POST /api/backup/decrypt", HTTP_BODY_MAX_SEALED },
         { "POST /api/custom-icons", (long)lim.http_body_max_large },
@@ -335,9 +336,8 @@ static int serve_packed_icon(int client_fd, const char *req, const char *name, i
 /* Sends the browser to the new app's page, always at /app/: the app routes by #hash only, and the
  * browser keeps the #route over a redirect. permanent for /app without its slash or an address
  * with a folder below /app/ (the app's files are relative, "./assets/...", and from there they
- * would resolve to /assets/, the legacy web UI's folder, or to /app/a/b/assets/, which does not
- * exist). Not for /, so that a browser does not keep it: / opens the legacy web UI again once the
- * app is gone (an update to a version without it) or no longer the default. */
+ * would resolve to /assets/ or to /app/a/b/assets/, which does not exist). Not for /, so that a
+ * browser does not keep it if the app is temporarily absent. */
 static int send_app_redirect(int client_fd, int keep_alive, int permanent) {
     char header[320];
     int hlen = snprintf(header, sizeof(header),
@@ -380,13 +380,14 @@ static const char *cache_header(const char *rel_path) {
 
 static int serve_static_file(int client_fd, const char *req, const char *path, int keep_alive) {
     if (strstr(path, "..")) return 0;
-    /* An address with no file name opens a page: the new app's under /app/ (and for /, when the
-     * Hub has it), else the legacy one. The app's page is not replaced by the legacy one when it
-     * is missing (a Hub without it). */
+    /* An address with no file name opens a page: the app's under /app/, and for / and /index.html (the
+     * old web UI's address, in bookmarks) when the Hub has the app. Without the app the root page
+     * is served as it is; it never stands in for the app's own page. */
     int app_page = strncmp(path, APP_PREFIX, strlen(APP_PREFIX)) == 0 && !strchr(path, '.');
     if (strcmp(path, "/app") == 0 || (app_page && strchr(path + strlen(APP_PREFIX), '/')))
         return send_app_redirect(client_fd, keep_alive, 1);
-    if (strcmp(path, "/") == 0 && app_installed()) return send_app_redirect(client_fd, keep_alive, 0);
+    if ((strcmp(path, "/") == 0 || strcmp(path, "/index.html") == 0) && app_installed())
+        return send_app_redirect(client_fd, keep_alive, 0);
 
     char rel_path[256];
     if (app_page) {
@@ -774,6 +775,7 @@ static void http_process_request(int client_fd, const char *req) {
     if (http_oidc_handle(client_fd, method, clean_path, body, req, client_ip, auth_role)) return;
     if (http_api_auth_handle(client_fd, method, clean_path, query, body, req, client_ip, auth_role)) return;
     if (http_api_activities_handle(client_fd, method, clean_path, query, body, req)) return;
+    if (http_api_sequences_handle(client_fd, method, clean_path, query, body, req)) return;
     if (http_api_device_combine_handle(client_fd, method, clean_path, body)) return;
     if (http_api_devices_handle(client_fd, method, clean_path, query, body, req)) return;
     if (http_api_commands_handle(client_fd, method, clean_path, query, body, req)) return;

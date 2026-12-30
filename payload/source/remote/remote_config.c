@@ -1355,6 +1355,7 @@ void load_settings_conf(void) {
                 }
             }
             else if (strcmp(key, "btn_backlight") == 0) g_btn_backlight_mode = (val >= 0 && val <= 2) ? val : 2;
+            else if (strcmp(key, "btn_backlight_level") == 0) g_btn_backlight_level = (val >= 1 && val <= 5) ? val : 5;
             else if (strcmp(key, "battery_display") == 0) { if (val >= 0 && val < BATTERY_DISPLAY_COUNT) g_battery_display = val; }
             else if (strcmp(key, "clock_format") == 0) { if (val >= 0 && val < CLOCK_FORMAT_COUNT) g_clock_format = val; }
             else if (strcmp(key, "clean_wake") == 0) g_clean_wake = (val != 0);
@@ -1451,6 +1452,7 @@ void save_settings_conf(void) {
         "gyro=%d\n"
         "deep_standby=%d\n"
         "btn_backlight=%d\n"
+        "btn_backlight_level=%d\n"
         "battery_display=%d\n"
         "clock_format=%d\n"
         "clean_wake=%d\n"
@@ -1493,6 +1495,7 @@ void save_settings_conf(void) {
         g_gyro_enabled ? 1 : 0,
         g_deep_standby_min,
         g_btn_backlight_mode,
+        g_btn_backlight_level,
         g_battery_display,
         g_clock_format,
         g_clean_wake ? 1 : 0,

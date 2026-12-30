@@ -30,6 +30,11 @@ void rf_pending_push_end(uint32_t reached, bool complete);
 /* The slot's remote has the settings in its file (it ACKed them, or sent them itself) */
 void rf_pending_settings_sent(uint8_t slot);
 
+/* A plugin was updated, installed or removed: hub_daemon writes no notice for that, as devices.json is
+ * the same. Writes one when a remote's page has other sliders or selects now, and takes it back when
+ * the manifest is again as the remotes have it. */
+void rf_pending_manifest_changed(void);
+
 /* The notice goes, or stays for the changes that are left */
 void rf_pending_settle(void);
 
