@@ -4212,7 +4212,7 @@ const fr: Catalog = {
     quota: '{count} / {maxCount} icônes · {usedKb} / {maxKb} Ko',
     limits_title: 'Limites de stockage',
     limits_flash_note:
-      'La mémoire flash utilise des limites fixes (16 Ko par icône, 128 icônes, 512 Ko au total). Activez le stockage USB pour les modifier.',
+      'La mémoire flash utilise des limites fixes (16 Ko par icône, 128 icônes, 512 Ko au total). Démarrez depuis une clé USB pour les modifier.',
     limits_rf_note:
       'Les icônes de plus de 16 Ko fonctionnent dans l’app web, mais les télécommandes RF n’acceptent que les icônes jusqu’à 16 Ko.',
     limits_usb_free: 'Espace USB libre : {freeMb} Mo',

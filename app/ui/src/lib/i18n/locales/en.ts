@@ -4088,7 +4088,7 @@ const en = {
     quota: '{count} / {maxCount} icons · {usedKb} / {maxKb} KB',
     limits_title: 'Storage limits',
     limits_flash_note:
-      'Internal flash uses fixed safe limits (16 KB per icon, 128 icons, 512 KB total). Enable USB storage to customize them.',
+      'Internal flash uses fixed safe limits (16 KB per icon, 128 icons, 512 KB total). Boot from a USB stick to customize them.',
     limits_rf_note:
       'Icons larger than 16 KB work in the web app, but RF remotes only accept icons up to 16 KB.',
     limits_usb_free: 'USB storage free: {freeMb} MB',

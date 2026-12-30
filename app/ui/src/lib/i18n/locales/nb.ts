@@ -4142,7 +4142,7 @@ const nb: Catalog = {
     quota: '{count} / {maxCount} ikoner · {usedKb} / {maxKb} KB',
     limits_title: 'Lagringsgrenser',
     limits_flash_note:
-      'Intern flash bruker faste sikre grenser (16 KB per ikon, 128 ikoner, 512 KB totalt). Aktiver USB-lagring for å tilpasse dem.',
+      'Intern flash bruker faste sikre grenser (16 KB per ikon, 128 ikoner, 512 KB totalt). Start fra en USB-pinne for å tilpasse dem.',
     limits_rf_note:
       'Ikoner større enn 16 KB fungerer i nettappen, men RF-fjernkontroller godtar bare ikoner opptil 16 KB.',
     limits_usb_free: 'Ledig USB-lagring: {freeMb} MB',

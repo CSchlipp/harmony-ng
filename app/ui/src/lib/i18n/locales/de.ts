@@ -4222,7 +4222,7 @@ const de: Catalog = {
     quota: '{count} / {maxCount} Symbole · {usedKb} / {maxKb} KB',
     limits_title: 'Speicherlimits',
     limits_flash_note:
-      'Der interne Flash nutzt feste Limits (16 KB je Symbol, 128 Symbole, 512 KB gesamt). USB-Speicher aktivieren, um sie anzupassen.',
+      'Der interne Flash nutzt feste Limits (16 KB je Symbol, 128 Symbole, 512 KB gesamt). Von einem USB-Stick starten, um sie anzupassen.',
     limits_rf_note:
       'Symbole über 16 KB funktionieren in der Web-App, aber RF-Fernbedienungen akzeptieren nur Symbole bis 16 KB.',
     limits_usb_free: 'Freier USB-Speicher: {freeMb} MB',
