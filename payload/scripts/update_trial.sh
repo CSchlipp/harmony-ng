@@ -178,19 +178,13 @@ keep() {
   up hub_rf > /dev/null && _services="$_services hub_rf"
   _bt1=$(up hub_btstack)
   if [ -n "$_bt1" ]; then
-    # A crashing hub_btstack lives briefly between restarts; require it to stay up on the same pid
-    # before recording it as a service that worked before the update.
+    # A crashing hub_btstack runs for a while between restarts: it worked before the update only when
+    # the same pid has been up for a minute. A younger one gets the time it still needs (one second
+    # more, as the ages are whole seconds).
     _bt_age=$(proc_age "$_bt1") || _bt_age=0
     _bt_stable=${UPDATE_TRIAL_BT_STABLE_SECS:-60}
-    [ "$_bt_stable" -gt "$GOOD" ] 2>/dev/null && _bt_stable=$GOOD
-    if [ "$_bt_age" -ge "$_bt_stable" ] 2>/dev/null; then
-      _services="$_services hub_btstack"
-    else
-      _bt_wait=${UPDATE_TRIAL_BT_WAIT_SECS:-5}
-      [ "$_bt_wait" -gt "$GOOD" ] 2>/dev/null && _bt_wait=$GOOD
-      [ "$_bt_wait" -gt 0 ] 2>/dev/null && sleep "$_bt_wait"
-      [ "$(up hub_btstack)" = "$_bt1" ] && _services="$_services hub_btstack"
-    fi
+    [ "$_bt_age" -gt "$_bt_stable" ] || sleep $((_bt_stable - _bt_age + 1))
+    [ "$(up hub_btstack)" = "$_bt1" ] && _services="$_services hub_btstack"
   fi
   if [ -f /data/harmony/installed_build ]; then
     cp /data/harmony/installed_build "$PREV/prev_installed_build" || return 1

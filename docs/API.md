@@ -1077,9 +1077,10 @@ Returns running version, commit hash, build date, architecture, and whether an u
   **Going back by itself** (`/data/harmony/update_trial.sh`): an installed update is on trial until
   `hub_daemon` answers `/health`, `hub_rf` answers on its local port and `hub_btstack` runs, all for
   2 minutes without a restart. `hub_rf` and `hub_btstack` count only when they worked before the
-  update and are not turned off. If that has not happened 10 minutes after the services started, or
-  at the start after three starts without it, the Hub puts the previous programs, scripts and
-  settings back and starts them. So it does at a start that cannot put every new file in place
+  update and are not turned off. `hub_btstack` worked when it ran for a minute without a restart:
+  the update waits for that when it started less than a minute before. If the new version has not
+  worked for its 2 minutes when 10 minutes have passed since the services started, or at the start
+  after three starts without it, the Hub puts the previous programs, scripts and settings back and starts them. So it does at a start that cannot put every new file in place
   (2.3). Changes made to the settings during the trial are lost then: a
   setting that was added goes, an access token or account that was removed and a password that was
   changed are valid as before, and a Bluetooth host or remote paired meanwhile has to be paired
