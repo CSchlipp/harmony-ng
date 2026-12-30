@@ -1199,7 +1199,7 @@ static void test_plugin_light(void) {
     snprintf(asked_k, sizeof(asked_k), "%d K", kelvin);
     if (drawn(asked_k) < 0) must_draw(asked); /* in two lines when the font is wide */
     cmd_flags(2, 0, 0);
-    g_browse_dev = -1; /* the question goes with the page */
+    open_device_browser(); /* the question goes with the page */
     render_page();
     hub_light(1000, NONE, 2000, 10000);
     render_page();
@@ -1220,7 +1220,7 @@ static void test_plugin_light(void) {
     must_draw(tr(STR_CONFIRM_QUESTION));
     must_draw("RGB"); /* the colour asked for is not assumed */
     cmd_flags(3, 0, 0);
-    g_browse_dev = -1;
+    open_device_browser();
     render_page();
     s_light_flags = 0;
     hub_light(156, NONE, 2000, 6500);
