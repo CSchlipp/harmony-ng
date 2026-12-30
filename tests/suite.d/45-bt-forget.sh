@@ -5,14 +5,14 @@
 build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
     -o "$BUILD_DIR/test_bt_link_retry" "$SCRIPT_DIR/test_bt_link_retry.c" \
     "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
-    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/harmony_limits.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
     && "$BUILD_DIR/test_bt_link_retry"
 # host_forget in hub_btstack: link key, link, host table, reconnects (also while a connection is
 # being set up), kept key, waiting link, default host file
 build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
     -o "$BUILD_DIR/test_bt_forget_host_cmd" "$SCRIPT_DIR/test_bt_forget_host_cmd.c" \
     "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
-    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/harmony_limits.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
     && "$BUILD_DIR/test_bt_forget_host_cmd"
 # bt_page <target> [spoof]: the command that changes BD_ADDR for the page fits the controller (CSR
 # BCCMD on the Hub, Write_BD_ADDR on Broadcom/Cypress/Infineon), none known drops the page; the
@@ -20,7 +20,7 @@ build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefi
 build_test -Wall -Wextra -Wno-format-truncation -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/hub_btstack" \
     -o "$BUILD_DIR/test_bt_page_bdaddr" "$SCRIPT_DIR/test_bt_page_bdaddr.c" \
     "$REPO_ROOT/payload/source/hub_btstack/bt_reconnect_queue.c" "$REPO_ROOT/payload/source/hub_btstack/bt_status_json.c" \
-    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
+    "$REPO_ROOT/payload/source/hub_btstack/bt_le_pair_window.c" "$REPO_ROOT/payload/source/harmony_limits.c" "$REPO_ROOT/payload/source/cJSON.c" -lm \
     && "$BUILD_DIR/test_bt_page_bdaddr"
 # POST /api/bt-forget-host: address check, Bluetooth off, devices.json, default host file, admin only;
 # 500 when hub_btstack is gone; POST /api/bt-link-device 404/400 (hub_daemon on ports 9242, 9243

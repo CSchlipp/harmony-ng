@@ -1,3 +1,4 @@
+#include "harmony_limits.h"
 #include "hub_events.h"
 #include "state_watch.h"
 #include "http_api_remotes.h"
@@ -41,7 +42,6 @@ static int query_slot(const char *query, const char *name, int def) {
 /* The key map and layout saves store the body itself as the file. Their readers load at most
  * REMOTE_MAP_FILE_MAX - 1 bytes of valid JSON (GET answers 500 for a larger stored file), so a
  * body they would not load is refused: NULL when the body is fine, else the error (*code). */
-#define REMOTE_MAP_FILE_MAX (256 * 1024) /* = the HTTP limit of these routes (http_server.c) */
 /* the refusal text of map_body_problem(), per worker thread */
 static __thread char t_map_why[256];
 static const char *map_body_problem(const char *body, int *code) {
@@ -68,6 +68,7 @@ static const char *map_body_problem(const char *body, int *code) {
 #include "utf8_cut.h"
 #include "ha_command.h"
 #include "hub_cmd.h"
+#include "sequence_store.h"
 #include "atomic_file.h"
 
 static int ir_learned_route(int client_fd, const char *method, const char *clean_path, const char *body);
@@ -182,10 +183,6 @@ static void map_save_end(int saved) {
     config_store_unlock();
     ha_bridge_drop_pages();
 }
-
-/* REMOTE_MAP_FILE_MAX is defined again above, as in remote_slots.h: the build fails when the two
- * values differ (a different definition alone only warns) */
-_Static_assert(REMOTE_MAP_FILE_MAX == REMOTE_MAP_FILE_MAX_HEADER, "REMOTE_MAP_FILE_MAX must be the one of remote_slots.h");
 
 static uint64_t key_monotonic_ms(void);
 
@@ -907,6 +904,7 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         char dev_name[128] = {0};
         char cmd_name[128] = {0};     /* key name for the MQTT mirror (button, else command) */
         char mapped_cmd[128] = {0};   /* device command the key is mapped to (hub_rf, "command" next to "button") */
+        char seq_id[SEQUENCE_ID_MAX] = {0};
         char req_source[32] = {0};
         char req_action[32] = {0};
         int req_pulse_ms = 0;
@@ -952,6 +950,10 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                 req_slot = js->valueint;
                 has_slot = 1;
             }
+            cJSON *jseq = cJSON_GetObjectItemCaseSensitive(req_j, "sequenceId");
+            if (jseq && cJSON_IsString(jseq) && jseq->valuestring && jseq->valuestring[0]) {
+                snprintf(seq_id, sizeof(seq_id), "%s", jseq->valuestring);
+            }
             cJSON_Delete(req_j);
         }
 
@@ -973,6 +975,17 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                                           req_source[0] ? req_source : "api", dev_id, ev_cmd);
         }
 
+        if (seq_id[0] && (!req_action[0] || strcmp(req_action, "press") == 0 || strcmp(req_action, "tap") == 0)) {
+            char seq_err[160] = {0};
+            int src = sequence_store_run(seq_id, seq_err, sizeof(seq_err));
+            if (src != 0) {
+                int code = sequence_store_run_status(src);
+                send_json_error(client_fd, code, seq_err[0] ? seq_err : "failed to run sequence");
+                close(client_fd);
+                return 1;
+            }
+        }
+
         /* The MQTT mirror of the old layer is gone: the bus event above reaches MQTT through
          * the v2 sink (<base>/remote/<slot>/button) */
         (void)req_pulse_ms;
@@ -981,6 +994,7 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         cJSON *resp_j = cJSON_CreateObject();
         cJSON_AddBoolToObject(resp_j, "ok", 1);
         cJSON_AddStringToObject(resp_j, "button", cmd_name);
+        if (seq_id[0]) cJSON_AddStringToObject(resp_j, "sequenceId", seq_id);
         send_cjson_resp(client_fd, 200, resp_j);
         cJSON_Delete(resp_j);
         close(client_fd);
@@ -2082,8 +2096,6 @@ static void key_copy_str(cJSON *o, const char *name, char *out, size_t len) {
 /* ---- the inbox of codes learned on screen remotes ---- */
 
 #define IR_LEARNED_FILE "/data/harmony/learned_ir.json"
-#define IR_LEARNED_MAX 20          /* the newest ones are kept */
-#define IR_LEARNED_CODE_MAX 16384  /* hub_rf's limit too (rf_ir_push.c) */
 
 static pthread_mutex_t s_ir_learned_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -2231,7 +2243,7 @@ static void key_channel_handle(const char *msg) {
     static uint32_t s_last_seq = 0;
     cJSON *o = cJSON_Parse(msg);
     if (!o) return;
-    char button[64] = {0}, action[16] = {0}, dev[64] = {0}, cmd[128] = {0}, cmd_id[32] = {0}, tr[16] = {0}, plug[64] = {0}, press_type[16] = {0};
+    char button[64] = {0}, action[16] = {0}, dev[64] = {0}, cmd[128] = {0}, cmd_id[32] = {0}, tr[16] = {0}, plug[64] = {0}, press_type[16] = {0}, seq_id[SEQUENCE_ID_MAX] = {0};
     key_copy_str(o, "button", button, sizeof(button));
     key_copy_str(o, "action", action, sizeof(action));
     key_copy_str(o, "deviceId", dev, sizeof(dev));
@@ -2240,6 +2252,7 @@ static void key_channel_handle(const char *msg) {
     key_copy_str(o, "transport", tr, sizeof(tr));
     key_copy_str(o, "plugin", plug, sizeof(plug));
     key_copy_str(o, "pressType", press_type, sizeof(press_type));
+    key_copy_str(o, "sequenceId", seq_id, sizeof(seq_id));
     cJSON *j = cJSON_GetObjectItemCaseSensitive(o, "seq");
     uint32_t seq = (j && cJSON_IsNumber(j)) ? (uint32_t)j->valuedouble : 0;
     j = cJSON_GetObjectItemCaseSensitive(o, "ts");
@@ -2309,6 +2322,17 @@ static void key_channel_handle(const char *msg) {
         return;
     }
 
+    /* Global sequence binding (zero RF protocol change: resolved from sequences.json here) */
+    if (seq_id[0] && starts) {
+        char seq_err[160] = {0};
+        ha_send_ctx_t *hprev = ha_ctx_push(&hctx);
+        int src = sequence_store_run(seq_id, seq_err, sizeof(seq_err));
+        ha_ctx_pop(hprev);
+        if (src != 0) {
+            printf("[!] Key channel: #%u %s: sequence '%s' not run: %s\n", seq, button, seq_id, seq_err);
+        }
+    }
+
     /* The device command, as POST /api/ir-send with this action */
     if (dev[0] && (cmd_id[0] || cmd[0])) {
         int btn_action = HW_BTN_ACTION_TAP;
@@ -2362,6 +2386,7 @@ static void key_channel_handle(const char *msg) {
             if (screen_btn >= 0) cJSON_AddNumberToObject(ev, "screenButton", screen_btn);
             if (dev[0]) cJSON_AddStringToObject(ev, "deviceId", dev);
             if (cmd[0]) cJSON_AddStringToObject(ev, "command", cmd);
+            if (seq_id[0]) cJSON_AddStringToObject(ev, "sequenceId", seq_id);
             if (press_type[0]) cJSON_AddStringToObject(ev, "pressType", press_type);
             hub_events_emit(HUB_EV_BUTTON, ev);
         }

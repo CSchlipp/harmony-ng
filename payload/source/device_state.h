@@ -26,7 +26,8 @@ extern "C" {
 #endif
 
 /* At most this many devices can have a probe (13.3) */
-#define DEVICE_STATE_MAX_PROBES 32
+#include "harmony_limits.h"
+/* DEVICE_STATE_MAX_PROBES lives in harmony_limits.h. */
 
 /* The command states of the last accepted report (13.4 "commands"), for hub_rf (rf_cmdstate.h):
  * one line a command, "<device>\t<power>\t<level>\t<name>", written whole by device_state_tick()

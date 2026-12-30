@@ -4,6 +4,7 @@ import type {
   Activity,
   Device,
   DeviceCommand,
+  GlobalSequence,
   RemoteBindingAction,
   RemoteKeyBinding,
   RemoteSlotMap,
@@ -39,6 +40,7 @@ export type ActionKind =
   | 'sleep_timer'
   | 'open_app'
   | 'layer_toggle'
+  | 'sequence'
   | 'script';
 
 /** The activity, device or layer whose bindings the page shows. */
@@ -181,6 +183,7 @@ const is = (a: RemoteBindingAction, kind: string) => a.action === kind || a.type
 export interface Names {
   activities: readonly Activity[];
   devices: readonly Device[];
+  sequences?: readonly GlobalSequence[];
   /** The apps on the slot's remote; none or null: an app shows by its id. */
   apps?: readonly RemoteApp[] | null;
 }
@@ -197,6 +200,11 @@ function describeAction(a: RemoteBindingAction | undefined, names: Names): strin
     return `${t('remotes.action_layer_toggle')}${a.layer ? ` (${a.layer})` : ''}`;
   }
   if (a.action === 'sleep_timer') return t('remotes.action_sleep_timer');
+  if (is(a, 'sequence') || (!a.command && a.sequenceId)) {
+    const seqId = a.sequenceId ?? '';
+    const found = names.sequences?.find((s) => s.id === seqId);
+    return `${t('sequences.action_label')}: ${found?.name ?? seqId}`;
+  }
   if (is(a, 'open_app')) {
     const name = names.apps?.find(({ id }) => id === a.app)?.name ?? a.app ?? '';
     return `${t('remote_map.action_open_app')}: ${name}`;
@@ -242,7 +250,14 @@ export const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 export function stageTarget(draft: RemoteKeyBinding, stage: StageKey): RemoteBindingAction | null {
   if (stage === 'longPress') return draft.longPress ?? null;
   if (stage === 'doublePress') return draft.doublePress ?? null;
-  if (!draft.action && !draft.type && !draft.command && !draft.activityId && !draft.targetActivity)
+  if (
+    !draft.action &&
+    !draft.type &&
+    !draft.command &&
+    !draft.sequenceId &&
+    !draft.activityId &&
+    !draft.targetActivity
+  )
     return null;
   return draft;
 }
@@ -254,6 +269,7 @@ const NAMED_KINDS: ActionKind[] = [
   'help',
   'open_app',
   'layer_toggle',
+  'sequence',
   'script',
 ];
 
@@ -266,6 +282,7 @@ const ALIAS_KINDS: Readonly<Record<string, ActionKind>> = {
 export function actionKindOf(target: RemoteBindingAction | null): ActionKind {
   if (!target || is(target, 'none')) return 'none';
   if (target.action === 'sleep_timer') return 'sleep_timer';
+  if (!target.command && target.sequenceId) return 'sequence';
   const alias = Object.keys(ALIAS_KINDS).find((name) => is(target, name));
   if (alias) return ALIAS_KINDS[alias]!;
   return NAMED_KINDS.find((kind) => is(target, kind)) ?? 'command';
@@ -286,6 +303,7 @@ export interface ActionForm {
    * command.
    */
   value: string;
+  sequenceId: string;
   activityId: string;
   /** A number field's value; empty opens the remote's Sleep Timer screen. */
   sleepMinutes: string | number;
@@ -324,6 +342,7 @@ export function formFor(
     deviceId,
     commandIndex: index >= 0 ? String(index) : '',
     value: target?.command ? valueOf({ ...target, deviceId }) : '',
+    sequenceId: target?.sequenceId ?? '',
     activityId:
       target?.activityId ??
       target?.targetActivity ??
@@ -447,6 +466,13 @@ export function buildAction(
         type: 'activity_start',
         action: 'activity_start',
         activityId: form.activityId,
+      };
+    case 'sequence':
+      if (!form.sequenceId) return null;
+      return {
+        type: 'sequence',
+        action: 'sequence',
+        sequenceId: form.sequenceId,
       };
     case 'activity_stop':
     case 'help':

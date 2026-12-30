@@ -277,7 +277,7 @@ which knows the media device, decides the rest:
 favourite opens the remote's Now Playing screen, as `{"action": "sleep_timer"}` opens the Sleep
 Timer. It is sent in `RF_MSG_BUTTON_LIST_CHUNK` with `payload[24]` `0x06` (`RF_ATYPE_NOW_PLAYING`),
 only to remotes with `RF_CAP_NOW_PLAYING`, and with the Sleep Timer key's rules for hard keys and
-for older remotes. A key of the fallback layout takes one entry per activity. Both kinds share the 24
+for older remotes. A key of the fallback layout takes one entry per activity. Both kinds share the 32
 entries of `RF_SLEEP_TRIGGERS_MAX`: the Sleep Timer keys go first, and a `now_playing` key that finds
 no room is left out with a log line.
 

@@ -216,6 +216,8 @@ cJSON *rf_api_key_run(const char *buf) {
         cJSON_AddStringToObject(o, "activity", res.activity);
     } else if (res.kind == RF_KEY_SLEEP_TIMER) {
         cJSON_AddNumberToObject(o, "minutes", res.sleep_minutes);
+    } else if (res.kind == RF_KEY_SEQUENCE) {
+        cJSON_AddStringToObject(o, "sequenceId", res.sequence_id);
     }
     return o;
 }

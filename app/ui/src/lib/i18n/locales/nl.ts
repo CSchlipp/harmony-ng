@@ -1629,6 +1629,7 @@ const nl: Catalog = {
     refused: 'De Hub weigerde het herstel: er is niets gewijzigd.',
     failed:
       'Het herstel is mislukt en heeft mogelijk een deel van de configuratie gewijzigd. Hieronder zie je wat de Hub nu heeft.',
+    restored_over_limits: 'Alles is hersteld. Het is meer dan deze Hub gebruikt:',
     restored_checked: 'Hersteld: de Hub slaat op wat het bestand bevat.',
     restored_differs: 'Hersteld, maar de Hub slaat sommige delen anders op dan het bestand.',
     restored_unchecked:
@@ -1641,10 +1642,42 @@ const nl: Catalog = {
     check_again: 'Opnieuw controleren',
     details: 'Details',
   },
+  stock_import: {
+    title: 'Originele Logitech-back-up importeren',
+    hint: 'Upload DeviceList.json samen met optionele ActivityList.json, MapList.json en Context.json. De Hub zet ze op het apparaat zelf om.',
+    mode_label: 'Importmodus',
+    mode_replace: 'Vervangen',
+    mode_merge: 'Samenvoegen',
+    mode_replace_hint:
+      'Vervangt de apparaten, activiteiten en toetsindelingen van de Hub door de originele back-up. Home Assistant-apparaten blijven.',
+    mode_merge_hint:
+      'Behoudt bestaande apparaten en activiteiten en voegt alleen nieuwe uit de originele back-up toe.',
+    choose_files: 'Kies originele JSON-bestanden',
+    selected_files: 'Geselecteerde originele JSON-bestanden',
+    duplicate_files: 'Van elke soort wordt één bestand gebruikt. Niet gebruikt: {files}',
+    ignored_files: 'Niet-herkende bestanden overgeslagen: {files}',
+    need_devices: 'DeviceList.json is vereist om te importeren.',
+    kind_devices: 'Apparaten',
+    kind_activities: 'Activiteiten',
+    kind_maps: 'Afstandsbedieningsindelingen',
+    kind_context: 'Context',
+    no_timezone: 'Geen tijdzone',
+    import_button: 'Originele back-up importeren',
+    confirm_title: 'Originele back-up importeren?',
+    confirm_replace:
+      'Dit vervangt de apparaten, activiteiten en toetsindelingen van de Hub, ook die van Bluetooth-afstandsbedieningen en de webafstandsbediening, en verwijdert de globale reeksen. Home Assistant-apparaten blijven. Dit is niet ongedaan te maken: download eerst een back-up van de Hub.',
+    confirm_merge:
+      'Dit behoudt bestaande items en voegt nieuwe apparaten en activiteiten uit de originele bestanden toe.',
+    done: '{added_devices} apparaten, {added_activities} activiteiten en {remote_maps} afstandsbedieningsindeling(en) geïmporteerd.',
+    skipped: 'Bestaande items behouden: {devices} apparaten, {activities} activiteiten.',
+    timezone_applied: 'Tijdzone ingesteld op {timezone}.',
+    warnings_title: '{count} waarschuwing(en)',
+  },
   backup_part: {
     bundle: 'Volledige back-up',
     devices: 'Apparaten',
     activities: 'Activiteiten',
+    sequences: 'Globale reeksen',
     settings: 'Hub-instellingen',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2502,6 +2535,7 @@ const nl: Catalog = {
     field_power: 'aan/uit-stappen',
     bt_trigger: 'Bluetooth-herverbinding van {name}',
     ha_commands: 'Home Assistant-opdrachten van {name}',
+    sequence: 'Globale reeks {name}',
     slot: 'Afstandsbediening in slot {slot}: {keys}',
     bt_remote: 'Bluetooth-afstandsbediening: {keys}',
     keys: {
@@ -3000,6 +3034,7 @@ const nl: Catalog = {
     remote_lost:
       'De afstandsbediening is niet teruggekomen met de nieuwe versie: controleer hem en probeer het opnieuw.',
     part_hub: 'de Hub',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} afstandsbediening',
       other: '{count} afstandsbedieningen',
@@ -3007,6 +3042,10 @@ const nl: Catalog = {
     part_plugins: {
       one: '{count} plugin',
       other: '{count} plugins',
+    },
+    found_summary: {
+      one: 'Update beschikbaar: {list}.',
+      other: 'Updates beschikbaar: {list}.',
     },
     summary: 'Te installeren: {list}, in deze volgorde.',
     running: 'Bijwerken op volgorde',
@@ -3951,6 +3990,7 @@ const nl: Catalog = {
     new_device: "{commands} commando's · {transports}",
     moves:
       'Activiteiten: {activities} · Andere apparaten: {devices} · Toetsindelingen en indelingen: {maps}',
+    sequences: 'Globale reeksen: {count}',
     renamed: '‘{from}’ wordt ‘{to}’',
     confirm_title: { one: '{count} apparaat combineren?', other: '{count} apparaten combineren?' },
     confirm_message:
@@ -4185,6 +4225,37 @@ const nl: Catalog = {
     generic: 'Er is iets misgegaan: {error}',
     hub_unreachable: 'Hub onbereikbaar',
     hub_sign_in: 'Aanmelden vereist op deze Hub',
+  },
+  sequences: {
+    title: 'Globale reeksen',
+    link_subtitle: 'Herbruikbare opdrachtenreeksen over meerdere apparaten',
+    intro: 'Maak herbruikbare reeksen die opdrachten naar elk apparaat sturen met pauzes.',
+    empty: 'Nog geen globale reeksen.',
+    new_title: 'Nieuwe globale reeks',
+    edit_title: 'Globale reeks bewerken',
+    name_label: 'Naam van de reeks',
+    name_placeholder: 'Filmavond verlichting',
+    steps_hint:
+      'Maximaal 32 opdrachten of pauzes (0 tot 60000 ms). De eigen reeks van een apparaat kan geen stap zijn.',
+    step_device_label: 'Apparaat',
+    stop_on_error: 'Stoppen als deze stap mislukt',
+    no_commands: 'Geen enkel apparaat heeft een opdracht om te versturen.',
+    need_name_and_step: 'Voer een naam in en voeg minstens één stap toe.',
+    saved: 'Reeks opgeslagen.',
+    deleted: 'Reeks verwijderd.',
+    delete_title: '{name} verwijderen?',
+    delete_message:
+      'Toetsen en knoppen van afstandsbedieningen die de reeks starten, verliezen die meteen.',
+    discard_message: 'De wijzigingen in deze reeks zijn nog niet opgeslagen.',
+    run: 'Uitvoeren',
+    run_started: 'Reeks gestart.',
+    action_label: 'Globale reeks',
+    pick_label: 'Reeks',
+    pick_one: 'Kies een reeks.',
+    step_count: {
+      one: '{count} stap',
+      other: '{count} stappen',
+    },
   },
 };
 
