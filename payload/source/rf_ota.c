@@ -1054,6 +1054,7 @@ static const char *system_error_text(uint8_t detail) {
         case RF_SYS_ERR_UNCONFIRMED: return "the remote has not confirmed its last system update yet";
         case RF_SYS_ERR_VOLUME: return "the kernel does not fit the remote";
         case RF_SYS_ERR_SPACE: return "not enough free space on the remote";
+        case RF_SYS_ERR_NO_UBOOTNG: return rf_blob_status_text(RF_BLOB_NO_UBOOTNG);
         default: return "the remote could not install the system";
     }
 }

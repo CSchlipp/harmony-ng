@@ -2892,6 +2892,8 @@ const nn: Catalog = {
     build_nightly: 'nattleg versjon',
     available: 'Versjon {version} er tilgjengeleg.',
     bundle_only: 'Versjon {version} er ute: han blir berre installert med utgjevingspakken.',
+    needs_uboot_ng:
+      'Versjon {version} har eit nytt Linux-system: han vert installert på nett berre på ein Hub med USB-gjenoppretting (U-Boot-NG). Køyr installasjonsappen éin gong.',
     next_major: 'Versjon {version} er ute: han blir berre installert med utgjevingspakken.',
     repair: 'Den siste oppdateringa skreiv ikkje systemet: installer ho på nytt.',
     repair_incomplete:
@@ -2992,6 +2994,10 @@ const nn: Catalog = {
     skipped_usb: 'Treng først éi oppdatering over USB',
     skipped_kernel6: 'Treng først Linux 6.18 over USB',
     skipped_bundle: 'Vert berre installert med utgjevingspakken',
+    skipped_uboot_ng: 'Treng USB-gjenoppretting (U-Boot-NG): køyr installasjonsappen éin gong',
+    uboot_ng_title: 'Denne Huben har ikkje USB-gjenoppretting (U-Boot-NG)',
+    uboot_ng_hint:
+      'Utan ho kan ei mislukka systemoppdatering berre reparerast med ein seriekabel. Difor vert ikkje oppdateringar med eit nytt Linux-system installerte på nett. Køyr installasjonsappen éin gong på ei datamaskin: han legg til USB-gjenoppretting og tek vare på innstillingane dine.',
     skipped_sign_in: 'Slå på innlogging for å installere programtillegg',
     skipped_rolled_back: 'Fungerte ikkje førre gongen',
     rebuild: 'Bygg på nytt for denne huben',

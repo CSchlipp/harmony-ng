@@ -473,6 +473,7 @@ static inline int rf_plugin_id_valid(const char *id) {
 #define RF_BLOB_HAVE               0x08  /* START: the receiver holds this blob (size and CRC32) already: nothing follows */
 #define RF_BLOB_NO_POWER           0x09  /* RF_BLOB_KIND_SYSTEM: only on the cradle or a charger */
 #define RF_BLOB_CLOSED             0x0A  /* RF_BLOB_KIND_PICTURE: the user closed the picture, send no more of them */
+#define RF_BLOB_NO_UBOOTNG         0x0B  /* RF_BLOB_KIND_SYSTEM: only on a remote with U-Boot-NG (USB recovery) */
 /* RF_BLOB_KIND_SYSTEM, payload[2] of RF_BLOB_INSTALL_FAILED: the exit status of the bundle's
  * install.sh (build/kernel6_remote/system_install.sh) */
 #define RF_SYS_ERR_BUNDLE          0x01  /* a file is missing or damaged */
@@ -481,6 +482,7 @@ static inline int rf_plugin_id_valid(const char *id) {
 #define RF_SYS_ERR_UNCONFIRMED     0x04  /* the last update is not confirmed yet */
 #define RF_SYS_ERR_VOLUME          0x05  /* the kernel does not fit its volume */
 #define RF_SYS_ERR_SPACE           0x06
+#define RF_SYS_ERR_NO_UBOOTNG      0x07  /* the remote has no U-Boot-NG: a system update over RF needs it */
 /* Hub -> Remote: send a code of the IR config from the remote's own emitter (ACK'd).
  *   [0] the IR config's version, [1..2] the code's index (little endian), [3] RF_IR_ACT_*,
  *   [4] the toggle bit to send (0/1, 0xFF: the remote's own)

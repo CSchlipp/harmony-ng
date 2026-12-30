@@ -37,6 +37,10 @@ import test_update_apply as tua  # noqa: E402
 
 REPO_DIR = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
+# /proc/mtd up to its first partition, of a Hub with U-Boot-NG: without it an update writes no system
+# image (kernel6_needs_uboot_ng)
+NG_MTD = 'dev:    size   erasesize  name\nmtd0: 00050000 00010000 "u-boot-ng"\n'
+GATE = ("kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng")
 
 
 def function_text(name: str) -> str:
@@ -53,7 +57,7 @@ class ApplyKernel6(unittest.TestCase):
         for d in ("proc", "cache/kernel6", "tmpdir", "serve", "stub", "tmp", "data/harmony"):
             (r / d).mkdir(parents=True)
         (r / "proc/mtd").write_text(
-            'dev:    size   erasesize  name\nmtd1: 000f0000 00010000 "kernel"\n'
+            NG_MTD + 'mtd1: 000f0000 00010000 "kernel"\n'
             'mtd2: 000f0000 00010000 "kernel2"\nmtd3: 00400000 00010000 "root"\n')
         (r / "proc/mounts").write_text("overlay / overlay rw 0 0\n")
         (r / "tmpdir/manifest.json").write_text(
@@ -100,7 +104,7 @@ class ApplyKernel6(unittest.TestCase):
             "exit ${FLASH_RC:-0}\n")
         hub_util.chmod(0o755)
         func = "".join(function_text(n) for n in ("ram_total_kb", "low_ram", "flash_reserve_kb", "flash_free_kb", "flash_bytes", "icons_dest", "drop_icons",
-                                                  "flash_holds", "kernel6_same",
+                                                  "flash_holds", "kernel6_same", *GATE,
                                                   "k6_stick_dir", "k6_tmp_drop", "k6_stick_settle",
                                                   "kernel6_fetch", "kernel6_incomplete", "kernel6_not_written",
                                                   "kernel_retry_early", "kernel6_flash", "kernel6_stick", "stage_commit",
@@ -257,6 +261,41 @@ echo "rc=$?"
         (self.root / "tmp/harmony_kernel_incomplete").write_text("")
         self.assertIn("rc=0", self.run_it())
         self.assertFalse((self.root / "tmp/harmony_kernel_incomplete").exists())
+
+    def without_uboot_ng(self):
+        mtd = self.root / "proc/mtd"
+        mtd.write_text("".join(ln for ln in mtd.read_text().splitlines(True) if "u-boot-ng" not in ln))
+
+    def assert_refused(self, out: str):
+        self.assertIn("fetch=1", out)
+        self.assertIn("only on a Hub with U-Boot-NG", out)
+        self.assertIn("Nothing was changed", out)
+        self.assertFalse((self.root / "downloads").exists(), "not even downloaded")
+        self.assertFalse(self.staged().exists())
+        self.assertEqual(self.calls(), [])
+
+    def test_a_new_system_needs_uboot_ng(self):
+        self.without_uboot_ng()
+        self.assert_refused(self.run_it())
+
+    def test_the_old_flash_layout_is_refused_too(self):
+        """It has no U-Boot-NG: also its programs alone do not go past the system they belong to"""
+        self.without_uboot_ng()
+        mtd = self.root / "proc/mtd"
+        mtd.write_text(mtd.read_text() + 'mtd4: 00500000 00010000 "data"\nmtd5: 00500000 00010000 "cache"\n')
+        self.assert_refused(self.run_it())
+
+    def test_an_incomplete_kernel_is_finished_without_uboot_ng(self):
+        """The Hub does not start with that kernel partition: it is written before a restart"""
+        self.without_uboot_ng()
+        (self.root / "tmp/harmony_kernel_incomplete").write_text("")
+        self.assertIn("rc=0", self.run_it())
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_a_release_without_a_system_image_needs_no_uboot_ng(self):
+        self.without_uboot_ng()
+        (self.root / "tmpdir/manifest.json").write_text('{"files": {}}')
+        self.assertIn("fetch=0", self.run_it())
 
     def test_old_flash_layout_is_left_to_the_install_tool(self):
         mtd = self.root / "proc/mtd"
@@ -763,7 +802,7 @@ class ApplyKernel6Packages(ApplyKernel6):
     def test_same_image_in_one_kernel_partition(self):
         self.flash_holds_the_image()
         r = self.root
-        (r / "proc/mtd").write_text('dev:    size   erasesize  name\nmtd1: 001e0000 00010000 "kernel"\n'
+        (r / "proc/mtd").write_text(NG_MTD + 'mtd1: 001e0000 00010000 "kernel"\n'
                                     'mtd3: 00400000 00010000 "root"\n')
         (r / "dev/mtd1").write_bytes((r / "serve/harmony-hub-flash.uImage").read_bytes() + b"\xff" * 100)
         self.assertIn("not written again", self.run_it())
@@ -1041,7 +1080,7 @@ class DoApplyKernel6(unittest.TestCase):
         text = re.sub(r"(?<![\w./])/proc/", f"{r}/proc/", text).replace("find / -xdev", f"find {r} -xdev")
         text = text.replace(" /dev/$_fh_m", f" {r}/dev/$_fh_m")   # flash_holds
         u.script.write_text(text)
-        u.write(r / "proc/mtd", 'dev:    size   erasesize  name\nmtd1: 000f0000 00010000 "kernel"\n'
+        u.write(r / "proc/mtd", NG_MTD + 'mtd1: 000f0000 00010000 "kernel"\n'
                                 'mtd2: 00300000 00010000 "kernel2"\nmtd3: 00500000 00010000 "root"\n')
         u.write(r / "proc/mounts", "overlay / overlay rw 0 0\n")
         u.write(r / "proc/uptime", "500.00 400.00\n")
@@ -1320,6 +1359,23 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertEqual(self.u.version(), tua.NEW_VER)
         self.assertIn("init.sh restart", self.u.restarted(), "no new system: the services restart, no reboot")
 
+    def test_without_uboot_ng_only_the_same_system_image_installs(self):
+        mtd = self.root / "proc/mtd"
+        mtd.write_text(mtd.read_text().replace(NG_MTD, NG_MTD.splitlines(True)[0]))
+        self.flash(root=b"R" * 4095 + b"X")
+        before = self.u.version()
+        a = self.apply()
+        self.assertNotEqual(a.returncode, 0)
+        self.assertIn("only on a Hub with U-Boot-NG", a.stdout)
+        self.assertEqual(self.u.version(), before)
+        self.assertFalse((self.root / "cache/kernel6/rootfs.sqfs").exists())
+        self.assertFalse(self.mark.exists())
+        self.flash()
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertIn("system image already", a.stdout)
+        self.assertEqual(self.u.version(), tua.NEW_VER)
+
     def test_another_or_unsettled_system_is_written(self):
         """Anything but this very image on flash, with nothing pending, takes the whole path"""
         cases = {
@@ -1343,7 +1399,7 @@ class DoApplyKernel6(unittest.TestCase):
             ),
             "missing mtd partition": lambda: self.u.write(
                 self.root / "proc/mtd",
-                'dev:    size   erasesize  name\nmtd1: 000f0000 00010000 "kernel"\n'
+                NG_MTD + 'mtd1: 000f0000 00010000 "kernel"\n'
                 'mtd2: 00300000 00010000 "kernel2"\n',
             ),
         }
@@ -1880,7 +1936,7 @@ drop_icons 10 100
             (root / "cache").mkdir()
             (root / "cache/icons.tar.gz").write_bytes(b"FAIL_ICON")
             (root / "proc").mkdir()
-            (root / "proc/mtd").write_text("")
+            (root / "proc/mtd").write_text(NG_MTD)
             (root / "proc/mounts").write_text("")
             (root / "tmp").mkdir()
             (root / "proc/cmdline").write_text("console=none\n")
@@ -1888,7 +1944,7 @@ drop_icons 10 100
                 '{"kernel6/harmony-hub-flash.uImage": {}, "kernel6/harmony-hub-rootfs.sqfs": {}}'
             )
             (root / "tmp/harmony-hub-rootfs.sqfs").write_bytes(b"r" * (200 * 1024))
-            funcs = "".join(function_text(n) for n in ("ram_total_kb", "low_ram", "flash_bytes", "icons_dest", "k6_stick_dir", "k6_tmp_drop", "flash_holds", "kernel6_same", "kernel6_fetch"))
+            funcs = "".join(function_text(n) for n in ("ram_total_kb", "low_ram", "flash_bytes", "icons_dest", "k6_stick_dir", "k6_tmp_drop", "flash_holds", "kernel6_same", *GATE, "kernel6_fetch"))
             funcs = re.sub(r"(?<![\w/.-])/(cache|data|etc|proc)/", lambda m: tmp + m[0], funcs)
             script = f"""
 TMPDIR="{tmp}/tmp"

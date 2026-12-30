@@ -356,6 +356,17 @@ describe('UpdatesScreen', () => {
     resume.mockRestore();
   });
 
+  it('says that a Hub has no USB recovery, also with nothing to update', async () => {
+    await setup(current('4.1.0', { uboot_ng: false }));
+    expect(
+      await screen.findByRole('heading', { name: 'This Hub has no USB recovery (U-Boot-NG)' }),
+    ).toBeInTheDocument();
+    cleanup();
+    await setup(current('4.1.0', { uboot_ng: null }));
+    expect(await screen.findByRole('button', { name: 'Update all' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /no USB recovery/ })).not.toBeInTheDocument();
+  });
+
   it('says why the Hub went back from an update and what was lost, and lets it be tried again', async () => {
     const back = { version: '4.1.0', to: '4.0.0', reason: 'hub_rf' };
     const { update } = await setup({ ...hubOffers, update_rolled_back: back });

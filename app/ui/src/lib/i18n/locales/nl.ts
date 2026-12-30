@@ -2927,6 +2927,8 @@ const nl: Catalog = {
     build_nightly: 'nightly build',
     available: 'Versie {version} is beschikbaar.',
     bundle_only: 'Versie {version} is uit: die installeert alleen met het releasepakket.',
+    needs_uboot_ng:
+      'Versie {version} brengt een nieuw Linux-systeem: die installeert online alleen op een Hub met USB-herstel (U-Boot-NG). Voer de installatie-app één keer uit.',
     next_major: 'Versie {version} is uit: die installeert alleen met het releasepakket.',
     repair: 'De laatste update heeft het systeem niet geschreven: installeer hem opnieuw.',
     repair_incomplete:
@@ -3026,6 +3028,10 @@ const nl: Catalog = {
     skipped_usb: 'Heeft eerst één update via USB nodig',
     skipped_kernel6: 'Heeft eerst Linux 6.18 via USB nodig',
     skipped_bundle: 'Alleen te installeren met het releasepakket',
+    skipped_uboot_ng: 'USB-herstel (U-Boot-NG) nodig: voer de installatie-app één keer uit',
+    uboot_ng_title: 'Deze Hub heeft geen USB-herstel (U-Boot-NG)',
+    uboot_ng_hint:
+      'Zonder USB-herstel is een mislukte systeemupdate alleen met een seriële kabel te repareren. Daarom installeren updates met een nieuw Linux-systeem niet online. Voer de installatie-app één keer uit op een computer: die voegt USB-herstel toe en behoudt je instellingen.',
     skipped_sign_in: 'Zet aanmelden aan om plugins te installeren',
     skipped_rolled_back: 'Werkte de vorige keer niet',
     rebuild: 'Opnieuw bouwen voor deze Hub',

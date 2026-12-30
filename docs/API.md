@@ -931,6 +931,8 @@ Returns running version, commit hash, build date, architecture, and whether an u
     "update_available": false,
     "last_check": 1762380000,
     "ota_installable": true,
+    "uboot_ng": true,
+    "needs_uboot_ng": false,
     "release_url": "https://github.com/Harmony-NG/harmony-ng/releases/tag/v1.0.4",
     "next_major_version": "",
     "channel": "stable",
@@ -950,7 +952,13 @@ Returns running version, commit hash, build date, architecture, and whether an u
   release published with `scripts/publish_ota.py --install-tool-only` (its `release.json` says so,
   and its signed manifest has `"ota_installable": false`, which `update.sh apply` refuses).
   Hubs on 3.0.0 or older do not read that flag and install such a release of their own major
-  version. `release_url` is the release's page on GitHub, for the notice; it is always built from
+  version. It is `false` too, with `needs_uboot_ng` `true`, when the release brings another Linux 6.18
+  system image than the one in flash and this Hub has no U-Boot-NG (USB recovery): a Hub without it
+  is repaired after a failed kernel write with a serial cable only, so `update.sh apply` refuses the
+  whole update there, with nothing changed. The installer app (or `tools/install_kernel6.py
+  --uboot-ng`) installs U-Boot-NG; the release then installs online, also before the next check.
+  `uboot_ng` says whether the Hub has U-Boot-NG, `null` on a system it does not go on.
+  `release_url` is the release's page on GitHub, for the notice; it is always built from
   the version (`release.json` is not signed, and counts only when its `version` is the one found).
   `next_major_version` is the next major release (v4, the Linux 6.18 system) when the v3 branch
   names one in `VERSION_V4` (it has a branch of its own, `ota4`, from the final 4.0.0 on
@@ -1135,13 +1143,15 @@ Checks for newer release bundles (also answered as `/api/update-check-state`).
     "has_update": false,
     "update_available": false,
     "ota_installable": true,
+    "uboot_ng": true,
+    "needs_uboot_ng": false,
     "release_url": "https://github.com/Harmony-NG/harmony-ng/releases/tag/v1.0.4",
     "next_major_version": "",
     "channel": "stable"
   }
   ```
   For a release that is not installed online (`ota_installable` false, see 2.1), `message` says
-  so and names `release_url`. On a development channel while authentication is off: `403`,
+  so and names `release_url`, or U-Boot-NG when `needs_uboot_ng` is `true`. On a development channel while authentication is off: `403`,
   `{"ok": false, "status": "auth_required", "error": "Enable authentication ..."}` (2.4).
 - **Response `502 Bad Gateway`**: the Hub could not read its update source (no internet, a wrong
   `update_repo`, a development build that was removed). `ok` is `false`, `status` is
@@ -5169,7 +5179,7 @@ Returns remote firmware chunk update progress.
   ```
 
 #### `POST /api/rf/system-ota-start?slot={1..6}`
-Updates the Linux 6.18 system of a screen remote over RF: its kernel and root file system together (`bin/arm/remote_system.tar`, `build/build_remote_system.sh`). The remote must be on its cradle or a charger. The image comes from `/tmp/remote_system.tar` when it is staged there, else it is downloaded with its signed manifest as for `ota-start`; answers, progress and errors are those of `ota-start` and `GET /api/rf/ota-status` (`image`: `system`). A failed transfer goes on where it stopped at the next call. The remote restarts at the end and goes back to its previous kernel and root file system when it does not hear the Hub within 10 minutes. A remote with U-Boot-NG refuses a bundle without U-Boot-NG support.
+Updates the Linux 6.18 system of a screen remote over RF: its kernel and root file system together (`bin/arm/remote_system.tar`, `build/build_remote_system.sh`). The remote must be on its cradle or a charger. The image comes from `/tmp/remote_system.tar` when it is staged there, else it is downloaded with its signed manifest as for `ota-start`; answers, progress and errors are those of `ota-start` and `GET /api/rf/ota-status` (`image`: `system`). A failed transfer goes on where it stopped at the next call. The remote restarts at the end and goes back to its previous kernel and root file system when it does not hear the Hub within 10 minutes. The remote must have U-Boot-NG (USB recovery): one without it refuses the update with nothing changed (error `the remote has no U-Boot-NG (USB recovery): run the installer app on it once`), and one with it refuses a bundle without U-Boot-NG support.
 
 #### `POST /api/rf/ota-start?slot={1..6}`
 Starts background remote firmware update (touchscreen remotes only).

@@ -1346,6 +1346,10 @@ export interface HubUpdateStatus extends Partial<UpdateChannelState> {
   kernel_incomplete?: boolean;
   /** False when `remote_version` installs with the release bundle only. */
   ota_installable?: boolean;
+  /** U-Boot-NG (USB recovery) is on the Hub; null on a system it does not go on. */
+  uboot_ng?: boolean | null;
+  /** `remote_version` brings a new Linux system, which this Hub takes online only with U-Boot-NG. */
+  needs_uboot_ng?: boolean;
   release_url?: string;
   /** The next major release, installed with the release bundle only; `""` when none. */
   next_major_version?: string;

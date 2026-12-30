@@ -169,12 +169,19 @@
 <div class="columns">
   <div>
     {#if update.rolledBack}
-      <section class="hero rolled-back" aria-labelledby="updates-rolled-back">
+      <section class="hero warned" aria-labelledby="updates-rolled-back">
         <h2 id="updates-rolled-back">{rolledBackMessage(update.rolledBack)}</h2>
         <p>{rolledBackReason(update.rolledBack)}</p>
         {#if rolledBackLostSettings(update.rolledBack)}
           <p>{t('update.rolled_back_lost')}</p>
         {/if}
+      </section>
+    {/if}
+
+    {#if update.status?.uboot_ng === false}
+      <section class="hero warned" aria-labelledby="updates-uboot-ng">
+        <h2 id="updates-uboot-ng">{t('updates.uboot_ng_title')}</h2>
+        <p>{t('updates.uboot_ng_hint')}</p>
       </section>
     {/if}
 
@@ -355,7 +362,7 @@
     background: var(--card);
   }
 
-  .rolled-back {
+  .warned {
     margin-bottom: var(--space-4);
     border-inline-start: 4px solid var(--warning);
   }
