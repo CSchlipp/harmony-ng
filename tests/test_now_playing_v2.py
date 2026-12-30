@@ -293,6 +293,8 @@ def main():
                 "name": "NP Plain Device",
                 "type": "plugin:" + PID_PLAIN,
                 "plugin": PID_PLAIN,
+                "stateSource": "plugin",
+                "interDeviceDelay": 1000,
                 "config": json.dumps({"host": "127.0.0.1"}),
                 "commands": json.dumps([
                     {"name": "VolumeUp", "keyCode": "PLUGIN:%s:VolumeUp" % PID_PLAIN, "commandClass": "repeatable"},
@@ -647,6 +649,110 @@ def main():
             check(st5 == 409 and not got,
                   "Review2 Point 5: waiting Play on idle report returns 409 unbound and sends nothing",
                   "st=%s r=%s cmds=%s" % (st5, r5, got))
+
+            # ---- Third review Point 2: release still fires after controls change to [] / idle mid-hold
+            media_seq[0] += 1
+            p_media.send_state(media_seq[0], {
+                "device": media_id, "available": True, "power": "on",
+                "playing": "playing", "title": "Hold Drop Song",
+                "controls": ["Play", "Pause", "VolumeUp"],
+            })
+            time.sleep(0.35)
+            mk = p_media.mark()
+            st_p2, r_p2 = call("POST", "/api/activity-key",
+                               {"slot": 1, "button": "VolumeUp", "action": "press"}, session)
+            media_seq[0] += 1
+            p_media.send_state(media_seq[0], {
+                "device": media_id, "available": True, "power": "on",
+                "playing": "idle", "controls": [],
+            })
+            time.sleep(0.35)
+            st_r2, r_r2 = call("POST", "/api/activity-key",
+                               {"slot": 1, "button": "VolumeUp", "action": "release"}, session)
+            got = p_media.wait_cmds(mk, 2, timeout=3.0)
+            check(st_p2 == 200 and st_r2 == 200
+                  and (r_p2 or {}).get("kind") == "media_control"
+                  and (r_r2 or {}).get("kind") == "media_control"
+                  and [c.get("action") for c in got] == ["press", "release"],
+                  "Review3 Point 2: release of held VolumeUp succeeds even after controls become []/idle",
+                  "p=(%s,%s) r=(%s,%s) cmds=%s" % (st_p2, r_p2, st_r2, r_r2, got))
+
+            # ---- Third review Point 3: waiting WS activity_key does not block another WS client's send_command
+            enter_held_quiet()
+            ws2 = T.WsCaller(admin_tok)
+            mk = p_media.mark()
+            ws_wait_box = {}
+            def run_ws_wait_pause():
+                ws_wait_box["ans"], _ = ws.ask({"action": "activity_key", "button": "Pause"})
+            th_w = threading.Thread(target=run_ws_wait_pause, daemon=True)
+            th_w.start()
+            time.sleep(0.25)
+            t0 = time.monotonic()
+            other_ans, _ = ws2.ask({"action": "send_command", "device": media_id, "command": "Mute"})
+            other_dt = time.monotonic() - t0
+            ws2.close()
+            media_seq[0] += 1
+            p_media.send_state(media_seq[0], {
+                "device": media_id, "available": True, "power": "on",
+                "playing": "playing", "title": "Held Song",
+                "controls": ["Play", "Pause", "VolumeUp"],
+            })
+            th_w.join(5)
+            got = p_media.wait_cmds(mk, 2)
+            ans_w = ws_wait_box.get("ans") or {}
+            check(other_ans and other_ans.get("ok") is True and other_dt < 1.0
+                  and ans_w.get("ok") is True and ans_w.get("kind") == "media_control"
+                  and ans_w.get("command") == "Pause"
+                  and any(c.get("control") == "Pause" for c in got),
+                  "Review3 Point 3: waiting WS activity_key does not block another client's send_command",
+                  "other_dt=%.2fs other=%s wait_ans=%s cmds=%s" % (other_dt, other_ans, ans_w, got))
+
+            # ---- Third review Point 1: release arriving while press waits on interDeviceDelay
+            # Point activity mediaDevice at plain_id (non-media_source plugin with stateSource=plugin
+            # and interDeviceDelay=1000 ms), send a command to another device right before, then
+            # press and release VolumeUp 150 ms apart.
+            st_sw, r_sw = call("POST", "/api/activity-save", {
+                "id": act_id,
+                "name": "NP Test",
+                "deviceIds": [media_id, plain_id, ha_id],
+                "mediaDevice": plain_id,
+                "startSequence": [],
+                "stopSequence": [],
+            }, session)
+            check(st_sw == 200, "Review3 Point 1: switched mediaDevice to plain_id", "%s %s" % (st_sw, r_sw))
+            p_plain.send_state(1, {
+                "device": plain_id, "available": True, "power": "on",
+                "playing": "playing", "title": "Gap Song",
+                "controls": ["VolumeUp"],
+            })
+            time.sleep(0.35)
+            # Send a command to media_id via send_command so hw_action records media_id as last device.
+            ws.ask({"action": "send_command", "device": media_id, "command": "Mute"})
+            mk = p_plain.mark()
+            gap_press = {}
+            gap_rel = {}
+            def run_gap_press():
+                gap_press["res"] = call("POST", "/api/activity-key",
+                                        {"slot": 1, "button": "VolumeUp", "action": "press"}, session)
+            def run_gap_release():
+                gap_rel["res"] = call("POST", "/api/activity-key",
+                                      {"slot": 1, "button": "VolumeUp", "action": "release"}, session)
+            th_p = threading.Thread(target=run_gap_press, daemon=True)
+            th_p.start()
+            time.sleep(0.15)
+            th_r = threading.Thread(target=run_gap_release, daemon=True)
+            th_r.start()
+            th_p.join(5)
+            th_r.join(5)
+            got = p_plain.wait_cmds(mk, 2, timeout=3.0)
+            st_gp, r_gp = gap_press.get("res", (0, {}))
+            st_gr, r_gr = gap_rel.get("res", (0, {}))
+            check(st_gp == 200 and st_gr == 200
+                  and (r_gp or {}).get("kind") == "media_control"
+                  and (r_gr or {}).get("kind") == "media_control"
+                  and [c.get("action") for c in got] == ["press", "release"],
+                  "Review3 Point 1: release arriving during interDeviceDelay still reaches plugin after press",
+                  "p=(%s,%s) r=(%s,%s) cmds=%s" % (st_gp, r_gp, st_gr, r_gr, got))
 
             cmdc.close()
             ws.close()

@@ -22,6 +22,9 @@ extern "C" {
 #define MEDIA_KEY_UNBOUND 0
 #define MEDIA_KEY_SENT    1
 #define MEDIA_KEY_DROPPED 2
+#define MEDIA_KEY_WAITING 3
+
+typedef void (*media_wait_done_fn)(void *arg, int result, const char *device, const char *control);
 
 #if HARMONY_NOW_PLAYING_V2
 
@@ -33,6 +36,7 @@ typedef struct {
     const char *button;         /* HA_ORIGIN_REMOTE / _BT_REMOTE key name */
     const char *request_id;     /* text "id" */
     int action_from_cmd_action; /* 1 for WS/MQTT (read "cmdAction"), 0 for REST/internal (read "action") */
+    int ignore_controls;        /* 1 for release of a remembered held key: bypass current controls check */
     int wait;                   /* HA_WAIT_NONE, HA_WAIT_REST, HA_WAIT_CALLBACK */
     ha_done_fn done;            /* HA_WAIT_CALLBACK */
     void *done_arg;
@@ -63,6 +67,14 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
                                       int origin, int mqtt_login, int slot, int wait_for_hold,
                                       char *out_device, size_t dev_sz,
                                       const char **out_control);
+/* Async variant for WS/MQTT on the shared clients' thread: if the held session is waiting for a
+ * report, returns MEDIA_KEY_WAITING immediately and invokes done() from http_api_media_tick() (or
+ * on supersession / activity change) instead of blocking the caller's thread. */
+int http_api_media_try_unbound_key_async(const char *button, const char *action_str,
+                                         int origin, int mqtt_login, int slot,
+                                         media_wait_done_fn done, void *done_arg,
+                                         char *out_device, size_t dev_sz,
+                                         const char **out_control);
 int http_api_media_try_unbound_key(const char *button, const char *action_str,
                                    char *out_device, size_t dev_sz,
                                    const char **out_control);
@@ -102,6 +114,15 @@ static inline int http_api_media_try_unbound_key_ex(const char *button, const ch
                                                     const char **out_control) {
     (void)button; (void)action_str; (void)origin; (void)mqtt_login; (void)slot; (void)wait_for_hold;
     (void)out_device; (void)dev_sz; (void)out_control;
+    return MEDIA_KEY_UNBOUND;
+}
+static inline int http_api_media_try_unbound_key_async(const char *button, const char *action_str,
+                                                       int origin, int mqtt_login, int slot,
+                                                       media_wait_done_fn done, void *done_arg,
+                                                       char *out_device, size_t dev_sz,
+                                                       const char **out_control) {
+    (void)button; (void)action_str; (void)origin; (void)mqtt_login; (void)slot;
+    (void)done; (void)done_arg; (void)out_device; (void)dev_sz; (void)out_control;
     return MEDIA_KEY_UNBOUND;
 }
 static inline int http_api_media_try_unbound_key(const char *button, const char *action_str,

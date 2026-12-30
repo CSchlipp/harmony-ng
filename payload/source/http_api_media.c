@@ -33,6 +33,11 @@ static np_hold_t g_hold;
 static np_wait_key_t g_wait_key;
 static char g_wait_button[64];
 static int g_wait_is_blocking;
+static media_wait_done_fn g_wait_done;
+static void *g_wait_done_arg;
+static int g_wait_origin;
+static int g_wait_mqtt_login;
+static int g_wait_slot;
 static unsigned g_wait_resolved_seq;
 static np_key_status_t g_wait_resolved_status;
 static char g_wait_resolved_dev[64];
@@ -51,6 +56,7 @@ static int g_last_seek_pos;
 
 typedef struct {
     int active;
+    unsigned seq;
     int slot;
     char button[64];
     char device[64];
@@ -59,9 +65,10 @@ typedef struct {
 } np_held_key_t;
 
 static np_held_key_t g_held_keys[NP_MAX_HELD_KEYS];
+static unsigned g_held_key_seq;
 
-static void held_key_record(int slot, const char *button, const char *device, int ctl, long long now_ms) {
-    if (!button || !button[0] || !device || !device[0] || ctl < 0) return;
+static unsigned held_key_record(int slot, const char *button, const char *device, int ctl, long long now_ms) {
+    if (!button || !button[0] || !device || !device[0] || ctl < 0) return 0;
     pthread_mutex_lock(&g_media_lock);
     int idx = -1;
     int oldest = 0;
@@ -75,13 +82,17 @@ static void held_key_record(int slot, const char *button, const char *device, in
         if (g_held_keys[i].last_ms < g_held_keys[oldest].last_ms) oldest = i;
     }
     if (idx < 0) idx = oldest;
+    unsigned seq = ++g_held_key_seq;
+    if (seq == 0) seq = ++g_held_key_seq;
     g_held_keys[idx].active = 1;
+    g_held_keys[idx].seq = seq;
     g_held_keys[idx].slot = slot;
     snprintf(g_held_keys[idx].button, sizeof(g_held_keys[idx].button), "%s", button);
     snprintf(g_held_keys[idx].device, sizeof(g_held_keys[idx].device), "%s", device);
     g_held_keys[idx].ctl = ctl;
     g_held_keys[idx].last_ms = now_ms;
     pthread_mutex_unlock(&g_media_lock);
+    return seq;
 }
 
 static void held_key_clear(int slot, const char *button) {
@@ -89,6 +100,19 @@ static void held_key_clear(int slot, const char *button) {
     pthread_mutex_lock(&g_media_lock);
     for (int i = 0; i < NP_MAX_HELD_KEYS; i++) {
         if (g_held_keys[i].active && g_held_keys[i].slot == slot &&
+            strcmp(g_held_keys[i].button, button) == 0) {
+            g_held_keys[i].active = 0;
+        }
+    }
+    pthread_mutex_unlock(&g_media_lock);
+}
+
+static void held_key_clear_if_seq(int slot, const char *button, unsigned seq) {
+    if (!button || !button[0] || seq == 0) return;
+    pthread_mutex_lock(&g_media_lock);
+    for (int i = 0; i < NP_MAX_HELD_KEYS; i++) {
+        if (g_held_keys[i].active && g_held_keys[i].seq == seq &&
+            g_held_keys[i].slot == slot &&
             strcmp(g_held_keys[i].button, button) == 0) {
             g_held_keys[i].active = 0;
         }
@@ -135,6 +159,11 @@ static void media_ensure_init_locked(void) {
         np_wait_key_cancel(&g_wait_key);
         g_wait_button[0] = '\0';
         g_wait_is_blocking = 0;
+        g_wait_done = NULL;
+        g_wait_done_arg = NULL;
+        g_wait_origin = HA_ORIGIN_API;
+        g_wait_mqtt_login = 0;
+        g_wait_slot = 0;
         g_wait_resolved_seq = 0;
         g_wait_resolved_status = NP_KEY_IDLE;
         g_wait_resolved_dev[0] = '\0';
@@ -483,7 +512,15 @@ int http_api_media_control_exec_ctx(const cJSON *params, media_control_ctx_t *mc
 
     char plugin_id[64] = {0};
     int is_plugin_src = (mv.found && mv.source == STATE_SRC_PLUGIN && mv.plugin[0]);
-    if (is_plugin_src) snprintf(plugin_id, sizeof(plugin_id), "%s", mv.plugin);
+    if (is_plugin_src) {
+        snprintf(plugin_id, sizeof(plugin_id), "%s", mv.plugin);
+    } else if (mctx->ignore_controls) {
+        const char *ss = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(dev_obj, "stateSource"));
+        if (ss && strcmp(ss, "plugin") == 0 &&
+            plugin_mgr_device_plugin_id(dev_obj, plugin_id, sizeof(plugin_id))) {
+            is_plugin_src = 1;
+        }
+    }
     int is_media_src = is_plugin_src && plugin_mgr_is_media_source(plugin_id);
     int is_ha = ha_is_device(dev_obj);
     const cJSON *ha_cmd_obj = is_ha ? ha_find_command_by_control(dev_obj, ctl_name) : NULL;
@@ -495,8 +532,8 @@ int http_api_media_control_exec_ctx(const cJSON *params, media_control_ctx_t *mc
     ctx.state_source_plugin = is_plugin_src;
     ctx.plugin_is_media_source = is_media_src;
     ctx.is_ha_device = is_ha;
-    ctx.controls_known = mv.controls_known;
-    ctx.controls_mask = mv.controls_mask;
+    ctx.controls_known = mctx->ignore_controls ? 0 : mv.controls_known;
+    ctx.controls_mask = mctx->ignore_controls ? 0 : mv.controls_mask;
     ctx.ha_has_control = ha_cmd_obj != NULL;
     ctx.plain_has_cmd = has_plain;
     ctx.has_duration = mv.has_duration;
@@ -845,6 +882,8 @@ void http_api_media_on_key_press(void) {
 }
 
 void http_api_media_on_activity_change(int running, int disabled) {
+    media_wait_done_fn drop_done = NULL;
+    void *drop_arg = NULL;
     pthread_mutex_lock(&g_media_lock);
     media_ensure_init_locked();
     np_watch_set_activity(&g_watch, running, disabled);
@@ -852,8 +891,13 @@ void http_api_media_on_activity_change(int running, int disabled) {
     np_wait_key_cancel(&g_wait_key);
     g_wait_button[0] = '\0';
     g_wait_is_blocking = 0;
+    drop_done = g_wait_done;
+    drop_arg = g_wait_done_arg;
+    g_wait_done = NULL;
+    g_wait_done_arg = NULL;
     pthread_cond_broadcast(&g_wait_cond);
     pthread_mutex_unlock(&g_media_lock);
+    if (drop_done) drop_done(drop_arg, MEDIA_KEY_DROPPED, NULL, NULL);
 }
 
 static int is_media_hard_key(const char *btn) {
@@ -939,6 +983,7 @@ static int resolve_unbound_key(const char *btn, const char *dev_id,
 static int dispatch_media_key(const char *dev_id, const char *button, const char *action_str,
                               int ctl, int has_val, int val,
                               int origin, int mqtt_login, int slot, long long now_ms,
+                              int ignore_controls,
                               char *out_device, size_t dev_sz, const char **out_control) {
     const char *cname = media_control_name(ctl);
     const char *eff_act = (action_str && action_str[0]) ? action_str : "tap";
@@ -963,6 +1008,7 @@ static int dispatch_media_key(const char *dev_id, const char *button, const char
     mctx.slot = slot;
     mctx.button = button;
     mctx.action_from_cmd_action = 0;
+    mctx.ignore_controls = ignore_controls;
     mctx.wait = HA_WAIT_NONE;
 
     cJSON *resp = NULL;
@@ -994,15 +1040,18 @@ int http_api_media_continue_held_key(int slot, const char *button, const char *a
     if (!held_key_lookup(slot, button, action_str, now, hdev, sizeof(hdev), &hctl)) {
         return MEDIA_KEY_UNBOUND;
     }
+    /* A remembered press's release must go out even if controls changed mid-hold. */
+    int is_release = (action_str && strcmp(action_str, "release") == 0);
     return dispatch_media_key(hdev, button, action_str, hctl, 0, -1,
-                              origin, mqtt_login, slot, now,
+                              origin, mqtt_login, slot, now, is_release,
                               out_device, dev_sz, out_control);
 }
 
-int http_api_media_try_unbound_key_ex(const char *button, const char *action_str,
-                                      int origin, int mqtt_login, int slot, int wait_for_hold,
-                                      char *out_device, size_t dev_sz,
-                                      const char **out_control) {
+static int try_unbound_key_impl(const char *button, const char *action_str,
+                                int origin, int mqtt_login, int slot,
+                                int wait_for_hold, media_wait_done_fn done, void *done_arg,
+                                char *out_device, size_t dev_sz,
+                                const char **out_control) {
     if (!is_media_hard_key(button)) return MEDIA_KEY_UNBOUND;
     long long now = media_mono_ms();
     if (action_str && (strcmp(action_str, "hold") == 0 || strcmp(action_str, "release") == 0)) {
@@ -1034,14 +1083,38 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
 
     if (sel.from_hold && (mv.playing == 0 || !mv.controls_known)) {
         /* Held session awaiting fresh report (Section 5, up to 3 s). */
+        media_wait_done_fn prev_done = NULL;
+        void *prev_arg = NULL;
         pthread_mutex_lock(&g_media_lock);
+        prev_done = g_wait_done;
+        prev_arg = g_wait_done_arg;
+        g_wait_done = NULL;
+        g_wait_done_arg = NULL;
         unsigned my_seq = np_wait_key_set(&g_wait_key, -1, sel.device, now);
         snprintf(g_wait_button, sizeof(g_wait_button), "%s", button);
+        if (done) {
+            g_wait_is_blocking = 0;
+            g_wait_done = done;
+            g_wait_done_arg = done_arg;
+            g_wait_origin = origin;
+            g_wait_mqtt_login = mqtt_login;
+            g_wait_slot = slot;
+            pthread_cond_broadcast(&g_wait_cond);
+            pthread_mutex_unlock(&g_media_lock);
+            if (prev_done) prev_done(prev_arg, MEDIA_KEY_DROPPED, NULL, NULL);
+            return MEDIA_KEY_WAITING;
+        }
         g_wait_is_blocking = wait_for_hold ? 1 : 0;
         pthread_cond_broadcast(&g_wait_cond);
         if (!wait_for_hold) {
             pthread_mutex_unlock(&g_media_lock);
+            if (prev_done) prev_done(prev_arg, MEDIA_KEY_DROPPED, NULL, NULL);
             return MEDIA_KEY_UNBOUND;
+        }
+        if (prev_done) {
+            pthread_mutex_unlock(&g_media_lock);
+            prev_done(prev_arg, MEDIA_KEY_DROPPED, NULL, NULL);
+            pthread_mutex_lock(&g_media_lock);
         }
         long long deadline = now + NP_KEY_WAIT_MS;
         np_key_status_t final_st = NP_KEY_UNBOUND;
@@ -1090,7 +1163,7 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
         if (final_st == NP_KEY_SEND && rctl >= 0 && rdev[0]) {
             /* Section 5: a key that waited for a report always fires as one tap (even if pressed). */
             return dispatch_media_key(rdev, button, "tap", rctl, rhas, rval,
-                                      origin, mqtt_login, slot, media_mono_ms(),
+                                      origin, mqtt_login, slot, media_mono_ms(), 0,
                                       out_device, dev_sz, out_control);
         }
         return MEDIA_KEY_UNBOUND;
@@ -1104,14 +1177,38 @@ int http_api_media_try_unbound_key_ex(const char *button, const char *action_str
                              &ctl, &has_val, &val)) {
         return MEDIA_KEY_UNBOUND;
     }
+    /* Record a holdable press BEFORE dispatch so a release arriving while the press waits on an
+     * inter-device gap still finds it; take the record back out if the send fails. */
+    unsigned held_seq = 0;
+    if (action_str && strcmp(action_str, "press") == 0 && media_control_holdable(ctl)) {
+        held_seq = held_key_record(slot, button, sel.device, ctl, now);
+    }
     int sent = dispatch_media_key(sel.device, button, action_str, ctl, has_val, val,
-                                  origin, mqtt_login, slot, now,
+                                  origin, mqtt_login, slot, now, 0,
                                   out_device, dev_sz, out_control);
-    if (sent == MEDIA_KEY_SENT && action_str && strcmp(action_str, "press") == 0 &&
-        media_control_holdable(ctl)) {
-        held_key_record(slot, button, sel.device, ctl, now);
+    if (held_seq && sent != MEDIA_KEY_SENT) {
+        held_key_clear_if_seq(slot, button, held_seq);
     }
     return sent;
+}
+
+int http_api_media_try_unbound_key_ex(const char *button, const char *action_str,
+                                      int origin, int mqtt_login, int slot, int wait_for_hold,
+                                      char *out_device, size_t dev_sz,
+                                      const char **out_control) {
+    return try_unbound_key_impl(button, action_str, origin, mqtt_login, slot,
+                                wait_for_hold, NULL, NULL,
+                                out_device, dev_sz, out_control);
+}
+
+int http_api_media_try_unbound_key_async(const char *button, const char *action_str,
+                                         int origin, int mqtt_login, int slot,
+                                         media_wait_done_fn done, void *done_arg,
+                                         char *out_device, size_t dev_sz,
+                                         const char **out_control) {
+    return try_unbound_key_impl(button, action_str, origin, mqtt_login, slot,
+                                0, done, done_arg,
+                                out_device, dev_sz, out_control);
 }
 
 int http_api_media_try_unbound_key(const char *button, const char *action_str,
@@ -1206,6 +1303,13 @@ void http_api_media_tick(void) {
     int send_watch = 0, watch_active = 0;
     int fire_ctl = -1, fire_has_val = 0, fire_val = -1;
     char fire_dev[64] = {0}, fire_btn[64] = {0};
+    media_wait_done_fn act_drop_done = NULL;
+    void *act_drop_arg = NULL;
+    media_wait_done_fn async_done = NULL;
+    void *async_arg = NULL;
+    int async_origin = HA_ORIGIN_REMOTE;
+    int async_mqtt_login = 0;
+    int async_slot = 0;
 
     pthread_mutex_lock(&g_media_lock);
     media_ensure_init_locked();
@@ -1217,6 +1321,10 @@ void http_api_media_tick(void) {
         np_wait_key_cancel(&g_wait_key);
         g_wait_button[0] = '\0';
         g_wait_is_blocking = 0;
+        act_drop_done = g_wait_done;
+        act_drop_arg = g_wait_done_arg;
+        g_wait_done = NULL;
+        g_wait_done_arg = NULL;
         pthread_cond_broadcast(&g_wait_cond);
     } else if (strcmp(mdev, g_last_media_dev) != 0) {
         /* Point 13: mediaDevice changed on the running activity. */
@@ -1314,6 +1422,13 @@ void http_api_media_tick(void) {
                 g_wait_resolved_ctl = rctl;
                 g_wait_resolved_has_val = rhas;
                 g_wait_resolved_val = rval;
+                async_done = g_wait_done;
+                async_arg = g_wait_done_arg;
+                async_origin = g_wait_origin;
+                async_mqtt_login = g_wait_mqtt_login;
+                async_slot = g_wait_slot;
+                g_wait_done = NULL;
+                g_wait_done_arg = NULL;
                 pthread_cond_broadcast(&g_wait_cond);
                 if (resolved && !wblocking) {
                     fire_ctl = rctl;
@@ -1326,11 +1441,20 @@ void http_api_media_tick(void) {
                 np_wait_key_cancel(&g_wait_key);
                 g_wait_resolved_seq = wseq;
                 g_wait_resolved_status = NP_KEY_UNBOUND;
+                async_done = g_wait_done;
+                async_arg = g_wait_done_arg;
+                async_origin = g_wait_origin;
+                async_mqtt_login = g_wait_mqtt_login;
+                async_slot = g_wait_slot;
+                g_wait_done = NULL;
+                g_wait_done_arg = NULL;
                 pthread_cond_broadcast(&g_wait_cond);
             }
         }
     }
     pthread_mutex_unlock(&g_media_lock);
+
+    if (act_drop_done) act_drop_done(act_drop_arg, MEDIA_KEY_DROPPED, NULL, NULL);
 
     char ws_devs[NP_MAX_WS_WATCHERS][64];
     int nws = 0;
@@ -1373,9 +1497,20 @@ void http_api_media_tick(void) {
         send_watch_datagrams(watch_active, watch_devs, nw);
     }
 
-    if (fire_ctl >= 0 && fire_dev[0]) {
+    if (async_done) {
+        if (fire_ctl >= 0 && fire_dev[0]) {
+            char out_dev[64] = {0};
+            const char *out_ctl = NULL;
+            int sent = dispatch_media_key(fire_dev, fire_btn, "tap", fire_ctl, fire_has_val, fire_val,
+                                          async_origin, async_mqtt_login, async_slot, now, 0,
+                                          out_dev, sizeof(out_dev), &out_ctl);
+            async_done(async_arg, sent, out_dev, out_ctl);
+        } else {
+            async_done(async_arg, MEDIA_KEY_UNBOUND, NULL, NULL);
+        }
+    } else if (fire_ctl >= 0 && fire_dev[0]) {
         (void)dispatch_media_key(fire_dev, fire_btn, "tap", fire_ctl, fire_has_val, fire_val,
-                                 HA_ORIGIN_REMOTE, 0, 0, now, NULL, 0, NULL);
+                                 HA_ORIGIN_REMOTE, 0, 0, now, 0, NULL, 0, NULL);
     }
 }
 

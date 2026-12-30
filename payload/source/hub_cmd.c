@@ -518,6 +518,8 @@ static void ha_send_done(void *arg, int code, const char *error) {
 }
 
 #if HARMONY_NOW_PLAYING_V2
+static cJSON *key_refusal(const cJSON *req, const char *action, int code, const char *reason, const char *text);
+
 static void ha_media_done(void *arg, int code, const char *error) {
     deferred_t *d = (deferred_t *)arg;
     const char *action = json_str(d->req, "action", NULL, NULL);
@@ -529,6 +531,38 @@ static void ha_media_done(void *arg, int code, const char *error) {
     } else {
         d->reply = ack(d->req, action, 0, code, code == 503 ? HW_ERR_HA_NO_BRIDGE_TEXT :
                                                 code == 504 ? "Home Assistant did not answer" : error);
+    }
+    deferred_push(d);
+}
+
+static void media_key_wait_done(void *arg, int result, const char *device, const char *control) {
+    deferred_t *d = (deferred_t *)arg;
+    const char *action = json_str(d->req, "action", NULL, NULL);
+    const char *name = json_str(d->req, "button", NULL, NULL);
+    const cJSON *js = cJSON_GetObjectItemCaseSensitive(d->req, "slot");
+    int slot = cJSON_IsNumber(js) ? js->valueint : 1;
+    if (result == MEDIA_KEY_SENT) {
+        cJSON *kr = ack(d->req, action, 1, 200, NULL);
+        if (kr) {
+            cJSON_AddNumberToObject(kr, "slot", slot);
+            if (name) cJSON_AddStringToObject(kr, "button", name);
+            cJSON_AddStringToObject(kr, "kind", "media_control");
+            if (device && device[0]) cJSON_AddStringToObject(kr, "deviceId", device);
+            if (control) cJSON_AddStringToObject(kr, "command", control);
+        }
+        if (name) http_api_remotes_button_event(slot, name, "tap", "activity_key", device, control);
+        d->reply = kr;
+    } else if (result == MEDIA_KEY_DROPPED) {
+        cJSON *kr = ack(d->req, action, 1, 200, NULL);
+        if (kr) {
+            cJSON_AddNumberToObject(kr, "slot", slot);
+            if (name) cJSON_AddStringToObject(kr, "button", name);
+            cJSON_AddStringToObject(kr, "kind", "none");
+        }
+        d->reply = kr;
+    } else {
+        d->reply = key_refusal(d->req, action, 409, "unbound",
+                               "nothing is bound to it in the running activity: nothing was sent");
     }
     deferred_push(d);
 }
@@ -692,12 +726,49 @@ static cJSON *activity_key_run(const cJSON *req, const char *action, int role, i
             char mdev[64] = {0};
             const char *mctl = NULL;
             int mqtt = (origin == HUB_CMD_ORIGIN_MQTT);
-            int mres = http_api_media_try_unbound_key_ex(name, ka,
-                                                         mqtt ? HA_ORIGIN_MQTT : HA_ORIGIN_API,
-                                                         mqtt && hub_mqtt_broker_has_login(),
+            int mres = MEDIA_KEY_UNBOUND;
+            if (origin >= 0 || origin == HUB_CMD_ORIGIN_MQTT) {
+                /* WS/MQTT run on the shared clients' thread: defer any held-session wait so
+                 * other clients' commands and macros are not blocked. */
+                deferred_t *d = (deferred_t *)calloc(1, sizeof(*d));
+                if (d) {
+                    d->origin = origin;
+                    d->origin_gen = origin_gen_of(origin);
+                    d->req = cJSON_Duplicate(req, 1);
+                    if (!d->req) {
+                        free(d);
+                        d = NULL;
+                    }
+                }
+                if (d) {
+                    mres = http_api_media_try_unbound_key_async(name, ka,
+                                                                mqtt ? HA_ORIGIN_MQTT : HA_ORIGIN_API,
+                                                                mqtt && hub_mqtt_broker_has_login(),
+                                                                slot,
+                                                                media_key_wait_done, d,
+                                                                mdev, sizeof(mdev), &mctl);
+                    if (mres == MEDIA_KEY_WAITING) {
+                        cJSON_Delete(res);
+                        return NULL; /* media_key_wait_done replies via hub_cmd_poll */
+                    }
+                    cJSON_Delete(d->req);
+                    free(d);
+                } else {
+                    mres = http_api_media_try_unbound_key_ex(name, ka,
+                                                             mqtt ? HA_ORIGIN_MQTT : HA_ORIGIN_API,
+                                                             mqtt && hub_mqtt_broker_has_login(),
+                                                             slot,
+                                                             0,
+                                                             mdev, sizeof(mdev), &mctl);
+                }
+            } else {
+                mres = http_api_media_try_unbound_key_ex(name, ka,
+                                                         HA_ORIGIN_API,
+                                                         0,
                                                          slot,
                                                          1,
                                                          mdev, sizeof(mdev), &mctl);
+            }
             if (mres == MEDIA_KEY_SENT) {
                 cJSON *kr = ack(req, action, 1, 200, NULL);
                 if (kr) {
