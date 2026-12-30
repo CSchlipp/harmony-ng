@@ -5931,16 +5931,17 @@ paths:
     post:
       tags:
         - Devices & Commands
-      summary: Publish the MQTT pulse of a device once
+      summary: Publish an MQTT command or pulse once
       description: |
-        "1" on the resolved topic, then "0" after the pulse, the way a command to an MQTT-type
-        device does (docs/API.md 3.8 and 8.1). topic overrides the device's mqttTopic; without
-        both, the template {root}/button/{device}/{command} is used. The pulse is pulseMs,
-        1000 ms when left out: the device's mqttPulseMs is not used on this route. command
-        defaults to PowerToggle. In the template {base_topic}, {baseTopic}, {base} and {root}
-        stand for the base topic, {device}, {device_id}, {deviceId} and {deviceName} for the
-        device name, {command} and {button} for the command; a topic that starts with "/" and
-        names no base is put under the base topic.
+        Publishes a single message when mode is "publish" (or when payload is provided without
+        mode), or pulses payload (default "1") then offPayload (default "0") after pulseMs,
+        the way a command to an MQTT-type device does (docs/API.md 3.8 and 8.1). Omitted fields
+        inherit from the matching saved command on deviceId (by commandId, else command), then
+        from the device's mqttTopic and a 1000 ms default pulse. command defaults to PowerToggle.
+        In topic and payload templates {base_topic}, {baseTopic}, {base} and {root} stand for
+        the base topic, {device}, {device_id}, {deviceId} and {deviceName} for the device name,
+        {command} and {button} for the command; only a topic starting with "/" is prefixed with
+        the base topic.
       requestBody:
         required: true
         content:
@@ -5949,10 +5950,16 @@ paths:
               type: object
               properties:
                 deviceId: {type: string, description: "Also accepted as id"}
-                device: {type: string, description: "device name, used for {device} in the template"}
+                commandId: {type: string, description: "Optional saved command id to inherit defaults from"}
+                device: {type: string, description: "device name, used for {device} in templates"}
                 command: {type: string, default: PowerToggle}
                 topic: {type: string, description: "template with {base_topic}, {device}, {command} (also accepted as mqttTopic)"}
-                pulseMs: {type: integer, default: 1000, description: "Also accepted as mqttPulse"}
+                payload: {type: string, description: "payload template (also accepted as mqttPayload); empty string is valid"}
+                offPayload: {type: string, description: "release payload for pulse mode (also accepted as mqttOffPayload)"}
+                mode: {type: string, enum: [publish, pulse], description: "Also accepted as mqttMode"}
+                pulseMs: {type: integer, minimum: 1, maximum: 60000, default: 1000, description: "Also accepted as mqttPulseMs or mqttPulse"}
+                qos: {type: integer, enum: [0, 1], default: 0, description: "Also accepted as mqttQos"}
+                retain: {type: boolean, default: false, description: "Also accepted as mqttRetain"}
             example:
               deviceId: "3"
               device: Plug

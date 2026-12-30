@@ -965,6 +965,13 @@ export interface DeviceCommand {
   httpHeaders?: HttpHeader[];
   tcpPayload?: string;
   tcpFormat?: string;
+  mqttTopic?: string;
+  mqttPayload?: string;
+  mqttOffPayload?: string;
+  mqttMode?: 'publish' | 'pulse';
+  mqttPulseMs?: number;
+  mqttQos?: 0 | 1;
+  mqttRetain?: boolean;
   irKeyCode?: string;
   irWhen?: string;
   /**
@@ -1774,6 +1781,13 @@ export interface PluginDefaultCommand {
   range?: number[];
   irKeyCode?: string;
   irWhen?: string;
+  mqttTopic?: string;
+  mqttPayload?: string;
+  mqttOffPayload?: string;
+  mqttMode?: 'publish' | 'pulse';
+  mqttPulseMs?: number;
+  mqttQos?: 0 | 1;
+  mqttRetain?: boolean;
 }
 
 /** The device type a plugin adds (docs/PLUGINS.md, manifest `device_definition`). */

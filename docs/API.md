@@ -1987,16 +1987,20 @@ Deletes a command by `commandId` or name from a device.
   1,000,000 bytes or more (3.6); the stored devices are kept.
 
 ### 3.8 Device MQTT Test
-Publishes the MQTT pulse of a device once, the way a command to an MQTT-type device does (8.1,
-"MQTT-type devices"): `"1"` on the resolved topic, then `"0"` after the pulse.
+Publishes an MQTT message or pulse once, the way a command to an MQTT-type device does (8.1,
+"MQTT-type devices"): single publish when `mode` is `"publish"` (or when `payload` is provided
+without `mode`), or a pulse of `payload` (default `"1"`) followed by `offPayload` (default `"0"`)
+after `pulseMs`.
 
 #### `POST /api/device-mqtt-test`
-- **Request Body**: `{"deviceId": "3", "device": "Plug", "command": "PowerToggle", "topic": "{base_topic}/button/{device}/{command}", "pulseMs": 1000}`.
-  `topic` (also `mqttTopic`) overrides the device's `mqttTopic`. `pulseMs` (also `mqttPulse`)
-  defaults to 1000: the device's stored `mqttPulseMs` is not used by this route. `device` is the
-  text put in place of `{device}`; it defaults to the device id (`deviceId`, also `id`), not the
-  device's name. `command` defaults to `PowerToggle`.
-- **Response `200 OK`**: `{"ok": true, "pulseMs": 1000, "topic": "harmony/hub/button/Plug/PowerToggle", "message": "MQTT test publish sent"}`.
+- **Request Body**: `{"deviceId": "3", "commandId": "c_1", "device": "Plug", "command": "PowerToggle", "topic": "{base_topic}/button/{device}/{command}", "payload": "suspend", "offPayload": "0", "mode": "publish", "pulseMs": 1000, "qos": 0, "retain": false}`.
+  Aliases: `mqttTopic`, `mqttPayload`, `mqttOffPayload`, `mqttMode`, `mqttPulseMs`/`mqttPulse`,
+  `mqttQos`, `mqttRetain`. Any omitted field falls back to the matching saved command on
+  `deviceId` (matched by `commandId`, else `command`), then to the device's `mqttTopic` and
+  default `1000` ms pulse. `device` defaults to `deviceId` (also `id`). `command` defaults to
+  `PowerToggle`.
+- **Response `200 OK`**: `{"ok": true, "pulseMs": 0, "topic": "harmony/hub/button/Plug/PowerToggle", "mode": "publish", "payload": "suspend", "qos": 0, "retain": false, "message": "MQTT test publish sent"}` (`offPayload` is included and `pulseMs` is non-zero in `"pulse"` mode).
+- **Response `400`**: invalid `topic`, `payload`, `offPayload`, `mode`, `pulseMs`, `qos` or `retain`.
 - **Response `503`**: `{"ok": false, "error": "MQTT broker not connected"}`: MQTT is disabled or the broker is not connected.
 
 ### 3.9 HTTP and TCP Devices
@@ -5762,19 +5766,35 @@ Help's repair of the running activity, send their Home Assistant steps (12.1). A
 discovery announces the sleep button of every slot.
 
 #### MQTT-type devices
-A device of type `MQTT` (or with `mqttEnabled`) is driven through the broker instead of IR or
+A device of type `MQTT` (or with `mqttEnabled`), a `Combined` device's `mqtt` command, or any
+command with `keyCode` starting with `G:MQTT` is driven through the broker instead of IR or
 Bluetooth: a command to it (an activity sequence, `POST /api/ir-send`, the remote, the command
-channel) publishes `"1"` on its topic, then `"0"` after `mqttPulseMs` (default 1000), and raises the
-`button` event (10.13) as well. The topic comes from the device's `mqttTopic` template
-(default `{base_topic}/button/{device}/{command}`; placeholders `{base_topic}`, `{baseTopic}`,
+channel) publishes on its topic and raises the `button` event (10.13) as well.
+
+By default it publishes `"1"`, then `"0"` after the device's `mqttPulseMs` (default `1000`).
+An individual command may override this with optional fields (all accepted by `command-save`,
+`commands-batch`, and `device-save`; `null` removes any field):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `mqttTopic` | string (1–255 B) | Topic template override (no control chars or `+`/`#`). `""` or `null` clears it. |
+| `mqttPayload` | string (0–2048 B) | Exact payload template (`\t`, `\r`, `\n` allowed; `""` is a valid zero-byte payload; `null` clears it). |
+| `mqttMode` | `"publish"` \| `"pulse"` | Defaults to `"publish"` when `mqttPayload` is set, else `"pulse"`. `"publish"` sends one message only (no `"0"` follow-up). |
+| `mqttOffPayload` | string (0–2048 B) | Release payload for `"pulse"` mode (default `"0"`; `""` is valid; `null` clears it). |
+| `mqttPulseMs` | integer (1–60000) | Per-command pulse duration in ms (`0` or `null` reverts to device's `mqttPulseMs`). |
+| `mqttQos` | `0` \| `1` | QoS for publish and both on/off pulse messages (default `0`; QoS `2` is rejected with `400`). |
+| `mqttRetain` | boolean | Retain flag for publish and both on/off pulse messages (default `false`). |
+
+The topic comes from the command's `mqttTopic`, else the device's `mqttTopic` template
+(default `{base_topic}/button/{device}/{command}`). Placeholders `{base_topic}`, `{baseTopic}`,
 `{base}` or `{root}` for the base topic, `{device}`, `{device_id}`, `{deviceId}` or `{deviceName}`
-for the device, all four replaced by the device's name, not its id (the id only when the device has
-no name), and `{command}` or `{button}`;
-a template starting with `/` is appended to the base topic). `POST /api/device-save` stores `mqttTopic` and `mqttPulseMs`;
-`POST /api/device-mqtt-test` (3.8) publishes one pulse. While the broker is down nothing is
-published and the command's `device_command` event says `failed` (14.3); the sender is still answered
-`ok`, as before. A step of an activity on a Hub with no broker set up does not fail: its event says
-`sent`, because the `button` event carries the command.
+for the device (its name, or its id when it has no name), and `{command}` or `{button}` are
+expanded in both topic and payload(s). A topic template starting with `/` is appended to the base
+topic; payloads starting with `/` are never prefixed. `POST /api/device-save` stores `mqttTopic`
+and `mqttPulseMs`; `POST /api/device-mqtt-test` (3.8) tests one publish or pulse. While the broker
+is down nothing is published and the command's `device_command` event says `failed` (14.3); the
+sender is still answered `ok`, as before. A step of an activity on a Hub with no broker set up does
+not fail: its event says `sent`, because the `button` event carries the command.
 
 #### Home Assistant discovery
 With `haDiscovery` on, the Hub publishes retained discovery configs under
