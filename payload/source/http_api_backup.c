@@ -18,6 +18,7 @@
 #include "http_api_system.h"
 #include "hub_mqtt.h"
 #include "remote_slots.h"
+#include "sequence_store.h"
 #include "state_watch.h"
 
 #include <stdio.h>
@@ -52,7 +53,7 @@ struct import_file {
 
 /* Sections that hold a JSON object; the others (network, wifi, auth, hub_id) are text files */
 static int import_is_json_section(const char *key) {
-    static const char *const json_keys[] = { "devices", "activities", "settings", "mqtt", "bluetooth",
+    static const char *const json_keys[] = { "devices", "activities", "sequences", "settings", "mqtt", "bluetooth",
                                              "bt_remote_map", "bt_settings", "remote_slot1_map", "remote_slot2_map",
                                              "remote_slot3_map", "remote_slot4_map", "remote_slot5_map",
                                              "remote_slot6_map",
@@ -169,6 +170,26 @@ static int import_prepare(const char *key, const char *path, const cJSON *sec, s
         } else if (out->text) {
             out->len = strlen(out->text);
             rc = 1;
+        }
+    } else if (strcmp(key, "sequences") == 0) {
+        if (!obj || !cJSON_IsObject(obj)) {
+            rc = -1;
+        } else {
+            char why[160] = {0};
+            if (!sequence_store_backup_shape_ok(obj, why, sizeof(why))) {
+                snprintf(g_import_refusal, sizeof(g_import_refusal), "'sequences': %s", why);
+                rc = -1;
+            } else {
+                out->text = cJSON_PrintUnformatted(obj); /* as the store saves it */
+                if (out->text && strlen(out->text) >= SEQUENCE_FILE_MAX_BYTES) {
+                    free(out->text);
+                    out->text = NULL;
+                    rc = -2;
+                } else if (out->text) {
+                    out->len = strlen(out->text);
+                    rc = 1;
+                }
+            }
         }
     } else if (strcmp(key, "users") == 0 && cJSON_IsObject(obj) && http_auth_accounts_lock_out(obj)) {
         snprintf(g_import_refusal, sizeof(g_import_refusal),
@@ -503,6 +524,7 @@ cJSON *backup_bundle_build(int with_secrets) {
     static const struct { const char *key; const char *path; } b_files[] = {
         { "devices", "/data/harmony/config/devices.json" },
         { "activities", "/data/harmony/config/activities.json" },
+        { "sequences", HARMONY_SEQUENCES_FILE },
         { "settings", "/data/harmony/config/settings.json" },
         { "mqtt", "/data/harmony/mqtt.json" },
         { "network", "/data/harmony/ethernet.conf" },
@@ -635,6 +657,10 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             file_to_send = config_store_path("config/activities.json");
             download_name = "activities.json";
             fallback_content = "[]\n";
+        } else if (strcmp(tgt, "sequences") == 0) {
+            file_to_send = config_store_path("sequences.json");
+            download_name = "sequences.json";
+            fallback_content = "{\"version\":1,\"sequences\":[]}\n";
         } else if (strcmp(tgt, "settings") == 0) {
             file_to_send = config_store_path("config/settings.json");
             download_name = "settings.json";
@@ -762,7 +788,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
          * between them; refused at once while a catalog is applied (API.md 12.1). */
         int locked = 0, gate_refused = 0, devices_in = 0;
         int ha_taken = 0; /* the import took Home Assistant devices (12.3 "Import on a Hub without them") */
-        int settings_in = 0, mqtt_in = 0, activities_in = 0, bt_in = 0; /* these files were restored: applied before the answer */
+        int settings_in = 0, mqtt_in = 0, activities_in = 0, sequences_in = 0, bt_in = 0; /* these files were restored: applied before the answer */
         g_import_refusal[0] = '\0';
         cJSON *params = parse_request_params(body);
         int success = 0;
@@ -811,6 +837,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                     static const struct { const char *key; const char *path; int is_net; } b_files[] = {
                         { "devices", "/data/harmony/config/devices.json", 0 },
                         { "activities", "/data/harmony/config/activities.json", 0 },
+                        { "sequences", HARMONY_SEQUENCES_FILE, 0 },
                         { "settings", "/data/harmony/config/settings.json", 0 },
                         { "mqtt", "/data/harmony/mqtt.json", 0 },
                         { "network", "/data/harmony/ethernet.conf", 1 },
@@ -934,6 +961,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
                 const char *key = tgt; /* section name of the target, for the check */
                 if (strcmp(tgt, "devices") == 0) { file_to_write = "/data/harmony/config/devices.json"; }
                 else if (strcmp(tgt, "activities") == 0) { file_to_write = "/data/harmony/config/activities.json"; }
+                else if (strcmp(tgt, "sequences") == 0) { file_to_write = HARMONY_SEQUENCES_FILE; }
                 else if (strcmp(tgt, "settings") == 0) { file_to_write = "/data/harmony/config/settings.json"; }
                 else if (strcmp(tgt, "mqtt") == 0) { file_to_write = "/data/harmony/mqtt.json"; }
                 else if (strcmp(tgt, "network") == 0 || strcmp(tgt, "ethernet") == 0) { file_to_write = "/data/harmony/ethernet.conf"; key = "network"; }
@@ -999,6 +1027,7 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
             }
             settings_in = success && import_has(files, nfiles, HARMONY_SETTINGS_FILE);
             activities_in = success && import_has(files, nfiles, HARMONY_ACTIVITIES_FILE);
+            sequences_in = success && import_has(files, nfiles, HARMONY_SEQUENCES_FILE);
             bt_in = success && import_has(files, nfiles, "/data/harmony/bt-devices.json"); /* folded into devices.json */
             mqtt_in = success && import_has(files, nfiles, HARMONY_MQTT_FILE);
             import_free(files, nfiles);
@@ -1046,6 +1075,10 @@ static int backup_handle(int client_fd, const char *method, const char *clean_pa
         import_apply(settings_in, mqtt_in);
         if (success && (devices_in || bt_in)) state_watch_notify_config_changed("devices");
         if (activities_in) state_watch_notify_config_changed("activities");
+        if (sequences_in) {
+            sequence_store_invalidate_cache();
+            state_watch_notify_config_changed("sequences");
+        }
         if (settings_in) state_watch_notify_config_changed("settings");
         ha_bridge_drop_pages();
         if (success && devices_in && !pruned) ha_bridge_changed(); /* devices, notExported (12.6) */

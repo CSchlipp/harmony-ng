@@ -1100,6 +1100,8 @@ static void bt_send_binding(bt_input_t *in, const char *btn, const cJSON *btn_ob
     const char *tr = (j_tr && cJSON_IsString(j_tr)) ? j_tr->valuestring : "";
     cJSON *j_plug = cJSON_GetObjectItemCaseSensitive(btn_obj, "plugin");
     const char *plug = (j_plug && cJSON_IsString(j_plug)) ? j_plug->valuestring : "";
+    cJSON *j_seq = cJSON_GetObjectItemCaseSensitive(btn_obj, "sequenceId");
+    const char *seq_id = (j_seq && cJSON_IsString(j_seq)) ? j_seq->valuestring : "";
 
     char msg[160];
     if (strcmp(action, "passthrough_bt") == 0 && cmd[0]) {
@@ -1180,7 +1182,23 @@ static void bt_send_binding(bt_input_t *in, const char *btn, const cJSON *btn_ob
         snprintf(msg, sizeof(msg), "Dispatched device_cmd %s: dev=%s cmd=%s", act_name, target, cmd);
         hub_bt_log_debug(msg);
     } else if (is_press == 1 || is_press == 3) {
-        if (strcmp(action, "activity_start") == 0 && target[0]) {
+        if ((strcmp(action, "sequence") == 0 || !action[0]) && seq_id[0]) {
+            cJSON *jb = cJSON_CreateObject();
+            char *body = NULL;
+            if (jb) {
+                cJSON_AddStringToObject(jb, "id", seq_id);
+                cJSON_AddStringToObject(jb, "origin", "bt_remote");
+                cJSON_AddStringToObject(jb, "button", btn);
+                body = cJSON_PrintUnformatted(jb);
+                cJSON_Delete(jb);
+            }
+            if (body) {
+                trigger_http_post("/api/sequences/run", body);
+                cJSON_free(body);
+            }
+            snprintf(msg, sizeof(msg), "Dispatched sequence: %s", seq_id);
+            hub_bt_log_debug(msg);
+        } else if (strcmp(action, "activity_start") == 0 && target[0]) {
             char body[64];
             snprintf(body, sizeof(body), "{\"id\":\"%s\"}", target);
             trigger_http_post("/api/activity-start", body);

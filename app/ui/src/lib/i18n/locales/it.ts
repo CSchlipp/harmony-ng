@@ -1635,6 +1635,7 @@ const it: Catalog = {
     bundle: 'Backup completo',
     devices: 'Dispositivi',
     activities: 'Attività',
+    sequences: 'Sequenze globali',
     settings: 'Impostazioni dell’Hub',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2483,6 +2484,7 @@ const it: Catalog = {
     field_power: 'passi di alimentazione',
     bt_trigger: 'Riconnessione Bluetooth di {name}',
     ha_commands: 'Comandi Home Assistant di {name}',
+    sequence: 'Sequenza globale {name}',
     slot: 'Telecomando nello slot {slot}: {keys}',
     bt_remote: 'Telecomando Bluetooth: {keys}',
     keys: {
@@ -3927,6 +3929,7 @@ const it: Catalog = {
     new_device: '{commands} comandi · {transports}',
     moves:
       'Attività: {activities} · Altri dispositivi: {devices} · Mappe del telecomando e layout: {maps}',
+    sequences: 'Sequenze globali: {count}',
     renamed: '«{from}» diventa «{to}»',
     confirm_title: {
       one: 'Combinare {count} dispositivo?',
@@ -4162,6 +4165,36 @@ const it: Catalog = {
     generic: 'Qualcosa è andato storto: {error}',
     hub_unreachable: 'Hub irraggiungibile',
     hub_sign_in: 'Accesso richiesto su questo Hub',
+  },
+  sequences: {
+    title: 'Sequenze globali',
+    link_subtitle: 'Catene di comandi multi-dispositivo riutilizzabili per i tasti',
+    intro: 'Crea sequenze riutilizzabili che inviano comandi a qualsiasi dispositivo con pause.',
+    empty: 'Nessuna sequenza globale al momento.',
+    new_title: 'Nuova sequenza globale',
+    edit_title: 'Modifica sequenza globale',
+    name_label: 'Nome della sequenza',
+    name_placeholder: 'Luci serata cinema',
+    steps_hint:
+      'Fino a 32 comandi o pause (0 a 60000 ms). La sequenza propria di un dispositivo non può essere un passaggio.',
+    step_device_label: 'Dispositivo',
+    stop_on_error: 'Ferma se questo passaggio fallisce',
+    no_commands: 'Nessun dispositivo ha un comando da inviare.',
+    need_name_and_step: 'Inserisci un nome e aggiungi almeno un passaggio.',
+    saved: 'Sequenza salvata.',
+    deleted: 'Sequenza eliminata.',
+    delete_title: 'Eliminare {name}?',
+    delete_message: 'I tasti e i pulsanti dei telecomandi che la eseguono la perdono subito.',
+    discard_message: 'Le modifiche a questa sequenza non sono ancora salvate.',
+    run: 'Esegui',
+    run_started: 'Sequenza avviata.',
+    action_label: 'Sequenza globale',
+    pick_label: 'Sequenza',
+    pick_one: 'Scegli una sequenza.',
+    step_count: {
+      one: '{count} passaggio',
+      other: '{count} passaggi',
+    },
   },
 };
 

@@ -1636,6 +1636,7 @@ const nn: Catalog = {
     bundle: 'Full tryggingskopi',
     devices: 'Einingar',
     activities: 'Aktivitetar',
+    sequences: 'Globale sekvensar',
     settings: 'Hub-innstillingar',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2477,6 +2478,7 @@ const nn: Catalog = {
     field_power: 'straumsteg',
     bt_trigger: 'Ny Bluetooth-tilkopling for {name}',
     ha_commands: 'Home Assistant-kommandoar for {name}',
+    sequence: 'Global sekvens {name}',
     slot: 'Fjernkontroll på plass {slot}: {keys}',
     bt_remote: 'Bluetooth-fjernkontroll: {keys}',
     keys: {
@@ -3910,6 +3912,7 @@ const nn: Catalog = {
     preview_title: 'Dette vert endra',
     new_device: '{commands} kommandoar · {transports}',
     moves: 'Aktivitetar: {activities} · Andre einingar: {devices} · Tastoppsett og oppsett: {maps}',
+    sequences: 'Globale sekvensar: {count}',
     renamed: '«{from}» vert «{to}»',
     confirm_title: { one: 'Kombinere {count} eining?', other: 'Kombinere {count} einingar?' },
     confirm_message:
@@ -4139,6 +4142,37 @@ const nn: Catalog = {
     generic: 'Noko gjekk gale: {error}',
     hub_unreachable: 'Huben kan ikkje nåast',
     hub_sign_in: 'Innlogging krevst på denne huben',
+  },
+  sequences: {
+    title: 'Globale sekvensar',
+    link_subtitle: 'Gjenbrukbare kommandokjeder på tvers av einingar',
+    intro: 'Lag gjenbrukbare sekvensar som sender kommandoar til valfri eining med pausar.',
+    empty: 'Ingen globale sekvensar enno.',
+    new_title: 'Ny global sekvens',
+    edit_title: 'Rediger global sekvens',
+    name_label: 'Namn på sekvensen',
+    name_placeholder: 'Filmkveld lys',
+    steps_hint:
+      'Opptil 32 kommandoar eller pausar (0 til 60000 ms). Den eigne sekvensen til ei eining kan ikkje vere eit steg.',
+    step_device_label: 'Eining',
+    stop_on_error: 'Stopp dersom dette steget feilar',
+    no_commands: 'Inga eining har ein kommando å sende.',
+    need_name_and_step: 'Skriv inn eit namn og legg til minst eitt steg.',
+    saved: 'Sekvens lagra.',
+    deleted: 'Sekvens sletta.',
+    delete_title: 'Slette {name}?',
+    delete_message:
+      'Tastar og knappar på fjernkontrollane som køyrer han, mistar han med ein gong.',
+    discard_message: 'Endringane i denne sekvensen er ikkje lagra enno.',
+    run: 'Køyr',
+    run_started: 'Sekvens starta.',
+    action_label: 'Global sekvens',
+    pick_label: 'Sekvens',
+    pick_one: 'Vel ein sekvens.',
+    step_count: {
+      one: '{count} steg',
+      other: '{count} steg',
+    },
   },
 };
 

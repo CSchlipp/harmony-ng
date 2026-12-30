@@ -253,7 +253,7 @@ paths:
             description: First frame after the upgrade and the reply to get_snapshot
             example:
               type: snapshot
-              hub: {hub_id: "20140101120000-000001", hub_name: Living Room Hub, version: 2.2.0, api_version: 2, capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, open_app_key, plugin_controls], ir_outputs: 3, auth_enabled: false, uptime_sec: 34821, boot_time: 1762352379, legacy_enabled: false, mdns_enabled: false, ir_capture: false, updating: false, update_state: idle, update_available: false, remote_version: v2.2.0, last_check: 1762380000}
+              hub: {hub_id: "20140101120000-000001", hub_name: Living Room Hub, version: 2.2.0, api_version: 2, capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls], ir_outputs: 3, auth_enabled: false, uptime_sec: 34821, boot_time: 1762352379, legacy_enabled: false, mdns_enabled: false, ir_capture: false, updating: false, update_state: idle, update_available: false, remote_version: v2.2.0, last_check: 1762380000}
               activity_state: {type: activity_state, activity: "-1", state: 0, stateName: idle, busy: false, sending: false, queued: null, seq: 3, ts: 1762387100}
               bt_status: null
               rf_status: null
@@ -294,7 +294,7 @@ paths:
                 version: 2.2.0
                 commit: abc1234
                 api_version: 2
-                capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, open_app_key, plugin_controls]
+                capabilities: [events, snapshot, ws_auth, ws_keepalive, ir_raw, ir_capture, mdns, legacy, mqtt_v2, rf_wake, update_state, sleep_timer, device_state, device_state_reports, input_switching, plugin_reply, plugin_state, bt_ack, device_inputs, device_power, activity_help_fix, activity_keys, favorites, ha_bridge, sleep_timer_actions, device_command, device_state_media, fsm, step_conditions, ha_light_color, ha_climate, plugin_events, linked_devices, activity_target, ha_value_by, activity_pages, global_sequences, open_app_key, plugin_controls]
                 legacy_enabled: false
                 mdns_enabled: true
                 ir_capture: false
@@ -1898,6 +1898,7 @@ paths:
                 powerSteps: 1
                 activities: 2
                 devices: 1
+                sequences: 1
                 maps: [{file: remote_slot1_map.json, changes: 4}]
         '400': {description: Devices that cannot be combined; nothing changed}
         '409': {description: An activity runs, a catalog is applied, or a remote map could not be written; nothing changed}
@@ -3826,6 +3827,7 @@ paths:
                 device: {type: string, description: "Ignored"}
                 button: {type: string, description: "Physical key name (hub_rf). When present, command is the device command the key was mapped to."}
                 command: {type: string}
+                sequenceId: {type: string, description: "Optional global sequence id to run on press, tap, or omitted action"}
                 source: {type: string, description: "Copied into the event; api when left out"}
                 action: {type: string, enum: [press, hold, release], description: "press and release give a button event on the WebSocket; hold repeats do not"}
                 topic: {type: string, description: "Ignored (kept for old clients)"}
@@ -3843,7 +3845,96 @@ paths:
                 ok: true
                 button: VolumeUp
         '400':
-          description: Neither button nor command given (Missing command parameter)
+          description: Neither button nor command given (Missing command parameter), or invalid sequence
+        '404':
+          description: sequenceId not found
+
+  /api/sequences:
+    get:
+      tags:
+        - Hardware & IR
+      summary: List global multi-device sequences or fetch one by id
+      parameters:
+        - name: id
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200':
+          description: Sequence list or single sequence
+        '404':
+          description: Sequence not found
+        '500':
+          description: sequences.json could not be read
+    post:
+      tags:
+        - Hardware & IR
+      summary: Create or update a global multi-device sequence (admin only)
+      responses:
+        '200':
+          description: Sequence saved
+        '400':
+          description: Validation error (missing device/command, nested macro, >32 steps, bad delay/hold)
+        '409':
+          description: Maximum of 64 sequences or 256 KB reached, or the remote maps are being changed
+    delete:
+      tags:
+        - Hardware & IR
+      summary: Delete a global sequence and clean dangling remote map bindings (admin only)
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Sequence deleted
+        '404':
+          description: Sequence not found
+        '409':
+          description: The remote maps are being changed or a Home Assistant catalog is being applied (try again)
+
+  /api/sequences/delete:
+    post:
+      tags:
+        - Hardware & IR
+      summary: Delete a global sequence by JSON body id (admin only)
+      responses:
+        '200':
+          description: Sequence deleted
+        '404':
+          description: Sequence not found
+        '409':
+          description: The remote maps are being changed or a Home Assistant catalog is being applied (try again)
+
+  /api/sequences/run:
+    post:
+      tags:
+        - Hardware & IR
+      summary: Run a global multi-device sequence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: string, description: Id of the sequence}
+                origin: {type: string, enum: [remote, bt_remote], description: "Who asks, for the Home Assistant steps (docs/API.md 12.4); only taken from a Hub process on loopback"}
+                slot: {type: integer, minimum: 1, maximum: 6, description: "Slot of the remote, with origin remote"}
+                button: {type: string, description: "Name of the pressed key or button, with an origin"}
+      responses:
+        '200':
+          description: Sequence started
+        '400':
+          description: Missing id or unrunnable sequence
+        '404':
+          description: Sequence not found
+        '409':
+          description: Runner queue full
+        '500':
+          description: sequences.json could not be read
 
   /api/bt-mouse:
     post:

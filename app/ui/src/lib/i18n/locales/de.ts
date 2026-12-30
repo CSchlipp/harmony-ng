@@ -1667,6 +1667,7 @@ const de: Catalog = {
     bundle: 'Vollständige Sicherung',
     devices: 'Geräte',
     activities: 'Aktivitäten',
+    sequences: 'Globale Sequenzen',
     settings: 'Hub-Einstellungen',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2518,6 +2519,7 @@ const de: Catalog = {
     field_power: 'Ein/Aus-Schritte',
     bt_trigger: 'Bluetooth-Neuverbindung von {name}',
     ha_commands: 'Home-Assistant-Befehle von {name}',
+    sequence: 'Globale Sequenz {name}',
     slot: 'Fernbedienung in Slot {slot}: {keys}',
     bt_remote: 'Bluetooth-Fernbedienung: {keys}',
     keys: {
@@ -3985,6 +3987,7 @@ const de: Catalog = {
     new_device: '{commands} Befehle · {transports}',
     moves:
       'Aktivitäten: {activities} · Andere Geräte: {devices} · Tastenbelegungen und Layouts: {maps}',
+    sequences: 'Globale Sequenzen: {count}',
     renamed: '„{from}“ wird zu „{to}“',
     confirm_title: { one: '{count} Gerät kombinieren?', other: '{count} Geräte kombinieren?' },
     confirm_message:
@@ -4219,6 +4222,37 @@ const de: Catalog = {
     generic: 'Etwas ist schiefgelaufen: {error}',
     hub_unreachable: 'Hub nicht erreichbar',
     hub_sign_in: 'Anmeldung an diesem Hub erforderlich',
+  },
+  sequences: {
+    title: 'Globale Sequenzen',
+    link_subtitle: 'Wiederverwendbare Geräte-Befehlsketten für Fernbedienungstasten',
+    intro:
+      'Erstellen Sie wiederverwendbare Sequenzen mit Befehlen an beliebige Geräte und Pausen dazwischen.',
+    empty: 'Noch keine globalen Sequenzen.',
+    new_title: 'Neue globale Sequenz',
+    edit_title: 'Globale Sequenz bearbeiten',
+    name_label: 'Name der Sequenz',
+    name_placeholder: 'Filmabend Licht',
+    steps_hint:
+      'Bis zu 32 Gerätebefehle oder Pausen (0 bis 60000 ms). Die eigene Sequenz eines Geräts kann kein Schritt sein.',
+    step_device_label: 'Gerät',
+    stop_on_error: 'Bei Fehler anhalten',
+    no_commands: 'Kein Gerät hat einen Befehl zum Senden.',
+    need_name_and_step: 'Geben Sie einen Namen ein und fügen Sie mindestens einen Schritt hinzu.',
+    saved: 'Sequenz gespeichert.',
+    deleted: 'Sequenz gelöscht.',
+    delete_title: '{name} löschen?',
+    delete_message: 'Tasten der Fernbedienungen, die sie starten, verlieren sie sofort.',
+    discard_message: 'Die Änderungen an dieser Sequenz sind noch nicht gespeichert.',
+    run: 'Starten',
+    run_started: 'Sequenz gestartet.',
+    action_label: 'Globale Sequenz',
+    pick_label: 'Sequenz',
+    pick_one: 'Wählen Sie eine Sequenz.',
+    step_count: {
+      one: '{count} Schritt',
+      other: '{count} Schritte',
+    },
   },
 };
 

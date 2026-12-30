@@ -1656,6 +1656,7 @@ const fr: Catalog = {
     bundle: 'Sauvegarde complète',
     devices: 'Appareils',
     activities: 'Activités',
+    sequences: 'Séquences globales',
     settings: 'Réglages du Hub',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2516,6 +2517,7 @@ const fr: Catalog = {
     field_power: 'étapes d’alimentation',
     bt_trigger: 'Reconnexion Bluetooth de {name}',
     ha_commands: 'Commandes Home Assistant de {name}',
+    sequence: 'Séquence globale {name}',
     slot: 'Télécommande de l’emplacement {slot} : {keys}',
     bt_remote: 'Télécommande Bluetooth : {keys}',
     keys: {
@@ -3975,6 +3977,7 @@ const fr: Catalog = {
     new_device: '{commands} commandes · {transports}',
     moves:
       'Activités : {activities} · Autres appareils : {devices} · Affectations et dispositions : {maps}',
+    sequences: 'Séquences globales : {count}',
     renamed: '« {from} » devient « {to} »',
     confirm_title: { one: 'Combiner {count} appareil ?', other: 'Combiner {count} appareils ?' },
     confirm_message:
@@ -4207,6 +4210,37 @@ const fr: Catalog = {
     generic: 'Une erreur est survenue : {error}',
     hub_unreachable: 'Hub injoignable',
     hub_sign_in: 'Connexion requise sur ce Hub',
+  },
+  sequences: {
+    title: 'Séquences globales',
+    link_subtitle: 'Chaînes de commandes multi-appareils réutilisables pour les touches',
+    intro:
+      'Créez des séquences réutilisables envoyant des commandes à tout appareil avec des attentes.',
+    empty: 'Aucune séquence globale pour le moment.',
+    new_title: 'Nouvelle séquence globale',
+    edit_title: 'Modifier la séquence globale',
+    name_label: 'Nom de la séquence',
+    name_placeholder: 'Lumières soirée film',
+    steps_hint:
+      'Jusqu’à 32 commandes ou attentes (0 à 60000 ms). La séquence propre à un appareil ne peut pas être une étape.',
+    step_device_label: 'Appareil',
+    stop_on_error: 'Arrêter si cette étape échoue',
+    no_commands: 'Aucun appareil n’a de commande à envoyer.',
+    need_name_and_step: 'Saisissez un nom et ajoutez au moins une étape.',
+    saved: 'Séquence enregistrée.',
+    deleted: 'Séquence supprimée.',
+    delete_title: 'Supprimer {name} ?',
+    delete_message: 'Les touches et boutons des télécommandes qui la lancent la perdent aussitôt.',
+    discard_message: 'Les modifications de cette séquence ne sont pas encore enregistrées.',
+    run: 'Exécuter',
+    run_started: 'Séquence lancée.',
+    action_label: 'Séquence globale',
+    pick_label: 'Séquence',
+    pick_one: 'Choisissez une séquence.',
+    step_count: {
+      one: '{count} étape',
+      other: '{count} étapes',
+    },
   },
 };
 

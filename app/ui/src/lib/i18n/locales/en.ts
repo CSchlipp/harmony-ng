@@ -1614,6 +1614,7 @@ const en = {
     bundle: 'Full backup',
     devices: 'Devices',
     activities: 'Activities',
+    sequences: 'Global sequences',
     settings: 'Hub settings',
     mqtt: 'MQTT',
     network: 'Ethernet',
@@ -2442,6 +2443,7 @@ const en = {
     field_power: 'power steps',
     bt_trigger: 'Bluetooth reconnect of {name}',
     ha_commands: 'Home Assistant commands of {name}',
+    sequence: 'Global sequence {name}',
     slot: 'Remote in slot {slot}: {keys}',
     bt_remote: 'Bluetooth remote: {keys}',
     keys: {
@@ -3853,6 +3855,7 @@ const en = {
     preview_title: 'What will change',
     new_device: '{commands} commands · {transports}',
     moves: 'Activities: {activities} · Other devices: {devices} · Button maps and layouts: {maps}',
+    sequences: 'Global sequences: {count}',
     renamed: '“{from}” becomes “{to}”',
     confirm_title: { one: 'Combine {count} device?', other: 'Combine {count} devices?' },
     confirm_message:
@@ -4082,6 +4085,37 @@ const en = {
     generic: 'Something went wrong: {error}',
     hub_unreachable: 'Hub unreachable',
     hub_sign_in: 'Sign-in required on this Hub',
+  },
+  sequences: {
+    title: 'Global sequences',
+    link_subtitle: 'Reusable multi-device command chains for remote buttons',
+    intro:
+      'Create reusable sequences that send commands to any device with waits in between. Assign them to remote buttons or run them directly.',
+    empty: 'No global sequences yet.',
+    new_title: 'New global sequence',
+    edit_title: 'Edit global sequence',
+    name_label: 'Sequence name',
+    name_placeholder: 'Movie night lights',
+    steps_hint:
+      'Add up to 32 device commands or waits (0 to 60000 ms). A device’s own sequence cannot be a step.',
+    step_device_label: 'Device',
+    stop_on_error: 'Stop if this step fails',
+    no_commands: 'No device has a command to send.',
+    need_name_and_step: 'Enter a name and add at least one step.',
+    saved: 'Sequence saved.',
+    deleted: 'Sequence deleted.',
+    delete_title: 'Delete {name}?',
+    delete_message: 'Remote keys and buttons that run it lose it at once.',
+    discard_message: 'The changes to this sequence are not saved yet.',
+    run: 'Run',
+    run_started: 'Sequence started.',
+    action_label: 'Global sequence',
+    pick_label: 'Sequence',
+    pick_one: 'Choose a sequence.',
+    step_count: {
+      one: '{count} step',
+      other: '{count} steps',
+    },
   },
 };
 
