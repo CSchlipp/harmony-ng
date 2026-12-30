@@ -1125,6 +1125,7 @@ const nb: Catalog = {
       'Åpnes over den siden når aktiviteten startes på denne fjernkontrollen, og lukkes sammen med aktiviteten.',
     start_app_none: 'Ingen',
     start_app_missing: '{app} (ikke på denne fjernkontrollen)',
+    action_open_app: 'Åpne en app',
     numpad_device: 'Talltastene går til',
     numpad_device_hint:
       'En tast som er tilordnet her, vinner; de andre sender enhetens kommando med samme navn.',
@@ -1644,6 +1645,7 @@ const nb: Catalog = {
     users: 'Brukere',
     hub_id: 'Hub-ID',
     bt_host_profiles: 'Bluetooth-vertsprofiler',
+    bt_settings: 'Bluetooth-alternativer',
     ha_icons: 'Home Assistant-ikoner',
     btstack_keys: 'Bluetooth-koblingsnøkler',
   },
@@ -1776,6 +1778,9 @@ const nb: Catalog = {
       'Denne fjernkontrollen trenger først det nye Linux 6.18-systemet: koble den til en datamaskin med USB og bytt med install_remote_kernel6.py. Hvis den allerede kjører Linux 6.18, installer én gang med deploy_remote.py. Deretter kommer oppdateringene over RF.',
     update_available_version: 'Oppdatering tilgjengelig: {version}',
     update_usb: 'Eldre enn 2.4.0: installer én oppdatering over USB, så kommer de neste over RF.',
+    newer_than_hub: 'Nyere enn huben: {version}',
+    newer_than_hub_hint:
+      'Noen funksjoner på denne fjernkontrollen virker kanskje ikke: oppdater huben til {version} eller nyere.',
     update_same_build:
       'Fjernkontrollen rapporterer {version}. RF har tre versjonsfelt, så et utviklingsbygg installert over USB vises også som {version}: denne oppdateringen kan installere det samme bygget på nytt.',
     update_title: 'Oppdatere {name}?',
@@ -1846,6 +1851,9 @@ const nb: Catalog = {
     backlight_off: 'Alltid av',
     backlight_awake: 'På når fjernkontrollen er våken',
     backlight_night: 'Bare om natten',
+    backlight_level: 'Styrke på bakgrunnslys for knapper',
+    backlight_level_less: 'Mørkere knapper',
+    backlight_level_more: 'Lysere knapper',
     night_start: 'Natten starter',
     night_end: 'Natten slutter',
     theme: 'Tema',
@@ -2238,6 +2246,9 @@ const nb: Catalog = {
     name: 'Navn på inngang',
     command: 'Kommando',
     command_choose: 'Velg en kommando',
+    command_macro: '{name} (sekvens)',
+    macro_hint:
+      'En inngang som trenger flere kommandoer (InputTuner, så InputFM) peker på en sekvens for enheten: lag den med {button}.',
     add: 'Legg til inngang',
     remove: 'Fjern inngang {n}',
     too_many: 'Høyst {max} innganger.',
@@ -2320,6 +2331,9 @@ const nb: Catalog = {
     repeat_per_hold: 'Ett steg per hold',
     repeat_per_hold_detail:
       'En tast som holdes inne, sender kommandoen på nytt ved hvert slag fra fjernkontrollen, med en pause imellom, i stedet for et sammenhengende signal. For lydstyrke som stiger for fort når tasten holdes inne.',
+    volume_jumps:
+      'Hopper lydstyrken? Prøv «{frames}» på 0 og «{hold}» på. Et trykk sender da bare én ramme: Går enheten glipp av den, er trykket tapt, også for av/på og innganger.',
+    volume_jumps_take: 'Prøv disse innstillingene',
     state: 'Tilstand',
     state_source: 'Hvor tilstanden kommer fra',
     state_assumed: 'Ingen: huben antar den ut fra det den sendte',
@@ -2846,6 +2860,7 @@ const nb: Catalog = {
     check: 'Se etter',
     found: 'Versjon {version} er tilgjengelig.',
     check_failed: 'Huben kunne ikke se etter oppdateringer: {error}',
+    source_unread: 'Kunne ikke lese oppdateringskilden.',
     auto_check: 'Se etter oppdateringer hver dag',
     auto_check_hint:
       'Én gang om dagen, og noen minutter etter oppstart, leser huben én liten offentlig fil fra oppdateringskilden sin for å se om en ny versjon er ute. Den sender ingenting om seg selv og installerer ingenting på egen hånd.',
@@ -2945,6 +2960,7 @@ const nb: Catalog = {
     remote_lost:
       'Fjernkontrollen har ikke kommet tilbake med den nye versjonen: sjekk den og prøv igjen.',
     part_hub: 'huben',
+    part_hub_version: 'Hub {version}',
     part_remotes: {
       one: '{count} fjernkontroll',
       other: '{count} fjernkontroller',
@@ -2952,6 +2968,10 @@ const nb: Catalog = {
     part_plugins: {
       one: '{count} programtillegg',
       other: '{count} programtillegg',
+    },
+    found_summary: {
+      one: 'Oppdatering tilgjengelig: {list}.',
+      other: 'Oppdateringer tilgjengelig: {list}.',
     },
     summary: 'Skal installeres: {list}, i denne rekkefølgen.',
     running: 'Oppdaterer i rekkefølge',
@@ -3289,6 +3309,35 @@ const nb: Catalog = {
     saved: 'MQTT-innstillingene er lagret: huben kobler til på nytt.',
     save_failed: 'Ikke lagret: {error}',
     load_failed: 'Huben sendte ikke MQTT-innstillingene sine: {error}',
+    tls: 'Bruk TLS',
+    tls_hint: 'Krypterer tilkoblingen. Meglere bruker port 8883 til dette.',
+    tls_check: 'Sertifikatsjekk',
+    check_verify: 'Klarert sertifiseringsinstans',
+    check_ca: 'Mitt eget sertifikat',
+    check_insecure: 'Ingen sjekk (bare kryptering)',
+    check_insecure_hint:
+      'En annen enhet på nettverket kan gi seg ut for å være megleren og lese passordet. Bruk dette bare til en kort test.',
+    ca: 'Sertifikat (PEM)',
+    ca_hint:
+      'Sertifikatet til instansen som signerte meglerens (ofte ca.crt), eller meglerens eget. Meglerens sertifikat må gjelde adressen over.',
+    trust_hint_tls:
+      'Alle som kan publisere til megleren, styrer huben: gi bare konto til personer og enheter du stoler på.',
+    error_ca: 'Lim inn et helt sertifikat, fra BEGIN CERTIFICATE til END CERTIFICATE.',
+    error_ca_key: 'Denne teksten inneholder en privat nøkkel: lim inn bare sertifikatet.',
+    fail_unresolved: 'Huben finner ikke navnet til megleren på nettverket.',
+    fail_refused: 'Ingenting svarer på denne porten hos megleren: sjekk porten.',
+    fail_timeout: 'Megleren svarer ikke: sjekk adressen.',
+    fail_no_mqtt:
+      'Megleren svarer ikke med MQTT på denne porten. En port for TLS trenger «Bruk TLS».',
+    fail_login: 'Megleren avviste brukernavnet eller passordet.',
+    fail_not_tls: 'Megleren bruker ikke TLS på denne porten: sjekk porten, som oftest 8883.',
+    fail_tls_version: 'Megleren godtar ikke TLS 1.2, som huben bruker.',
+    fail_cert_untrusted:
+      'Meglerens sertifikat er ikke klarert. Velg «Mitt eget sertifikat» for din egen megler.',
+    fail_cert_expired: 'Meglerens sertifikat er utløpt eller ikke gyldig ennå.',
+    fail_cert_name: 'Meglerens sertifikat gjelder en annen adresse enn den over.',
+    fail_clock:
+      'Klokken til huben er ikke stilt ennå, så den kan ikke sjekke sertifikatet. Den prøver igjen av seg selv.',
   },
   ha: {
     title: 'Home Assistant',
@@ -3577,6 +3626,13 @@ const nb: Catalog = {
     log_pin_refused: '{name} avviste koden 0000',
     log_remote_connected: 'Bluetooth-fjernkontroll tilkoblet',
     log_remote_disconnected: 'Bluetooth-fjernkontroll koblet fra',
+    options: 'Alternativer',
+    disable_sniff: 'Deaktiver Classic Bluetooth Sniff-modus',
+    disable_sniff_hint:
+      'Reduserer forsinkelse på første tastetrykk på enheter som NVIDIA SHIELD; kan øke strømforbruket i hvilemodus noe på batteridrevne enheter.',
+    disable_sniff_saved: 'Innstilling for Bluetooth Sniff-modus lagret.',
+    disable_sniff_pending:
+      'Lagret, men Bluetooth svarte ikke: innstillingen gjelder når Bluetooth starter på nytt.',
   },
   b25: {
     typing: 'Mål for BLE-tastatur',
@@ -3916,8 +3972,6 @@ const nb: Catalog = {
     support: 'Støtte',
     support_hint: 'Spørsmål og feilrapporter, på GitHub',
     design_credit: 'Design basert på Melodious',
-    legacy_ui: 'Gammelt nettgrensesnitt',
-    legacy_ui_hint: 'Hubens tidligere grensesnitt, beholdt mens denne appen erstatter det',
   },
   hold_ui: {
     section_title: 'Holdeatferd',

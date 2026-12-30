@@ -16,6 +16,8 @@ of the new app, [UI_INVENTORY.md](UI_INVENTORY.md) the functions of the legacy o
 - "Asserted" is about the code on a computer: daemons built for the host, scripts in a sandbox, a
   socket pair for the radio, fake devices for the tools. What only hardware shows is in
   [section 5](#5-what-a-machine-cannot-prove).
+- A few tests also run on the Hub's own MIPS programs, under QEMU: `tests/mips.sh` has the list, and
+  what each test is there for ([how to run them](../tests/suite.d/README.md#the-hubs-mips-programs)).
 
 `tests/test_coverage_map.py` fails when a test named here is gone, when a section of API.md has no
 row, and when a test file is run by no suite. So: rename or remove a test, change its name here;
@@ -67,7 +69,7 @@ The number is the section of API.md.
 | 1.13 Key latency | `test_key_latency.c`, `test_key_latency_api.py`, `test_rf_key_latency_fields.c` | asserted | |
 | 2.1 Update status | `test_update_api_once.py`, `test_update_state_push.py` | asserted | |
 | 2.2 Check for updates, channels | `test_update_channel_notice.py`, `test_update_api_once.py`, `test_ota_channel.c` | asserted | |
-| 2.3 Apply an update: signature, digests, full flash, power cut | `test_update_apply.py`, `test_ota_verify.c`, `test_update_downloads.py`, `test_update_sh.py` | asserted | |
+| 2.3 Apply an update: signature, digests, full flash, power cut | `test_update_apply.py`, `test_ota_verify.c`, `test_release_signature.py`, `test_update_downloads.py`, `test_update_sh.py` | asserted | |
 | 2.3 Apply an update: kernel and root file system | `test_update_kernel6.py`, `test_flash_image.c`, `test_kernel_incomplete_gates.py` | asserted | |
 | 2.3 Apply an update: goes back when the new version does not work or cannot be put in place | `test_update_trial.py`, `test_update_state_push.py` | asserted | |
 | 2.3 Apply an update: not during an activity switch | `test_update_activity_guard.py`, `test_update_reboot_waits.py` | asserted | |
@@ -95,7 +97,7 @@ The number is the section of API.md.
 | 4.6 Save an activity | `test_activity_save_match.py`, `test_save_json_types.py`, `test_sanitize_activity_steps.c`; `complete`, `verify`, `on_fail`: `test_orch_contract.c`, `test_step_contract.py`, `test_activity_sim_steps.py` | asserted | |
 | 4.6a Activity inputs | `test_input_switching.py`, `test_device_inputs_hub.py` | asserted | |
 | 4.6b What the device state leaves out, which state counts | `test_state_rule.c`, `test_device_state.c`, `test_orch_contract.c`, `test_orch_takeover.c`, `test_activity_sim_devices.py` | asserted | |
-| 4.6c Conditions and branches | `test_orch_if.c`, `test_activity_conditions.py`, `test_activity_sim_steps.py`, `test_sanitize_activity_steps.c`, `test_device_state.c`; what else reads steps: `test_rf_push_steps.c`, `test_rf_step_state.c`, `test_hbus_config.c`, `test_ha_catalog.c`, `test_migrate_keep_transport.py`, `test_webui_binding_values.mjs` | asserted | |
+| 4.6c Conditions and branches | `test_orch_if.c`, `test_activity_conditions.py`, `test_activity_sim_steps.py`, `test_sanitize_activity_steps.c`, `test_device_state.c`; what else reads steps: `test_rf_push_steps.c`, `test_rf_step_state.c`, `test_hbus_config.c`, `test_ha_catalog.c`, `test_migrate_keep_transport.py` | asserted | |
 | 4.7 Delete an activity | `test_orchestrator_tail.py`, `test_activity_queue.py`, `test_device_delete_in_use.py` | asserted | |
 | 4.8 Test a sequence | `test_activity_test_sequence.py` | asserted | |
 | 4.9 Progress webhook | `test_ws_events.py`, `test_auth_hardening.py` | asserted | |
@@ -119,9 +121,10 @@ The number is the section of API.md.
 | 6.8 Bluetooth mouse | `test_auth_hardening.py` | partly | the movement that reaches the host |
 | 6.9 Bluetooth replies | `test_bt_ack.py`, `test_bt_ack_e2e.c`, `test_bt_reply.c` | asserted | |
 | 6.10 Bluetooth adapters | `test_bt_adapters.c`, `test_bt_route.c`, `test_bt_ack_multi.c`, `test_bt_adapters_api.py`, `test_init_bt_instances.py` | partly | two radios at once on hardware |
+| 6.11 Classic Bluetooth settings | `test_bt_settings.c`, `test_bt_link_policy.c`, `test_bt_settings_api.py` | partly | live sniff exit on hardware (NVIDIA SHIELD) |
 | 7.1 RF status | `test_rf_status_json.c`, `test_rf_status_push.py`, `test_rf_battery.c`, `test_rf_radio_silent.py` | asserted | |
 | 7.2 RF pairing window, button, refusals | `test_rf_pairing_window.c`, `test_rf_api_params.c`, `test_rf_slot_map.c` | asserted | |
-| 7.2 RF unpairing | `test_rf_unpair_backup.c`, `test_rf_released_slot.c`, `test_rf_pairing_window.c` | asserted | |
+| 7.2 RF unpairing | `test_remote_unpair.c`, `test_rf_unpair_backup.c`, `test_rf_released_slot.c`, `test_rf_pairing_window.c` | asserted | |
 | 7.3 Raw RF frame | `test_rf_api_params.c`, `test_route_roles.py` | asserted | |
 | 7.4 Remote settings, configuration push | `test_rf_push_stream.c`, `test_rf_push_again.c`, `test_rf_push_targets.c`, `test_rf_push_ui_opts.c`, `test_rf_restart_state.py` | partly | the routes that start a push, a pull, a sync and a sleep |
 | 7.5 Direct buttons, update of a remote over RF | `test_rf_ota_lifecycle.c`, `test_rf_ota_dev.c`, `test_rf_sender_retries.c`, `test_rf_api_params.c`, `test_rf_api_body.c` | partly | `/api/rf/ota-status` |
@@ -162,10 +165,11 @@ Not in API.md:
 | SSH on the Hub, keys only | `test_hub_ssh_keys_only.py`, `test_ssh_ed25519_checks.py` | asserted | |
 | Accounts from the console (`hub_user.sh`) | `test_hub_user_sh.py`, `test_hub_user_tokens.py` | asserted | |
 | Clock and time zones | `test_sntp_agreement.c`, `test_sntp_reply.c`, `test_timezone_db.c` | asserted | |
+| Clean stop on SIGTERM, start again with what was saved | `test_hub_clean_stop.py` | asserted | |
 | Configuration files on a full flash or cut | `test_config_safe_writes.py`, `test_config_unreadable.py`, `test_atomic_file.c`, `test_config_snap.c` | asserted | |
 | Macros, command classes, timed holds | `test_hw_macro_and_classes.c`, `test_hw_hold.c`, `test_orch_holds.c`, `test_step_hold.py` | asserted | |
 | Plugins: install, signature, run, stop | `test_plugin_mgr.c`, `test_cmd_control.c`, `test_plugin_controls.py`, `test_plugin_datagrams.py`, `test_plugin_device_save.py`, `test_plugin_pair_listen.py` | asserted | |
-| Plugins: sliders and selects (`plugin_controls`) | `test_cmd_control.c`, `test_plugin_mgr.c`, `test_plugin_controls.py`, `test_device_state.c` (`assumed`) | asserted | |
+| Plugins: sliders and selects (`plugin_controls`) | `test_cmd_control.c`, `test_plugin_mgr.c`, `test_plugin_controls.py`, `test_rf_plugin_controls.c`, `test_rf_push_ha.c`, `test_rf_pending.c`, `test_remote_ha.c`, `test_device_state.c` (`assumed`) | asserted | |
 | Plugins: events from the Hub (`plugin_events`) | `test_plugin_events.py`, `test_plugin_events.c`, `test_device_command.c`, `test_device_state.c`, `test_ha_command.c`, `test_hub_events.c`, `test_plugin_mgr.c` | asserted | |
 
 ## 2. Remotes

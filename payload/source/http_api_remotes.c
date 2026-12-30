@@ -6,6 +6,7 @@
 #include "config_store.h"
 #include "bt_common.h"
 #include "bt_route.h"
+#include "bt_settings.h"
 #include "hub_mqtt.h"
 #include "cJSON.h"
 #include "remote_slots.h"
@@ -187,6 +188,41 @@ static void map_save_end(int saved) {
 _Static_assert(REMOTE_MAP_FILE_MAX == REMOTE_MAP_FILE_MAX_HEADER, "REMOTE_MAP_FILE_MAX must be the one of remote_slots.h");
 
 static uint64_t key_monotonic_ms(void);
+
+static bool binding_opens_app(const cJSON *b) {
+    const cJSON *a = cJSON_GetObjectItemCaseSensitive(b, "action");
+    if (!a) a = cJSON_GetObjectItemCaseSensitive(b, "type");
+    return cJSON_IsString(a) && strcmp(a->valuestring, "open_app") == 0;
+}
+
+/* Takes the open_app presses out of the keys of an activity or a layer: a remote without a screen
+ * runs no apps, and a key left with nothing to do goes, so that the key of Off shows again */
+static void drop_open_app_keys(cJSON *keys) {
+    static const char *const press[][2] = { { "longPress", "longPressMs" }, { "doublePress", "doublePressMs" } };
+    for (cJSON *b = keys ? keys->child : NULL, *next; b; b = next) {
+        next = b->next;
+        if (!cJSON_IsObject(b)) continue;
+        bool dropped = binding_opens_app(b);
+        if (dropped) {
+            static const char *const own[] = { "action", "type", "app", "confirm", "deviceId", "command", "commandId" };
+            for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); i++) cJSON_DeleteItemFromObjectCaseSensitive(b, own[i]);
+        }
+        bool other = false;
+        for (int i = 0; i < 2; i++) {
+            const cJSON *p = cJSON_GetObjectItemCaseSensitive(b, press[i][0]);
+            if (p && binding_opens_app(p)) {
+                cJSON_DeleteItemFromObjectCaseSensitive(b, press[i][0]);
+                cJSON_DeleteItemFromObjectCaseSensitive(b, press[i][1]);
+                dropped = true;
+            } else if (p) {
+                other = true;
+            }
+        }
+        if (dropped && !other && !cJSON_GetObjectItemCaseSensitive(b, "action") && !cJSON_GetObjectItemCaseSensitive(b, "type") &&
+            !cJSON_GetObjectItemCaseSensitive(b, "command") && !cJSON_GetObjectItemCaseSensitive(b, "commandId"))
+            cJSON_Delete(cJSON_DetachItemViaPointer(keys, b));
+    }
+}
 
 /* An error answer of the Bluetooth pairing functions: {"error": msg}, as send_json_error() */
 static int bt_err(cJSON **out, int code, const char *msg) {
@@ -1135,7 +1171,12 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                             for (int k = 0; screen_only_act_keys[k]; k++) {
                                 cJSON_DeleteItemFromObjectCaseSensitive(a, screen_only_act_keys[k]);
                             }
+                            drop_open_app_keys(a);
                         }
+                    }
+                    cJSON *layer = NULL;
+                    cJSON_ArrayForEach(layer, cJSON_GetObjectItemCaseSensitive(mj, "layers")) {
+                        if (cJSON_IsObject(layer)) drop_open_app_keys(layer);
                     }
                     cJSON_DeleteItemFromObjectCaseSensitive(mj, "devices");
                     cJSON_DeleteItemFromObjectCaseSensitive(mj, "deviceOrder"); /* the device list's order */
@@ -1390,6 +1431,60 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         cJSON_AddBoolToObject(o, "ok", 1);
         send_cjson_resp(client_fd, 200, o);
         cJSON_Delete(o);
+        close(client_fd);
+        return 1;
+    }
+
+    /* Route: GET /api/bt/settings (docs/API.md 6.11): Hub-wide Classic BT settings */
+    if (strcmp(clean_path, "/api/bt/settings") == 0 && strcmp(method, "GET") == 0) {
+        bt_settings_t s;
+        bt_settings_load(config_store_path("bt_settings.json"), &s);
+        cJSON *st = cJSON_CreateObject();
+        cJSON_AddBoolToObject(st, "ok", 1);
+        cJSON_AddBoolToObject(st, "disable_sniff", s.disable_sniff);
+        send_cjson_resp(client_fd, 200, st);
+        cJSON_Delete(st);
+        close(client_fd);
+        return 1;
+    }
+
+    /* Route: POST /api/bt/settings (docs/API.md 6.11, admin): save Hub-wide Classic BT settings
+     * and tell every running hub_btstack instance to apply them immediately. */
+    if (strcmp(clean_path, "/api/bt/settings") == 0 && strcmp(method, "POST") == 0) {
+        cJSON *params = parse_request_params(body);
+        const cJSON *ds = cJSON_IsObject(params)
+            ? cJSON_GetObjectItemCaseSensitive(params, "disable_sniff")
+            : NULL;
+        if (!cJSON_IsBool(ds)) {
+            cJSON_Delete(params);
+            send_json_error(client_fd, 400, "disable_sniff must be a boolean");
+            close(client_fd);
+            return 1;
+        }
+        bt_settings_t s = { .disable_sniff = cJSON_IsTrue(ds) != 0 };
+        cJSON_Delete(params);
+        if (bt_settings_save(config_store_path("bt_settings.json"), &s) != 0) {
+            send_json_error(client_fd, 500, "Could not save bt_settings.json (flash full?)");
+            close(client_fd);
+            return 1;
+        }
+        bt_inst_id_t ids[BT_ADAPTERS_MAX];
+        int n_inst = bt_route_instances(ids);
+        /* one that is not reached keeps the old policy until it restarts; with Bluetooth off
+         * nothing runs, and the file is read at its start */
+        int applied = 1;
+        for (int i = 0; i < n_inst; i++) {
+            if (hub_send_btstack_cmd_live_to(ids[i], "reload_settings") != 0) applied = 0;
+        }
+        if (access(config_store_path("bt_disabled.conf"), F_OK) == 0) applied = 1;
+        printf("[*] Bluetooth settings saved: disable_sniff=%s%s\n", s.disable_sniff ? "true" : "false",
+               applied ? "" : " (not applied: hub_btstack did not answer)");
+        cJSON *st = cJSON_CreateObject();
+        cJSON_AddBoolToObject(st, "ok", 1);
+        cJSON_AddBoolToObject(st, "disable_sniff", s.disable_sniff);
+        cJSON_AddBoolToObject(st, "applied", applied);
+        send_cjson_resp(client_fd, 200, st);
+        cJSON_Delete(st);
         close(client_fd);
         return 1;
     }

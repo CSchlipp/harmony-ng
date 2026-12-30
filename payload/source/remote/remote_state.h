@@ -42,6 +42,7 @@ extern "C" {
 #define FB_BLANK_SYSFS          "/sys/class/graphics/fb0/blank"
 #define BACKLIGHT_SYSFS         "/sys/class/backlight/ap3156_backlight/brightness"
 #define BTN_LED_SYSFS           "/sys/class/leds/tps6507x:white/brightness"
+#define BTN_LED_MAX_SYSFS       "/sys/class/leds/tps6507x:white/max_brightness"
 #define BTN_EVENT_DEV           "/dev/input/event0"
 #define GYRO_EVENT_DEV          "/dev/input/event1"
 #define TOUCH_EVENT_DEV         "/dev/input/event2"
@@ -251,7 +252,20 @@ extern volatile bool g_rf_link_connected;
 extern volatile int g_pairing_state;
 extern uint8_t g_paired_hub_addr[4];
 extern uint8_t g_remote_own_addr[4];
-extern bool g_unpair_confirm_active;
+/* Where the unpair of the pairing screen stands. The pairing goes only once the Hub confirmed, or
+ * when the user says so twice after it did not answer (remote_rf.c) */
+typedef enum {
+    UNPAIR_OFF = 0,
+    UNPAIR_CONFIRM,   /* asks whether to unpair */
+    UNPAIR_ASKING,    /* the Hub is asked; goes on when the user leaves the screen */
+    UNPAIR_NO_ANSWER, /* nothing was deleted: try again, or unpair anyway */
+    UNPAIR_FORCE      /* asks whether to unpair without the Hub */
+} unpair_step_t;
+extern volatile unpair_step_t g_unpair_step;
+/* One of the three questions is on the screen */
+static inline bool unpair_prompt_open(void) {
+    return g_unpair_step == UNPAIR_CONFIRM || g_unpair_step == UNPAIR_NO_ANSWER || g_unpair_step == UNPAIR_FORCE;
+}
 
 extern bool g_update_config_available;
 extern bool g_update_ota_available;
@@ -401,6 +415,7 @@ extern int g_act_trigger_count;
 extern bool g_gyro_enabled;
 extern int g_deep_standby_min;
 extern int g_btn_backlight_mode;
+extern int g_btn_backlight_level;
 enum { BATTERY_DISPLAY_ICON, BATTERY_DISPLAY_PERCENT, BATTERY_DISPLAY_FILLED, BATTERY_DISPLAY_LEVEL, BATTERY_DISPLAY_COUNT };
 extern int g_battery_display;
 enum { CLOCK_FORMAT_24H, CLOCK_FORMAT_12H, CLOCK_FORMAT_COUNT };
@@ -545,12 +560,17 @@ bool rf_key_requires_confirm(uint16_t rf_code);
 bool rf_activity_key_requires_confirm(uint16_t rf_code);
 bool activity_numpad_enabled(void);
 /* The key (RF code) that does a navigation role (RF_NAV_ROLE_*) now: the running activity's, or
- * the no-activity keys. With the touch screen off, and in Settings and Pairing, a role without a key
- * falls back to its old Physical Button Nav key (rf_nav_legacy_key()) when no other role has it. */
+ * the no-activity keys. With the touch screen off, and in the views of nav_keys_local_view(), every
+ * role has a key this model has: its old Physical Button Nav key (rf_nav_legacy_key()) when the
+ * remote has it and no other role does, else a key of the D-pad, OK and Back. */
 uint16_t nav_role_key(int role);
 /* The role the key (RF code) does now, -1 for none: then it goes to the Hub. With the touch screen off,
- * and in Settings and Pairing, the Back key goes back when no role has it. */
+ * the Back key goes back when no role has it; in the views of nav_keys_local_view() the D-pad and OK
+ * do their role too. */
 int nav_role_of_key(uint16_t rf_code);
+/* Settings, Pairing and "Remote not paired": the keys drive them whatever the configuration, as they
+ * are the way back from a wrong one */
+bool nav_keys_local_view(void);
 /* whether the context has navigation keys of its own (the old switch counts): the screen then
  * shows a selection the keys move */
 bool nav_keys_active(void);

@@ -20,8 +20,8 @@
 #### `GET /health` or `GET /`
 Returns service status. `/health` needs no credentials. `GET /` gives this answer only on a Hub
 without a web UI. The new app (`app/ui`) is served at `/app/` (`/app` is redirected there), and
-`/` is redirected there too (`302`, with `Cache-Control: no-store`) when the Hub has it. The
-legacy web UI is at `/index.html`, and at `/` on a Hub without the new app.
+`/` and `/index.html` (the address of the old web UI) are redirected there too (`302`, with
+`Cache-Control: no-store`) when the Hub has it.
 - **Response `200 OK`**:
   ```json
   {
@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "plugin_controls"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "open_app_key", "plugin_controls"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -164,6 +164,7 @@ use it to decide whether an install or update fits.
     `device_state_audio` (`volumeText`, `soundMode` and `signal` on `device_state` entries, 13.4 and 13.5),
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
     the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6),
+    `open_app_key` (a key bound to `open_app` opens an app on its remote, 7.6),
     `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
     `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
     `docs/PLUGINS.md`), `backup_secrets` (exports leave the
@@ -458,7 +459,7 @@ Returns tail (up to 12KB) of requested daemon or system log.
   ```
 
 **Log levels.** One scale for hub_daemon and hub_rf (`payload/source/hub_log.h`), set with the
-`log_level` action of `POST /system` (1.10), the web app (Settings, System, Log detail) or the legacy UI: `0` errors and warnings, `1` default
+`log_level` action of `POST /system` (1.10), the web app (Settings, System, Log detail): `0` errors and warnings, `1` default
 (start and stop, activity switch steps and who asked for them, links, battery reports, errors; no line per key), `2`
 developer (also a line per key press, MQTT and HBUS details), `3` debug (also the
 radio frames and sync requests of hub_rf, and the debug flag below). hub_btstack only follows the
@@ -1101,8 +1102,14 @@ Checks for newer release bundles (also answered as `/api/update-check-state`).
   For a release that is not installed online (`ota_installable` false, see 2.1), `message` says
   so and names `release_url`. On a development channel while authentication is off: `403`,
   `{"ok": false, "status": "auth_required", "error": "Enable authentication ..."}` (2.4).
-  One check of the source runs at a time: a request that comes while another check runs (another
-  client, or the Hub's own) waits for it, then checks.
+- **Response `502 Bad Gateway`**: the Hub could not read its update source (no internet, a wrong
+  `update_repo`, a development build that was removed). `ok` is `false`, `status` is
+  `"source_unread"`, and `error` and `message` say why, in English. The other fields are those of
+  the `200` answer, with what the last good check found; `last_check` (2.1) does not move. An
+  older Hub answers `200` with `ok` `true` here: there only `last_check` tells.
+- **One at a time**: a request that comes while another check of the source runs (another client,
+  or the Hub's own) waits for it, then checks. A client should wait at least 60 s for the answer:
+  enough for a source that answers. When nothing answers, the `502` can take a minute or more.
 - **Flash**: a check writes `/data/harmony/latest_version`, `update_available.flag` and
   `update_state.conf` only when their content changes; a check that finds what the last one found
   writes nothing on flash. `update_state.conf` no longer holds the time of the check
@@ -1139,8 +1146,7 @@ newer of branch `ota-beta`, the pre-releases and drafts, which are tested less, 
 or a development channel (2.4): `{"channel": "nightly"}`, `{"channel": "pr", "pr": 317}`,
 `{"channel": "branch", "branch": "fix-x"}`, or the value itself, `{"channel": "pr:317"}`.
 A pre-release of another major version on `ota-beta` is never followed (`ota-beta` carries the
-v4 pre-releases; v3 releases, on branch `ota`, have no beta); the legacy web UI shows the
-channel select from v4 on. The channel applies to the
+v4 pre-releases; v3 releases, on branch `ota`, have no beta). The channel applies to the
 default source only: a custom source is followed as it is (not on a development channel: 2.4). A
 change clears the stored latest version, the update flag, `last_check` (2.1) and the last check (`update_state.conf`,
 whose source the remote update and the remote commands read). Answers `{"ok": true, "channel":
@@ -1303,7 +1309,7 @@ system. So programs, root file system and remote image change together, once, by
   a test Hub with 4.4 MB free was refused ("Nothing was changed", nothing left behind) and crossed
   once the archive was removed by hand (`build/deploy_hub.py` puts it back). Its check also keeps no
   reserve for JFFS2, so a crossing it lets through at the margin can still stop when the programs
-  are staged (`failed`, the old programs stay, the update is offered again). Its legacy web UI
+  are staged (`failed`, the old programs stay, the update is offered again). Its old web UI
   sends its own version with Check and reads only the v4 branch, so it never shows the
   crossing, and a Check there clears an `update_available` the Hub found itself; the new web UI
   and Home Assistant show it. On a Hub with 32 MB of RAM the crossing by update can run out of
@@ -1586,7 +1592,7 @@ it). The command fields are saved with `POST /api/command-save` (3.5) or a `comm
 - `inputs` (every kind of device; design section 5 of `docs/ACTIVITY_FSM_DESIGN.md`): the
   device's inputs in menu order, each a `name` and an optional `command` that selects it directly,
   as `[{"name": "HDMI 2", "command": "InputHdmi2"}, {"name": "TV"}]`, or that
-  list as JSON text (a form post, as the legacy web UI sends it). At most 32 entries. A `name` is 1
+  list as JSON text (a form post, as the old web UI sent it). At most 32 entries. A `name` is 1
   to 63 bytes of UTF-8 text without control characters (U+0000 to U+001F, U+007F to U+009F; `<`
   and `>` are allowed, unlike in device and command names: they are text, and every client that
   shows a name escapes them), does not start or end with a space, and is unique
@@ -1975,8 +1981,8 @@ device with `netTls` closes at once. `POST /api/device-net-test` already waits f
 does not hold the connection; it and a connection check first close one held for the device.
 
 TLS (BearSSL, TLS 1.0 to 1.2) checks the certificate by `netTlsVerify`:
-- `verify`: it must chain to a CA in `/data/harmony/cacert.pem` and name `netHost` (a certificate
-  for an IP address is not supported: use `pin` for one);
+- `verify`: it must chain to a CA in `/data/harmony/cacert.pem` and name `netHost` (a DNS name or an
+  IPv4 address);
 - `pin`: the first key the device shows is kept in `config/tls_pins.json` (by `host:port`), and
   a connection with another key is refused until the pin is forgotten (below);
 - `insecure`: any certificate (encryption only).
@@ -2621,7 +2627,7 @@ its activity, or with another activity queued, powers nothing off.
   docs/HARMONY_RF_PROTOCOL.md, `RF_MSG_SLEEP_REQUEST`). With `"minutes": N` it starts the timer
   directly (`0` cancels it), also on remotes without that screen. `minutes` is a whole number
   0..240 or a string holding one; any other value (`null`, `"abc"`, `500`) counts as no
-  `minutes`, so a binding never cancels the timer by mistake. The legacy web UI offers it as
+  `minutes`, so a binding never cancels the timer by mistake. The old web UI offered it as
   "Sleep Timer" in the key editor and as the "Sleep Timer" target of a screen button, and next
   to Power Off in its activity bar: a list of durations while an activity runs, the time left
   while a timer runs.
@@ -3752,7 +3758,7 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   ```
   - `port`: Port bitmask (`1` = Front Hub blaster, `2` = Jack 1, `4` = Jack 2, `7` = All emitters). Default 7.
   - `repeats`: N of the press (above), 0 to 20 (higher is 20); left out, 3, as for a device
-    without `pressMinRepeats`. The Test buttons of the web UI, the legacy UI and the Android app
+    without `pressMinRepeats`. The Test buttons of the web app
     send the device's `pressMinRepeats`, 0 included, on the device's `controlPort`, so a test
     sends what a tap of the saved command sends. A number or its text; anything else counts as
     left out.
@@ -4588,7 +4594,7 @@ With more:
 | BLE remote scan, pair, unpair, its status (6.6) | `ble_remote` |
 | `POST /api/bt-classic-input` (6.2b) | `pair`: `hid_host`; `forget`: every instance |
 | a device's `adv` command (BLE advertising) | the device's `btAdapter`, else `adv` |
-| `pair_host_off`, `reload_map`, `stop_reconnect`, `disconnect_host` / `connect_host` without an address, `host_forget` | every instance |
+| `pair_host_off`, `reload_map`, `reload_settings`, `stop_reconnect`, `disconnect_host` / `connect_host` without an address, `host_forget` | every instance |
 
 Plugins keep sending `adv`, `adv_listen` and `bt_page` to `/tmp/hub_btstack.sock` (PLUGINS.md):
 the `default` instance hands each one it does not have the role for to the instance that has it
@@ -4653,6 +4659,38 @@ again. CSR and Broadcom dongles work without a firmware file.
 The `default` adapter of a Hub is its CSR chip. On other Linux hardware, the platform's service
 manager runs one `hub_btstack --instance <id>` per id that `--list-instances` prints, and
 restarts them when the file changes.
+
+### 6.11 Classic Bluetooth Settings (`GET` / `POST /api/bt/settings`)
+
+Hub-wide Classic Bluetooth settings stored in `/data/harmony/bt_settings.json` (shared across all
+`hub_btstack` adapter instances, included in backups).
+
+**GET `/api/bt/settings`** (admin):
+
+```json
+{"ok": true, "disable_sniff": false}
+```
+
+- `disable_sniff` (boolean, default `false`): when `true`, disables Classic Bluetooth Sniff mode
+  by omitting `LM_LINK_POLICY_ENABLE_SNIFF_MODE` from the default and per-connection link policy
+  (keeping `LM_LINK_POLICY_ENABLE_ROLE_SWITCH`). This can eliminate first-key wake lag on hosts
+  such as NVIDIA SHIELD, at the cost of slightly higher idle power on battery-powered devices.
+
+**POST `/api/bt/settings`** (admin):
+
+- **Request Body**: `{"disable_sniff": true}` (`disable_sniff` must be a boolean; `400` otherwise).
+- **Response `200 OK`**: `{"ok": true, "disable_sniff": true, "applied": true}`. `applied` is `false`
+  when the setting is saved but a running adapter did not take it: that adapter keeps the old
+  policy, also for new connections, until it restarts (Settings, Bluetooth, Restart). With
+  Bluetooth off it is `true`: the file is read at the next start.
+- **Errors**: `400` when the body is not a JSON object or `disable_sniff` is not a boolean;
+  `403` for a user account; `500` when `bt_settings.json` could not be saved.
+
+Saving notifies every running `hub_btstack` instance (`reload_settings`) to update its default
+link policy immediately, request exit from sniff mode on connected Classic hosts when disabling,
+and apply the new link policy to connected hosts (handling controller rejection gracefully so it
+applies on the next reconnect). The setting is for hosts: a Classic remote used as an input of the
+Hub may always use Sniff mode, which saves its battery.
 
 ---
 
@@ -4807,6 +4845,9 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
     `sync_pending` with it. That is not so for anything else a push carries (icons, plugins, Home
     Assistant pages): the end of a complete push clears `sync_pending`, also when such a change was
     saved while it ran.
+  - Other sliders or selects of a plugin device, after an update of the plugin, are a change of the
+    device while a paired remote draws them (`RF_CAP_PLUGIN_CONTROLS`), and set `sync_pending` by
+    themselves: `devices.json` does not change then.
   - The list can be empty while `sync_pending` is `true`: something was saved that changes nothing
     on a remote (a device's IP address), or `/api/sync` asked for a push. Both fields are left out
     while the Hub does not know what the remotes have: after the update to the first version with
@@ -4940,8 +4981,8 @@ Returns brightness, display timeout, tilt gyro, touch sensitivity, night mode, a
 
 #### `POST /api/rf/remote-config?slot={1..6}`
 Saves remote preferences and transmits push packet to the remote over RF. The body replaces the
-whole stored configuration: a setting left out is not kept, it is set to its default (below). Send
-every setting each time.
+whole stored configuration: a setting left out is not kept, it is set to its default (below); only
+`btnBacklightLevel` keeps its stored value. Send every setting each time.
 - **Request Body**:
   ```json
   {
@@ -4951,6 +4992,7 @@ every setting each time.
     "capButtonsEnabled": true,
     "gyroEnabled": true,
     "btnBacklight": 1,
+    "btnBacklightLevel": 5,
     "nightStart": 22,
     "nightEnd": 7,
     "navToggleKey": 139,
@@ -4964,7 +5006,7 @@ every setting each time.
   - Values used for a setting that is left out (and, where a range is given, for a value outside
     it): `brightness` 2, `timeout` 10 (seconds; a given value is kept within 5 to 600),
     `touchEnabled` false, `capButtonsEnabled` true, `gyroEnabled` true,
-    `btnBacklight` 2 (0 to 2), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
+    `btnBacklight` 2 (0 to 2), `btnBacklightLevel` 5 (1 to 5; left out, the stored level stays), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
     139, `navToggleMode` 1, `confirmActivity` false, `touchSensitivity` 2 (1 to 3), `usbEth` false.
   - More settings: `noScreen`, `debugLogging` (older name `powerDebug`), `language` (`en`, `de`,
     `fr`, `nl`, `es`, `it`, `he`, or the number 0 to 6), `theme` (`classic`, `dark`, `light`,
@@ -4986,7 +5028,7 @@ every setting each time.
     the remote sends its own settings back with its backup, and the Hub keeps them here.
   - `remoteMode` is ignored: `0` is always stored and sent.
   - Each setting is also read under its snake_case name (`touch`, `gyro`, `nav_key`, `nav_mode`,
-    `confirm_act`, `touch_sensitivity`, `btn_backlight`, `night_start`, `night_end`,
+    `confirm_act`, `touch_sensitivity`, `btn_backlight`, `btn_backlight_level`, `night_start`, `night_end`,
     `usbeth`, `cap_buttons`, `no_screen`, `debug_logging`, `language_id`).
 - **Response `200 OK`**: `{"status": "saved_and_pushed", "ok": true}`. The answer is the same when
   the remote did not acknowledge the push (asleep or out of range): the settings are stored, the
@@ -5082,6 +5124,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
 - **Remote Model Awareness**: Mappings apply to any paired remote in that slot: a Harmony touchscreen remote (Elite, Ultimate), Harmony Companion, or Harmony Smart Control.
 - **Which mapping a key uses**: the running activity's entry under `activities`. A key that activity does not map, or any key while nothing runs, uses the `"-1"` entry, then `"default"`, then the map's only activity when the map has exactly one. With several activities and neither `"-1"` nor `"default"`, the key is not sent. The "only activity" counts the non-empty entries in the map. A `"-1"` or `"default"` entry, or a key binding, that is not an object (`null` in a hand-edited map) binds nothing and ends the search. This also covers `activity_start` bindings: a Companion or Smart Control activity key bound in one activity's entry starts nothing from Off or from the other activities; put keys meant for every activity and for Off under `"-1"`. `PowerOffActivity` (Off) is looked up the same way on the remotes that send it (Companion, Smart Control, Smart Keyboard): see Off below; a touchscreen remote ends the activity itself. A key pressed while the remote browses a device uses that device's entry under `devices`, then the device command with the button's name.
 - **Sleep timer binding**: a key, or an entry of an activity's `screen_buttons` or `favorites`, bound as `{"action": "sleep_timer"}` opens the remote's Sleep Timer screen, where the user picks a duration or Cancel (4.4a); on a remote without that screen the press does nothing. `{"action": "sleep_timer", "minutes": 30}` starts the timer for the running activity directly on the press, `"minutes": 0` cancels it. A screen button or favourite bound this way has a `label` and an `icon` like the others, and no `deviceId` or `command`.
+- **Open an app**: a key, or its `longPress` or `doublePress`, bound as `{"action": "open_app", "app": "weather"}` (capability `open_app_key`) opens that app on the remote whose key it is, as the Apps screen does, with or without an activity running. `app` is the id of an app installed there (docs/REMOTE_PLUGINS.md). Another app that runs on the remote is closed first, unless that app takes the key (`keys` in its manifest, docs/REMOTE_PLUGINS.md): then the press is the app's. The same app comes to the front. A menu, Help, the Sleep Timer screen or the Apps picker open on the remote closes. With two such keys pressed quickly, the last one counts. On a remote without apps, or one the app is not installed on, the press does nothing. For `POST /api/activity-key` such a key is `unbound` (4.12): there is no remote to show the app on. It is an action of keys, not of a screen button or favourite.
 - **Event only**: a key, or its `longPress` or `doublePress`, bound as `{"action": "event_only"}` runs nothing: the Hub only sends the `button` event (10.13). On `longPress` or `doublePress` it makes the Hub tell the presses apart, so the events carry `pressType`. A press alone gives `press` and `release` without a `pressType`, as an unbound key does, but it keeps the key from the fallback entry's binding, and `PowerOffActivity` from ending the activity. For `POST /api/activity-key` such a press is `unbound` (4.12). A screen button or favourite sends no event for it.
 - **Screen remote options of an activity** (sent only to remotes whose software reports them):
   `numpadDisabled` (true: no number pad in this activity), `startPage` (the page the remote opens
@@ -5095,8 +5138,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
   drops them and `startApp`), `startApp` (the id of an app on the remote, `"roon"`: it opens over the activity's page when
   the activity was started on that remote and runs, and on a tap on it in the activity list; it is closed
   when another activity starts or Off. Not for `"-1"`. An app that is not there leaves the page, as does a
-  remote whose software predates it. The web app sets it (**App** under the number pad); the legacy web UI
-  has no field for it and keeps it),
+  remote whose software predates it. The web app sets it (**App** under the number pad)),
   `favoritesEnabled`, `favorites` (an
   array of up to 48 `{label, deviceId, command, icon}` objects, the activity's favourites grid),
   `favoritesIconOnly` (the grid without labels), `numpadDevice` (a device id: the device the
@@ -5264,8 +5306,8 @@ Copies a remote slot's button mappings, its remote settings, or both, to another
   entry has `has_screen` false, a Companion or Smart Control, has none).
 - To a destination without a screen, the mappings lose what only a screen remote uses (each
   activity's `screen_buttons`, `favorites`, `favoritesEnabled`, `favoritesIconOnly`, `navKeys`, `deviceOrder`,
-  the gesture keys `SwipeUp`..`Tap` and `icon`, the `devices` pages and the top-level
-  `deviceOrder`), and no settings are copied.
+  `startApp`, the gesture keys `SwipeUp`..`Tap` and `icon`, every press bound to `open_app`, also in
+  `layers`, the `devices` pages and the top-level `deviceOrder`), and no settings are copied.
 - A source slot without a mapping file is copied as the empty mapping `{"activities":{},"devices":{}}`. The destination slot is marked as waiting for a push (`sync_pending`, 7.1).
 - **Response `413`**: the copy would be 262144 bytes or more. The copy for a destination without a screen is printed again, compact (a number written short in the source, such as `1e9`, can come out longer). Nothing is written.
 - **Response `200 OK`**:
@@ -5445,8 +5487,8 @@ discovery entities, the inbound command topics of the first MQTT layer and the p
 devices are kept (below).
 
 **The broker is trusted as admin.** Commands that arrive over MQTT run with the admin role, including
-`update_apply`, and the connection is plain TCP (user name and password in clear text). Anyone who
-can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
+`update_apply`, and without `tls` the connection is plain TCP (user name and password in clear text).
+Anyone who can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
 account and ACLs that only the Hub and trusted clients have, on a trusted network. The global topic
 `harmony/ir/pronto` sends any Pronto code it receives.
 
@@ -5462,11 +5504,17 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
     "baseTopic": "harmony/hub",
     "clientId": "harmony_hub_35959123456",
     "discoveryPrefix": "homeassistant",
-    "haDiscovery": true
+    "haDiscovery": true,
+    "tls": true,
+    "tlsVerify": "ca",
+    "tlsCa": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
   }
   ```
   - `enabled`: when neither the request nor the stored file has it, the save turns MQTT on.
-  - `port`: a value of 0 or less is stored as 1883.
+  - `port`: a value of 0 or less is stored as 1883, also with `tls` (brokers mostly use 8883 for it: send it).
+  - `tls` (default false), `tlsVerify` and `tlsCa`: see TLS below. `400` when `tlsVerify` is unknown,
+    when `tlsCa` is no PEM certificate, holds a private key or is over 16 KB, and for `tlsVerify` `ca`
+    without a `tlsCa`. An empty `tlsCa` removes the stored one.
   - `password`: a typed password replaces the stored one; an absent or empty one keeps it. A
     password is stored only while a user name is set (sent with it or already stored): saving an
     empty `username` also removes the stored password.
@@ -5492,8 +5540,42 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
   `<base>/remote/<slot>/button`.
 - **Response `200 OK`**: `{"ok": true, "message": "MQTT settings saved"}`; the client reconnects.
 
+#### TLS
+With `tls` the Hub speaks TLS 1.2 to the broker. When the handshake fails nothing is sent, neither the
+user name nor the password, and the Hub never falls back to plain TCP. `tlsVerify` says how it checks the broker's certificate:
+- `verify` (the default): it must chain to a CA in `/data/harmony/cacert.pem`, the public authorities;
+- `ca`: it must chain to a certificate in `tlsCa` (PEM, one or more), or be one of them. For a broker
+  with a certificate of its own: paste the CA that signed it (often `ca.crt`), or the certificate
+  itself when it is self-signed. The public authorities are not trusted then;
+- `insecure`: any certificate, also TLS 1.0 and 1.1. The connection is encrypted, but whoever stands
+  between the Hub and the broker can pretend to be the broker and read the password.
+
+`verify` and `ca` also check that the certificate names `host`: a DNS name, or an IPv4 address (as
+`IP:` or `DNS:` in its subject alternative names, or as its common name). Client certificates are not
+supported. The Hub tries again after 5, 10, 20, 40, then every 60 s, as without TLS.
+
+An older firmware does not know `tls`: after going back to one, it connects to the same port in clear.
+Turn MQTT off first if that matters.
+
 #### `GET /api/mqtt-status`
-`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none.
+`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "tls": false, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none. `tls` says whether the connection
+uses TLS (false while MQTT is off; missing on a Hub without this feature). `tlsCa` is in `config`: a
+certificate is not secret.
+
+While the Hub cannot connect, `error` is the reason of the last attempt and `errorMessage` says it in
+English; both are missing otherwise:
+
+| `error` | Meaning |
+| --- | --- |
+| `unresolved`, `refused`, `timeout`, `network` | The broker's name is unknown, its port closed, it does not answer, another network error |
+| `no_mqtt` | Connected, but no MQTT answer (a TLS port without `tls`) |
+| `login`, `rejected` | The broker refused the user name or password, or the client for another reason |
+| `not_tls` | The handshake got no TLS answer (most often a port without TLS) |
+| `tls_version` | The broker has no TLS 1.2 |
+| `cert_untrusted`, `cert_name`, `cert_expired` | The certificate comes from an unknown CA, names another host, has expired or is not valid yet |
+| `clock` | The Hub's clock is not set yet and the certificate starts after the firmware's build date |
+| `ca_file` | No certificate could be read from `tlsCa` |
+| `tls` | Another TLS error, see `errorMessage` |
 
 #### Topics
 `<base>` is `baseTopic` (default `harmony/hub`). Payloads are JSON objects with `type`. The event
@@ -5814,8 +5896,9 @@ Exports complete hub configuration bundle or individual configuration elements.
   - `bundle` (Full JSON snapshot of devices, activities, settings, MQTT, network, mappings, keys:
     one object with `version` (1), `timestamp`, one member per target below whose file exists,
     under the target's name (`devices`, `activities`, `settings` and `mqtt` are always there, empty
-    when the file is missing), `hub_id` when the Hub has that file and `ha_icons` (the icons chosen
-    for the Home Assistant levels, 12.6) when there are some. The passwords and keys are
+    when the file is missing), `hub_id` when the Hub has that file, `ha_icons` (the icons chosen
+    for the Home Assistant levels, 12.6) when there are some and `bt_settings` (6.11) once it was
+    saved. The passwords and keys are
     left out unless the request asks for them ("Secrets" below); with them it also has `wifi`,
     `auth`, `users`, `bt_host_profiles` (what each Bluetooth host paired the Hub as, text) when
     they exist, and `btstack_keys`, the Bluetooth link keys as base64. The header `X-Checksum-CRC32` carries the CRC32 of the body)
@@ -5946,9 +6029,10 @@ file, give the device another id in the file (and in the sections that name it),
   refuse refuses the import (`400`, `"Import refused, nothing was changed: device 3: inputs[1]
   \"X\": command \"Nope\" is not a command of the device"`); a valid list is stored in its checked
   form; `activities` an object with an `activities` array, and `settings`, `mqtt`, `bluetooth`,
-  `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map`, `ui_remote_layout`, `users` and `ha_icons` JSON objects
+  `bt_remote_map`, `remote_slot1_map` to `remote_slot6_map`, `ui_remote_layout`, `users`, `ha_icons` and `bt_settings` JSON objects
   (sent as objects, or as strings that parse completely). `rf_slot_map` must be text with six
-  different numbers from 1 to 6 (written as `a b c d e f`). A `users` section that turns
+  different numbers from 1 to 6 (written as `a b c d e f`). `bt_settings` must pass the check of
+  `POST /api/bt/settings` (6.11); only its known fields are stored, and the running adapters apply it. A `users` section that turns
   authentication on (`auth_enabled` true or missing) must hold an admin account with a password or
   hash, or nobody could sign in: the `{"users": []}` that `GET /export/users` answered on a Hub
   without accounts before the capability `backup_secrets` is refused (it now also has
@@ -6295,7 +6379,8 @@ waiting commands only, with the same reply; it needs the rights of `send_command
 check, plus the check's `message`. The check runs `update.sh check` or downloads the published
 version, which takes seconds: the action runs it on a thread and the reply comes when it ends
 (other actions are answered meanwhile). One check at a time; another request meanwhile gets
-`409`. `update_apply` starts `POST /api/update-apply` (optional `repo`, `token`) and answers at
+`409`. A source that could not be read is `502` with `status` `"source_unread"` and the reason in
+`error`, as over REST. `update_apply` starts `POST /api/update-apply` (optional `repo`, `token`) and answers at
 once with its `status` (`applying`), `message` and `update_run`, or `409` while an update is already running;
 the Hub restarts its services when the update is installed. Both are admin actions, like their REST endpoints.
 ```json
@@ -6818,11 +6903,12 @@ One event per command the Hub sends to a device, whatever started it, with its o
 
 #### 10.13a MQTT Status
 The broker connection state, pushed when hub_daemon starts, when the client connects or loses the
-broker, and after `POST /api/mqtt-save`. `broker` is empty while MQTT is disabled. Both web UIs
+broker, after `POST /api/mqtt-save`, and when the reason it cannot connect changes (`error` and
+`errorMessage`, 8.1; missing otherwise). `broker` is empty while MQTT is disabled. Both web UIs
 update the MQTT page's badge from it.
 ```json
 {"type": "mqtt_status", "seq": 23, "ts": 1762387200, "enabled": true, "connected": true,
- "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true}
+ "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true, "tls": false}
 ```
 
 #### 10.14 Snapshot
@@ -6845,7 +6931,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "plugin_controls"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "open_app_key", "plugin_controls"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},
@@ -6882,8 +6968,7 @@ Harmony Hub supports a multi-tier authentication model:
 create none. Until then every client on the LAN is admin on every route of port 8089, the
 WebSocket included. To turn it on:
 - web app, Settings, Users and access: set up the administrator account, then switch on "Require
-  sign-in" (legacy web UI: System page, "User Accounts & Access Control": enter the admin user name
-  and password, tick "Require authentication" and save);
+  sign-in";
 - or `POST /api/system-action` with
   `{"action": "auth", "authUsername": "admin", "authPassword": "<password>", "authEnabled": true}`
   (refused with `400` while no admin account exists and no password is given).
@@ -6926,8 +7011,7 @@ admin (8.1), and port 8088 (1.12) is never authenticated.
   Both web UIs show the list right after the switch, with Delete per item (`DELETE /api/users`,
   `DELETE /api/auth/tokens`; deleting an account also deletes its tokens; one already gone counts as
   deleted) and Keep all; the account logged in is never offered. The switch ends every session, so
-  the list is kept until an admin is logged in: the legacy UI asks for the login and shows it then,
-  and its Users page can open the last list of the session again.
+  the list is kept until an admin is logged in.
   The new app (`app/ui`) signs in again with the admin password typed with the switch and shows
   the list on Users and access once an admin is signed in, where a banner opens it again while the
   app runs.
@@ -7011,10 +7095,9 @@ curl -X POST -H "Authorization: Bearer hht_018f..." http://192.168.1.1:8089/api/
 ### 11.3 Personal Access Tokens (PAT) for Home Automation
 Designed for Home Assistant, Homebridge, Node-RED, or automation scripts. Never requires sharing or hardcoding admin passwords.
 
-The Android app uses one too: when you log in, it creates a token named
-`Android app (<phone model>, <date>)` for your account and keeps only that token, never the
-password. Logging out (or deleting the Hub profile) deletes the token on the Hub when the Hub can
-be reached.
+The retired Android app used one too: at the login it created a token named
+`Android app (<phone model>, <date>)` for the account and kept only that token, never the
+password. If you no longer use the app, delete that token.
 
 ```bash
 # 1. Generate new Personal Access Token (an operator gets role user, see 11.1)
@@ -7847,8 +7930,7 @@ on the main loop blocks at all:
   while it is off): the field says the press sends nothing until the device offers it again, and its
   "No value" entry clears it. They keep no value when the binding names another command, and save
   the binding without one while the field is empty or holds a value
-  out of range, saying under the field that it sends nothing. The legacy web UI sets none, and
-  keeps a value it reads while the binding names the same command. One saved without a value is
+  out of range, saying under the field that it sends nothing. One saved without a value is
   saved, and at a press it sends nothing and is logged "value required" once; one whose value left
   the `options` in a later catalog sends nothing and is logged, like a command that is not
   exported. A value on a binding to any other command (not a Home Assistant slider or select) is
@@ -8395,8 +8477,9 @@ Rules (design section 5.2):
    an entry with `power` `unknown` and `input` null whatever the entry says, since the activity engine uses
    them (rule 8). `available` then means that the plugin can send. `GET /api/device-state`, the
    `device_state` event and the MQTT list (13.5) give `"assumed": true` for it and leave the field out
-   otherwise. An interface that shows such values marks them as assumed; one that cannot, such as the
-   remotes today, shows none. Rule 3 holds for it like for any other entry.
+   otherwise. An interface that shows such values marks them as assumed; one that cannot shows none. A
+   touchscreen remote puts a "~" in front of them on the device's page (`docs/HARMONY_RF_PROTOCOL.md`
+   5.3); on its other screens and on remotes with older firmware they are left out. Rule 3 holds for it like for any other entry.
 3. **Freshness on the Hub's clock.** A reporter sends a report at least every 30 s even when
    nothing changed. When the Hub has accepted nothing from a reporter for 90 s (measured on its
    own monotonic clock), every device of that reporter goes to `unknown`. The reporter's own
