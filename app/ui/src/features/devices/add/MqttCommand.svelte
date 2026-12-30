@@ -301,6 +301,32 @@
 </form>
 
 <style>
+  form,
+  .preview {
+    display: flex;
+    flex-direction: column;
+  }
+
+  form {
+    gap: var(--space-3);
+  }
+
+  .preview {
+    gap: var(--space-1);
+  }
+
+  .label {
+    color: var(--text-variant);
+    font-size: var(--size-subtitle);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
   .mqtt-row {
     display: flex;
     flex-wrap: wrap;

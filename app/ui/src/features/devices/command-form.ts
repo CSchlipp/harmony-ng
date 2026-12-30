@@ -23,6 +23,7 @@ import {
   type IrProtocol,
 } from './command-codes';
 import {
+  effectiveMqttMode,
   mqttPayloadProblem,
   mqttPulseProblem,
   mqttTopicProblem,
@@ -121,7 +122,12 @@ export function commandForm(command: DeviceCommand): CommandForm {
   };
 }
 
-/** Field-by-field MQTT validation problems; empty for non-MQTT commands. */
+/** Whether the MQTT command sends a pulse: only then the editor shows the off payload and its time. */
+function sendsPulse(form: CommandForm): boolean {
+  return effectiveMqttMode(form.mqttMode, form.mqttCustomPayload) === 'pulse';
+}
+
+/** Field-by-field MQTT validation problems of the fields shown; empty for non-MQTT commands. */
 export function mqttProblems(
   transport: DeviceTransport,
   form: CommandForm,
@@ -129,8 +135,9 @@ export function mqttProblems(
   if (transport !== 'mqtt') return {};
   const topic = mqttTopicProblem(form.mqttTopic.trim());
   const payload = form.mqttCustomPayload ? mqttPayloadProblem(form.mqttPayload) : null;
-  const offPayload = mqttPayloadProblem(form.mqttOffPayload);
-  const pulseMs = mqttPulseProblem(form.mqttPulseMs);
+  const pulse = sendsPulse(form);
+  const offPayload = pulse ? mqttPayloadProblem(form.mqttOffPayload) : null;
+  const pulseMs = pulse ? mqttPulseProblem(form.mqttPulseMs) : null;
   return {
     ...(topic && { topic }),
     ...(payload && { payload }),
@@ -326,14 +333,17 @@ export function commandFields(
         form.mqttPayload !== opened.mqttPayload) && {
         mqttPayload: form.mqttCustomPayload ? form.mqttPayload : null,
       }),
-      ...(form.mqttOffPayload !== opened.mqttOffPayload && {
-        mqttOffPayload: form.mqttOffPayload === '' ? null : form.mqttOffPayload,
-      }),
-      ...(String(form.mqttPulseMs ?? '').trim() !== String(opened.mqttPulseMs ?? '').trim() && {
-        mqttPulseMs:
-          String(form.mqttPulseMs ?? '').trim() === ''
-            ? null
-            : Number(String(form.mqttPulseMs).trim()),
+      // Left out while they are hidden: the Hub keeps the stored ones.
+      ...(sendsPulse(form) && {
+        ...(form.mqttOffPayload !== opened.mqttOffPayload && {
+          mqttOffPayload: form.mqttOffPayload === '' ? null : form.mqttOffPayload,
+        }),
+        ...(String(form.mqttPulseMs ?? '').trim() !== String(opened.mqttPulseMs ?? '').trim() && {
+          mqttPulseMs:
+            String(form.mqttPulseMs ?? '').trim() === ''
+              ? null
+              : Number(String(form.mqttPulseMs).trim()),
+        }),
       }),
       ...(form.mqttQos !== opened.mqttQos && {
         mqttQos: (form.mqttQos === '1' ? 1 : 0) as 0 | 1,
@@ -387,9 +397,11 @@ export function duplicateFields(
             ...(form.mqttTopic.trim() && { mqttTopic: form.mqttTopic.trim() }),
             ...(form.mqttMode !== 'auto' && { mqttMode: form.mqttMode }),
             ...(form.mqttCustomPayload && { mqttPayload: form.mqttPayload }),
-            ...(form.mqttOffPayload !== '' && { mqttOffPayload: form.mqttOffPayload }),
-            ...(String(form.mqttPulseMs ?? '').trim() !== '' && {
-              mqttPulseMs: Number(String(form.mqttPulseMs).trim()),
+            ...(sendsPulse(form) && {
+              ...(form.mqttOffPayload !== '' && { mqttOffPayload: form.mqttOffPayload }),
+              ...(String(form.mqttPulseMs ?? '').trim() !== '' && {
+                mqttPulseMs: Number(String(form.mqttPulseMs).trim()),
+              }),
             }),
             mqttQos: (form.mqttQos === '1' ? 1 : 0) as 0 | 1,
             mqttRetain: form.mqttRetain,
