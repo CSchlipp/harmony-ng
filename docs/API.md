@@ -4981,8 +4981,8 @@ Returns brightness, display timeout, tilt gyro, touch sensitivity, night mode, a
 
 #### `POST /api/rf/remote-config?slot={1..6}`
 Saves remote preferences and transmits push packet to the remote over RF. The body replaces the
-whole stored configuration: a setting left out is not kept, it is set to its default (below). Send
-every setting each time.
+whole stored configuration: a setting left out is not kept, it is set to its default (below); only
+`btnBacklightLevel` keeps its stored value. Send every setting each time.
 - **Request Body**:
   ```json
   {
@@ -4992,6 +4992,7 @@ every setting each time.
     "capButtonsEnabled": true,
     "gyroEnabled": true,
     "btnBacklight": 1,
+    "btnBacklightLevel": 5,
     "nightStart": 22,
     "nightEnd": 7,
     "navToggleKey": 139,
@@ -5005,7 +5006,7 @@ every setting each time.
   - Values used for a setting that is left out (and, where a range is given, for a value outside
     it): `brightness` 2, `timeout` 10 (seconds; a given value is kept within 5 to 600),
     `touchEnabled` false, `capButtonsEnabled` true, `gyroEnabled` true,
-    `btnBacklight` 2 (0 to 2), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
+    `btnBacklight` 2 (0 to 2), `btnBacklightLevel` 5 (1 to 5; left out, the stored level stays), `nightStart` 22 and `nightEnd` 7 (hours, 0 to 23), `navToggleKey`
     139, `navToggleMode` 1, `confirmActivity` false, `touchSensitivity` 2 (1 to 3), `usbEth` false.
   - More settings: `noScreen`, `debugLogging` (older name `powerDebug`), `language` (`en`, `de`,
     `fr`, `nl`, `es`, `it`, `he`, or the number 0 to 6), `theme` (`classic`, `dark`, `light`,
@@ -5027,7 +5028,7 @@ every setting each time.
     the remote sends its own settings back with its backup, and the Hub keeps them here.
   - `remoteMode` is ignored: `0` is always stored and sent.
   - Each setting is also read under its snake_case name (`touch`, `gyro`, `nav_key`, `nav_mode`,
-    `confirm_act`, `touch_sensitivity`, `btn_backlight`, `night_start`, `night_end`,
+    `confirm_act`, `touch_sensitivity`, `btn_backlight`, `btn_backlight_level`, `night_start`, `night_end`,
     `usbeth`, `cap_buttons`, `no_screen`, `debug_logging`, `language_id`).
 - **Response `200 OK`**: `{"status": "saved_and_pushed", "ok": true}`. The answer is the same when
   the remote did not acknowledge the push (asleep or out of range): the settings are stored, the

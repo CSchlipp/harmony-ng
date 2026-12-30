@@ -610,6 +610,8 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_SET_FONT_MASK           0x03
 #define RF_SET_NUMPAD_DISABLED     0x04  /* bit 2: 0 = enabled (default), 1 = disabled */
 #define RF_SET_KEY_ACK_ENABLED     0x08  /* bit 3: 1 = remote sets RF_FLAG_ACK_REQ on press/release */
+#define RF_SET_KEY_BL_SHIFT        4     /* bits 4..6: key backlight level 1..5 (0 = unspecified/keep) */
+#define RF_SET_KEY_BL_MASK         0x70
 #define RF_SET_UI_OPTS_VALID       0x80  /* SETTINGS_PUSH payload[24] only: a Hub that knows the byte sets
                                             it; from an older Hub (0) the remote keeps its own values */
 

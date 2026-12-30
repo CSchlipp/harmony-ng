@@ -5157,6 +5157,7 @@ paths:
                 capButtonsEnabled: true
                 gyroEnabled: true
                 btnBacklight: 2
+                btnBacklightLevel: 5
                 nightStart: 22
                 nightEnd: 7
                 navToggleKey: 139
@@ -5179,8 +5180,8 @@ paths:
       summary: Save and push remote configuration
       description: |
         Stores the settings and sends them to the remote. The whole set is written each time: a
-        field left out is saved and sent with the default below, not with its stored value, so
-        send every field. Each field is also accepted under its snake_case name (see GET).
+        field left out is saved and sent with the default below, not with its stored value (only
+        btnBacklightLevel keeps it), so send every field. Each field is also accepted under its snake_case name (see GET).
       parameters:
         - name: slot
           in: query
@@ -5203,6 +5204,7 @@ paths:
                 capButtonsEnabled: {type: boolean, default: true}
                 gyroEnabled: {type: boolean, default: true}
                 btnBacklight: {type: integer, default: 2, minimum: 0, maximum: 2}
+                btnBacklightLevel: {type: integer, minimum: 1, maximum: 5, description: "Left out, the stored level stays; 5 when nothing is stored. A value outside 1..5 is saved as 5"}
                 nightStart: {type: integer, default: 22, minimum: 0, maximum: 23}
                 nightEnd: {type: integer, default: 7, minimum: 0, maximum: 23}
                 navToggleKey: {type: integer, default: 139}
@@ -5226,6 +5228,7 @@ paths:
               capButtonsEnabled: true
               gyroEnabled: true
               btnBacklight: 2
+              btnBacklightLevel: 5
               nightStart: 22
               nightEnd: 7
               navToggleKey: 139

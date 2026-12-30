@@ -190,7 +190,12 @@ void execute_settings_action(int idx) {
                 break;
             case SETTINGS_DISPLAY_KEYS:
                 g_btn_backlight_mode = (g_btn_backlight_mode + 1) % 3;
-                fb_set_blank(!g_screen_on);
+                update_btn_backlight(g_screen_on);
+                save_settings_conf();
+                break;
+            case SETTINGS_DISPLAY_KEYS_LEVEL:
+                g_btn_backlight_level = (g_btn_backlight_level % 5) + 1;
+                update_btn_backlight(g_screen_on);
                 save_settings_conf();
                 break;
             case SETTINGS_DISPLAY_FONT:

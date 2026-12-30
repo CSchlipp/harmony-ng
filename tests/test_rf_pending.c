@@ -301,6 +301,8 @@ int main(int argc, char **argv) {
     CHECK(IS("remote_settings changed @1 brightness"), "settings the remote did not ACK");
     settings(1, "{\"brightness\":5,\"theme\":\"dark\",\"remoteMode\":1}");
     CHECK(IS("remote_settings changed @1 brightness"), "remoteMode is no change: every push sends 0");
+    settings(1, "{\"brightness\":5,\"theme\":\"dark\",\"btnBacklightLevel\":2}");
+    CHECK(IS("remote_settings changed @1 brightness btnBacklightLevel"), "the key backlight level is a change");
     rf_pending_settings_sent(1);
     rf_pending_settle();
     CHECK(IS("") && !s_pending, "settings the remote has: nothing left");

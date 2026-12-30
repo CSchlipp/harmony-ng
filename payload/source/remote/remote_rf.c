@@ -856,8 +856,10 @@ void send_remote_config_backup_rf(void) {
     payload[21] = (uint8_t)(g_home_layout + 1); /* rf_layout_name() order */
     payload[22] = (uint8_t)(g_physical_nav_enabled ? RF_NAV_KEYS_LEGACY
                             : g_nav_keys_per_activity ? RF_NAV_KEYS_PER_ACTIVITY : RF_NAV_KEYS_NONE);
+    int key_bl = (g_btn_backlight_level >= 1 && g_btn_backlight_level <= 5) ? g_btn_backlight_level : 5;
     payload[23] = (uint8_t)((g_font_size & RF_SET_FONT_MASK) | (g_numpad_enabled ? 0 : RF_SET_NUMPAD_DISABLED) |
-                            (g_key_ack_enabled ? RF_SET_KEY_ACK_ENABLED : 0));
+                            (g_key_ack_enabled ? RF_SET_KEY_ACK_ENABLED : 0) |
+                            ((key_bl << RF_SET_KEY_BL_SHIFT) & RF_SET_KEY_BL_MASK));
     rf_build_frame(&f, g_remote_slot, RF_MSG_REMOTE_CONFIG_BACKUP, ++g_tx_seq, 0, payload, 24);
     rf_send_frame(&f);
     printf("[*] Sent remote config backup over RF to Hub (slot %d): bright=%d touch=%d cap=%d gyro=%d timeout=%d lang=%d\n",

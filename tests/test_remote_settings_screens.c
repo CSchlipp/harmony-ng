@@ -71,6 +71,14 @@ void __wrap_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule
     __real_ui_row(x, y, w, h, focus, press, rule);
 }
 
+/* ---- the key lights a tap writes ---- */
+static int s_light_updates;
+void __real_update_btn_backlight(bool screen_on);
+void __wrap_update_btn_backlight(bool screen_on) {
+    s_light_updates++;
+    __real_update_btn_backlight(screen_on);
+}
+
 static int s_action = -2;
 static bool s_pass_actions;
 void __real_execute_settings_action(int idx);
@@ -246,7 +254,7 @@ static void check_settings_layout(void) {
     for (int page = SETTINGS_VIEW_CATEGORIES; page <= SETTINGS_VIEW_THEME_SCHEDULE; page++) {
         draw_page(page);
         int n = page == SETTINGS_VIEW_CATEGORIES ? 6 : get_settings_sub_count();
-        if (s_cards != n || n > 7) {
+        if (s_cards != n || n > 8) {
             printf("[-] %s: %d cards drawn for %d items\n", page_name(page), s_cards, n);
             tap_fail = 1;
             continue;
@@ -255,7 +263,7 @@ static void check_settings_layout(void) {
         for (int i = 0; i < n; i++) {
             int y = s_card[i].y, h = s_card[i].h;
             int min_gap = n == 2 ? 10 : 1;
-            int min_h = n > 6 ? 34 : 38;
+            int min_h = n > 7 ? 29 : (n > 6 ? 34 : 38);
             if (h < min_h || y < bottom + (i ? min_gap : 0) || y + h > FB_HEIGHT - 5) {
                 printf("[-] %s: cramped row %d at y=%d, height %d, previous bottom %d\n",
                        page_name(page), i, y, h, bottom);
@@ -393,6 +401,20 @@ int main(void) {
     }
     g_theme.glass_controls = original;
 
+    g_btn_backlight_level = 4;
+    g_settings_subview = SETTINGS_VIEW_DISPLAY;
+    s_light_updates = 0;
+    __real_execute_settings_action(SETTINGS_DISPLAY_KEYS_LEVEL);
+    int after_4 = g_btn_backlight_level;
+    __real_execute_settings_action(SETTINGS_DISPLAY_KEYS_LEVEL);
+    if (after_4 != 5 || g_btn_backlight_level != 1) {
+        printf("[-] Key Backlight Level: taps from 4 gave %d and %d, not 5 and 1\n", after_4, g_btn_backlight_level);
+        s_fail = 1;
+    }
+    if (s_light_updates != 2) {
+        printf("[-] Key Backlight Level: two taps set the key lights %d times\n", s_light_updates);
+        s_fail = 1;
+    }
     s_pass_actions = true;
     snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "%s", "usb");
     for (int paired = 0; paired <= 1; paired++) {

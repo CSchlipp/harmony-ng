@@ -160,7 +160,7 @@ and from then on 300 s before the next one.
   lost at a reboot (see the flight recorder below).
 - **Files in `/data`**: `remote_settings.conf` (the settings, one `key=value` per line: `touch`,
   `physical_nav` (how the remote finds its navigation keys: `0` none, `1` the default keys everywhere, as the former switch, `2` per activity from the Hub), `cap_buttons`, `haptic` (vibration length in ms, `0` off), `touch_sens`, `gyro`, `deep_standby` (`-1` at once,
-  `0` never, or 15, 30, 60, 120, 240 minutes), `btn_backlight`, `clean_wake`, `night_start`, `night_end`,
+  `0` never, or 15, 30, 60, 120, 240 minutes), `btn_backlight`, `btn_backlight_level` (`1` to `5`), `clean_wake`, `night_start`, `night_end`,
   `timeout`, `brightness`, `no_screen`, `log_level`, `debug_logging`, `confirm_act`, `slot`,
   `language`, `theme`, `prefer_theme_icons`, `snap_rows`, `layout` (`theme`, `list`, `grid`, `carousel`), `order` (`yours`, `used`),
   `clock_format` (`0` 24-hour, `1` 12-hour), `tz`), `remote_rf_config.json` (the config the Hub pushed), `remote_activity_usage.conf` (for
@@ -468,6 +468,7 @@ Tap the page heading, swipe left to right or press Back to return to the categor
   - `OFF`: Keypad white LEDs disabled.
   - `ON`: Keypad LEDs illuminated while screen is awake.
   - `NIGHT`: Keypad LEDs follow **Night starts** and **Night ends** under **Display → Theme**.
+- **`Key Backlight Level`**: `[ LVL 1 ]` to `[ LVL 5 ]`. How bright the keypad LEDs are while they are lit; `5` is full brightness.
 - **`Text size`**: `[ NORMAL ]`, `[ LARGE ]` or `[ X-LARGE ]`, for the text of the whole UI. A theme with its own large fonts uses them; otherwise (Classic) the remote scales its font. Kept by the Hub as `fontSize` (`normal`, `large`, `xlarge`) of the remote settings. A Hub without this release leaves the remote's own Font Size and Number Pad as they are.
 - **`Home Layout`**: `[ THEME ]` (the theme's layout), `[ LIST ]`, `[ GRID ]` or `[ CAROUSEL ]` (one activity per page, dragged sideways — with two or more activities, sideways swipes page between activity cards rather than opening commands; tap a card to open or start it). Shows `[ LIST ]` while the button map has navigation keys.
 - **`Clean Wake`**: `[ OFF ]` (default) or `[ ON ]`. Whether the panel stays powered while the screen is off; takes effect from the next blank.
@@ -632,6 +633,7 @@ Host: 192.168.1.20:8089
   "touchSensitivity": 2,
   "remoteMode": 0,
   "btnBacklight": 1,
+  "btnBacklightLevel": 5,
   "nightStart": 22,
   "nightEnd": 7,
   "usbEth": false
@@ -655,6 +657,7 @@ Content-Type: application/json
   "navToggleMode": 1,
   "confirmActivity": true,
   "btnBacklight": 2,
+  "btnBacklightLevel": 5,
   "nightStart": 23,
   "nightEnd": 6,
   "usbEth": false
@@ -668,7 +671,7 @@ Content-Type: application/json
 }
 ```
 
-The POST replaces the stored settings; it does not merge. A field that is left out takes its default: `touchEnabled`, `confirmActivity`, `usbEth`, `debugLogging` and `noScreen` off, `gyroEnabled` and `capButtonsEnabled` on, `brightness` 2, `timeout` 10, `touchSensitivity` 2, `btnBacklight` 2, `nightStart` 22, `nightEnd` 7, `language` `en`. So send the whole object, as read with the GET. Besides the fields shown, the object carries `language` (`en`, `de`, `fr`, `nl`, `es`, `it`), `theme`, `layout`, `noScreen` and `debugLogging`, and each field also under a snake_case name (`touch`, `cap_buttons`, `gyro`, ...), which the POST accepts as well. The answer is `saved_and_pushed` even when the remote did not acknowledge the push (asleep or out of range); the Hub then keeps a pending note and the remote gets the settings with its next config push.
+The POST replaces the stored settings; it does not merge. A field that is left out takes its default: `touchEnabled`, `confirmActivity`, `usbEth`, `debugLogging` and `noScreen` off, `gyroEnabled` and `capButtonsEnabled` on, `brightness` 2, `timeout` 10, `touchSensitivity` 2, `btnBacklight` 2, `nightStart` 22, `nightEnd` 7, `language` `en`. Only `btnBacklightLevel` keeps its stored value (5 when nothing is stored). So send the whole object, as read with the GET. Besides the fields shown, the object carries `language` (`en`, `de`, `fr`, `nl`, `es`, `it`), `theme`, `layout`, `noScreen` and `debugLogging`, and each field also under a snake_case name (`touch`, `cap_buttons`, `gyro`, ...), which the POST accepts as well. The answer is `saved_and_pushed` even when the remote did not acknowledge the push (asleep or out of range); the Hub then keeps a pending note and the remote gets the settings with its next config push.
 
 ### Bidirectional RF Protocol Synchronization
 The Hub and the remote keep the settings in step with two frames (byte layouts in
