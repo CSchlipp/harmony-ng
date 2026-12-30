@@ -810,10 +810,13 @@ bool get_remote_favorite_button(uint8_t slot, const char *act_or_dev, int btn_id
     return get_remote_favorite_button_ref(slot, act_or_dev, btn_idx, out_dev, dev_sz, out_cmd, cmd_sz, NULL, 0, NULL, 0, NULL, 0, NULL, 0);
 }
 
+static rf_open_app_cb_t s_open_app_cb;
+
 static bool rf_keymap_list_button_action(uint8_t slot, const char *act_or_dev, const char *list_key, int btn_idx) {
     if (!act_or_dev || !list_key) return false;
     char action[32] = {0};
     char seq_id[64] = {0}, label[64] = {0};
+    char app_buf[RF_PLUGIN_ID_MAX + 1] = {0};
     int minutes = -1;
     pthread_mutex_lock(&g_map_lock);
     cJSON *map = get_remote_map_unlocked(slot);
@@ -823,15 +826,23 @@ static bool rf_keymap_list_button_action(uint8_t slot, const char *act_or_dev, c
     cJSON *item = (sbtns && cJSON_IsArray(sbtns)) ? cJSON_GetArrayItem(sbtns, btn_idx) : NULL;
     if (item && cJSON_IsObject(item)) {
         cJSON *ja = cJSON_GetObjectItemCaseSensitive(item, "action");
+        if (!ja) ja = cJSON_GetObjectItemCaseSensitive(item, "type");
         if (cJSON_IsString(ja)) snprintf(action, sizeof(action), "%s", ja->valuestring);
         cJSON *js = cJSON_GetObjectItemCaseSensitive(item, "sequenceId");
         if (cJSON_IsString(js)) snprintf(seq_id, sizeof(seq_id), "%s", js->valuestring);
+        cJSON *j_app = cJSON_GetObjectItemCaseSensitive(item, "app");
+        if (cJSON_IsString(j_app) && rf_plugin_id_valid(j_app->valuestring))
+            snprintf(app_buf, sizeof(app_buf), "%s", j_app->valuestring);
         utf8_copy(label, sizeof(label), cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "label")));
         minutes = rf_sleep_binding_minutes(item);
     }
     pthread_mutex_unlock(&g_map_lock);
     if ((strcmp(action, "sequence") == 0 || !action[0]) && seq_id[0]) {
         post_sequence_run_async(slot, seq_id, label[0] ? label : seq_id);
+        return true;
+    }
+    if (strcmp(list_key, "screen_buttons") == 0 && strcmp(action, "open_app") == 0) {
+        if (app_buf[0] && s_open_app_cb) s_open_app_cb(slot, app_buf);
         return true;
     }
     if (strcmp(action, "sleep_timer") != 0) return false;
@@ -1322,8 +1333,6 @@ static void lookup_hard_key_disambig_info_at(uint8_t slot, const char *button_na
     if (out_long_ms) *out_long_ms = lms;
     if (out_double_ms) *out_double_ms = dms;
 }
-
-static rf_open_app_cb_t s_open_app_cb;
 
 static int binding_has_explicit_short(const cJSON *b) {
     if (!b || !cJSON_IsObject(b)) return 0;
@@ -1860,6 +1869,7 @@ static void dispatch_screen_stage(uint8_t slot, const char *act_or_dev, int btn_
     char dev_id_buf[64] = {0}, cmd_buf[64] = {0}, cmd_id_buf[32] = {0}, tr_buf[16] = {0}, plug_buf[64] = {0};
     char value_buf[RF_VALUE_MAX] = {0};
     char act_type_buf[32] = {0}, target_act_id_buf[64] = {0}, seq_id_buf[64] = {0}, label_buf[64] = {0};
+    char app_buf[RF_PLUGIN_ID_MAX + 1] = {0};
     int sleep_minutes = -1;
     int sends = 0, layer_turned = 0;
 
@@ -1941,6 +1951,9 @@ static void dispatch_screen_stage(uint8_t slot, const char *act_or_dev, int btn_
             else if (dev_id_buf[0]) snprintf(target_act_id_buf, sizeof(target_act_id_buf), "%s", dev_id_buf);
             rf_binding_value(b, value_buf, sizeof(value_buf));
             sleep_minutes = rf_sleep_binding_minutes(b);
+            cJSON *j_app = cJSON_GetObjectItemCaseSensitive(b, "app");
+            if (cJSON_IsString(j_app) && rf_plugin_id_valid(j_app->valuestring))
+                snprintf(app_buf, sizeof(app_buf), "%s", j_app->valuestring);
         }
     }
     int is_cmd = (strcmp(act_type_buf, "device_cmd") == 0 || strcmp(act_type_buf, "command") == 0 ||
@@ -2010,6 +2023,9 @@ emit_screen:
         } else {
             post_sleep_timer(sleep_minutes, held_key);
         }
+    } else if (first_press && !is_fav && strcmp(act_type_buf, "open_app") == 0) {
+        /* on the remote whose screen button it is: once per press/tap, never on hold */
+        if (!api && app_buf[0] && s_open_app_cb) s_open_app_cb(slot, app_buf);
     } else if (layer_turned > 0 && api) {
         api->kind = RF_KEY_LAYER;
     } else if (layer_turned < 0 && api) {

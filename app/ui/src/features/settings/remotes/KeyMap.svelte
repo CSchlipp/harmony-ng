@@ -414,6 +414,7 @@
         {devices}
         {names}
         {remoteDeviceIcons}
+        apps={screenAt.scope === 'activity' && opensApps ? apps : null}
         deviceId={newButtonDevice(activityId, activities, devices)}
         onmultipress={screenAt.scope === 'activity'
           ? (index) =>
