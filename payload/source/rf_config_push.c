@@ -1232,6 +1232,95 @@ static void *config_push_once(void *arg) {
                     }
                 }
 
+                /* Touch keys (Star and Home): pushed atomically (begin -> entries -> commit) to
+                 * remotes reporting RF_CAP13_TOUCH_KEYS. */
+                if ((g_remote_versions[target_slot - 1].caps13 & RF_CAP13_TOUCH_KEYS) &&
+                    map_acts && cJSON_IsObject(map_acts)) {
+                    static const char *const tk_names[RF_TOUCH_KEY_COUNT] = { "Star", "Home" };
+                    static const char *const st_names[RF_TOUCH_STAGE_COUNT] = { NULL, "longPress", "doublePress" };
+                    const cJSON *map_layers = cJSON_GetObjectItemCaseSensitive(map, "layers");
+                    uint8_t ctrl[25] = { RF_TOUCH_CTX_CTRL, 0, 0 };
+                    rf_build_frame(&f, target_slot, RF_MSG_TOUCH_KEY_BIND, ++g_tx_seq, RF_FLAG_ACK_REQ, ctrl, 3);
+                    push_queue_add(&queue[t], &f);
+                    for (int ci = 0; ci < nctx; ci++) {
+                        const cJSON *aobj = cJSON_GetObjectItemCaseSensitive(map_acts, ctxs[ci]);
+                        if (!cJSON_IsObject(aobj)) continue;
+                        uint8_t ctx_byte = (ci == 0) ? RF_TOUCH_CTX_OFF : (uint8_t)(ci - 1);
+                        const cJSON *layer_obj = (ci > 0 && cJSON_IsObject(map_layers))
+                            ? cJSON_GetObjectItemCaseSensitive(map_layers, ctxs[ci]) : NULL;
+                        for (int k = 0; k < RF_TOUCH_KEY_COUNT; k++) {
+                            const cJSON *kb = cJSON_GetObjectItemCaseSensitive(aobj, tk_names[k]);
+                            const cJSON *lkb = cJSON_IsObject(layer_obj)
+                                ? cJSON_GetObjectItemCaseSensitive(layer_obj, tk_names[k]) : NULL;
+                            bool has_any = cJSON_IsObject(kb) || cJSON_IsObject(lkb);
+                            if (!has_any) continue;
+                            bool hub_handled = cJSON_IsObject(lkb);
+                            uint8_t actions[RF_TOUCH_STAGE_COUNT] = { 0 };
+                            uint8_t pages[RF_TOUCH_STAGE_COUNT] = { 0 };
+                            char apps[RF_TOUCH_STAGE_COUNT][RF_PLUGIN_ID_MAX + 1];
+                            memset(apps, 0, sizeof(apps));
+                            uint16_t double_ms = 0;
+                            const cJSON *jdms = cJSON_IsObject(kb) ? cJSON_GetObjectItemCaseSensitive(kb, "doublePressMs") : NULL;
+                            if (cJSON_IsNumber(jdms) && jdms->valueint >= 100 && jdms->valueint <= 1000)
+                                double_ms = (uint16_t)jdms->valueint;
+                            for (int st = 0; st < RF_TOUCH_STAGE_COUNT; st++) {
+                                if (k == RF_TOUCH_KEY_STAR && st == RF_TOUCH_STAGE_LONG) continue; /* Guard 2 */
+                                const cJSON *sb = !cJSON_IsObject(kb) ? NULL
+                                    : (st == 0 ? kb : cJSON_GetObjectItemCaseSensitive(kb, st_names[st]));
+                                if (!cJSON_IsObject(sb)) continue;
+                                const cJSON *ja = cJSON_GetObjectItemCaseSensitive(sb, "action");
+                                if (!ja) ja = cJSON_GetObjectItemCaseSensitive(sb, "type");
+                                const char *act_s = cJSON_IsString(ja) ? ja->valuestring : "";
+                                if (strcmp(act_s, "open_page") == 0) {
+                                    const cJSON *jp = cJSON_GetObjectItemCaseSensitive(sb, "page");
+                                    int pg = cJSON_IsString(jp) ? rf_page_from_name(jp->valuestring) : -1;
+                                    if (pg >= 0) {
+                                        actions[st] = RF_TK_PAGE;
+                                        pages[st] = (uint8_t)pg;
+                                    } else {
+                                        hub_handled = true;
+                                    }
+                                } else if (strcmp(act_s, "open_app") == 0) {
+                                    const cJSON *jap = cJSON_GetObjectItemCaseSensitive(sb, "app");
+                                    if (cJSON_IsString(jap) && rf_plugin_id_valid(jap->valuestring)) {
+                                        actions[st] = RF_TK_APP;
+                                        snprintf(apps[st], sizeof(apps[st]), "%s", jap->valuestring);
+                                    } else {
+                                        hub_handled = true;
+                                    }
+                                } else if (act_s[0] || cJSON_GetObjectItemCaseSensitive(sb, "command") ||
+                                           cJSON_GetObjectItemCaseSensitive(sb, "commandId") ||
+                                           cJSON_GetObjectItemCaseSensitive(sb, "sequenceId")) {
+                                    actions[st] = RF_TK_HUB;
+                                    hub_handled = true;
+                                }
+                            }
+                            if (hub_handled) {
+                                uint8_t tp[25] = { ctx_byte, (uint8_t)((k & 1) | RF_TOUCH_FLAG_HUB), RF_TK_HUB, 0,
+                                                   (uint8_t)(double_ms & 0xFF), (uint8_t)(double_ms >> 8) };
+                                rf_build_frame(&f, target_slot, RF_MSG_TOUCH_KEY_BIND, ++g_tx_seq, RF_FLAG_ACK_REQ, tp, 6);
+                                push_queue_add(&queue[t], &f);
+                            } else {
+                                for (int st = 0; st < RF_TOUCH_STAGE_COUNT; st++) {
+                                    if (actions[st] == RF_TK_NONE) continue;
+                                    uint8_t tp[25] = { ctx_byte, (uint8_t)((k & 1) | ((st & 3) << 1)), actions[st], pages[st],
+                                                       (uint8_t)(double_ms & 0xFF), (uint8_t)(double_ms >> 8) };
+                                    size_t tlen = 6;
+                                    if (actions[st] == RF_TK_APP && apps[st][0]) {
+                                        memcpy(&tp[6], apps[st], strlen(apps[st]));
+                                        tlen = 6 + RF_PLUGIN_ID_MAX;
+                                    }
+                                    rf_build_frame(&f, target_slot, RF_MSG_TOUCH_KEY_BIND, ++g_tx_seq, RF_FLAG_ACK_REQ, tp, tlen);
+                                    push_queue_add(&queue[t], &f);
+                                }
+                            }
+                        }
+                    }
+                    ctrl[2] = 1; /* commit */
+                    rf_build_frame(&f, target_slot, RF_MSG_TOUCH_KEY_BIND, ++g_tx_seq, RF_FLAG_ACK_REQ, ctrl, 3);
+                    push_queue_add(&queue[t], &f);
+                }
+
                 if (btn_layout && map_acts && cJSON_IsObject(map_acts)) {
                     /* the entry the Hub's key lookup falls back to: "-1", "default", or the map's
                        only activity (rf_keymap.c fallback_activity_obj()) */

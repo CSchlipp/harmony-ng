@@ -84,6 +84,9 @@ void rf_send_sleep_request(const char *act_id, uint16_t minutes);
 void rf_send_screen_button_press(const char *act_id, uint8_t btn_idx, const char *label);
 void rf_send_favorite_button_press(const char *act_id, uint8_t btn_idx, const char *label);
 void rf_send_screen_button_action(const char *act_id, uint8_t btn_idx, const char *label, bool is_fav, uint8_t action_flag);
+/* Sends a press + release of RF_KEY_STAR or RF_KEY_HOME with ACK request when connected.
+ * Returns true if sent and stores the press frame seq in *seq_out. */
+bool rf_send_touch_key_tap(uint16_t key_code, uint8_t *seq_out);
 int build_combined_activity_sequence(const char *from_id, const char *to_id, rf_act_step_t *out_steps, int max_steps, uint32_t *out_total_ms);
 
 #ifdef __cplusplus

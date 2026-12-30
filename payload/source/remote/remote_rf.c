@@ -341,6 +341,7 @@ void rf_perform_unpair_cleanup(bool notify_hub) {
 
     unlink(RF_CONFIG_FILE);
     unlink(ACTIVITY_JSON_FILE);
+    remote_touch_keys_clear(); /* Guard 18: unpair removes touch key bindings */
 
     g_has_hub_config = false;
     g_activity_count = 0;
@@ -605,6 +606,27 @@ void rf_send_button_event(uint16_t key_code, int value) {
     printf("[*] RF TX BUTTON_PRESS: 0x%04X %s %s dev=%s #%u\n", key_code,
            state == 0x01 ? "press" : (state == 0x02 ? "hold" : "release"), short_name, dev_ctx[0] ? dev_ctx : "none",
            counter);
+}
+
+bool rf_send_touch_key_tap(uint16_t key_code, uint8_t *seq_out) {
+    if (key_code == 0 || g_rf_fd < 0 || !g_rf_link_connected) return false;
+    const char *short_name = rf_short_button_name(key_code);
+    uint8_t payload[25] = {0};
+    payload[0] = (uint8_t)(key_code >> 8);
+    payload[1] = (uint8_t)(key_code & 0xFF);
+    strncpy((char *)&payload[3], short_name, 16);
+
+    rf_frame_t fp, fr;
+    payload[2] = 0x01; /* press */
+    uint8_t pseq = ++g_tx_seq;
+    rf_build_frame(&fp, g_remote_slot, RF_MSG_BUTTON_PRESS, pseq, RF_FLAG_ACK_REQ, payload, sizeof(payload));
+    payload[2] = 0x00; /* release */
+    uint8_t rseq = ++g_tx_seq;
+    rf_build_frame(&fr, g_remote_slot, RF_MSG_BUTTON_PRESS, rseq, 0, payload, sizeof(payload));
+    if (seq_out) *seq_out = pseq;
+    if (rf_send_frame(&fp) != 32) return false;
+    rf_send_frame(&fr);
+    return true;
 }
 
 void rf_send_activity_request(const char *act_id, uint8_t flags) {
@@ -959,7 +981,7 @@ void send_version_report_rf(void) {
     payload[10] = remote_plugin_api_version();
     payload[11] = remote_theme_api_version();
     payload[12] = (uint8_t)(MAX_RF_ACTIVITIES <= 255 ? MAX_RF_ACTIVITIES : 255);
-    payload[13] = RF_CAP13_OPEN_PAGE;
+    payload[13] = RF_CAP13_OPEN_PAGE | RF_CAP13_TOUCH_KEYS;
     rf_build_frame(&f, g_remote_slot, RF_MSG_VERSION_REPORT, ++g_tx_seq, 0, payload, 14);
     rf_send_frame(&f);
     printf("[*] Sent 24h version report over RF: v%u.%u.%u (cfg=%u, libc %u, caps9=0x%02X, caps13=0x%02X, max_acts=%u)\n", maj, min, pat,

@@ -500,6 +500,10 @@ void ui_menu_handle_tap(int x, int y);
 bool remote_open_page(uint8_t page);
 void remote_request_open_page(uint8_t page);
 void remote_process_pending_open_page(void);
+/* Touch-key (Star / Home) runtime timers & Guard 6 ACK tracking. */
+void remote_touch_keys_tick(uint64_t now_ms);
+void remote_touch_key_note_ack(uint8_t seq);
+bool remote_touch_key_consume_late_reply(void);
 bool ui_key_hint_dismiss(void);
 bool ui_charging_page_active(void);
 bool ui_charging_page_dismiss(void);

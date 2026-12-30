@@ -448,7 +448,9 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                                      (max_acts ? max_acts : 24) ||
                                  ((g_remote_versions[idx].caps9 ^ caps9) &
                                   (RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER |
-                                   RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES | RF_CAP9_ACT_APPS))) &&
+                                   RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES | RF_CAP9_ACT_APPS)) ||
+                                 ((g_remote_versions[idx].caps13 ^ caps13) &
+                                  (RF_CAP13_OPEN_PAGE | RF_CAP13_TOUCH_KEYS))) &&
                                 strcmp(g_remote_versions[idx].sw_version, "unknown") != 0;
             snprintf(g_remote_versions[idx].sw_version, sizeof(g_remote_versions[idx].sw_version), "%s", new_ver);
             /* the version the last RF update sent counts while the report matches its first three

@@ -420,6 +420,8 @@ export interface RfSlot {
   device_icons?: boolean;
   /** The remote takes RF_MSG_OPEN_PAGE (0x4F) from a key bound to `open_page`. */
   open_page?: boolean;
+  /** The remote takes RF_MSG_TOUCH_KEY_BIND (0x50) for Star (364) and Home (102). */
+  touch_keys?: boolean;
   supports_ota?: boolean;
   active: boolean;
   in_sync?: boolean;

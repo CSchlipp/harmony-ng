@@ -156,11 +156,13 @@
   onDestroy(() => live.dispose());
   /** The slot's remote reported it has no gesture screen (an older software). */
   const gesturesMissing = $derived(remote?.active === true && remote.gestures !== true);
+  /** The slot's remote supports configurable Star and Home touch-key bindings. */
+  const touchKeysAvailable = $derived(remote?.touch_keys === true);
   /** The slot's remote reports device_icons support (active remotes without it need an update). */
   const remoteDeviceIcons = $derived(!(remote?.active === true && remote.device_icons !== true));
   /** The keys the page shows now, to match the Hub's key names to. */
   const shownKeys = $derived(
-    shownPictures(model, headless, at, gesturesMissing).drawings.flatMap((pad) =>
+    shownPictures(model, headless, at, gesturesMissing, touchKeysAvailable).drawings.flatMap((pad) =>
       pad.keys.map((key) => key.id),
     ),
   );
@@ -357,6 +359,7 @@
       onselect={select}
       pressed={live.pressed}
       {gesturesMissing}
+      {touchKeysAvailable}
       numpadEnabled={!(config['numpadEnabled'] === false || config['numpad_enabled'] === 0)}
       numpadDisabled={Boolean(activityOption('numpadDisabled'))}
       startPage={startPageOf(map, activityId)}
@@ -493,10 +496,11 @@
     {layerNames}
     apps={opensApps ? apps : null}
     opensPages={opensPages && !screenless}
+    noLongPress={editing.key === 'Star'}
     isNavKey={
       !editing.item &&
       touchOff &&
-      navRoleOf(navKeysOf(map, scope === 'activity' ? activityId : OFF_ID), editing.key) !== null
+      navRoleOf(map, scope === 'activity' ? activityId : OFF_ID, editing.key) !== null
     }
     fixedDevice={scope === 'device' ? deviceId : null}
     anyDevice={HOME_KEYS.has(editing.key)}

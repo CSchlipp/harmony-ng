@@ -2874,6 +2874,8 @@ const char *map_button_code(uint8_t k0, uint8_t k1) {
         case 0x0FF8: return "SwipeLeft";
         case 0x0FF9: return "SwipeRight";
         case 0x0FFA: return "Tap";
+        case 0x0FFB: return "Star";
+        case 0x0FFC: return "Home";
         default: return NULL;
     }
 }

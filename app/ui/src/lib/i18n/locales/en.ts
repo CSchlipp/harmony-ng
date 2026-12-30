@@ -1125,6 +1125,9 @@ const en = {
     page_favorites: 'Favorites',
     page_numpad: 'Number pad',
     page_menu: 'Menu',
+    touch_keys: 'Touch keys',
+    touch_keys_hint:
+      'Star / Activities and Home / Devices below the screen. Holding Star always opens the menu.',
     numpad_device: 'Number keys go to',
     numpad_device_hint:
       "A key mapped here wins; the others send the device's command of the same name.",
@@ -1339,6 +1342,7 @@ const en = {
     swipe_left: 'Swipe left',
     swipe_right: 'Swipe right',
     tap: 'Tap',
+    star: 'Star / Activities',
     media: 'Media',
     home: 'Home',
     search: 'Search',

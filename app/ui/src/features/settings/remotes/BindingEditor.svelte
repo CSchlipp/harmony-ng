@@ -66,6 +66,8 @@
     opensPages?: boolean;
     /** True when this key has an active navigation role (Guard 15: never hide nav with open_app/open_page). */
     isNavKey?: boolean;
+    /** True for the Star/Activities touch key (Guard 2: holding it always opens the menu). */
+    noLongPress?: boolean;
     /**
      * The device whose page the key is on: its keys are given that device's commands only; a
      * binding from elsewhere is shown as it is until it is changed.
@@ -97,6 +99,7 @@
     apps = null,
     opensPages = false,
     isNavKey = false,
+    noLongPress = false,
     fixedDevice,
     anyDevice = false,
     inherited,
@@ -118,7 +121,7 @@
   const startable = $derived(startableActivities(activities));
   const stages = $derived<SegmentItem[]>([
     ...(screenItem ? [] : [{ id: 'short', label: t('remotes.stage_short') }]),
-    { id: 'longPress', label: t('remotes.stage_long') },
+    ...(noLongPress ? [] : [{ id: 'longPress', label: t('remotes.stage_long') }]),
     { id: 'doublePress', label: t('remotes.stage_double') },
   ]);
   const commands = $derived(commandsOf(deviceById(devices, form.deviceId) ?? devices[0]));

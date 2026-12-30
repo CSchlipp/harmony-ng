@@ -591,6 +591,7 @@ int main(int argc, char **argv) {
 
     init_act_triggers();
     load_rf_config();
+    remote_touch_keys_load();
     if (!g_has_hub_config) {
         load_activities();
     }
@@ -835,6 +836,7 @@ int main(int argc, char **argv) {
         if (g_current_view == VIEW_PAIRING) rf_retry_device_info(now_ms);
         remote_ha_tick(now_ms);
         remote_process_pending_open_page();
+        remote_touch_keys_tick(now_ms);
 
         if (g_act_key_down_ms > 0 && !g_act_key_long_fired && now_ms - g_act_key_down_ms >= ACT_KEY_LONG_MS) {
             g_act_key_long_fired = true;

@@ -563,6 +563,32 @@ static inline int rf_plugin_id_valid(const char *id) {
  * payload[0] = RF_PAGE_* (an unknown page falls back to Activities, or Devices without activities). */
 #define RF_MSG_OPEN_PAGE               0x4F
 
+/* Hub -> Remote: push Star (364) and Home (102) touch-key bindings (ACK'd, counted as a config chunk).
+ * Sent only to a remote that reports RF_CAP13_TOUCH_KEYS in VERSION_REPORT payload[13].
+ * Control frames: payload[0] = RF_TOUCH_CTX_CTRL (0xFF), payload[2] = 0 begin staging / 1 commit.
+ * Entry frames: payload[0] = activity index (0..MAX_RF_ACTIVITIES-1) or RF_TOUCH_CTX_OFF (0xFE);
+ * payload[1] = (key & 1) | ((stage & 3) << 1) | (hub_handled ? RF_TOUCH_FLAG_HUB : 0);
+ * payload[2] = RF_TK_*; payload[3] = RF_PAGE_*; payload[4..5] = double_ms LE; payload[6..21] = app id. */
+#define RF_MSG_TOUCH_KEY_BIND          0x50
+
+#define RF_TOUCH_KEY_STAR              0  /* 364 / RF_KEY_STAR (0x0FFB) */
+#define RF_TOUCH_KEY_HOME              1  /* 102 / RF_KEY_HOME (0x0FFC) */
+#define RF_TOUCH_KEY_COUNT             2
+
+#define RF_TOUCH_STAGE_SHORT           0
+#define RF_TOUCH_STAGE_LONG            1  /* Home only; Star hold always opens menu (Guard 2) */
+#define RF_TOUCH_STAGE_DOUBLE          2
+#define RF_TOUCH_STAGE_COUNT           3
+
+#define RF_TK_NONE                     0
+#define RF_TK_PAGE                     1
+#define RF_TK_APP                      2
+#define RF_TK_HUB                      3
+
+#define RF_TOUCH_CTX_OFF               0xFE
+#define RF_TOUCH_CTX_CTRL              0xFF
+#define RF_TOUCH_FLAG_HUB              0x08
+
 #define RF_PAGE_ACTIVITIES             0
 #define RF_PAGE_DEVICES                1
 #define RF_PAGE_FAVORITES              2
@@ -742,6 +768,7 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 
 /* VERSION_REPORT payload[13]: a third capability byte. 0 from older remotes. */
 #define RF_CAP13_OPEN_PAGE         0x01  /* takes RF_MSG_OPEN_PAGE (0x4F) */
+#define RF_CAP13_TOUCH_KEYS        0x02  /* takes RF_MSG_TOUCH_KEY_BIND (0x50), sends RF_KEY_STAR / RF_KEY_HOME */
 
 /* The keys of the touch remotes' gesture screen (RF_MSG_BUTTON_PRESS), named by the Hub as the stock
  * remote named them (rf_keymap.c map_button_code()): a key map binds them like any other key */
@@ -750,6 +777,9 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_KEY_SWIPE_LEFT          0x0FF8
 #define RF_KEY_SWIPE_RIGHT         0x0FF9
 #define RF_KEY_TAP                 0x0FFA
+/* The capacitive touch keys below the screen when bound to a Hub action */
+#define RF_KEY_STAR                0x0FFB
+#define RF_KEY_HOME                0x0FFC
 
 /* Screen timeout of the remote settings, in seconds: 0 kept the screen on (and the remote awake)
  * until the battery was empty. The remote's own Settings screen offers 10 to 120 s. (RF_SCREEN_TIMEOUT_MIN, RF_SCREEN_TIMEOUT_MAX, harmony_limits.h) */
@@ -1164,6 +1194,8 @@ static inline const char *rf_short_button_name(uint16_t key_code) {
         case RF_KEY_SWIPE_LEFT:  return "SwipeLeft";
         case RF_KEY_SWIPE_RIGHT: return "SwipeRight";
         case RF_KEY_TAP:         return "Tap";
+        case RF_KEY_STAR:        return "Star";
+        case RF_KEY_HOME:        return "Home";
         default:     return "Unknown";
     }
 }
@@ -1205,6 +1237,8 @@ static inline uint16_t rf_button_name_to_code(const char *name) {
         { "SwipeUp",          RF_KEY_SWIPE_UP }, { "SwipeDown", RF_KEY_SWIPE_DOWN },
         { "SwipeLeft",        RF_KEY_SWIPE_LEFT }, { "SwipeRight", RF_KEY_SWIPE_RIGHT },
         { "Tap",              RF_KEY_TAP },
+        { "Star",             RF_KEY_STAR },
+        { "Home",             RF_KEY_HOME },
     };
     for (size_t i = 0; i < sizeof(tbl) / sizeof(tbl[0]); i++) {
         if (strcasecmp(name, tbl[i].name) == 0) return tbl[i].code;

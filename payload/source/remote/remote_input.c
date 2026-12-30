@@ -402,6 +402,8 @@ static bool stock_power_hit(int idx, int x, int y) {
            y >= UI_CONTENT_Y && y < STOCK_FOOTER_Y && y >= top && y < top + STOCK_ICON_SIZE;
 }
 
+static void touch_key_fire(uint8_t key_idx, uint8_t stage);
+
 void handle_screen_touch_tap(int x, int y) {
     reset_idle_timer();
     if (!g_screen_on) {
@@ -573,21 +575,12 @@ void handle_screen_touch_tap(int x, int y) {
         remote_haptic_tap();
         g_confirm_pending_rf_code = 0;
         if (!is_remote_paired()) {
-            show_notice(tr(STR_NOTICE_NOT_PAIRED_FIRST), 2500);
+            /* Guard 7: unpaired touch key opens Not paired page (which names pairing keys). */
+            g_current_view = VIEW_NOT_PAIRED;
+            render_screen();
             return;
         }
-        if ((x < FB_WIDTH / 2 || home_opens_activities()) && has_configured_activities()) {
-            printf("[*] Capacitive tap: Activities (x=%d, y=%d)\n", x, y);
-            if (g_theme.footer_navigation) stock_go_home();
-            else {
-                home_select_running();
-                g_current_view = VIEW_ACTIVITIES;
-            }
-        } else {
-            printf("[*] Capacitive tap: Devices (x=%d, y=%d)\n", x, y);
-            open_device_browser();
-        }
-        render_screen();
+        touch_key_fire(x < FB_WIDTH / 2 ? RF_TOUCH_KEY_STAR : RF_TOUCH_KEY_HOME, RF_TOUCH_STAGE_SHORT);
         return;
     }
 
@@ -709,6 +702,16 @@ void handle_screen_touch_tap(int x, int y) {
 }
 
 static void nav_step(int code);
+static void touch_key_default(uint8_t key_idx);
+static uint64_t s_home_down_ms = 0;
+static bool s_home_long_fired = false;
+static uint64_t s_tk_dbl_deadline_ms[RF_TOUCH_KEY_COUNT] = { 0, 0 };
+static bool s_tk_dbl_pending[RF_TOUCH_KEY_COUNT] = { false, false };
+static bool s_tk_hub_waiting = false;
+static uint8_t s_tk_hub_key = 0;
+static uint8_t s_tk_hub_seq = 0;
+static uint64_t s_tk_hub_deadline_ms = 0;
+static uint64_t s_tk_late_drop_until_ms = 0;
 
 void handle_navigation_key(int code, int value) {
     if (value == 1 && g_cap_buttons_enabled && (code == 102 || code == 364)) remote_haptic_tap();
@@ -725,17 +728,52 @@ void handle_navigation_key(int code, int value) {
         if (!short_press || !g_cap_buttons_enabled) return;
         if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) return;
         if (!is_remote_paired()) {
-            show_notice(tr(STR_NOTICE_NOT_PAIRED_FIRST), 2500);
+            /* Guard 7: unpaired touch key opens Not paired page (which names pairing keys). */
+            ui_menu_close();
+            g_current_view = VIEW_NOT_PAIRED;
+            render_screen();
             return;
         }
-        printf("[*] Capacitive key pressed: Activities (code=364)\n");
-        ui_menu_close();
-        if (has_configured_activities()) {
-            g_current_view = VIEW_ACTIVITIES;
-            home_select_running();
+        printf("[*] Capacitive key pressed: Star/Activities (code=364)\n");
+        touch_key_entry_t e;
+        if (remote_touch_keys_lookup(RF_TOUCH_KEY_STAR, g_active_activity_id, &e) &&
+            !e.hub_handled && e.stages[RF_TOUCH_STAGE_DOUBLE].action != RF_TK_NONE) {
+            uint64_t now = get_monotonic_ms();
+            if (s_tk_dbl_pending[RF_TOUCH_KEY_STAR] && now <= s_tk_dbl_deadline_ms[RF_TOUCH_KEY_STAR]) {
+                s_tk_dbl_pending[RF_TOUCH_KEY_STAR] = false;
+                touch_key_fire(RF_TOUCH_KEY_STAR, RF_TOUCH_STAGE_DOUBLE);
+            } else {
+                uint16_t dms = e.double_ms ? e.double_ms : TOUCH_KEY_DEFAULT_DOUBLE_MS;
+                s_tk_dbl_pending[RF_TOUCH_KEY_STAR] = true;
+                s_tk_dbl_deadline_ms[RF_TOUCH_KEY_STAR] = now + dms;
+            }
+            return;
         }
-        else open_device_browser();
-        render_screen();
+        touch_key_fire(RF_TOUCH_KEY_STAR, RF_TOUCH_STAGE_SHORT);
+        return;
+    }
+    if (code == 102 && value == 0) {
+        if (s_home_down_ms == 0) return;
+        bool short_press = !s_home_long_fired;
+        s_home_down_ms = 0;
+        s_home_long_fired = false;
+        if (!short_press || !g_cap_buttons_enabled) return;
+        if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) return;
+        touch_key_entry_t e;
+        if (remote_touch_keys_lookup(RF_TOUCH_KEY_HOME, g_active_activity_id, &e) &&
+            !e.hub_handled && e.stages[RF_TOUCH_STAGE_DOUBLE].action != RF_TK_NONE) {
+            uint64_t now = get_monotonic_ms();
+            if (s_tk_dbl_pending[RF_TOUCH_KEY_HOME] && now <= s_tk_dbl_deadline_ms[RF_TOUCH_KEY_HOME]) {
+                s_tk_dbl_pending[RF_TOUCH_KEY_HOME] = false;
+                touch_key_fire(RF_TOUCH_KEY_HOME, RF_TOUCH_STAGE_DOUBLE);
+            } else {
+                uint16_t dms = e.double_ms ? e.double_ms : TOUCH_KEY_DEFAULT_DOUBLE_MS;
+                s_tk_dbl_pending[RF_TOUCH_KEY_HOME] = true;
+                s_tk_dbl_deadline_ms[RF_TOUCH_KEY_HOME] = now + dms;
+            }
+            return;
+        }
+        touch_key_fire(RF_TOUCH_KEY_HOME, RF_TOUCH_STAGE_SHORT);
         return;
     }
     if (value != 1 && value != 2) return;
@@ -778,21 +816,20 @@ void handle_navigation_key(int code, int value) {
         if (ui_charging_page_dismiss() || ui_key_hint_dismiss()) return;
         if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) return;
         if (!is_remote_paired()) {
-            show_notice(tr(STR_NOTICE_NOT_PAIRED_FIRST), 2500);
+            ui_menu_close();
+            g_current_view = VIEW_NOT_PAIRED;
+            render_screen();
             return;
         }
-        ui_menu_close();
-        bool activities = home_opens_activities() && has_configured_activities();
-        printf("[*] Capacitive key pressed: %s (code=102)\n", activities ? "Activities" : "Devices");
-        if (activities && g_theme.footer_navigation) {
-            stock_go_home();
-        } else if (activities) {
-            g_current_view = VIEW_ACTIVITIES;
-            home_select_running();
-        } else {
-            open_device_browser();
+        touch_key_entry_t e;
+        if (remote_touch_keys_lookup(RF_TOUCH_KEY_HOME, g_active_activity_id, &e) && !e.hub_handled &&
+            (e.stages[RF_TOUCH_STAGE_LONG].action != RF_TK_NONE ||
+             e.stages[RF_TOUCH_STAGE_DOUBLE].action != RF_TK_NONE)) {
+            s_home_down_ms = get_monotonic_ms();
+            s_home_long_fired = false;
+            return;
         }
-        render_screen();
+        touch_key_fire(RF_TOUCH_KEY_HOME, RF_TOUCH_STAGE_SHORT);
         return;
     }
 
@@ -1303,4 +1340,133 @@ bool remote_open_page(uint8_t page) {
     g_screen_dirty = true;
     render_screen();
     return opened;
+}
+
+static void touch_key_default(uint8_t key_idx) {
+    ui_menu_close();
+    if (!is_remote_paired()) {
+        g_current_view = VIEW_NOT_PAIRED;
+        g_screen_dirty = true;
+        render_screen();
+        return;
+    }
+    bool want_acts = (key_idx == RF_TOUCH_KEY_STAR)
+        ? has_configured_activities()
+        : (home_opens_activities() && has_configured_activities());
+    if (want_acts) {
+        if (g_theme.footer_navigation) stock_go_home();
+        else {
+            home_select_running();
+            g_current_view = VIEW_ACTIVITIES;
+        }
+    } else {
+        open_device_browser();
+    }
+    g_screen_dirty = true;
+    render_screen();
+}
+
+static void touch_key_run_local(uint8_t key_idx, const touch_key_stage_t *st) {
+    if (!st || st->action == RF_TK_NONE) {
+        touch_key_default(key_idx);
+        return;
+    }
+    if (st->action == RF_TK_PAGE) {
+        if (!remote_open_page(st->page)) touch_key_default(key_idx);
+        return;
+    }
+    if (st->action == RF_TK_APP) {
+        ui_charging_page_dismiss();
+        ui_key_hint_dismiss();
+        ui_link_panel_dismiss();
+        ui_help_close();
+        ui_sleep_close();
+        ui_apps_close();
+        remote_picture_close();
+        ui_menu_close();
+        if (st->app[0] && remote_plugin_app_launch(st->app, 0, NULL, false) == 0) {
+            g_screen_dirty = true;
+            render_screen();
+            return;
+        }
+        /* Guard 8: missing/removed app falls back to default (never silent). */
+        touch_key_default(key_idx);
+        return;
+    }
+    touch_key_default(key_idx);
+}
+
+static void touch_key_fire(uint8_t key_idx, uint8_t stage) {
+    if (!is_remote_paired()) {
+        ui_menu_close();
+        g_current_view = VIEW_NOT_PAIRED;
+        g_screen_dirty = true;
+        render_screen();
+        return;
+    }
+    touch_key_entry_t e;
+    if (!remote_touch_keys_lookup(key_idx, g_active_activity_id, &e)) {
+        touch_key_default(key_idx);
+        return;
+    }
+    if (e.hub_handled) {
+        /* Guard 6: link known lost -> default immediately; else wait up to TOUCH_KEY_HUB_TIMEOUT_MS. */
+        __atomic_store_n(&s_tk_late_drop_until_ms, 0, __ATOMIC_RELEASE);
+        if (!g_rf_link_connected) {
+            touch_key_default(key_idx);
+            return;
+        }
+        uint16_t code = (key_idx == RF_TOUCH_KEY_STAR) ? RF_KEY_STAR : RF_KEY_HOME;
+        uint8_t seq = 0;
+        if (!rf_send_touch_key_tap(code, &seq)) {
+            touch_key_default(key_idx);
+            return;
+        }
+        __atomic_store_n(&s_tk_hub_seq, seq, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_tk_hub_key, key_idx, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_tk_hub_deadline_ms, get_monotonic_ms() + TOUCH_KEY_HUB_TIMEOUT_MS, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_tk_hub_waiting, true, __ATOMIC_RELEASE);
+        return;
+    }
+    if (stage >= RF_TOUCH_STAGE_COUNT) stage = RF_TOUCH_STAGE_SHORT;
+    touch_key_run_local(key_idx, &e.stages[stage]);
+}
+
+void remote_touch_key_note_ack(uint8_t seq) {
+    if (__atomic_load_n(&s_tk_hub_waiting, __ATOMIC_ACQUIRE) &&
+        seq == __atomic_load_n(&s_tk_hub_seq, __ATOMIC_ACQUIRE)) {
+        __atomic_store_n(&s_tk_hub_waiting, false, __ATOMIC_RELEASE);
+    }
+}
+
+bool remote_touch_key_consume_late_reply(void) {
+    uint64_t until = __atomic_load_n(&s_tk_late_drop_until_ms, __ATOMIC_ACQUIRE);
+    if (!until) return false;
+    uint64_t now = get_monotonic_ms();
+    if (now <= until) {
+        __atomic_store_n(&s_tk_late_drop_until_ms, 0, __ATOMIC_RELEASE);
+        return true;
+    }
+    __atomic_store_n(&s_tk_late_drop_until_ms, 0, __ATOMIC_RELEASE);
+    return false;
+}
+
+void remote_touch_keys_tick(uint64_t now_ms) {
+    if (s_home_down_ms > 0 && !s_home_long_fired && now_ms - s_home_down_ms >= TOUCH_KEY_LONG_MS) {
+        s_home_long_fired = true;
+        touch_key_fire(RF_TOUCH_KEY_HOME, RF_TOUCH_STAGE_LONG);
+    }
+    for (int k = 0; k < RF_TOUCH_KEY_COUNT; k++) {
+        if (s_tk_dbl_pending[k] && now_ms >= s_tk_dbl_deadline_ms[k]) {
+            s_tk_dbl_pending[k] = false;
+            touch_key_fire((uint8_t)k, RF_TOUCH_STAGE_SHORT);
+        }
+    }
+    if (__atomic_load_n(&s_tk_hub_waiting, __ATOMIC_ACQUIRE) &&
+        now_ms >= __atomic_load_n(&s_tk_hub_deadline_ms, __ATOMIC_ACQUIRE)) {
+        uint8_t key_idx = __atomic_load_n(&s_tk_hub_key, __ATOMIC_ACQUIRE);
+        __atomic_store_n(&s_tk_hub_waiting, false, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_tk_late_drop_until_ms, now_ms + 2000, __ATOMIC_RELEASE);
+        touch_key_default(key_idx);
+    }
 }
