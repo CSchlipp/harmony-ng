@@ -8,6 +8,7 @@
     Activity,
     ButtonEvent,
     Device,
+    GlobalSequence,
     RemoteKeyBinding,
     RemoteSlotConfig,
     RemoteSlotMap,
@@ -85,6 +86,7 @@
     config: RemoteSlotConfig;
     activities: Activity[];
     devices: readonly Device[];
+    sequences?: readonly GlobalSequence[];
     http: Pick<HubHttpClient, 'get' | 'baseUrl'>;
     loadRenderer?: typeof loadRemoteRenderer;
     /** The apps on the slot's remote, null while the Hub has not said. */
@@ -105,6 +107,7 @@
     config,
     activities,
     devices,
+    sequences = [],
     http,
     loadRenderer,
     apps = null,
@@ -132,7 +135,7 @@
   /** No screen: no device pages, no screen buttons, no confirmation on the screen. */
   const screenless = $derived(model !== 'touch' || headless);
   const at = $derived<MapContext>({ scope, activityId, deviceId, layer });
-  const names = $derived<Names>({ activities, devices, apps });
+  const names = $derived<Names>({ activities, devices, sequences, apps });
   const layerNames = $derived(Object.keys(map.layers ?? {}));
   /** The touchscreen is off: the remote moves through the screen with its keys only. */
   const touchOff = $derived(config['touchEnabled'] === false || config['touch'] === 0);
@@ -483,6 +486,7 @@
     {screenless}
     devices={[...devices]}
     {activities}
+    {sequences}
     {layerNames}
     apps={opensApps ? apps : null}
     fixedDevice={scope === 'device' ? deviceId : null}
