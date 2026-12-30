@@ -3030,7 +3030,7 @@ const fr: Catalog = {
     nightly_title: 'Suivre les builds nightly ?',
     dev_title: 'Suivre ce build de développement ?',
     dev_warning:
-      'Les builds de développement ne sont pas testés et tournent en root sur le Hub. Gardez une sauvegarde ; le retour passe par le canal stable.',
+      'Réservé aux testeurs : ni une version finale, ni une bêta. Ces builds ne sont pas testés, tournent en root et peuvent remplacer le système Linux du Hub. En cas de problème, vous devrez peut-être ouvrir le Hub et utiliser un câble série, et il n’y aura peut-être pas de retour en ligne à la dernière version. Gardez une sauvegarde et n’utilisez pas un Hub dont vous dépendez.',
     builds: 'Builds publiés',
     builds_none: 'Aucun build de pull request ou de branche n’est publié pour ce Hub.',
     builds_failed: 'La liste des builds n’a pas pu être lue : {error}',

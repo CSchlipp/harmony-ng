@@ -2975,7 +2975,7 @@ const nb: Catalog = {
     nightly_title: 'Følge de nattlige versjonene?',
     dev_title: 'Følge denne utviklingsversjonen?',
     dev_warning:
-      'Utviklingsversjoner er ikke testet og kjører som root på huben. Ta vare på en sikkerhetskopi; veien tilbake er den stabile kanalen.',
+      'Bare for testere: ikke en utgivelse og ikke en beta. Disse versjonene er ikke testet, kjører som root og kan erstatte Linux-systemet på huben. Går det galt, må du kanskje åpne huben og bruke en seriekabel, og det finnes kanskje ingen vei tilbake på nett til den siste utgivelsen. Ta vare på en sikkerhetskopi, og ikke bruk en hub du er avhengig av.',
     builds: 'Publiserte versjoner',
     builds_none: 'Ingen versjon fra en pull request eller gren er publisert for denne huben.',
     builds_failed: 'Versjonslisten kunne ikke leses: {error}',

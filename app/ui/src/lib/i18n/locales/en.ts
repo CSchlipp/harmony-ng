@@ -2937,7 +2937,7 @@ const en = {
     nightly_title: 'Follow the nightly builds?',
     dev_title: 'Follow this development build?',
     dev_warning:
-      'Development builds are untested and run as root on the Hub. Keep a backup; the way back is the stable channel.',
+      'For testers only: not a release and not a beta. These builds are untested, run as root and can replace the Linux system of the Hub. If that goes wrong, you may have to open the Hub and use a serial cable, and there may be no online way back to the last release. Keep a backup, and do not use a Hub you depend on.',
     builds: 'Published builds',
     builds_none: 'No pull request or branch build is published for this Hub.',
     builds_failed: 'The build list could not be read: {error}',

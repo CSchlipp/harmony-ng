@@ -2989,7 +2989,7 @@ const es: Catalog = {
     nightly_title: '¿Seguir los builds nightly?',
     dev_title: '¿Seguir este build de desarrollo?',
     dev_warning:
-      'Los builds de desarrollo no están probados y se ejecutan como root en el Hub. Guarda una copia de seguridad; la vuelta es el canal estable.',
+      'Solo para quienes hacen pruebas: no es una release ni una beta. Estos builds no están probados, se ejecutan como root y pueden reemplazar el sistema Linux del Hub. Si algo sale mal, quizá tengas que abrir el Hub y usar un cable serie, y puede que no haya vuelta en línea a la última release. Guarda una copia de seguridad y no uses un Hub del que dependas.',
     builds: 'Builds publicados',
     builds_none: 'No hay ningún build de pull request ni de rama publicado para este Hub.',
     builds_failed: 'No se pudo leer la lista de builds: {error}',

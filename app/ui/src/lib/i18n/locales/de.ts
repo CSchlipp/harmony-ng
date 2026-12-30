@@ -3036,7 +3036,7 @@ const de: Catalog = {
     nightly_title: 'Den Nightly-Builds folgen?',
     dev_title: 'Diesem Entwicklungs-Build folgen?',
     dev_warning:
-      'Entwicklungs-Builds sind ungetestet und laufen als root auf dem Hub. Behalten Sie eine Sicherung; der Rückweg ist der stabile Kanal.',
+      'Nur für Tester: kein Release und keine Beta. Diese Builds sind ungetestet, laufen als root und können das Linux-System des Hubs ersetzen. Geht das schief, müssen Sie den Hub vielleicht öffnen und ein serielles Kabel verwenden, und möglicherweise gibt es online keinen Rückweg zum letzten Release. Behalten Sie eine Sicherung und nehmen Sie keinen Hub, auf den Sie angewiesen sind.',
     builds: 'Veröffentlichte Builds',
     builds_none: 'Für diesen Hub ist kein Pull-Request- oder Branch-Build veröffentlicht.',
     builds_failed: 'Die Build-Liste konnte nicht gelesen werden: {error}',
