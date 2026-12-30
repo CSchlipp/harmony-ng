@@ -13,6 +13,7 @@
 #include "rf_button_list.h"
 #include "rf_ha.h"
 #include "rf_ha_page.h"
+#include "rf_plugin_controls.h"
 #include "remote_stock_icons.h"
 #include "custom_icon_registry.h"
 #include "atomic_file.h"
@@ -44,7 +45,7 @@ static volatile enum { SKIPPED_NOT, SKIPPED_FOR_UPDATE, SKIPPED_FOR_PLUGIN } s_s
 static uint8_t s_push_table[2 * MAX_PAIRED_REMOTES];
 static void slot_table_now(uint8_t *table);
 
-/* The pages of the HomeAssistant devices the push being built sends each slot: kept as the slot's
+/* The pages of the HomeAssistant and plugin devices the push being built sends each slot: kept as the slot's
  * once it is delivered (rf_ha_page.h) */
 static rf_ha_pages_t s_push_pages[MAX_PAIRED_REMOTES];
 
@@ -118,9 +119,9 @@ static const char *push_str(const cJSON *o, const char *key) {
     return cJSON_IsString(j) && j->valuestring[0] ? j->valuestring : NULL;
 }
 
-/* A HomeAssistant device at position dev of the remote's list: its command labels, the kinds and
+/* A device with a page (rf_ha_page.h) at position dev of the remote's list: its command labels, the kinds and
  * state fields in RF_MSG_HA_DEVICE, then its texts; its page's checksum goes to s_push_pages */
-static void queue_ha_device(push_queue_t *q, uint8_t slot, int dev, const cJSON *map, const cJSON *d, const char *dev_id,
+static void queue_device_page(push_queue_t *q, uint8_t slot, int dev, const cJSON *map, const cJSON *d, const char *dev_id,
                             int first_select, const rf_ha_plan_t *plan) {
     rf_ha_iter_t it;
     rf_ha_entry_t e;
@@ -136,7 +137,7 @@ static void queue_ha_device(push_queue_t *q, uint8_t slot, int dev, const cJSON 
         uint8_t payload[25] = {0};
         int n = total - first < RF_HA_FRAME_CMDS ? total - first : RF_HA_FRAME_CMDS;
         payload[0] = (uint8_t)dev;
-        payload[1] = it.from_sbtns ? RF_HA_DEV_OWN_ORDER : 0;
+        payload[1] = (it.from_sbtns ? RF_HA_DEV_OWN_ORDER : 0) | (it.is_ha ? 0 : RF_HA_DEV_PLUGIN);
         payload[2] = (uint8_t)n;
         payload[15] = (uint8_t)first;
         for (int i = 0; i < n && rf_ha_page_next(&it, &e); i++) {
@@ -150,11 +151,11 @@ static void queue_ha_device(push_queue_t *q, uint8_t slot, int dev, const cJSON 
         first += n;
     } while (first < total);
 
-    queue_ha_text(q, slot, RF_HA_TEXT_GROUP, dev, 0, 0, push_str(d, "group"));
-    if (plan->with_area) queue_ha_text(q, slot, RF_HA_TEXT_AREA, dev, 0, 0, push_str(d, "area"));
+    if (it.is_ha) queue_ha_text(q, slot, RF_HA_TEXT_GROUP, dev, 0, 0, push_str(d, "group"));
+    if (it.is_ha && plan->with_area) queue_ha_text(q, slot, RF_HA_TEXT_AREA, dev, 0, 0, push_str(d, "area"));
     rf_ha_page_begin(&it, map, d, dev_id, first_select, plan);
     while (rf_ha_page_next(&it, &e)) {
-        if (plan->with_label && rf_ha_label_is_long(e.label))
+        if ((it.is_ha ? plan->with_label : plan->plugin_label) && rf_ha_label_is_long(e.label))
             queue_ha_text(q, slot, RF_HA_TEXT_LABEL, dev, it.idx, 0, e.label);
         char range[RF_HA_RANGE_TEXT_MAX];
         if (e.kind == RF_HA_KIND_SLIDER && rf_ha_range_text(e.cmd, range, sizeof(range)))
@@ -451,6 +452,16 @@ static void add_item_target(rf_ui_targets_t *l, uint8_t kind, uint8_t a, uint8_t
         cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "plugin")), 0, NULL);
     const char *found = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(hit, "name"));
     rf_ui_targets_add(l, kind, a, b, dev_id, found ? found : name);
+}
+
+/* What row c of the device page at position pos sends, to show its reported state: a screen button
+ * names the device and command, a command of the device itself is that device's */
+static void add_row_target(rf_ui_targets_t *rows, int pos, int c, const cJSON *item, int from_sbtns, const cJSON *dev,
+                           const char *dev_id, const cJSON *dev_root) {
+    if (from_sbtns)
+        add_item_target(rows, RF_UI_KIND_DEV_CMD, (uint8_t)pos, (uint8_t)c, item, dev_id, dev_root);
+    else if (dev_state_reported(dev))
+        rf_ui_targets_add(rows, RF_UI_KIND_DEV_CMD, (uint8_t)pos, (uint8_t)c, dev_id, rf_device_cmd_label(item, 0));
 }
 
 typedef struct {
@@ -829,6 +840,7 @@ static void *config_push_once(void *arg) {
                 buf[n] = '\0';
                 cJSON *root = cJSON_Parse(buf);
                 free(buf);
+                rf_plugin_manifests_free(rf_plugin_controls_add(root));
                 if (root) {
                     /* the other devices, then the HomeAssistant ones (5.3): a remote without
                      * RF_CAP_HA_DEVICES gets the first plain_count */
@@ -993,24 +1005,31 @@ static void *config_push_once(void *arg) {
     /* 3b. Device command names, for browsing devices on the remote */
     for (int t = 0; t < num_targets; t++) {
         uint8_t target_slot = target_slots[t];
-        uint8_t caps9 = target_slot >= 1 && target_slot <= MAX_PAIRED_REMOTES ? g_remote_versions[target_slot - 1].caps9 : 0;
+        const bool known = target_slot >= 1 && target_slot <= MAX_PAIRED_REMOTES;
+        uint32_t caps = known ? g_remote_versions[target_slot - 1].caps : 0;
+        uint8_t caps9 = known ? g_remote_versions[target_slot - 1].caps9 : 0;
         int can_dev_icons = (caps9 & RF_CAP9_DEVICE_ICONS) != 0;
         pthread_mutex_lock(&g_map_lock);
         cJSON *map = get_remote_map_unlocked(target_slot);
         int dev_lim = dev_lims[t];
         rf_ha_plan_t plan;
-        rf_ha_plan_make(map, dev_objs, dev_full_ids, plain_count, dev_order[t], dev_lim, caps9, &plan);
+        rf_ha_plan_make(map, dev_objs, dev_full_ids, plain_count, dev_order[t], dev_lim, caps, caps9, &plan);
         for (int i = 0; i < dev_lim; i++) {
             int d = dev_order[t][i];
             dev_icons_t icons = { .q = &queue[t], .slot = target_slot, .dev = (uint8_t)i, .dev_root = dev_root,
                                   .custom = btn_custom[t], .custom_count = &btn_custom_count[t] };
-            if (d >= plain_count) {
-                queue_ha_device(&queue[t], target_slot, i, map, dev_objs[d], dev_full_ids[d], plan.first_select[d], &plan);
+            if (plan.has_page[d]) {
+                queue_device_page(&queue[t], target_slot, i, map, dev_objs[d], dev_full_ids[d], plan.first_select[d], &plan);
                 rf_ha_iter_t it;
                 rf_ha_entry_t e;
                 rf_ha_page_begin(&it, map, dev_objs[d], dev_full_ids[d], plan.first_select[d], &plan);
-                while (can_dev_icons && rf_ha_page_next(&it, &e))
-                    if (e.label && e.label[0]) dev_icons_add(&icons, it.idx, e.item, it.from_sbtns, dev_full_ids[d]);
+                while (rf_ha_page_next(&it, &e)) {
+                    if (!e.label || !e.label[0]) continue;
+                    /* a plugin device's buttons show the reported state of their commands, as without a page */
+                    if (!it.is_ha && e.kind == RF_HA_KIND_BUTTON)
+                        add_row_target(&ui_rows[t], i, it.idx, e.item, it.from_sbtns, dev_objs[d], dev_full_ids[d], dev_root);
+                    if (can_dev_icons) dev_icons_add(&icons, it.idx, e.item, it.from_sbtns, dev_full_ids[d]);
+                }
                 dev_icons_flush(&icons);
                 continue;
             }
@@ -1025,17 +1044,8 @@ static void *config_push_once(void *arg) {
             cJSON_ArrayForEach(cmd, cmd_list) {
                 if (c >= total) break;
                 const char *lbl = rf_device_cmd_label(cmd, from_sbtns);
-                if (lbl && lbl[0]) {
-                    /* the device and command this row sends: a screen button names them, a
-                       command of the device itself is that device's */
-                    if (from_sbtns) {
-                        add_item_target(&ui_rows[t], RF_UI_KIND_DEV_CMD, (uint8_t)i, (uint8_t)c, cmd,
-                                        dev_full_ids[d], dev_root);
-                    } else if (dev_state_reported(dev_objs[d])) {
-                        rf_ui_targets_add(&ui_rows[t], RF_UI_KIND_DEV_CMD, (uint8_t)i, (uint8_t)c,
-                                          dev_full_ids[d], lbl);
-                    }
-                }
+                if (lbl && lbl[0])
+                    add_row_target(&ui_rows[t], i, c, cmd, from_sbtns, dev_objs[d], dev_full_ids[d], dev_root);
                 queue_device_cmd(&queue[t], target_slot, i, c, total, lbl);
                 if (can_dev_icons && lbl && lbl[0]) dev_icons_add(&icons, c, cmd, from_sbtns, dev_full_ids[d]);
                 c++;
