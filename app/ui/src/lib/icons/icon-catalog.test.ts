@@ -57,7 +57,11 @@ describe('icon catalogue', () => {
       text: 'kodi custom_kodi.png custom',
       image: 'http://hub.example:8089/assets/icons/custom_kodi.png?v=7',
     });
-    expect(catalog.map((icon) => icon.key)).toEqual(['custom_kodi.png', 'extra_icon.png', 'tv.png']);
+    expect(catalog.map((icon) => icon.key)).toEqual([
+      'custom_kodi.png',
+      'extra_icon.png',
+      'tv.png',
+    ]);
     const tv = catalog.find((icon) => icon.key === 'tv.png')!;
     expect(tv.image).toBe('http://hub.example:8089/assets/icons/tv.png');
     expect(tv.category).toBe('devices');

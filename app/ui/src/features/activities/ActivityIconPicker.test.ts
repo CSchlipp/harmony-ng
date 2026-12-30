@@ -7,9 +7,7 @@ import { customIconsFixture, iconNamesFixture } from '../../test/fixtures/icons'
 import ActivityIconPicker from './ActivityIconPicker.svelte';
 
 function open(value: string, names: readonly string[] = iconNamesFixture) {
-  const get = vi.fn(async (path: string) =>
-    path === '/api/icons' ? names : customIconsFixture,
-  );
+  const get = vi.fn(async (path: string) => (path === '/api/icons' ? names : customIconsFixture));
   const http = { baseUrl: '', get, post: vi.fn(), request: vi.fn(), getBlob: vi.fn() };
   const onchange = vi.fn();
   render(ActivityIconPicker, {
