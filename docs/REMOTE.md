@@ -548,7 +548,7 @@ settings does not restore the schedule. The schedule itself uses no extra RF fie
   - **Unpair**: the remote asks the Hub for up to 5 s and deletes the pairing only once the Hub has confirmed. Without an answer it stays paired and offers `Try again` and `Unpair anyway`, which asks once more: the Hub then still lists the remote until you unpair it there too. An unpair does not start during a config sync or an update.
 - **Debug log** enables verbose power and RF logging to `/tmp/power_debug.log`. The file lives in RAM until reboot. The Hub can set the option in a settings push. The remote omits it from its settings backup.
 - **`Clock`**: `24h` (default) or `12h`. With `12h` the status bar shows `9:30` or `11:59` (no leading zero and no AM/PM, so it fits the same slot as `00:00`), and Night starts / Night ends on the Theme page show `10 PM` / `7 AM`. A local key of the remote (`clock_format`, 0 or 1, in `/data/remote_settings.conf`): the Hub does not keep or push it, and the RF protocol is unchanged.
-- **Learn infrared** learns a code of another remote with the remote's IR receiver (Linux 6.18 remotes with `/data/ir/rx_format`, see below; elsewhere the row is muted and opens a notice). Press the key, then press it again: two presses with the same first frame are accepted. **Send** tries the code from the remote's emitter. **Save to Hub** puts it in the Hub's inbox (`GET /api/ir-learned`), and the web UI's Learn tab offers it for a command. Without a Hub link the code waits in `/data/ir/learned_pending.txt` and goes out when the Hub is back.
+- **Learn infrared** learns a code of another remote with the remote's IR receiver on the back of the remote (Linux 6.18; elsewhere the row is muted and opens a notice). Point the other remote at the back and press the key, then press it again: two presses with the same first frame are accepted. **Send** tries the code from the remote's emitter. **Save to Hub** puts it in the Hub's inbox (`GET /api/ir-learned`), and the web UI lists it under **Learned on a remote**: open an infrared device, **Add a command**, tab **Learn**. Without a Hub link the code waits in `/data/ir/learned_pending.txt` and goes out when the Hub is back.
 - **Restart remote** opens a confirmation with Cancel selected.
 - **`Factory Reset`**: Two-stage safety confirmation -> runs `/data/factory_reset.sh` (the same script the host tools use): removes custom startup scripts, restores stock Logitech UI binaries, deletes the settings, the Hub's names stored on the remote, logs and SSH keys, and reboots. Without that script nothing is changed (the installers put it there).
   - *Hardware Factory Reset Alternative (No UI / SSH needed)*: Hold **`Menu`** (above `CH+`) and **`Off`** (top power button) simultaneously for ~20 seconds. The remote graphic with circular arrow will flash briefly first—**continue holding until the graphic stays permanently on the screen**. The remote then wipes user configurations and restores factory defaults.
@@ -574,15 +574,13 @@ the remote, and its frame tells the Hub (`RF_FLAG_IR_SENT`). The Hub asks for th
 (activity steps, the app) with `RF_MSG_IR_PLAY`. Protocol: `docs/HARMONY_RF_PROTOCOL.md`,
 "Blob transfer and infrared from the remote".
 
-The learn capture is not working on hardware yet. McASP0 now makes the capture's bit clock itself
-(build/kernel6_remote/da850-logitech-juniper.dts) and the capture delivers samples, but on an Elite
-the receiver line (AXR2) stays at "no light" while another remote sends, and no GPIO-readable pin
-follows the presses: the receiver may need an enable, sit on another pin, or not be usable for
-learning at all. Until that is found, a remote offers learning (and reports
-`RF_CAP_IR_RX`) only when `/data/ir/rx_format` exists. That file
-(`"<rate Hz> <swap16 0|1> <invert 0|1>"`, e.g. `22050 1 1`) also sets the capture's rate, byte order
-and polarity without a new build. A capture with no samples for 1 s ends with "The infrared
-receiver gives no signal".
+The remote learns codes with its own receiver, which looks out of the **back** of the remote: hold
+the other remote 5 to 10 cm from the back. McASP0 captures the receiver line (AXR2) and makes the bit
+clock itself (`build/kernel6_remote/da850-logitech-juniper.dts`). It is tested on an Elite with
+38 kHz codes. A remote on Linux 6.18 with the capture device reports `RF_CAP_IR_RX`. The optional file
+`/data/ir/rx_format` (`"<rate Hz> <swap16 0|1> <invert 0|1>"`, default `22050 1 1`) changes the
+capture's rate, byte order and polarity without a new build. A capture with no samples for 1 s ends
+with "The infrared receiver gives no signal".
 
 ## Pictures and Video from the Hub
 A program on the Hub's system, such as the video source of harmony-ng-linux, can show pictures full

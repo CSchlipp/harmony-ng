@@ -538,9 +538,9 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     /* STR_IR_LEARN_UNAVAILABLE */
     { "This remote cannot learn infrared", "Kein IR-Lernen auf dieser FB", "Apprentissage IR impossible", "Kan hier geen IR leren", "Este mando no puede aprender", "Apprendimento IR non possibile", "השלט לא יכול ללמוד אינפרא-אדום" },
     /* STR_IR_LEARN_POINT */
-    { "Point another remote at this one", "Andere Fernbedienung hierauf richten", "Pointez une autre telecommande ici", "Richt een andere afstandsbediening hierop", "Apunte otro mando hacia este", "Punta un altro telecomando verso questo", "כוונו שלט אחר אל השלט הזה" },
+    { "Point another remote at the back", "Andere Fernbedienung auf die", "Pointez l'autre telecommande", "Richt andere afstandsbediening", "Apunte otro mando a la parte", "Punta un altro telecomando sul", "כוונו שלט אחר אל גב השלט הזה" },
     /* STR_IR_LEARN_PRESS_ONCE */
-    { "and press a key once", "und eine Taste einmal drücken", "et appuyez une fois sur une touche", "en druk een keer op een toets", "y pulse una tecla una vez", "e premi un tasto una volta", "ולחצו פעם אחת על מקש" },
+    { "of this one and press a key once", "Rückseite richten, 1x drücken", "au dos et appuyez une fois", "op de achterkant en druk een keer", "trasera y pulse una vez", "retro e premi un tasto una volta", "ולחצו פעם אחת על מקש" },
     /* STR_IR_LEARN_PRESS_AGAIN */
     { "Received: press the same key again", "Empfangen: dieselbe Taste noch einmal", "Recu: appuyez encore sur la meme touche", "Ontvangen: druk nog eens op dezelfde toets", "Recibido: pulse la misma tecla otra vez", "Ricevuto: premi di nuovo lo stesso tasto", "התקבל: לחצו שוב על אותו מקש" },
     /* STR_IR_LEARN_WEAK */
@@ -560,7 +560,7 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     /* STR_IR_LEARN_SAVING */
     { "Sending to the Hub...", "Wird an den Hub gesendet...", "Envoi au Hub...", "Wordt naar Hub gestuurd...", "Enviando al Hub...", "Invio all'Hub...", "שולח לרכזת..." },
     /* STR_IR_LEARN_SAVED */
-    { "Sent: add it to a device in the web UI", "Gesendet: in der Web-UI einem Gerät zuweisen", "Envoye: ajoutez-le a un appareil (WebUI)", "Verzonden: voeg toe aan apparaat (WebUI)", "Enviado: anadalo a un equipo (WebUI)", "Inviato: aggiungilo a un dispositivo (WebUI)", "נשלח: הוסיפו אותו למכשיר בממשק האינטרנט" },
+    { "Sent. Web UI: Add a command", "OK. Web-UI: Befehl hinzufügen", "OK. Web: Ajouter une commande", "OK. Web: Commando toevoegen", "OK. WebUI: Anadir un comando", "OK. Web: Aggiungi un comando", "נשלח. WebUI: Add a command" },
     /* STR_IR_LEARN_SAVED_LATER */
     { "Kept here: sent when the Hub is back", "Hier gespeichert: folgt, wenn der Hub da ist", "Garde ici: envoye au retour du Hub", "Hier bewaard: volgt als Hub terug is", "Guardado aqui: se envia al volver el Hub", "Salvato qui: inviato al ritorno dell'Hub", "נשמר כאן: יישלח כשהרכזת תחזור" },
     /* STR_IR_LEARN_TIMEOUT */

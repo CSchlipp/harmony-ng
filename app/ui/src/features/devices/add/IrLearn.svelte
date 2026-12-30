@@ -37,11 +37,24 @@
     remoteCodes?: () => Promise<RemoteLearnedCode[]>;
     /** Takes a saved code out of the inbox. */
     forgetRemote?: (id: string) => Promise<unknown>;
+    /** A paired remote can learn codes: an empty inbox says where. */
+    remoteLearns?: boolean;
   }
 
-  let { device, choice, learn, test, add, remoteCodes, forgetRemote }: Props = $props();
+  let {
+    device,
+    choice,
+    learn,
+    test,
+    add,
+    remoteCodes,
+    forgetRemote,
+    remoteLearns = false,
+  }: Props = $props();
 
   let inbox = $state.raw<RemoteLearnedCode[]>([]);
+  /** The Hub gave the inbox (not to a user without the admin role). */
+  let inboxRead = $state(false);
   /** The inbox code in the form, taken out of the inbox when it is saved. */
   let fromRemote = $state<string | null>(null);
 
@@ -49,6 +62,7 @@
     if (!remoteCodes) return;
     try {
       inbox = await remoteCodes();
+      inboxRead = true;
     } catch {
       inbox = []; // a user without the admin role, or an older Hub: no list
     }
@@ -146,7 +160,7 @@
   }}
 >
   <p class="note">{t('command_add.learn_hint')}</p>
-  {#if inbox.length}
+  {#if inbox.length || (inboxRead && remoteLearns)}
     <section class="inbox" aria-label={t('command_add.remote_learned')}>
       <div class="inbox-head">
         <span class="label">{t('command_add.remote_learned')}</span>
@@ -154,6 +168,9 @@
           {t('command_add.remote_learned_refresh')}
         </Button>
       </div>
+      {#if !inbox.length}
+        <p class="note">{t('command_add.remote_learned_none')}</p>
+      {/if}
       <ul>
         {#each inbox as entry (entry.id)}
           <li>

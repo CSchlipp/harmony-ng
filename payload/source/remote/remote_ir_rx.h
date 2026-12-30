@@ -10,8 +10,7 @@ extern "C" {
 #endif
 
 #define REMOTE_IR_RX_DEVICE      "/dev/snd/pcmC0D0c"
-/* The capture's format (remote_ir_rx.c). Until the receiver is verified on hardware, learning is
- * offered only on a remote that has this file (no samples arrive on 6.18 yet). */
+/* Optional: overrides the capture's format (remote_ir_rx.c) */
 #define REMOTE_IR_RX_FORMAT_FILE "/data/ir/rx_format"
 
 #define REMOTE_IR_RX_TIMEOUT    -2 /* no light before the timeout */
