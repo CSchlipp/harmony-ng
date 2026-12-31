@@ -1957,7 +1957,6 @@ const it: Catalog = {
     layout_list: 'Elenco',
     layout_grid: 'Griglia',
     layout_carousel: 'Carosello',
-    layout_locked: 'Un elenco finché le assegnazioni hanno tasti di navigazione',
     font_size: 'Dimensione del testo',
     font_normal: 'Normale',
     font_large: 'Grande',

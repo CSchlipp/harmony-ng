@@ -544,10 +544,6 @@ bool nav_keys_active(void) {
     return false;
 }
 
-bool nav_keys_lock_list(void) {
-    return g_physical_nav_enabled || g_nav_keys_per_activity;
-}
-
 const char *nav_key_label(uint16_t rf_code) {
     switch (rf_code) {
         case 0x0052: return "Up";

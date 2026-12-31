@@ -67,7 +67,6 @@
   import { incompleteNavContexts, withDefaultNavKeys } from './nav-keys';
   import {
     changedSettings,
-    navKeysActive,
     readRemoteSettings,
     remoteConfigBody,
     type RemoteSettings as Settings,
@@ -692,7 +691,6 @@
       <RemoteSettings
         remote={remote!}
         bind:edited={settings}
-        navLocked={navKeysActive(config)}
         disabled={saving}
         devices={inventory.devices ?? []}
         {http}

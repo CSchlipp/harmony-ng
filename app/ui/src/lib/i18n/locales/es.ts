@@ -1957,7 +1957,6 @@ const es: Catalog = {
     layout_list: 'Lista',
     layout_grid: 'Cuadrícula',
     layout_carousel: 'Carrusel',
-    layout_locked: 'Una lista mientras el mapa de teclas tenga teclas de navegación',
     font_size: 'Tamaño del texto',
     font_normal: 'Normal',
     font_large: 'Grande',

@@ -5135,8 +5135,8 @@ whole stored configuration: a setting left out is not kept, it is set to its def
     139, `navToggleMode` 1, `confirmActivity` false, `touchSensitivity` 2 (1 to 3), `usbEth` false.
   - More settings: `noScreen`, `debugLogging` (older name `powerDebug`), `language` (`en`, `de`,
     `fr`, `nl`, `es`, `it`, `he`, or the number 0 to 6), `theme` (`classic`, `dark`, `light`,
-    `colourful`, `aurora`, `dusk`, `tide`), and `layout` (`theme`, `list`, `grid`, `carousel`;
-    stored as `list` while the slot's map has `navKeys` and its remote reports `RF_CAP_NAV_KEYS`). All false, `en` and not set when left out.
+    `colourful`, `aurora`, `dusk`, `tide`), and `layout` (`theme`, `list`, `grid`, `carousel`).
+    All false, `en` and not set when left out.
     The GET adds `navKeysActive` (true while the slot's map gives a navigation key and its remote
     reports that it takes them, 7.6; a remote not yet updated gets no keys); the POST
     ignores it. `physicalNavEnabled` (`physical_nav`) is no longer stored: true gives the default

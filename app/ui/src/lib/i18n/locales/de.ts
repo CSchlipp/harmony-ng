@@ -1990,7 +1990,6 @@ const de: Catalog = {
     layout_list: 'Liste',
     layout_grid: 'Raster',
     layout_carousel: 'Karussell',
-    layout_locked: 'Eine Liste, solange die Tastenbelegung Navigationstasten hat',
     font_size: 'Textgröße',
     font_normal: 'Normal',
     font_large: 'Groß',
