@@ -1063,6 +1063,7 @@ const it: Catalog = {
     clear_map_title: 'Cancellare la mappa dello slot {slot}?',
     clear_map_message:
       'Tutti i tasti, i pulsanti a schermo, i preferiti e i livelli di questo slot vengono rimossi nell’editor. L’Hub tiene la sua mappa finché non salvi; Ripristina la riporta.',
+    clear_keeps_lists: 'I gruppi di dispositivi e i dispositivi e le attività nascosti restano.',
     no_remote_paired:
       "Nessun telecomando è associato all'Hub. Puoi comunque impostare i tasti di ogni slot: un telecomando associato lì in seguito li userà.",
     no_buttons: 'Nessun tasto assegnato.',
@@ -1088,6 +1089,8 @@ const it: Catalog = {
     copy_mappings: 'Assegnazione dei tasti',
     copy_settings: 'Impostazioni del telecomando',
     copy_settings_detail: 'Luminosità, timeout, tema e le altre impostazioni di quel telecomando.',
+    copy_lists:
+      'Con i gruppi di dispositivi e ciò che quel telecomando nasconde, al posto di quelli di questo.',
     copy_screenless:
       'Questo telecomando non ha schermo: la copia tralascia pulsanti a schermo, preferiti, gesti e pagine dei dispositivi.',
     copy_nothing: 'Scegli cosa copiare.',
@@ -4256,6 +4259,35 @@ const it: Catalog = {
       'Icona standard ripristinata. Un telecomando in sospensione la riceve al risveglio.',
     save_failed: 'Impossibile cambiare l’icona: {error}',
     load_failed: 'L’Hub non ha inviato le icone: {error}',
+  },
+  device_groups: {
+    title: 'Gruppi di dispositivi',
+    hint: 'Un gruppo è una riga dell’elenco dei dispositivi di questo telecomando e mostra i suoi dispositivi quando lo apri. Può contenere anche dispositivi di Home Assistant.',
+    unsupported:
+      'Il software di questo telecomando è troppo vecchio per mostrare i gruppi. Aggiorna prima il telecomando.',
+    add: 'Aggiungi gruppo',
+    empty: 'Nessun dispositivo',
+    full: 'Un telecomando può avere {max} gruppi.',
+    name: 'Nome',
+    name_missing: 'Inserisci un nome.',
+    name_long: 'Questo nome è troppo lungo per il telecomando. Accorcialo.',
+    name_invalid: 'Il nome non può contenere < o >.',
+    name_taken: 'Un altro gruppo ha questo nome.',
+    icon: 'Icona',
+    icon_first: 'Icona del primo dispositivo',
+    use: 'Usa questa icona',
+    devices: 'Dispositivi',
+    in_other: 'Ora in {name}',
+    delete_title: 'Eliminare {name}?',
+    delete_message: 'I suoi dispositivi restano sull’Hub e tornano nell’elenco dei dispositivi.',
+  },
+  remote_hidden: {
+    title: 'Nascosti su questo telecomando',
+    hint: 'Il telecomando non li mostra negli elenchi. Gli altri telecomandi sì, e i tasti di questo continuano a funzionare.',
+    devices: 'Dispositivi nascosti',
+    activities: 'Attività nascoste',
+    none: 'Niente di nascosto',
+    message: 'Seleziona ciò che questo telecomando non deve mostrare.',
   },
   errors: {
     generic: 'Qualcosa è andato storto: {error}',
