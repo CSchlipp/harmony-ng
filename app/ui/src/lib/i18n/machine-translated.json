@@ -24009,6 +24009,8 @@
     "activity_editor.media_off",
     "activity_editor.media_bound_hint",
     "activity_editor.media_bound_offer",
-    "activity_editor.media_clear_keys"
+    "activity_editor.media_clear_keys",
+    "icons.preview_downsized",
+    "icons.cors_admin_required"
   ]
 }
