@@ -3716,8 +3716,9 @@ Transmits an IR command either by device ID and one command name, or raw Pronto 
 (also accepted as `name`) must be one string: a list answers `400`. The reply also carries
 `deviceId` and `command`; a device or command the Hub does not have answers `404` (`"Device not
 found"`, `"Command not found"`, as WebSocket `send_command`), a failed send `500` with `"error":
-"IR transmit failed"`, and a command of an HTTP or TCP device that finds their send queue full
-`503` `"send queue full"`.
+"IR transmit failed"`, a command of an HTTP or TCP device without a host or a valid port `409`
+`"The device has no host or port"`, and one that finds their send queue full `503`
+`"send queue full"`.
 A saved Bluetooth script (3.5) that does not start answers `503` `"another Bluetooth script is
 still running"` (on the same host, or four on other hosts), or `409` `"the Bluetooth script has a
 line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the same.
@@ -3919,6 +3920,9 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   10.3); one they queue (in a list, with repeats or a hold, or behind a running job) is acked
   `"ok": true` when it is queued, and is then not sent. The Hub logs one line for a `tap` or
   `press` of such a command, none for its `hold` or `release`.
+- **Error `409`**: `{"ok": false, "error": "The device has no host or port"}` for a command of an
+  HTTP or TCP device whose host is empty or whose port is not valid; nothing is sent. The WebSocket
+  and MQTT `send_command` answer it with code `409` too when they send the command at once.
 - **Error `500`**: `{"ok": false, "deviceId": "70321456", "command": "PowerToggle", "error": "IR transmit failed"}`
   when the send failed: a transmit error (the text is the same for a Bluetooth or MQTT device).
   An unknown device or command (`404`) and a code the encoder does not understand (`400`) answered
@@ -6508,7 +6512,8 @@ first. A job may last at most 300 s (commands x repeats x (gap + hold)); a longe
 with code 400. Errors: 400 without `deviceId` or `command`, 400 `address Home Assistant devices
 by id` when `device` is the name of a `HomeAssistant` device (12.3), 404 unknown device or
 command, 409 queue full (and `not exported by Home Assistant`, and `The command has no code to
-send` for an infrared command without a code sent at once, 5.1), 500 `IR transmit failed` for a
+send` for an infrared command without a code sent at once, 5.1, and `The device has no host or
+port` for an HTTP or TCP command sent at once, 5.1), 500 `IR transmit failed` for a
 single command that could not be sent. A single tap to a `HomeAssistant` device (12.4) sent at
 once (no job running, or with a `value` or a `by`) is acked when the integration's result comes, within 2 s, by the main loop: `200`, `502` with its `error`,
 `504` "Home Assistant did not answer", `503` "Home Assistant not connected"; `value` (for a
@@ -9024,7 +9029,7 @@ is not on the device's list", "Multiple commands match that name; specify comman
 transport" (then `command` is the name given and `commandId` is absent), "address Home Assistant
 devices by id", "not exported by Home Assistant", "Home Assistant not connected", the
 integration's error, "the device state says <value>" and "no Bluetooth link" (a `verified` step),
-"The command has no code to send", "IR transmit failed", "Bluetooth key
+"The command has no code to send", "the device has no host or port", "IR transmit failed", "Bluetooth key
 not handed to hub_btstack", the
 texts of a Bluetooth `NACK` with its reason word (`no_host`, `link_closed`, `queue_full`,
 `refused`, `not_sent`, 6.9), "plugin not running", "plugin busy", "the plugin cannot run on this Hub
