@@ -7,15 +7,15 @@
 <div align="center">
   <table>
     <tr>
-      <td align="center"><b>Activities</b><br><br><img src="images/remote_activities.png" alt="Activities Screen" width="160px"></td>
-      <td align="center"><b>Devices</b><br><br><img src="images/remote_devices.png" alt="Devices Screen" width="160px"></td>
-      <td align="center"><b>Commands</b><br><br><img src="images/remote_commands.png" alt="Commands Screen" width="160px"></td>
-      <td align="center"><b>Settings</b><br><br><img src="images/remote_settings.png" alt="Settings Screen" width="160px"></td>
+      <td align="center"><b>Activities</b><br><br><img src="images/remote_touch_home.png" alt="Activities Screen" width="160px"></td>
+      <td align="center"><b>Devices</b><br><br><img src="images/remote_touch_devices.png" alt="Devices Screen" width="160px"></td>
+      <td align="center"><b>Commands</b><br><br><img src="images/remote_touch_receiver.png" alt="Commands Screen" width="160px"></td>
+      <td align="center"><b>Settings</b><br><br><img src="images/remote_touch_settings.png" alt="Settings Screen" width="160px"></td>
     </tr>
   </table>
 </div>
 
-These framebuffer captures show an earlier build. For the current layout, type sizes, transitions and a runnable screen example, see [Designing for the Harmony touchscreen](REMOTE_TOUCH_UI.md).
+These screens are drawn on a computer with the remote's own drawing code. For the layout, type sizes, transitions and the commands that draw them, see [Designing for the Harmony touchscreen](REMOTE_TOUCH_UI.md).
 
 To capture a new frame with the remote on USB, run `python tools/capture_remote_fb.py -o shot.png` (`--scale 1` for 240x320, `--page` to pick a buffer page). To record a GIF or MP4 for a demo, add `--video demo.gif` (or `demo.mp4`): it records for `--duration` seconds (default 10, Ctrl+C stops sooner) and writes `--fps` frames per second (default 15), each screen shown as long as it was on the remote. It needs [ffmpeg](https://ffmpeg.org/download.html). The remote sends only a few frames a second (about 6 in a test through an SSH relay), so fast animations look jerky; the recording keeps their real timing.
 

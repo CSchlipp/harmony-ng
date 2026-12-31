@@ -26,7 +26,7 @@ Harmony-NG 4.0.0 brings a **custom modern Linux 6.18 LTS kernel**, upstream wire
       <td width="35%" align="center">
         <b>Harmony Touchscreen Remote</b><br>
         <i>Real-time native framebuffer UI (240x320 RGB565)</i><br><br>
-        <img src="docs/images/elite_remote.png" alt="Harmony Remote Interface" width="220px">
+        <img src="docs/images/remote_touch_home.png" alt="Harmony Remote Interface" width="220px">
       </td>
     </tr>
   </table>
@@ -287,14 +287,14 @@ Harmony-NG supports all major Logitech Harmony physical remotes:
    <div align="center">
      <table>
        <tr>
-         <td align="center"><b>Activities</b><br><br><img src="docs/images/remote_activities.png" alt="Activities Screen" width="160px"></td>
-         <td align="center"><b>Devices</b><br><br><img src="docs/images/remote_devices.png" alt="Devices Screen" width="160px"></td>
-         <td align="center"><b>Commands</b><br><br><img src="docs/images/remote_commands.png" alt="Commands Screen" width="160px"></td>
-         <td align="center"><b>Settings</b><br><br><img src="docs/images/remote_settings.png" alt="Settings Screen" width="160px"></td>
+         <td align="center"><b>Activities</b><br><br><img src="docs/images/remote_touch_home.png" alt="Activities Screen" width="160px"></td>
+         <td align="center"><b>Devices</b><br><br><img src="docs/images/remote_touch_devices.png" alt="Devices Screen" width="160px"></td>
+         <td align="center"><b>Commands</b><br><br><img src="docs/images/remote_touch_receiver.png" alt="Commands Screen" width="160px"></td>
+         <td align="center"><b>Settings</b><br><br><img src="docs/images/remote_touch_settings.png" alt="Settings Screen" width="160px"></td>
        </tr>
        <tr>
-         <td align="center"><b>Number pad</b><br><br><img src="docs/images/remote_numpad.png" alt="Number Pad Screen" width="160px"></td>
-         <td align="center"><b>Favorites</b><br><br><img src="docs/images/remote_favorites.png" alt="Favorites Screen" width="160px"></td>
+         <td align="center"><b>Number pad</b><br><br><img src="docs/images/remote_touch_numpad.png" alt="Number Pad Screen" width="160px"></td>
+         <td align="center"><b>Favorites</b><br><br><img src="docs/images/remote_touch_favorites.png" alt="Favorites Screen" width="160px"></td>
        </tr>
      </table>
    </div>
