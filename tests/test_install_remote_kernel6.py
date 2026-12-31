@@ -2309,6 +2309,8 @@ class GrowData(Base):
         self.assertIn("redeploying it now", out.getvalue())
         self.assertIn("booted=rootfs.sqfs", out.getvalue())
         self.assertIn(md5(b"stale-rootfs"), out.getvalue())
+        self.assertIn("root file system not confirmed yet", out.getvalue())
+        self.assertNotIn("root file system confirmed", out.getvalue())
         self.assertIn("/mnt/data/kernel6/rootfs.unconfirmed", self.inst.r.files)
 
         del self.inst.r.files[irk.RESTORE_MARK]

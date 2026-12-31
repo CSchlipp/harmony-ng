@@ -1005,11 +1005,13 @@ class Installer:
                 # the 6.18 path: self.k6 is /kernel6 when this run started on stock
                 have = self.r.run("md5sum '/mnt/data/kernel6/rootfs.sqfs' 2>/dev/null; true").split()[:1]
                 want = md5_file(self.rootfs)
+                state = "root file system confirmed"
                 if booted != "rootfs.sqfs" or have != [want]:
                     detail = f"booted={booted or 'unknown'}, md5={have[0] if have else 'missing'}, expected={want}"
                     if allow_rootfs_mismatch and self.r.run(f"cat {RESTORE_MARK} 2>/dev/null; true").strip():
                         print(f"  [!] root file system check failed after formatting data ({detail}): "
                               "restoring data and redeploying it now")
+                        state = "root file system not confirmed yet"
                     else:
                         raise SystemExit("Error: the new root file system image did not mount or gave no SSH: "
                                          "the remote runs the previous one "
@@ -1023,8 +1025,7 @@ class Installer:
                         raise SystemExit("Error: the remote is back on 6.18, but U-Boot-NG did not start it (no "
                                          f"{UBOOTNG_MARK} in its command line): check \"kernel\" "
                                          "(dd if=/dev/ubi0_0 bs=64 count=1).")
-                print(f"  back: {rel}, root file system confirmed" + (", started by U-Boot-NG"
-                                                                       if self.ng or self.to_ng else ""))
+                print(f"  back: {rel}, {state}" + (", started by U-Boot-NG" if self.ng or self.to_ng else ""))
                 return
             time.sleep(5)
         raise SystemExit("Error: the remote did not come back within 5 minutes. Unplug and plug the USB cable, "
