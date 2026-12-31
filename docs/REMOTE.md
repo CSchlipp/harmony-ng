@@ -7,15 +7,15 @@
 <div align="center">
   <table>
     <tr>
-      <td align="center"><b>Activities</b><br><br><img src="images/remote_activities.png" alt="Activities Screen" width="160px"></td>
-      <td align="center"><b>Devices</b><br><br><img src="images/remote_devices.png" alt="Devices Screen" width="160px"></td>
-      <td align="center"><b>Commands</b><br><br><img src="images/remote_commands.png" alt="Commands Screen" width="160px"></td>
-      <td align="center"><b>Settings</b><br><br><img src="images/remote_settings.png" alt="Settings Screen" width="160px"></td>
+      <td align="center"><b>Activities</b><br><br><img src="images/remote_touch_home.png" alt="Activities Screen" width="160px"></td>
+      <td align="center"><b>Devices</b><br><br><img src="images/remote_touch_devices.png" alt="Devices Screen" width="160px"></td>
+      <td align="center"><b>Commands</b><br><br><img src="images/remote_touch_receiver.png" alt="Commands Screen" width="160px"></td>
+      <td align="center"><b>Settings</b><br><br><img src="images/remote_touch_settings.png" alt="Settings Screen" width="160px"></td>
     </tr>
   </table>
 </div>
 
-These framebuffer captures show an earlier build. For the current layout, type sizes, transitions and a runnable screen example, see [Designing for the Harmony touchscreen](REMOTE_TOUCH_UI.md).
+These screens are drawn on a computer with the remote's own drawing code. For the layout, type sizes, transitions and the commands that draw them, see [Designing for the Harmony touchscreen](REMOTE_TOUCH_UI.md).
 
 To capture a new frame with the remote on USB, run `python tools/capture_remote_fb.py -o shot.png` (`--scale 1` for 240x320, `--page` to pick a buffer page). To record a GIF or MP4 for a demo, add `--video demo.gif` (or `demo.mp4`): it records for `--duration` seconds (default 10, Ctrl+C stops sooner) and writes `--fps` frames per second (default 15), each screen shown as long as it was on the remote. It needs [ffmpeg](https://ffmpeg.org/download.html). The remote sends only a few frames a second (about 6 in a test through an SSH relay), so fast animations look jerky; the recording keeps their real timing.
 
@@ -362,7 +362,7 @@ The remote can be operated **100% via physical buttons**, allowing full control 
 *These buttons never transmit over RF to the Hub; they exclusively control UI navigation.*
 
 ### Navigation keys, per activity
-Six screen actions can each be given a physical key: **Up**, **Down**, **Left** (the previous page), **Right** (the next page), **Select** and **Back**. They are set per activity, and for Off (no activity running), in the button map of the web app (**Settings**, **Remotes**, **Button map**, section **Navigation keys**; `navKeys` of the activity in the remote map, docs/API.md 7.6). Any hard key of the remote can do one, the D-pad and OK included; Off and the two capacitive keys under the screen cannot. A key with an action drives the screen while that activity runs (in Off, while none runs) and never reaches the Hub there; in every other activity it is a key like the others. An activity without navigation keys sends all its keys to the Hub. With any navigation key set, the home layout is the list.
+Six screen actions can each be given a physical key: **Up**, **Down**, **Left** (the previous page), **Right** (the next page), **Select** and **Back**. They are set per activity, and for Off (no activity running), in the button map of the web app (**Settings**, **Remotes**, **Button map**, section **Navigation keys**; `navKeys` of the activity in the remote map, docs/API.md 7.6). Any hard key of the remote can do one, the D-pad and OK included; Off and the two capacitive keys under the screen cannot. A key with an action drives the screen while that activity runs (in Off, while none runs) and never reaches the Hub there; in every other activity it is a key like the others. An activity without navigation keys sends all its keys to the Hub.
 
 **Without the touchscreen** (`touch=0`) every activity and Off need all six: the button map shows what is missing and does not save until it is set, and **Use the default keys** fills the empty ones with the keys below. A remote that still finds an action without a key there (a map saved elsewhere, a key this model does not have, one key for two actions) uses the key below for it. If the remote lacks that key or another action has it, it uses the D-pad key of the action (OK for Select, `Back` for Back), or else another free one of these six. So with touch off every action always has a key. The Harmony Ultimate (2013) and Touch have none of the keys below: without navigation keys of their own, the D-pad, OK and Back drive the screen and do not reach the Hub.
 
@@ -470,7 +470,7 @@ Tap the page heading, swipe left to right or press Back to return to the categor
   - `NIGHT`: Keypad LEDs follow **Night starts** and **Night ends** under **Display → Theme**.
 - **`Key Backlight Level`**: `[ LVL 1 ]` to `[ LVL 5 ]`. How bright the keypad LEDs are while they are lit; `5` is full brightness.
 - **`Text size`**: `[ NORMAL ]`, `[ LARGE ]` or `[ X-LARGE ]`, for the text of the whole UI. A theme with its own large fonts uses them; otherwise (Classic) the remote scales its font. Kept by the Hub as `fontSize` (`normal`, `large`, `xlarge`) of the remote settings. A Hub without this release leaves the remote's own Font Size and Number Pad as they are.
-- **`Home Layout`**: `[ THEME ]` (the theme's layout), `[ LIST ]`, `[ GRID ]` or `[ CAROUSEL ]` (one activity per page, dragged sideways — with two or more activities, sideways swipes page between activity cards rather than opening commands; tap a card to open or start it). Shows `[ LIST ]` while the button map has navigation keys.
+- **`Home Layout`**: `[ THEME ]` (the theme's layout), `[ LIST ]`, `[ GRID ]` or `[ CAROUSEL ]` (one activity per page, dragged sideways — with two or more activities, sideways swipes page between activity cards rather than opening commands; tap a card to open or start it).
 - **`Clean Wake`**: `[ OFF ]` (default) or `[ ON ]`. Whether the panel stays powered while the screen is off; takes effect from the next blank.
   - `OFF`: the blank switches off the backlight and powers the panel down (`FB_BLANK_POWERDOWN`), the lowest draw while the screen is off ([REMOTE_BATTERY_OPTIMIZATION.md](REMOTE_BATTERY_OPTIMIZATION.md)). At the wake the kernel initialises the panel again; it shows white until it has settled and the first frame is scanned out, so the backlight stays dark through that and fades up after it (earlier builds lit it at once: a white flash at every wake).
   - `ON`: the blank switches off the backlight only. The wake is clean, but the display controller keeps running while the screen is off, until a deep standby suspends the remote. With Deep Standby `[ AT ONCE ]` on battery that is about 2 s; on the cradle or USB the remote does not run on its battery. On the Linux 6.18 system the panel loses its set-up in a deep standby and the kernel sets it up again at the resume; the panel driver (`harmony_ili9340`) turns its display on only after the panel has come out of sleep, so the wake after a deep standby is clean too (about 150 ms more for each resume).
@@ -548,7 +548,7 @@ settings does not restore the schedule. The schedule itself uses no extra RF fie
   - **Unpair**: the remote asks the Hub for up to 5 s and deletes the pairing only once the Hub has confirmed. Without an answer it stays paired and offers `Try again` and `Unpair anyway`, which asks once more: the Hub then still lists the remote until you unpair it there too. An unpair does not start during a config sync or an update.
 - **Debug log** enables verbose power and RF logging to `/tmp/power_debug.log`. The file lives in RAM until reboot. The Hub can set the option in a settings push. The remote omits it from its settings backup.
 - **`Clock`**: `24h` (default) or `12h`. With `12h` the status bar shows `9:30` or `11:59` (no leading zero and no AM/PM, so it fits the same slot as `00:00`), and Night starts / Night ends on the Theme page show `10 PM` / `7 AM`. A local key of the remote (`clock_format`, 0 or 1, in `/data/remote_settings.conf`): the Hub does not keep or push it, and the RF protocol is unchanged.
-- **Learn infrared** learns a code of another remote with the remote's IR receiver (Linux 6.18 remotes with `/data/ir/rx_format`, see below; elsewhere the row is muted and opens a notice). Press the key, then press it again: two presses with the same first frame are accepted. **Send** tries the code from the remote's emitter. **Save to Hub** puts it in the Hub's inbox (`GET /api/ir-learned`), and the web UI's Learn tab offers it for a command. Without a Hub link the code waits in `/data/ir/learned_pending.txt` and goes out when the Hub is back.
+- **Learn infrared** learns a code of another remote with the remote's IR receiver on the back of the remote (Linux 6.18; elsewhere the row is muted and opens a notice). Point the other remote at the back and press the key, then press it again: two presses with the same first frame are accepted. **Send** tries the code from the remote's emitter. **Save to Hub** puts it in the Hub's inbox (`GET /api/ir-learned`), and the web UI lists it under **Learned on a remote**: open an infrared device, **Add a command**, tab **Learn**. Without a Hub link the code waits in `/data/ir/learned_pending.txt` and goes out when the Hub is back.
 - **Restart remote** opens a confirmation with Cancel selected.
 - **`Factory Reset`**: Two-stage safety confirmation -> runs `/data/factory_reset.sh` (the same script the host tools use): removes custom startup scripts, restores stock Logitech UI binaries, deletes the settings, the Hub's names stored on the remote, logs and SSH keys, and reboots. Without that script nothing is changed (the installers put it there).
   - *Hardware Factory Reset Alternative (No UI / SSH needed)*: Hold **`Menu`** (above `CH+`) and **`Off`** (top power button) simultaneously for ~20 seconds. The remote graphic with circular arrow will flash briefly first—**continue holding until the graphic stays permanently on the screen**. The remote then wipes user configurations and restores factory defaults.
@@ -574,15 +574,15 @@ the remote, and its frame tells the Hub (`RF_FLAG_IR_SENT`). The Hub asks for th
 (activity steps, the app) with `RF_MSG_IR_PLAY`. Protocol: `docs/HARMONY_RF_PROTOCOL.md`,
 "Blob transfer and infrared from the remote".
 
-The learn capture is not working on hardware yet. McASP0 now makes the capture's bit clock itself
-(build/kernel6_remote/da850-logitech-juniper.dts) and the capture delivers samples, but on an Elite
-the receiver line (AXR2) stays at "no light" while another remote sends, and no GPIO-readable pin
-follows the presses: the receiver may need an enable, sit on another pin, or not be usable for
-learning at all. Until that is found, a remote offers learning (and reports
-`RF_CAP_IR_RX`) only when `/data/ir/rx_format` exists. That file
-(`"<rate Hz> <swap16 0|1> <invert 0|1>"`, e.g. `22050 1 1`) also sets the capture's rate, byte order
-and polarity without a new build. A capture with no samples for 1 s ends with "The infrared
-receiver gives no signal".
+The remote learns codes with its own receiver, which looks out of the **back** of the remote: hold
+the other remote 5 to 10 cm from the back. McASP0 captures the receiver line (AXR2) and makes the bit
+clock itself (`build/kernel6_remote/da850-logitech-juniper.dts`). It is tested on an Elite with
+38 kHz codes. A remote on Linux 6.18 with the capture device and that clock reports `RF_CAP_IR_RX`. The
+system of v4.0.1 has no clock for the receiver, and an update of only the remote's software keeps that
+system: such a remote learns codes after a system update to v4.1.0 or later. The optional file
+`/data/ir/rx_format` (`"<rate Hz> <swap16 0|1> <invert 0|1>"`, default `22050 1 1`) changes the
+capture's rate, byte order and polarity without a new build. A capture with no samples for 1 s ends
+with "The IR receiver gives no signal".
 
 ## Pictures and Video from the Hub
 A program on the Hub's system, such as the video source of harmony-ng-linux, can show pictures full

@@ -450,7 +450,7 @@ int main(void) {
         STR_DETAIL_UNPLUG_USB_FIRST, STR_EDIT_WEBUI_NOTICE, STR_HA_AWAY, STR_HA_NOT_SENT,
         STR_IR_LEARN_SEND_FAILED, STR_IR_LEARN_UNAVAILABLE, STR_NOTICE_ALREADY_ACTIVE,
         STR_NOTICE_CHECKING_UPDATES, STR_NOTICE_DEBUG_OFF, STR_NOTICE_DEBUG_ON, STR_NOTICE_HUB_NOT_CONNECTED,
-        STR_NOTICE_HUB_UNPAIRED, STR_NOTICE_LANG_CHANGED, STR_NOTICE_LAYOUT_LOCKED, STR_NOTICE_LOW_BATTERY_OTA,
+        STR_NOTICE_HUB_UNPAIRED, STR_NOTICE_LANG_CHANGED, STR_NOTICE_LOW_BATTERY_OTA,
         STR_NOTICE_NAV_MOVED, STR_NOTICE_NAV_DPAD, STR_NOTICE_NOT_PAIRED_FIRST, STR_NOTICE_NO_STOCK_KERNEL, STR_NOTICE_REQUESTING_OTA,
         STR_NOTICE_RESET_MISSING, STR_NOTICE_RESTORING, STR_NOTICE_RF_UNAVAILABLE, STR_NOTICE_SYNCING,
         STR_NOTICE_REBOOTING, STR_NOTICE_RESTARTING, STR_NO_GESTURES, STR_PRESS_AGAIN_TO_CONFIRM,
@@ -468,6 +468,28 @@ int main(void) {
                        remote_lang_code((remote_lang_t)lang), text, w, strlen(text), FB_WIDTH - 26,
                        sizeof(g_notice_msg) - 1);
                 keys_fit = false;
+            }
+        }
+    }
+    /* The lines of the Learn infrared page fit in the base face it steps down to. */
+    static const remote_str_id_t learn_lines[] = {
+        STR_IR_LEARN_POINT, STR_IR_LEARN_PRESS_ONCE, STR_IR_LEARN_PRESS_AGAIN, STR_IR_LEARN_WEAK,
+        STR_IR_LEARN_SECONDS, STR_IR_LEARN_LEARNED, STR_IR_LEARN_DETAILS, STR_IR_LEARN_SAVING,
+        STR_IR_LEARN_SAVED, STR_IR_LEARN_SAVED_LATER, STR_IR_LEARN_TIMEOUT, STR_IR_LEARN_FAILED,
+        STR_IR_LEARN_NO_RECEIVER,
+    };
+    for (size_t n = 0; n < sizeof(learn_lines) / sizeof(learn_lines[0]); n++) {
+        for (int lang = 0; lang < REMOTE_LANG_COUNT; lang++) {
+            char text[96];
+            const char *line = tr_lang(learn_lines[n], (remote_lang_t)lang);
+            if (learn_lines[n] == STR_IR_LEARN_SECONDS) snprintf(text, sizeof(text), line, 30);
+            else if (learn_lines[n] == STR_IR_LEARN_DETAILS) snprintf(text, sizeof(text), line, 38u, 20u, 1500u);
+            else snprintf(text, sizeof(text), "%s", line);
+            int w = fb_text_width_aa(text, base);
+            if (w > FB_WIDTH - 28) {
+                printf("[-] learn page %s: \"%s\" is %d px (%d px fit)\n",
+                       remote_lang_code((remote_lang_t)lang), text, w, FB_WIDTH - 28);
+                s_fail = 1;
             }
         }
     }

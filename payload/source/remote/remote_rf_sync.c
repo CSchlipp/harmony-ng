@@ -436,13 +436,16 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                     g_config_version = version;
                     g_has_hub_config = true;
                     g_update_config_available = false;
-                    save_rf_config();
                     build_activity_list();
                     if (!has_configured_activities() && g_current_view == VIEW_ACTIVITIES) {
                         open_device_browser();
                     }
                 }
                 pthread_mutex_unlock(&g_sync_lock);
+                if (in_sync) {
+                    g_screen_dirty = true;
+                    save_rf_config();
+                }
                 /* A resend after our ACK was lost is fine to ACK again. Any other "complete"
                    arrived after this remote gave up on the sync; don't stamp its version on
                    the restored config, and leave it unACKed so the Hub reports the failure. */
@@ -770,6 +773,21 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             if (f->payload[0] == RF_KEY_FEEDBACK_LONG) remote_haptic_tap();
             break;
 
+        case RF_MSG_OPEN_PAGE:
+            /* no ACK: handled on the main loop so overlays and plugin apps close safely */
+            if (remote_touch_key_consume_late_reply()) break;
+            remote_request_open_page(f->payload[0]);
+            break;
+
+        case RF_MSG_TOUCH_KEY_BIND: {
+            sync_touch_chunk();
+            remote_touch_keys_on_frame(f);
+            rf_frame_t ack;
+            rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
+            rf_send_frame(&ack);
+            break;
+        }
+
         case RF_MSG_CONFIRM_KEY: {
             sync_touch_chunk();
             uint8_t cnt = f->payload[0];
@@ -865,11 +883,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                 apply_theme(rf_theme_name(f->payload[21]));
             g_physical_nav_enabled = (f->payload[23] == RF_NAV_KEYS_LEGACY);
             g_nav_keys_per_activity = (f->payload[23] == RF_NAV_KEYS_PER_ACTIVITY);
-            if (nav_keys_lock_list()) {
-                g_home_layout = HOME_LAYOUT_LIST;
-                g_selected_activity = 0;
-                home_select_running();
-            } else if (rf_layout_name(f->payload[22]) && f->payload[22] - 1 != g_home_layout) {
+            if (rf_layout_name(f->payload[22]) && f->payload[22] - 1 != g_home_layout) {
                 g_home_layout = f->payload[22] - 1; /* HOME_LAYOUT_* in rf_layout_name() order */
                 g_selected_activity = 0;
                 home_select_running();
@@ -916,7 +930,8 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             }
 
             if (!g_no_screen_mode) {
-                render_screen();
+                if (g_is_syncing_config) g_screen_dirty = true;
+                else render_screen();
             }
             break;
         }
@@ -1115,6 +1130,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
 
         case RF_MSG_ACK:
             remote_rf_note_key_ack(f->payload[0]);
+            remote_touch_key_note_ack(f->payload[0]);
             rf_unpair_note_ack(f->payload[0], f->payload[1]);
             remote_blob_note_ack(f); /* a blob to the Hub (a learned code) */
             remote_ha_note_ack(f->payload[0], f->payload[1]);

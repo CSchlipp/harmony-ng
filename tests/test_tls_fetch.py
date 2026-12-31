@@ -6,6 +6,7 @@ hub_fetch (payload/source/hub_fetch.c, http_client.c, tls_client.c) on the host 
   too, as a bundle copied from a Windows checkout has), refused with another bundle, refused
   when the certificate names another host; --insecure accepts any;
 - Content-Length, chunked and read-until-close bodies; --max refuses a larger answer;
+- --status-file says how long the server wants to be left alone (Retry-After);
 - redirects are followed; Authorization is dropped on a redirect to another host, and a
   redirect from https to http is refused;
 - --tunnel carries a socket's bytes over TLS both ways, says why a handshake failed, and checks
@@ -27,6 +28,7 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote, unquote
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(TESTS_DIR)
@@ -80,13 +82,23 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "/plain")
             self.send_header("Content-Length", "0")
             self.end_headers()
+        elif p.startswith("/busy?"):
+            self._send(b"busy", length=True, code=429, retry_after=unquote(p[6:]))
+        elif p == "/redir-busy":
+            self.send_response(302)
+            self.send_header("Location", "/plain")
+            self.send_header("Retry-After", "7")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         elif p == "/missing":
             self._send(b"no", length=True, code=404)
         else:
             self._send(b"?", length=True)
 
-    def _send(self, body, length, code=200):
+    def _send(self, body, length, code=200, retry_after=None):
         self.send_response(code)
+        if retry_after is not None:
+            self.send_header("Retry-After", retry_after)
         if length:
             self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -308,6 +320,22 @@ class Fetch(unittest.TestCase):
                 with open(status) as f:
                     self.assertIn("sent=%s\n" % sent, f.read(), args)
 
+    def test_status_file_says_how_long_to_wait(self):
+        """retry_after= has the seconds of the answer's Retry-After; no line without one, for a date or for no number"""
+        status = os.path.join(self.d, "status")
+        for path, want in (("/busy?0", "0"), ("/busy?30", "30"), ("/busy?73132", "73132"), ("/busy?" + quote("30 "), "30"),
+                           ("/busy?99999999999999999999", "999999999"), ("/plain", None), ("/missing", None),
+                           ("/redir-busy", None), ("/busy?-5", None), ("/busy?", None), ("/busy?30s", None),
+                           ("/busy?" + quote("Fri, 01 Jan 2027 10:00:00 GMT"), None)):
+            with self.subTest(path):
+                self.fetch("http://127.0.0.1:%d%s" % (self.plain.server_address[1], path), "--status-file", status)
+                with open(status) as f:
+                    lines = f.read().splitlines()
+                self.assertEqual([x for x in lines if x.startswith("retry_after=")],
+                                 [] if want is None else ["retry_after=" + want])
+                self.assertEqual([x.split("=")[0] for x in lines if not x.startswith("retry_after=")],
+                                 ["status", "fingerprint", "sent", "error"])
+
 
 class SessionServer:
     """A TLS 1.2 server that ends each connection properly, so OpenSSL keeps its session. resumed: for each
@@ -395,17 +423,19 @@ class Cache(unittest.TestCase):
 
     def test_resumes_in_each_mode(self):
         pin = self.ok("--pin-any")
-        for args in (self.ca, ("--insecure",), ("--pin", pin)):
+        # The pinned key first, with the session of --pin-any: the three modes have a session each, and by the
+        # hash of the port the ones of the other two may take its place (SESSION_SLOTS in tls_client.c)
+        for args in (("--pin", pin), self.ca, ("--insecure",)):
             self.server.resumed.clear()
             self.assertEqual([self.ok(*args), self.ok(*args)], [pin, pin])
-            # the session of --pin-any is one of the pinned key
             self.assertEqual(self.server.resumed, [args[0] == "--pin", True], args)
+            if args[0] == "--pin":
+                # a key to report for the first time: never from a kept session
+                self.server.resumed.clear()
+                self.ok("--pin-any")
+                self.assertEqual(self.server.resumed, [False])
         for path in self.sessions():
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
-        # a key to report for the first time: never from a kept session
-        self.server.resumed.clear()
-        self.ok("--pin-any")
-        self.assertEqual(self.server.resumed, [False])
 
     def test_not_for_another_check(self):
         """A session made without a check, with another key or with another bundle is no way round one"""

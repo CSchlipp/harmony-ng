@@ -4,13 +4,13 @@
  *   big-endian codes in payload[13..24], a 25-byte frame), "-1" falling back to "default"; an
  *   entry without keys and options sends no frame; a remote without RF_CAP_ACT_UI_OPTS gets none;
  * - its RF_MSG_SETTINGS_PUSH carries the mode in payload[23] (RF_NAV_KEYS_PER_ACTIVITY with keys,
- *   the home layout then the list; RF_NAV_KEYS_NONE without, and always to a remote that does not
+ *   the stored home layout kept; RF_NAV_KEYS_NONE without, and always to a remote that does not
  *   report RF_CAP_NAV_KEYS, which reads any value but 0 as the old switch), rf_build_settings_push_ex keeps
  *   0..2 and sends 0 for anything else;
  * - a settings backup reporting RF_NAV_KEYS_LEGACY gives a map without keys the old keys (and
  *   bumps the config version), leaves a map with keys alone, and stores no physicalNav field;
  * - GET /api/rf/remote-config adds navKeysActive; a POST of physicalNavEnabled true gives a map
- *   without keys the old keys and stores no physicalNav field, the layout then the list;
+ *   without keys the old keys and stores no physicalNav field, the chosen layout kept;
  * - rf_nav_migrate_at_start() (hub_rf's start) migrates the switch and raises the config version;
  *   with a map that cannot be read the switch stays through the start, the remote's backup and a
  *   save of the settings, nothing raises the config version, and a later start migrates it. */
@@ -29,6 +29,7 @@
 #include "rf_sync.h"
 #include "rf_api.h"
 #include "rf_config_push.h"
+#include "wait_until.h"
 
 #define MAX_SEEN 64
 typedef struct {
@@ -42,6 +43,7 @@ static int s_radio_fd = -1;
 static volatile int s_stop;
 static seen_t s_seen[MAX_SEEN];
 static int s_seen_count;
+static volatile int s_marks;
 static int s_fail;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("[-] %s\n", msg); s_fail = 1; } else printf("[+] %s\n", msg); } while (0)
 
@@ -51,6 +53,7 @@ static void *radio_worker(void *arg) {
     while (!s_stop) {
         ssize_t n = recv(s_radio_fd, buf, sizeof(buf), 0);
         if (n <= 0) break;
+        if (n == 1) s_marks++;
         if (n >= 30 && buf[0] == 0x12) {
             if ((buf[3] == RF_MSG_ACT_FLAGS || buf[3] == RF_MSG_SETTINGS_PUSH) && s_seen_count < MAX_SEEN) {
                 seen_t *s = &s_seen[s_seen_count++];
@@ -63,6 +66,12 @@ static void *radio_worker(void *arg) {
         }
     }
     return NULL;
+}
+
+/* Every frame hub_rf has sent is in s_seen: a mark behind them came through */
+static void radio_through(void) {
+    int n = s_marks;
+    CHECK(write(g_rf_fd, "", 1) == 1 && WAIT_UNTIL(s_marks > n, 10000), "the radio has read what hub_rf sent");
 }
 
 static void write_file(const char *path, const char *text) {
@@ -167,13 +176,13 @@ static int file_has(const char *path, const char *text) {
     return s && strstr(s, text) != NULL;
 }
 
-static int config_layout_is_list(int slot) {
+static int config_layout_is(int slot, const char *layout) {
     char path[64];
     snprintf(path, sizeof(path), "/data/harmony/remote_slot%d_config.json", slot);
     const char *text = read_file(path);
     cJSON *c = cJSON_Parse(text ? text : "");
     cJSON *l = cJSON_GetObjectItem(c, "layout");
-    int ok = cJSON_IsString(l) && strcmp(l->valuestring, "list") == 0;
+    int ok = cJSON_IsString(l) && strcmp(l->valuestring, layout) == 0;
     cJSON_Delete(c);
     return ok;
 }
@@ -236,8 +245,8 @@ int main(void) {
           "options without keys: no RF_ACT_FLAG_NAV_KEYS and no key bytes");
     CHECK(act_flags(2, "10") == NULL, "a remote without RF_CAP_ACT_UI_OPTS gets no RF_MSG_ACT_FLAGS");
     const seen_t *set1 = settings_push(1), *set2 = settings_push(2);
-    CHECK(set1 && set1->p[23] == RF_NAV_KEYS_PER_ACTIVITY && set1->p[22] == rf_layout_id("list"),
-          "settings push: a map with keys sends RF_NAV_KEYS_PER_ACTIVITY and the list layout");
+    CHECK(set1 && set1->p[23] == RF_NAV_KEYS_PER_ACTIVITY && set1->p[22] == rf_layout_id("grid"),
+          "settings push: a map with keys sends RF_NAV_KEYS_PER_ACTIVITY and keeps the chosen layout");
     CHECK(set2 && set2->p[23] == RF_NAV_KEYS_NONE && set2->p[22] == rf_layout_id("grid"),
           "a remote without RF_CAP_NAV_KEYS gets RF_NAV_KEYS_NONE and its own layout (it would read 2 as the old switch)");
     CHECK(set1 && (set1->p[24] & 0x70) == 0x40 && set2 && (set2->p[24] & 0x70) == 0,
@@ -369,8 +378,8 @@ int main(void) {
     CHECK(g_config_version != v0, "POST physicalNavEnabled true: the config version is bumped");
     CHECK(!file_has("/data/harmony/remote_slot3_config.json", "physicalNav") &&
           !file_has("/data/harmony/remote_slot3_config.json", "physical_nav") &&
-          config_layout_is_list(3),
-          "POST: no physicalNav field is stored, the layout is the list");
+          config_layout_is(3, "grid"),
+          "POST: no physicalNav field is stored, the chosen layout is kept");
     st = api_body("GET /api/rf/remote-config?slot=3 HTTP/1.1\r\nHost: x\r\n\r\n", body, sizeof(body));
     j = cJSON_Parse(body);
     CHECK(cJSON_IsTrue(cJSON_GetObjectItem(j, "navKeysActive")), "GET after the POST: navKeysActive true");
@@ -528,6 +537,7 @@ int main(void) {
             snprintf(req, sizeof(req), "POST /api/rf/remote-config?slot=3 HTTP/1.1\r\nHost: x\r\nContent-Length: %zu\r\n\r\n%s",
                      strlen(kl[i].body), kl[i].body);
             st = api_body(req, body, sizeof(body));
+            radio_through();
             const seen_t *sent = settings_push(3);
             int got = sent ? (sent->p[24] >> 4) & 7 : -1;
             if (got != kl[i].level) printf("    sent level %d\n", got);

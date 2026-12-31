@@ -31,8 +31,6 @@
   interface Props {
     remote: RfSlot;
     edited: RemoteSettings;
-    /** The button map has navigation keys: the home layout is a list. */
-    navLocked: boolean;
     /** Off while saving: the save reads the stored file again, which would replace new edits. */
     disabled: boolean;
     /** The Home Assistant icons, which every remote shares: read and saved on their own. */
@@ -41,15 +39,7 @@
     snackbar: Pick<SnackbarService, 'show'>;
   }
 
-  let {
-    remote,
-    edited = $bindable(),
-    navLocked,
-    disabled,
-    devices,
-    http,
-    snackbar,
-  }: Props = $props();
+  let { remote, edited = $bindable(), disabled, devices, http, snackbar }: Props = $props();
 
   /** The two questions before headless mode: 1, then 2. */
   let headlessStep = $state(0);
@@ -142,9 +132,7 @@
     };
   });
 
-  // The remote shows a list while the button map has navigation keys, and the Hub sends and stores
-  // `list` then (rf_api.c): the layout chosen before is not kept, pick it again when they go.
-  const shown = (name: ChoiceName) => (name === 'layout' && navLocked ? 'list' : edited[name]);
+  const shown = (name: ChoiceName) => edited[name];
   function choiceLabel(name: ChoiceName): string {
     const value = shown(name);
     if (name === 'theme' && value === '') return t('remote_settings.theme_on_remote');
@@ -158,12 +146,10 @@
   }
 </script>
 
-{#snippet choice(name: ChoiceName, disabled = false, subtitle?: string)}
+{#snippet choice(name: ChoiceName)}
   <ListRow
     title={choices[name].title}
     value={choiceLabel(name)}
-    {subtitle}
-    {disabled}
     chevron
     onclick={() => (choosing = name)}
   />
@@ -239,11 +225,7 @@
       {@render choice('nightStart')}
       {@render choice('nightEnd')}
       {@render choice('theme')}
-      {@render choice(
-        'layout',
-        navLocked,
-        navLocked ? t('remote_settings.layout_locked') : undefined,
-      )}
+      {@render choice('layout')}
       {@render choice('fontSize')}
     </ListGroup>
   </section>

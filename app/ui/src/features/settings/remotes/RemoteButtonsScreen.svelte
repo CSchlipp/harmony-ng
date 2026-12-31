@@ -67,7 +67,6 @@
   import { incompleteNavContexts, withDefaultNavKeys } from './nav-keys';
   import {
     changedSettings,
-    navKeysActive,
     readRemoteSettings,
     remoteConfigBody,
     type RemoteSettings as Settings,
@@ -621,6 +620,8 @@
           {loadRenderer}
           {apps}
           opensApps={hub.snapshot?.hub.capabilities.includes('open_app_key') === true}
+          opensPages={hub.snapshot?.hub.capabilities.includes('open_page_key') === true &&
+            remote.open_page === true}
           bind:activityId
           button={hub.lastButton ?? null}
         >
@@ -690,7 +691,6 @@
       <RemoteSettings
         remote={remote!}
         bind:edited={settings}
-        navLocked={navKeysActive(config)}
         disabled={saving}
         devices={inventory.devices ?? []}
         {http}
