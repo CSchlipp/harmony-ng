@@ -1954,7 +1954,6 @@ const nn: Catalog = {
     layout_list: 'Liste',
     layout_grid: 'Rutenett',
     layout_carousel: 'Karusell',
-    layout_locked: 'Ei liste så lenge tastetilordninga har navigasjonstastar',
     font_size: 'Tekststorleik',
     font_normal: 'Normal',
     font_large: 'Stor',

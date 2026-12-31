@@ -1985,7 +1985,6 @@ const fr: Catalog = {
     layout_list: 'Liste',
     layout_grid: 'Grille',
     layout_carousel: 'Carrousel',
-    layout_locked: 'Une liste tant que les affectations ont des touches de navigation',
     font_size: 'Taille du texte',
     font_normal: 'Normale',
     font_large: 'Grande',

@@ -1126,8 +1126,7 @@ void *api_server_worker(void *arg) {
                             "{\"slot\":%d,\"brightness\":2,\"timeout\":10,\"touchEnabled\":true,\"touch\":1,\"capButtonsEnabled\":true,\"cap_buttons\":1,\"gyroEnabled\":true,\"gyro\":1,\"btnBacklight\":2,\"btn_backlight\":2,\"btnBacklightLevel\":5,\"btn_backlight_level\":5,\"nightStart\":22,\"night_start\":22,\"nightEnd\":7,\"night_end\":7,\"navToggleKey\":139,\"nav_key\":139,\"navToggleMode\":1,\"nav_mode\":1,\"usbEth\":false,\"usbeth\":0,\"confirmActivity\":true,\"confirm_act\":1,\"touchSensitivity\":2,\"touch_sensitivity\":2,\"remoteMode\":0,\"remote_mode\":0,\"noScreen\":false,\"no_screen\":0,\"debugLogging\":false,\"debug_logging\":0,\"powerDebug\":false,\"power_debug\":0,\"language\":\"en\",\"language_id\":0,\"fontSize\":\"normal\",\"font_size\":0,\"numpadEnabled\":true}",
                             slot);
                     }
-                    /* navKeysActive: the slot's map has navigation keys (navKeys), so the remote's
-                     * home layout is the list */
+                    /* navKeysActive: the slot's map has navigation keys (navKeys) */
                     cJSON *cj = cJSON_Parse(res_body);
                     if (cJSON_IsObject(cj)) {
                         cJSON_DeleteItemFromObjectCaseSensitive(cj, "navKeysActive");

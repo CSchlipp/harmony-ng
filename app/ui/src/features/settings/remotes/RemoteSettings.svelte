@@ -146,12 +146,10 @@
   }
 </script>
 
-{#snippet choice(name: ChoiceName, disabled = false, subtitle?: string)}
+{#snippet choice(name: ChoiceName)}
   <ListRow
     title={choices[name].title}
     value={choiceLabel(name)}
-    {subtitle}
-    {disabled}
     chevron
     onclick={() => (choosing = name)}
   />

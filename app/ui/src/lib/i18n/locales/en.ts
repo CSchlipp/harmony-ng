@@ -1924,7 +1924,6 @@ const en = {
     layout_list: 'List',
     layout_grid: 'Grid',
     layout_carousel: 'Carousel',
-    layout_locked: 'A list while the button map has navigation keys',
     font_size: 'Text size',
     font_normal: 'Normal',
     font_large: 'Large',

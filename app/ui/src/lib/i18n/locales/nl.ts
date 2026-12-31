@@ -1970,7 +1970,6 @@ const nl: Catalog = {
     layout_list: 'Lijst',
     layout_grid: 'Raster',
     layout_carousel: 'Carrousel',
-    layout_locked: 'Een lijst zolang de toetstoewijzing navigatietoetsen heeft',
     font_size: 'Tekstgrootte',
     font_normal: 'Normaal',
     font_large: 'Groot',
