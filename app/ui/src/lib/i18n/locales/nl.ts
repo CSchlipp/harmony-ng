@@ -1063,6 +1063,8 @@ const nl: Catalog = {
     clear_map_title: 'Indeling van slot {slot} wissen?',
     clear_map_message:
       'Alle toetsen, schermknoppen, favorieten en lagen van dit slot worden in de editor verwijderd. De Hub houdt zijn indeling tot je opslaat; Terugzetten haalt hem terug.',
+    clear_keeps_lists:
+      'De apparaatgroepen en de verborgen apparaten en activiteiten blijven behouden.',
     no_remote_paired:
       'Er is geen afstandsbediening aan de Hub gekoppeld. Je kunt de toetsen van elke plek toch instellen: een afstandsbediening die er later wordt gekoppeld, gebruikt ze.',
     no_buttons: 'Geen knoppen toegewezen.',
@@ -1090,6 +1092,8 @@ const nl: Catalog = {
     copy_settings: 'Instellingen van de afstandsbediening',
     copy_settings_detail:
       'Helderheid, time-out, thema en de andere instellingen van die afstandsbediening.',
+    copy_lists:
+      'Met de apparaatgroepen en wat die afstandsbediening verbergt, in plaats van die van deze afstandsbediening.',
     copy_screenless:
       "Deze afstandsbediening heeft geen scherm: de kopie laat schermknoppen, favorieten, gebaren en apparaatpagina's weg.",
     copy_nothing: 'Kies wat er gekopieerd moet worden.',
@@ -4283,6 +4287,35 @@ const nl: Catalog = {
       'Standaardpictogram hersteld. Een afstandsbediening in slaapstand krijgt het bij het ontwaken.',
     save_failed: 'Kon het pictogram niet wijzigen: {error}',
     load_failed: 'De Hub heeft de pictogrammen niet verzonden: {error}',
+  },
+  device_groups: {
+    title: 'Apparaatgroepen',
+    hint: 'Een groep is één rij in de apparatenlijst van deze afstandsbediening en toont zijn apparaten wanneer u hem opent. Ook Home Assistant-apparaten kunnen in een groep.',
+    unsupported:
+      'De software van deze afstandsbediening is te oud om groepen te tonen. Werk eerst de afstandsbediening bij.',
+    add: 'Groep toevoegen',
+    empty: 'Geen apparaten',
+    full: 'Een afstandsbediening kan {max} groepen hebben.',
+    name: 'Naam',
+    name_missing: 'Voer een naam in.',
+    name_long: 'Deze naam is te lang voor de afstandsbediening. Maak hem korter.',
+    name_invalid: 'De naam mag geen < of > bevatten.',
+    name_taken: 'Een andere groep heeft deze naam.',
+    icon: 'Pictogram',
+    icon_first: 'Pictogram van het eerste apparaat',
+    use: 'Dit pictogram gebruiken',
+    devices: 'Apparaten',
+    in_other: 'Nu in {name}',
+    delete_title: '{name} verwijderen?',
+    delete_message: 'De apparaten blijven op de Hub en komen terug in de apparatenlijst.',
+  },
+  remote_hidden: {
+    title: 'Verborgen op deze afstandsbediening',
+    hint: 'Deze afstandsbediening toont ze niet in de lijsten. De andere wel, en de toetsen van deze blijven werken.',
+    devices: 'Verborgen apparaten',
+    activities: 'Verborgen activiteiten',
+    none: 'Geen',
+    message: 'Vink aan wat deze afstandsbediening niet moet tonen.',
   },
   errors: {
     generic: 'Er is iets misgegaan: {error}',
