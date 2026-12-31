@@ -13631,7 +13631,17 @@
     "activity_editor.media_off",
     "activity_editor.media_bound_hint",
     "activity_editor.media_bound_offer",
-    "activity_editor.media_clear_keys"
+    "activity_editor.media_clear_keys",
+    "commands.macro_badge",
+    "commands.save_and_test",
+    "commands.need_name_and_step",
+    "remotes.input_settings",
+    "remotes.key_ack_label",
+    "remotes.scope_label",
+    "remotes.screen_buttons_section",
+    "remotes.layer_on_cmd",
+    "remotes.layer_off_cmd",
+    "icons.cors_admin_required"
   ],
   "nl": [
     "b25.typing",
