@@ -1059,6 +1059,7 @@ const nb: Catalog = {
     clear_map_title: 'Tømme tilordningen for plass {slot}?',
     clear_map_message:
       'Alle taster, skjermknapper, favoritter og lag på denne plassen fjernes i redigeringen. Huben beholder tilordningen sin til du lagrer; Tilbakestill henter den tilbake.',
+    clear_keeps_lists: 'Enhetsgruppene og de skjulte enhetene og aktivitetene beholdes.',
     no_remote_paired:
       'Ingen fjernkontroll er paret med huben. Du kan likevel sette opp tastene på hvilken som helst plass: en fjernkontroll som pares der senere, bruker dem.',
     no_buttons: 'Ingen taster er tilordnet.',
@@ -1085,6 +1086,8 @@ const nb: Catalog = {
     copy_settings: 'Innstillinger for fjernkontrollen',
     copy_settings_detail:
       'Lysstyrke, tidsavbrudd, tema og de andre innstillingene for den fjernkontrollen.',
+    copy_lists:
+      'Med enhetsgruppene og det den andre fjernkontrollen skjuler, i stedet for det som er her.',
     copy_screenless:
       'Denne fjernkontrollen har ingen skjerm: kopien utelater skjermknapper, favoritter, bevegelser og enhetssider.',
     copy_nothing: 'Velg hva som skal kopieres.',
@@ -4229,6 +4232,35 @@ const nb: Catalog = {
     reset_done: 'Standardikonet er tilbake. En fjernkontroll som sover, får det når den våkner.',
     save_failed: 'Kunne ikke endre ikonet: {error}',
     load_failed: 'Huben sendte ikke ikonene: {error}',
+  },
+  device_groups: {
+    title: 'Enhetsgrupper',
+    hint: 'En gruppe er én rad i enhetslisten på denne fjernkontrollen og viser enhetene sine når du åpner den. Home Assistant-enheter kan også være i en gruppe.',
+    unsupported:
+      'Programvaren på denne fjernkontrollen er for gammel til å vise grupper. Oppdater fjernkontrollen først.',
+    add: 'Legg til gruppe',
+    empty: 'Ingen enheter',
+    full: 'En fjernkontroll kan ha {max} grupper.',
+    name: 'Navn',
+    name_missing: 'Skriv inn et navn.',
+    name_long: 'Dette navnet er for langt for fjernkontrollen. Gjør det kortere.',
+    name_invalid: 'Navnet kan ikke inneholde < eller >.',
+    name_taken: 'En annen gruppe har dette navnet.',
+    icon: 'Ikon',
+    icon_first: 'Ikonet til den første enheten',
+    use: 'Bruk dette ikonet',
+    devices: 'Enheter',
+    in_other: 'Nå i {name}',
+    delete_title: 'Slette {name}?',
+    delete_message: 'Enhetene blir værende på huben og kommer tilbake i enhetslisten.',
+  },
+  remote_hidden: {
+    title: 'Skjult på denne fjernkontrollen',
+    hint: 'Fjernkontrollen viser ikke disse i listene. De andre fjernkontrollene gjør det fortsatt, og tastene på denne virker som før.',
+    devices: 'Skjulte enheter',
+    activities: 'Skjulte aktiviteter',
+    none: 'Ingen',
+    message: 'Kryss av for det denne fjernkontrollen ikke skal vise.',
   },
   errors: {
     generic: 'Noe gikk galt: {error}',

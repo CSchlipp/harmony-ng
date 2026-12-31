@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "device_groups", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -164,6 +164,8 @@ use it to decide whether an install or update fits.
     `device_state_audio` (`volumeText`, `soundMode` and `signal` on `device_state` entries, 13.4 and 13.5),
     `ha_value_by` (a binding or a send may change a slider by a step: `by` instead of `value`, 12.4, for
     the sliders a catalog marks with `by`, 12.2), `activity_pages` (`page` of an activity, 4.6),
+    `device_groups` (`deviceGroups`, `hiddenDevices` and `hiddenActivities` of a slot map: what a touchscreen
+    remote's lists show, 7.6),
     `global_sequences` (sequences over several devices and the `sequenceId` of a binding, 5.6),
     `open_app_key` (a key bound to `open_app` opens an app on its remote, 7.6),
     `open_page_key` (a key bound to `open_page` opens a page on its remote, 7.6),
@@ -1773,7 +1775,8 @@ changes. An activity's `numpadDevice` (7.6), the device its number keys go to, c
 binding. When built with `HARMONY_NOW_PLAYING_V2=1` (capability `now_playing`), an activity's
 `mediaDevice` (4.6) counts as a reference as well. Not counted, so a device never becomes impossible to delete: the map's own page for the
 device (`devices/<id>`, removed from the maps together with the device, so a new device given the
-same id starts without it), the maps' `deviceOrder` lists (7.6), map sections of activities and pages of devices that no longer exist, key layers (`layers/<name>`:
+same id starts without it), the maps' `deviceOrder` lists, device groups and hidden items (7.6; a deleted device or
+activity goes out of the groups and the hidden items), map sections of activities and pages of devices that no longer exist, key layers (`layers/<name>`:
 no editor shows them yet, so a device a layer binds can still be deleted; the binding then sends nothing),
 and the map of a touchscreen slot that has no remote: a slot counts when `hub_rf` reports it active
 (`GET /api/rf/status`, asked for at most 1.5 s), or, not active, when its
@@ -2261,6 +2264,8 @@ them at it, and deletes them, in one request. Admin only.
   that, which is the first source's (13.1).
 - **References moved to the new device**: every `deviceId`, `targetDevice` and `numpadDevice`,
   `deviceIds` and a map's `deviceOrder` (the new id once, in the place of the first source),
+  a map's `deviceGroups` (the same, in the first group that had a source) and `hiddenDevices` (the new
+  device is hidden only where every source was),
   `inputTargets` (above), in the activities, the
   other devices (and a Bluetooth trigger, `btTriggerDeviceId` with `btTriggerCommandName`), the
   remote maps of all six slots and the Bluetooth remote's (key bindings, favorites, screen
@@ -4882,6 +4887,7 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
         "has_screen": true,
         "gestures": true,
         "device_icons": true,
+        "device_groups": true,
         "supports_ota": true,
         "active": true,
         "in_sync": true,
@@ -4909,6 +4915,7 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
         "has_screen": false,
         "gestures": false,
         "device_icons": false,
+        "device_groups": false,
         "supports_ota": false,
         "active": true,
         "in_sync": true,
@@ -4999,6 +5006,8 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
   `RF_CAP9_DEVICE_ICONS` in `VERSION_REPORT` `payload[9]`, `docs/HARMONY_RF_PROTOCOL.md`); an
   older remote shows the labels only and sends an entry on its first tap. `false` for a remote
   without a screen.
+  `device_groups`: the remote shows the groups of its device list, and a hidden activity while it runs
+  (7.6; it reported `RF_CAP13_DEV_GROUPS` in `payload[13]`); `false` for older software and without a screen.
 - `slots[].link`: RF traffic with the remote since `hub_rf` started: protocol frames received, frames sent that wait for an ACK (resends included) and how many were ACKed, resends, sends the Hub's CC2544 refused (NAK), and seconds since the last frame from the remote (`-1` before the first).
 - `slots[].link.key_*`: key frames of a touchscreen remote since `hub_rf` started. A key frame is sent once, with no acknowledgement and no resend; a remote that numbers its key frames (`docs/HARMONY_RF_PROTOCOL.md`, `RF_MSG_BUTTON_PRESS`) lets the Hub count the ones that did not arrive. `key_events`: key frames received that carry a number. `key_events_lost`: numbers missing between them. The lost ones are split by what the frames around the gap show: `key_lost_press` (a hold or release arrived for a key whose press was not seen: the key did nothing or started late), `key_lost_release` (a key frame arrived while the key before it was still down: that key stayed down), `key_lost_other` (holds, or nothing to tell them by); the three add up to `key_events_lost`. All stay `0` for a remote that does not number its key frames (older remote software, Companion, Smart Control). Each gap is also one line in the Hub log: `[!] RF key events lost: slot 1, 2 missing before #57 (release DirectionRight)`. Like the other link counters they are read on request: a change does not send an `rf_status` event.
 
@@ -5324,7 +5333,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
     named by the list, so it joins at the end, after every device the list names, not at its place
     in `devices.json`. A remote that keeps 16 devices (`RF_CAP_ACT_UI_OPTS` not reported, HARMONY_RF_PROTOCOL.md)
     gets the first 16 of this order. The remote still gets at most the first 32 devices of
-    `devices.json` (`RF_MAX_DEVICES`): the order arranges those. A remote that reports
+    `devices.json` (`RF_MAX_DEVICES`; one that every remote hides is not counted, below): the order arranges those. A remote that reports
     `RF_CAP_HA_DEVICES` gets `HomeAssistant` devices only in the room the other devices leave of
     the 32, wherever they stand in `devices.json`; the order then arranges the devices chosen
     as any others (HARMONY_RF_PROTOCOL.md 5.3).
@@ -5338,6 +5347,36 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
     not use, or that comes twice is skipped, so a list never has to be complete. An empty list or
     none is the default order. A `deviceOrder` does not count as a use of a device (3.3): a device
     in it can still be deleted.
+- **Device groups of the remote (`deviceGroups`)**, touchscreen remotes only, capability `device_groups`: a
+  top-level list of groups. A group is one row in the remote's device list, with its name and icon; its
+  devices are listed when it is opened, and not in the list itself.
+  `"deviceGroups": [{"name": "Lights", "icon": "bulb_on.png", "devices": ["6", "8"]}, {"name": "Cinema", "devices": ["4"]}]`
+  - `name`: up to 18 bytes of UTF-8, what a radio frame has room for; a longer one is cut. A group without a
+    name is left out.
+  - `icon` (optional): an icon file of the Hub, from `GET /api/icons` or `GET /api/custom-icons`. Without one,
+    or without its file, the remote draws the icon of the group's first device.
+  - `devices`: device ids. Any kind of device can be in a group, also those of Home Assistant and of plugins;
+    one named by two groups is in the first. A `HomeAssistant` device in a group is not below the remote's
+    Home Assistant row.
+  - At most 16 groups; the ones after them are left out. A group is where the first of its devices was in the
+    list, and one without a device this remote has is not shown.
+  - Remotes with older software (`device_groups` `false`, 7.1) show every device, as before.
+- **Hidden on the remote (`hiddenDevices`, `hiddenActivities`)**, touchscreen remotes only, capability
+  `device_groups`: top-level lists of ids that this remote does not list. `hideOnRemote` of a device (3.1)
+  hides it on every remote.
+  - A hidden device is in no list: not in the device list, a group, the Home Assistant pages or the devices of
+    an activity's card. Its commands on keys still work. This remote's switch screen has no Warmup step for
+    it; the Hub waits all the same.
+  - A hidden activity is not in the activity list, and a page of activities (4.6) with only hidden ones is not
+    shown. Another remote, an app or an automation can still start it: while it runs this remote shows it as
+    the running one, with its keys, buttons and pages. A remote with older software (`device_groups`
+    `false`, 7.1) does not get it: its keys work, but it has no screen for it.
+  - A device or activity hidden on only one remote still takes a place in what the Hub can send: the 32 devices
+    (`RF_MAX_DEVICES`) are chosen once for all remotes. One that every paired touchscreen remote hides takes none:
+    with more than 32 activities, such an activity may have no screen while it runs.
+- `deviceGroups`, `hiddenDevices` and `hiddenActivities` are sent with the next config push. Their ids are
+  strings or numbers, and one that names nothing is skipped. They bind no key: they do not count as a use of a
+  device (3.3), and a map with nothing else has no keys. `POST /api/rf-mapping-save` stores them as they are.
 
 #### `POST /api/rf-mapping-save?slot={1..6}`
 Saves button assignments for the specified slot. The body must be one JSON object of less than 262144 bytes (256 KB): `400` otherwise, `413` when larger; the stored mapping is then kept. A binding of a Home Assistant `slider` or `select` command (a key, its long or double press, a layer, a screen button, a favourite, at any depth) carries its fixed `value` next to the command (12.4 "Fixed values in bindings"): `{"action": "device_cmd", "deviceId": "23", "command": "Input", "value": "HDMI 2"}`. A device page's bindings (`devices.<id>.<key>`, `devices.<id>.screen_buttons[]`) take the device from the section key when they name none, as `hub_rf` reads them. A value the command does not take answers `400` "value out of range: <binding> (device <id>, command <name>)", naming the binding (`activities.100.screen_buttons[2]`); a `select` option the current catalog does not offer is saved when a catalog could offer it (12.4); a binding without a value is saved. A slider's binding may carry `by` instead of `value`, how much a press changes it (12.4 "Steps"): `{"action": "device_cmd", "deviceId": "23", "command": "Brightness", "by": -5}`; a wrong one answers `400` "by out of range", as above.
@@ -5435,7 +5474,8 @@ Copies a remote slot's button mappings, its remote settings, or both, to another
 - To a destination without a screen, the mappings lose what only a screen remote uses (each
   activity's `screen_buttons`, `favorites`, `favoritesEnabled`, `favoritesIconOnly`, `navKeys`, `deviceOrder`,
   `startApp`, the gesture keys `SwipeUp`..`Tap` and `icon`, every press bound to `open_app`, also in
-  `layers`, the `devices` pages and the top-level `deviceOrder`), and no settings are copied.
+  `layers`, the `devices` pages and the top-level `deviceOrder`, `deviceGroups`, `hiddenDevices` and
+  `hiddenActivities`), and no settings are copied.
 - A source slot without a mapping file is copied as the empty mapping `{"activities":{},"devices":{}}`. The destination slot is marked as waiting for a push (`sync_pending`, 7.1).
 - **Response `413`**: the copy would be 262144 bytes or more. The copy for a destination without a screen is printed again, compact (a number written short in the source, such as `1e9`, can come out longer). Nothing is written.
 - **Response `200 OK`**:
@@ -7136,7 +7176,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "device_groups", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},
