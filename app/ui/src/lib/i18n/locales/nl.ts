@@ -4193,7 +4193,7 @@ const nl: Catalog = {
     quota: '{count} / {maxCount} pictogrammen · {usedKb} / {maxKb} KB',
     limits_title: 'Opslaglimieten',
     limits_flash_note:
-      'Interne flash gebruikt vaste veilige limieten (16 KB per pictogram, 128 pictogrammen, 512 KB totaal). Schakel USB-opslag in om ze aan te passen.',
+      'Interne flash gebruikt vaste veilige limieten (16 KB per pictogram, 128 pictogrammen, 512 KB totaal). Start vanaf een USB-stick om ze aan te passen.',
     limits_rf_note:
       'Pictogrammen groter dan 16 KB werken in de webapp, maar RF-afstandsbedieningen accepteren alleen pictogrammen tot 16 KB.',
     limits_usb_free: 'Vrije USB-opslag: {freeMb} MB',

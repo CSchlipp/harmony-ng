@@ -4166,7 +4166,7 @@ const es: Catalog = {
     quota: '{count} / {maxCount} iconos · {usedKb} / {maxKb} KB',
     limits_title: 'Límites de almacenamiento',
     limits_flash_note:
-      'La memoria interna usa límites fijos seguros (16 KB por icono, 128 iconos, 512 KB en total). Activa el almacenamiento USB para personalizarlos.',
+      'La memoria interna usa límites fijos seguros (16 KB por icono, 128 iconos, 512 KB en total). Arranca desde una memoria USB para personalizarlos.',
     limits_rf_note:
       'Los iconos mayores de 16 KB funcionan en la app web, pero los mandos RF solo aceptan iconos de hasta 16 KB.',
     limits_usb_free: 'Espacio USB libre: {freeMb} MB',
